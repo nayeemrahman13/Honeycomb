@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Honeycomb Marginalia</title>
+  <style>
+    :root {
+      --paper: #FAF9F6;
+      --ink: #1C1917;
+      --honey: #D97706;
+      --honey-hover: #B45309;
+      --honey-soft: #FEF3C7;
+      --border: #E7E5E4;
+      --muted: #78716C;
+      --ok: #15803D;
+      --err: #DC2626;
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    body {
+      width: 320px;
+      padding: 16px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-mark {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--honey);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #A8A29E;
+      flex: 0 0 auto;
+      transition: background-color 180ms var(--ease-out);
+    }
+
+    .dot.online {
+      background: var(--ok);
+      box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.14);
+    }
+
+    .dot.offline {
+      background: var(--err);
+      box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+    }
+
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #FFFFFF;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .section-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    .backend-meta {
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hint {
+      display: none;
+      margin-top: 8px;
+      padding: 8px 10px;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      background: var(--paper);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .hint.visible {
+      display: block;
+    }
+
+    .hint-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hint-cmd {
+      margin-top: 6px;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      color: var(--ink);
+      background: var(--honey-soft);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    .copy-btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: transform 180ms var(--ease-out), background-color 180ms var(--ease-out);
+    }
+
+    .copy-btn:active {
+      transform: scale(0.97);
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    button.primary,
+    button.secondary {
+      width: 100%;
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 180ms var(--ease-out), background-color 180ms var(--ease-out), opacity 180ms var(--ease-out);
+    }
+
+    button.primary {
+      border: 1px solid var(--honey);
+      background: var(--honey);
+      color: #fff;
+    }
+
+    button.secondary {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      button.primary:hover:not(:disabled) {
+        background: var(--honey-hover);
+      }
+      button.secondary:hover:not(:disabled) {
+        background: var(--paper);
+      }
+      .copy-btn:hover {
+        background: var(--paper);
+      }
+    }
+
+    button.primary:active,
+    button.secondary:active {
+      transform: scale(0.97);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .toggles {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .toggle-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--honey);
+      cursor: pointer;
+    }
+
+    .feedback {
+      min-height: 18px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .feedback.ok {
+      color: var(--ok);
+    }
+
+    .feedback.err {
+      color: var(--err);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .dot, .copy-btn, button.primary, button.secondary {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-mark">H</span>
+      <span>Honeycomb Marginalia</span>
+    </div>
+    <div class="status" id="status">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusLabel">Checking…</span>
+    </div>
+  </header>
+
+  <div class="card">
+    <div class="section-label">Local Engine</div>
+    <div class="backend-meta" id="backendMeta">127.0.0.1:8765 · Checking health…</div>
+    <div class="hint" id="offlineHint">
+      <div class="hint-row">
+        <span>Start the local server:</span>
+        <button class="copy-btn" id="copyCmdBtn" type="button">Copy</button>
+      </div>
+      <div class="hint-cmd"><code id="cmdText">python3 server.py</code></div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="primary" id="illustrateBtn" type="button">Illustrate Negative Space</button>
+    <button class="secondary" id="clearBtn" type="button">Clear Marginalia</button>
+  </div>
+
+  <div class="card">
+    <div class="section-label">Companions</div>
+    <div class="toggles">
+      <label class="toggle-row" for="highlightToggle">
+        <span>Highlight-to-Explain pill</span>
+        <input type="checkbox" id="highlightToggle" checked />
+      </label>
+      <label class="toggle-row" for="voiceToggle">
+        <span>Voice companion pill</span>
+        <input type="checkbox" id="voiceToggle" checked />
+      </label>
+    </div>
+  </div>
+
+  <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

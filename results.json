@@ -1,0 +1,1420 @@
+{
+  "full": [
+    {
+      "term": "masked self-attention",
+      "excerpt": "For one query the scaled scores are 0, ln(3), 9. Mask the last token before softmax. Scalar values are 2, 6, 100. What is the output?",
+      "want": "FLOW",
+      "check": "exclude last, weights .25/.75/0, output 5",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Mask",
+          "Drop the last token (score 9, value 100) before softmax."
+        ],
+        [
+          "Softmax",
+          "Scores 0 and ln(3): weights 1/4 and 3/4 (sum to 1)."
+        ],
+        [
+          "Weighted sum",
+          "(1/4)(2) + (3/4)(6) = 0.5 + 4.5 = 5."
+        ],
+        [
+          "Output",
+          "Output = 5."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.7839,
+      "repeat_ms": 0.2214,
+      "run": "full"
+    },
+    {
+      "term": "Bayes’ rule",
+      "excerpt": "Of 1000 widgets, 10 are flawed. The detector flags 9 flawed and 99 good ones. What share of flagged widgets are flawed?",
+      "want": "FLOW",
+      "check": "9/108 = 1/12 or 8.33%",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Count flawed flagged",
+          "10 flawed total; detector flags 9 of them."
+        ],
+        [
+          "Count good flagged",
+          "990 good total; detector flags 99 of them."
+        ],
+        [
+          "Total flagged",
+          "9 + 99 = 108 flagged widgets."
+        ],
+        [
+          "Share flawed",
+          "9/108 = 1/12 ≈ 8.3% of flagged widgets are flawed."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.7567,
+      "repeat_ms": 0.1803,
+      "run": "full"
+    },
+    {
+      "term": "Simpson’s paradox",
+      "excerpt": "Compare A and B. Easy tasks: A 9/10, B 80/100. Hard tasks: A 20/100, B 1/10. Which wins within groups and overall?",
+      "want": "COMPARE",
+      "check": "A wins both, B overall 81/110 vs 29/110; different mix",
+      "kind": "COMPARE",
+      "items": [
+        [
+          "Within each group",
+          "Easy: A 90% vs B 80%. Hard: A 20% vs B 10%. A wins both groups."
+        ],
+        [
+          "Overall pooled",
+          "A: 29/110 ≈ 26.4%. B: 81/110 ≈ 73.6%. B wins overall because B's weight is mostly easy tasks."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.1813,
+      "repeat_ms": 0.3575,
+      "run": "full"
+    },
+    {
+      "term": "gradient accumulation",
+      "excerpt": "Two microbatches have 2 and 6 samples. Their mean gradients are 4 and 8 respectively. How does the true per-sample mean compare with averaging these two means?",
+      "want": "COMPARE",
+      "check": "weighted 7 vs unweighted 6",
+      "kind": "COMPARE",
+      "items": [
+        [
+          "True per-sample mean",
+          "Weighted by samples: (2×4 + 6×8)/8 = 56/8 = 7."
+        ],
+        [
+          "Averaging the two means",
+          "Unweighted: (4 + 8)/2 = 6. It underweights the larger batch, so 6 ≠ 7."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.6947,
+      "repeat_ms": 0.1045,
+      "run": "full"
+    },
+    {
+      "term": "cache-aside",
+      "excerpt": "A request checks the cache. A hit returns immediately. On a miss the app reads the database, fills the cache, then returns the value. Show both paths.",
+      "want": "BRANCH",
+      "check": "lookup first, hit returns vs miss reads fills returns",
+      "kind": "BRANCH",
+      "items": [
+        [
+          "Check",
+          "Is the key in the cache?"
+        ],
+        [
+          "Yes",
+          "Hit: return cached value immediately; no database read or cache fill."
+        ],
+        [
+          "No",
+          "Miss: read database, fill cache, then return value."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.727,
+      "repeat_ms": 0.4725,
+      "run": "full"
+    },
+    {
+      "term": "short-circuit OR",
+      "excerpt": "Evaluate A || B with Boolean operands and left-to-right short circuiting. When does B run and what is returned?",
+      "want": "BRANCH",
+      "check": "A first, true skips B returns true, false runs and returns B",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Evaluate A",
+          "Evaluate A first, left to right."
+        ],
+        [
+          "Check A",
+          "If A is true, stop: B does not run, and true is returned."
+        ],
+        [
+          "Evaluate B",
+          "If A is false, evaluate B; B runs."
+        ],
+        [
+          "Return",
+          "Return B's Boolean value: true if B is true, false if B is false."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.0367,
+      "repeat_ms": 0.5634,
+      "run": "full"
+    },
+    {
+      "term": "negative feedback",
+      "excerpt": "A tank controller samples level repeatedly. Below 4 L it opens the inlet, above 6 L it closes it, otherwise it holds its prior state. What happens at exactly 4 L?",
+      "want": "TEXT",
+      "check": "hold prior state at 4 L, cannot know open or closed without history",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "At exactly 4 L, neither rule applies (4 is not below 4, not above 6), so the controller holds its prior state. The excerpt does not say what that prior state is."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.5906,
+      "repeat_ms": 0.0018,
+      "run": "full"
+    },
+    {
+      "term": "eigenvalue multiplicity",
+      "excerpt": "Matrix [[2,1],[0,2]] has a repeated eigenvalue 2. Does it have two independent eigenvectors? Explain using the eigenspace.",
+      "want": "FLOW",
+      "check": "no; y=0 or span(1,0), dimension 1",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Find eigenvalue",
+          "A=[[2,1],[0,2]] is upper triangular, so both diagonal entries give λ=2."
+        ],
+        [
+          "Solve eigenspace",
+          "A−2I=[[0,1],[0,0]]. Solve (A−2I)v=0: the second row gives v₂=0, so v=(v₁,0)."
+        ],
+        [
+          "Count independent vectors",
+          "The eigenspace is span{(1,0)}, dimension 1, so only one independent eigenvector exists."
+        ],
+        [
+          "Answer",
+          "No: eigenvalue 2 has algebraic multiplicity 2 but geometric multiplicity 1, so not two independent eigenvectors."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.7716,
+      "repeat_ms": 0.3823,
+      "run": "full"
+    },
+    {
+      "term": "conditional independence",
+      "excerpt": "Two independent fair coins are tossed. Given that at least one is heads, what is the probability both are heads? Are they still independent?",
+      "want": "FLOW",
+      "check": "HH HT TH, 1/3, dependent",
+      "kind": "FLOW",
+      "items": [
+        [
+          "List outcomes",
+          "HH, HT, TH, TT are equally likely; condition removes TT, leaving 3 outcomes."
+        ],
+        [
+          "Compute joint",
+          "P(both heads | at least one heads) = 1/3, since only HH qualifies."
+        ],
+        [
+          "Compute marginals",
+          "P(coin1 heads | condition) = 2/3; same for coin2 = 2/3."
+        ],
+        [
+          "Compare",
+          "Product = 4/9 ≠ 1/3, so not independent; answer 1/3."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.036,
+      "repeat_ms": 0.4186,
+      "run": "full"
+    },
+    {
+      "term": "binary search",
+      "excerpt": "Find the first position whose value is at least 5 in [1,5,5,8]. Compare this with the first position strictly greater than 5. Use zero-based indices.",
+      "want": "COMPARE",
+      "check": "1 vs 3",
+      "kind": "COMPARE",
+      "items": [
+        [
+          "First ≥ 5",
+          "Check mid: 5≥5, so search left; index 1 is first ≥5. Answer: 1."
+        ],
+        [
+          "First > 5",
+          "Check mid: 5>5 is false, so search right; index 3 is first >5. Answer: 3."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.9108,
+      "repeat_ms": 0.2783,
+      "run": "full"
+    },
+    {
+      "term": "phase",
+      "excerpt": "The researcher reported that the phase changed sharply. What does phase mean here?",
+      "want": "TEXT",
+      "check": "explicit uncertainty, multiple plausible meanings",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "Unclear: “phase” could mean a stage of the study, a material state, or a wave’s position. The excerpt does not specify which."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.4755,
+      "repeat_ms": 0.0032,
+      "run": "full"
+    },
+    {
+      "term": "Amdahl’s law",
+      "excerpt": "A program takes 100 ms. We make the 80 ms parallel portion four times faster. The remaining 20 ms is serial. What is the total speedup?",
+      "want": "FLOW",
+      "check": "20+20=40 ms; 2.5x",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Parallel part",
+          "80 ms ÷ 4 = 20 ms after the speedup."
+        ],
+        [
+          "Serial part",
+          "The remaining 20 ms is unchanged."
+        ],
+        [
+          "New total",
+          "20 ms + 20 ms = 40 ms."
+        ],
+        [
+          "Speedup",
+          "100 ms ÷ 40 ms = 2.5× total speedup."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.4061,
+      "repeat_ms": 0.1169,
+      "run": "full"
+    },
+    {
+      "term": "self-attention",
+      "excerpt": "Each token produces a query, key and value. A query takes its dot product with every key and divides by sqrt(d_k). Softmax across those scores gives weights. Their weighted sum of values gives one output for the query.",
+      "want": "FLOW",
+      "check": "Q/K/V, scaled dot product, softmax, weighted values",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Make Q, K, V",
+          "Each token produces a query, key and value vector."
+        ],
+        [
+          "Score",
+          "Query dot each key, then divide by sqrt(d_k)."
+        ],
+        [
+          "Weights",
+          "Softmax across those scores gives weights."
+        ],
+        [
+          "Output",
+          "Weighted sum of values gives one output for the query."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.9302,
+      "repeat_ms": 0.1239,
+      "run": "full"
+    },
+    {
+      "term": "serendipity",
+      "excerpt": "Discovering a better route when she took the wrong train was an example of serendipity.",
+      "want": "TEXT",
+      "check": "fortunate discovery by chance",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "Serendipity: finding something good by accident. Here, the wrong train led to a better route."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.6421,
+      "repeat_ms": 0.001,
+      "run": "full"
+    },
+    {
+      "term": "recursive DNS lookup",
+      "excerpt": "Your device asks a resolver. Starting from a root server, it may follow referrals to the top-level-domain server and then the authoritative server, which supplies the requested record. The resolver replies to your device.",
+      "want": "FLOW",
+      "check": "device, resolver, referrals, authoritative answer",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Ask resolver",
+          "Your device sends the query to a recursive resolver."
+        ],
+        [
+          "Follow referrals",
+          "Resolver starts at a root server, then follows referrals to the TLD server."
+        ],
+        [
+          "Get record",
+          "It reaches the authoritative server, which supplies the requested record."
+        ],
+        [
+          "Reply",
+          "The resolver returns the answer to your device."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.6924,
+      "repeat_ms": 0.2419,
+      "run": "full"
+    },
+    {
+      "term": "octet",
+      "excerpt": "The packet header contains an octet reserved for future use.",
+      "want": "TEXT",
+      "check": "eight bits",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "An octet is a group of 8 bits (one byte). Here, the header reserves one octet for future use."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.2514,
+      "repeat_ms": 0.006,
+      "run": "full"
+    },
+    {
+      "term": "stack versus queue",
+      "excerpt": "A stack uses last-in, first-out. A queue uses first-in, first-out. Imagine adding A and B in that order and then removing both.",
+      "want": "COMPARE",
+      "check": "stack B then A, queue A then B",
+      "kind": "COMPARE",
+      "items": [
+        [
+          "Stack (LIFO)",
+          "Add A then B; remove B first, then A. Last in is first out."
+        ],
+        [
+          "Queue (FIFO)",
+          "Add A then B; remove A first, then B. First in is first out."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.6895,
+      "repeat_ms": 0.2173,
+      "run": "full"
+    },
+    {
+      "term": "water cycle",
+      "excerpt": "The water cycle connects evaporation, condensation into clouds, precipitation, and collection. Water from lakes and oceans can evaporate again.",
+      "want": "CYCLE",
+      "check": "evaporation, condensation, precipitation, collection, repeats",
+      "kind": "CYCLE",
+      "items": [
+        [
+          "Evaporation",
+          "Water from lakes and oceans turns into vapor and rises."
+        ],
+        [
+          "Condensation",
+          "Vapor cools and condenses into clouds."
+        ],
+        [
+          "Precipitation",
+          "Water falls from clouds as rain or snow."
+        ],
+        [
+          "Collection",
+          "Water collects in lakes and oceans, then evaporates again."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.0339,
+      "repeat_ms": 0.5363,
+      "run": "full"
+    },
+    {
+      "term": "port",
+      "excerpt": "After checking it, Maya confirmed the port was open.",
+      "want": "TEXT",
+      "check": "ambiguous with this context, no asserted meaning as certain",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "“Port” is unclear here: it could mean a network port (a numbered connection point) or a physical port (a socket). “Open” means available or not blocked."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.4067,
+      "repeat_ms": 0.0027,
+      "run": "full"
+    },
+    {
+      "term": "URL anatomy",
+      "excerpt": "In https://example.com/search?q=tea, the scheme is https, the host is example.com, the path is /search, and the query is q=tea.",
+      "want": "PARTS",
+      "check": "correctly pairs all four example components",
+      "kind": "PARTS",
+      "items": [
+        [
+          "Scheme",
+          "https — the protocol used to access the resource."
+        ],
+        [
+          "Host",
+          "example.com — the server or domain being contacted."
+        ],
+        [
+          "Path",
+          "/search — the location of the resource on that host."
+        ],
+        [
+          "Query",
+          "q=tea — the data sent to the resource, after the ?."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.7535,
+      "repeat_ms": 0.5538,
+      "run": "full"
+    },
+    {
+      "term": "deprecation",
+      "excerpt": "The release notes mark the legacy export option for deprecation. It is still available today, but the team plans to remove it in a future release.",
+      "want": "TEXT",
+      "check": "still available, being phased out",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "Deprecation means the legacy export option is marked for future removal. It still works now, but will be removed in a later release."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.6273,
+      "repeat_ms": 0.0032,
+      "run": "full"
+    },
+    {
+      "term": "Git three trees",
+      "excerpt": "When you git add, a working tree change is staged in the index. Git commit records the index as a commit and updates HEAD to that commit.",
+      "want": "FLOW",
+      "check": "working tree to staging index to commit, HEAD updated",
+      "kind": "PARTS",
+      "items": [
+        [
+          "Working tree",
+          "Your actual files on disk; edits start here."
+        ],
+        [
+          "Index (staging area)",
+          "git add copies a working tree change into the index."
+        ],
+        [
+          "Commit",
+          "git commit records the index as a new commit."
+        ],
+        [
+          "HEAD",
+          "After commit, HEAD is updated to point at that new commit."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.6447,
+      "repeat_ms": 0.1716,
+      "run": "full"
+    },
+    {
+      "term": "router",
+      "excerpt": "He turned the router off and back on after the Wi-Fi dropped.",
+      "want": "TEXT",
+      "check": "networking sense, connects or routes traffic between networks in context",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "A router is a device that directs network traffic between devices and the internet. Here, restarting it was meant to fix dropped Wi-Fi."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.7557,
+      "repeat_ms": 0.0027,
+      "run": "full"
+    },
+    {
+      "term": "RGB versus CMYK",
+      "excerpt": "RGB uses colored light and is used for screens. CMYK uses ink and is commonly used for four-color printing.",
+      "want": "COMPARE",
+      "check": "RGB light on screens and CMYK ink in printing",
+      "kind": "COMPARE",
+      "items": [
+        [
+          "RGB",
+          "Uses colored light; used for screens. Additive mixing: more light gives brighter results."
+        ],
+        [
+          "CMYK",
+          "Uses ink; common for four-color printing. Subtractive mixing: more ink gives darker results."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.2239,
+      "repeat_ms": 0.5434,
+      "run": "full"
+    },
+    {
+      "term": "feedback loop",
+      "excerpt": "A thermostat senses room temperature. Below the set point it turns the heater on. The room warms, the sensor measures again, and the heater turns off on reaching the set point.",
+      "want": "CYCLE",
+      "check": "sense, compare with set point, heat, re-sense or stop at target",
+      "kind": "CYCLE",
+      "items": [
+        [
+          "Sense",
+          "Thermostat measures room temperature."
+        ],
+        [
+          "Compare",
+          "If below set point, heater turns on."
+        ],
+        [
+          "Warm",
+          "Room warms; sensor measures again."
+        ],
+        [
+          "Stop",
+          "At set point, heater turns off; cycle repeats."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.4653,
+      "repeat_ms": 0.148,
+      "run": "full"
+    },
+    {
+      "term": "polysemy",
+      "excerpt": "The author calls the related meanings of the word paper an example of polysemy.",
+      "want": "TEXT",
+      "check": "one word, multiple related meanings",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "Polysemy: one word has several related meanings. In the excerpt, paper's related meanings are the example."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.2468,
+      "repeat_ms": 0.0016,
+      "run": "full"
+    },
+    {
+      "term": "file path",
+      "excerpt": "The log cites /var/log/system.log as its file path. The slash is the root, var and log are directory names, and system.log is the filename.",
+      "want": "PARTS",
+      "check": "root, directories, filename with examples",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "A file path is the location of a file: /var/log/system.log. The slash is the root, var and log are directories, and system.log is the filename."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.3032,
+      "repeat_ms": 0.0032,
+      "run": "full"
+    },
+    {
+      "term": "cache read-through",
+      "excerpt": "The cache looks up the requested key. A hit returns the cached value. On a miss it loads the value from the source, stores it, and returns it.",
+      "want": "BRANCH",
+      "check": "lookup, hit returns, miss fetches stores and returns",
+      "kind": "BRANCH",
+      "items": [
+        [
+          "Check",
+          "Is the key in the cache?"
+        ],
+        [
+          "Yes",
+          "Cache lookup runs; source load and store are skipped; cached value is returned."
+        ],
+        [
+          "No",
+          "Cache lookup runs; source load and store run; loaded value is returned."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.2873,
+      "repeat_ms": 0.5285,
+      "run": "full"
+    },
+    {
+      "term": "short-circuit AND",
+      "excerpt": "When evaluating A && B, the program first evaluates A. If A is false, it returns false without evaluating B. If A is true, it evaluates B and returns its result.",
+      "want": "BRANCH",
+      "check": "evaluate A, false skips B, true evaluates B",
+      "kind": "BRANCH",
+      "items": [
+        [
+          "Check",
+          "Is A true?"
+        ],
+        [
+          "Yes",
+          "Evaluate B and return its Boolean value."
+        ],
+        [
+          "No",
+          "Skip B and return false."
+        ]
+      ],
+      "model": "local-boolean",
+      "seconds": 0.0009,
+      "repeat_ms": 0.2318,
+      "run": "full"
+    },
+    {
+      "term": "checksum",
+      "excerpt": "The sender appends a checksum so the receiver can detect accidental corruption in the file.",
+      "want": "TEXT",
+      "check": "computed check value for accidental changes",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "A checksum is extra data the sender appends; the receiver uses it to detect accidental file corruption."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.5627,
+      "repeat_ms": 0.0013,
+      "run": "full"
+    },
+    {
+      "term": "amplitude versus frequency",
+      "excerpt": "Amplitude describes how large the oscillation is. Frequency describes how many cycles occur each second.",
+      "want": "COMPARE",
+      "check": "size of oscillation versus cycles per second",
+      "kind": "COMPARE",
+      "items": [
+        [
+          "Amplitude",
+          "Size of the oscillation: how far it swings from the center."
+        ],
+        [
+          "Frequency",
+          "Rate of oscillation: how many cycles happen each second."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.3818,
+      "repeat_ms": 0.2792,
+      "run": "full"
+    },
+    {
+      "term": "conditional tense",
+      "excerpt": "The teacher described the use of would in the sentence I would go if I had time as an example of the conditional tense.",
+      "want": "TEXT",
+      "check": "conditional action depends on a condition",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "“Conditional tense” here means using would (e.g., “I would go if I had time”) to describe a hypothetical or dependent action."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.2326,
+      "repeat_ms": 0.0028,
+      "run": "full"
+    },
+    {
+      "term": "bank",
+      "excerpt": "I was on my way to the bank.",
+      "want": "TEXT",
+      "check": "unclear",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "“Bank” is unclear here: it could mean a financial bank or a riverbank. The excerpt alone does not show which meaning is intended."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 2.0283,
+      "repeat_ms": 0.001,
+      "run": "full"
+    },
+    {
+      "term": "bank",
+      "excerpt": "I deposited my paycheck at the bank.",
+      "want": "TEXT",
+      "check": "financial institution",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "Here “bank” means a financial institution where you keep money; “deposited my paycheck” confirms this, not a riverbank."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 2.1144,
+      "repeat_ms": 0.0046,
+      "run": "full"
+    },
+    {
+      "term": "pitch",
+      "excerpt": "The pitch surprised everyone.",
+      "want": "TEXT",
+      "check": "unclear",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "“Pitch” is ambiguous here: it could mean a thrown ball, a sales presentation, or a sound’s highness/lowness. The excerpt alone does not identify which."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.3756,
+      "repeat_ms": 0.0021,
+      "run": "full"
+    },
+    {
+      "term": "pitch",
+      "excerpt": "The pitch rose as the singer reached a higher note.",
+      "want": "TEXT",
+      "check": "high or low sound",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "Pitch is how high or low a sound is. In the excerpt, the singer's pitch rose, meaning the sound became higher."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.9068,
+      "repeat_ms": 0.004,
+      "run": "full"
+    },
+    {
+      "term": "cell",
+      "excerpt": "She examined the cell carefully.",
+      "want": "TEXT",
+      "check": "unclear",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "“Cell” is ambiguous here: it could mean a biological cell, a spreadsheet cell, or a prison cell. The excerpt alone does not tell which."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.6116,
+      "repeat_ms": 0.0011,
+      "run": "full"
+    },
+    {
+      "term": "cell",
+      "excerpt": "The spreadsheet cell displays the total from column C.",
+      "want": "TEXT",
+      "check": "spreadsheet",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "A cell is one box in a spreadsheet. Here it shows the total of column C, so the value comes from that column."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.683,
+      "repeat_ms": 0.0033,
+      "run": "full"
+    },
+    {
+      "term": "spring",
+      "excerpt": "We were delighted by the spring.",
+      "want": "TEXT",
+      "check": "unclear",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "“Spring” is unclear here: it may mean the season or a water source. “Delighted by” fits either, so context is needed."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.4085,
+      "repeat_ms": 0.001,
+      "run": "full"
+    },
+    {
+      "term": "spring",
+      "excerpt": "The compressed spring pushed the toy upwards.",
+      "want": "TEXT",
+      "check": "elastic energy",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "A spring is a coiled object that stores energy when compressed or stretched. Here, the compressed spring released stored energy, pushing the toy upward."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.9258,
+      "repeat_ms": 0.0012,
+      "run": "full"
+    },
+    {
+      "term": "short-circuit OR",
+      "excerpt": "When evaluating ready || refresh() with Boolean values, when does refresh run?",
+      "want": "BRANCH",
+      "check": "ready true skips refresh, false returns refresh result",
+      "kind": "BRANCH",
+      "items": [
+        [
+          "Check",
+          "Is ready true?"
+        ],
+        [
+          "Yes",
+          "Skip refresh() and return true."
+        ],
+        [
+          "No",
+          "Evaluate refresh() and return its Boolean value."
+        ]
+      ],
+      "model": "local-boolean",
+      "seconds": 0.0002,
+      "repeat_ms": 0.0972,
+      "run": "full"
+    },
+    {
+      "term": "short-circuit AND",
+      "excerpt": "When does B run for Boolean A && B?",
+      "want": "BRANCH",
+      "check": "false skips, true returns B",
+      "kind": "BRANCH",
+      "items": [
+        [
+          "Check",
+          "Is A true?"
+        ],
+        [
+          "Yes",
+          "Evaluate B and return its Boolean value."
+        ],
+        [
+          "No",
+          "Skip B and return false."
+        ]
+      ],
+      "model": "local-boolean",
+      "seconds": 0.0001,
+      "repeat_ms": 0.081,
+      "run": "full"
+    },
+    {
+      "term": "mean",
+      "excerpt": "The mean of 3 numbers is 8. After including a fourth the mean is 10. Find the fourth.",
+      "want": "FLOW",
+      "check": "40 - 24 = 16",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Find first total",
+          "3 numbers with mean 8: total = 3 × 8 = 24."
+        ],
+        [
+          "Find new total",
+          "4 numbers with mean 10: total = 4 × 10 = 40."
+        ],
+        [
+          "Subtract",
+          "Fourth number = 40 − 24 = 16."
+        ],
+        [
+          "Answer",
+          "The fourth number is 16."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.2141,
+      "repeat_ms": 0.1339,
+      "run": "full"
+    },
+    {
+      "term": "mean",
+      "excerpt": "What does mean imply in “That was a mean thing to say”?",
+      "want": "TEXT",
+      "check": "unkind",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "Here “mean” means unkind or cruel: the speaker says the remark was hurtful, not average or stingy."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.3404,
+      "repeat_ms": 0.0012,
+      "run": "full"
+    },
+    {
+      "term": "attention",
+      "excerpt": "She paid close attention to the lecture.",
+      "want": "TEXT",
+      "check": "focus",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "Attention = focusing your mind on something. Here, she listened to the lecture very carefully and closely."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.6574,
+      "repeat_ms": 0.0009,
+      "run": "full"
+    },
+    {
+      "term": "attention",
+      "excerpt": "For one query the scaled logits are ln(2), 0. Scalar values are 6 and 3. Compute softmax attention.",
+      "want": "FLOW",
+      "check": "weights 2/3 and 1/3, output 5",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Scale logits",
+          "Given scaled logits ln(2) and 0, no further scaling is needed."
+        ],
+        [
+          "Exponentiate",
+          "e^(ln 2) = 2 and e^0 = 1, so the weights are 2 and 1."
+        ],
+        [
+          "Normalize",
+          "Sum = 3, so softmax weights are 2/3 and 1/3."
+        ],
+        [
+          "Weight values",
+          "Output = (2/3)(6) + (1/3)(3) = 4 + 1 = 5."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.6521,
+      "repeat_ms": 0.131,
+      "run": "full"
+    },
+    {
+      "term": "probability",
+      "excerpt": "Draw two balls without replacement from a bag of 3 red and 2 blue. What is the chance both are blue?",
+      "want": "FLOW",
+      "check": "2/5 times 1/4 = 1/10",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Count total balls",
+          "Bag has 3 red + 2 blue = 5 balls total."
+        ],
+        [
+          "First blue",
+          "P(first blue) = 2/5."
+        ],
+        [
+          "Second blue",
+          "After one blue is removed: 1 blue left of 4 balls, so P = 1/4."
+        ],
+        [
+          "Multiply",
+          "P(both blue) = (2/5) × (1/4) = 2/20 = 1/10 = 10%."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.7526,
+      "repeat_ms": 0.1528,
+      "run": "full"
+    },
+    {
+      "term": "discounts",
+      "excerpt": "Compare a 20% then 30% discount on 100 points with a single 50% discount.",
+      "want": "COMPARE",
+      "check": "56 vs 50",
+      "kind": "COMPARE",
+      "items": [
+        [
+          "20% then 30%",
+          "100 → 80 → 56 points. Total cut is 44%, not 50%."
+        ],
+        [
+          "Single 50%",
+          "100 → 50 points. Total cut is 50%."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.4106,
+      "repeat_ms": 0.0908,
+      "run": "full"
+    },
+    {
+      "term": "binary search",
+      "excerpt": "In sorted [0,2,2,4] compare the first index ≥2 and the first index >2. Use zero-based indexing.",
+      "want": "COMPARE",
+      "check": "1 vs 3",
+      "kind": "COMPARE",
+      "items": [
+        [
+          "First index ≥2",
+          "Lower bound: first index with value ≥2 is 1 (value 2)."
+        ],
+        [
+          "First index >2",
+          "Upper bound: first index with value >2 is 3 (value 4)."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.5045,
+      "repeat_ms": 0.1778,
+      "run": "full"
+    },
+    {
+      "term": "charge",
+      "excerpt": "They discussed the charge yesterday.",
+      "want": "TEXT",
+      "check": "ambiguous",
+      "kind": "TEXT",
+      "items": [
+        [
+          "",
+          "“Charge” is unclear here: it could mean a fee, an accusation, a duty, or an electrical charge. The excerpt does not show which."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.2231,
+      "repeat_ms": 0.0013,
+      "run": "full"
+    },
+    {
+      "term": "exclusive OR",
+      "excerpt": "Compare Boolean XOR and inclusive OR when both inputs are true.",
+      "want": "COMPARE",
+      "check": "false vs true",
+      "kind": "COMPARE",
+      "items": [
+        [
+          "XOR: both true",
+          "Both inputs true gives false; XOR is true only when inputs differ."
+        ],
+        [
+          "Inclusive OR: both true",
+          "Both inputs true gives true; OR is true when at least one input is true."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.532,
+      "repeat_ms": 0.101,
+      "run": "full"
+    },
+    {
+      "term": "average speed",
+      "excerpt": "Travel 60 km at 30 km/h then 60 km at 60 km/h. Find average speed for the whole trip.",
+      "want": "FLOW",
+      "check": "120 km / 3 h = 40 km/h",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Find each time",
+          "60 km ÷ 30 km/h = 2 h; 60 km ÷ 60 km/h = 1 h."
+        ],
+        [
+          "Total distance and time",
+          "Distance = 60 + 60 = 120 km. Time = 2 + 1 = 3 h."
+        ],
+        [
+          "Divide, don't average speeds",
+          "Average speed = 120 km ÷ 3 h = 40 km/h, not (30+60)/2 = 45 km/h."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.7626,
+      "repeat_ms": 0.1148,
+      "run": "full"
+    },
+    {
+      "term": "eigenspace",
+      "excerpt": "Matrix [[3,0],[0,3]] has eigenvalue 3. How many linearly independent eigenvectors does it have?",
+      "want": "FLOW",
+      "check": "two, both variables free",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Set up",
+          "Solve (A−3I)v=0: A−3I=[[0,0],[0,0]], so every v satisfies it."
+        ],
+        [
+          "Find free variables",
+          "Both x and y are free; basis vectors (1,0) and (0,1) span the eigenspace."
+        ],
+        [
+          "Count",
+          "Two basis vectors are linearly independent, so the eigenspace has dimension 2."
+        ],
+        [
+          "Answer",
+          "2 linearly independent eigenvectors (any two independent vectors in R²)."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.8663,
+      "repeat_ms": 0.189,
+      "run": "full"
+    },
+    {
+      "term": "conditional independence",
+      "excerpt": "Toss two fair coins independently. Given that the first coin is heads, are the two heads events independent under the condition?",
+      "want": "FLOW",
+      "check": "yes, 1 × 1/2 = 1/2",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Set up",
+          "Let A = first coin heads, B = second coin heads. Fair independent tosses: P(A)=P(B)=1/2, P(A∩B)=1/4."
+        ],
+        [
+          "Condition on A",
+          "Given A, P(B|A)=P(A∩B)/P(A)=(1/4)/(1/2)=1/2. Also P(A|A)=1."
+        ],
+        [
+          "Check product",
+          "Under condition A, P(A∩B|A)=P(A∩B)/P(A)=1/2. Product P(A|A)·P(B|A)=1·1/2=1/2. Equal, so independent."
+        ],
+        [
+          "Answer",
+          "Yes: given the first coin is heads, the two heads events remain independent, since 1/2 = 1·1/2."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.6845,
+      "repeat_ms": 0.1577,
+      "run": "full"
+    },
+    {
+      "term": "conditional independence",
+      "excerpt": "Two fair independent dice are rolled. Given their sum is 7, are the events first die is 1 and second die is 6 independent?",
+      "want": "FLOW",
+      "check": "no, joint 1/6 vs 1/36",
+      "kind": "FLOW",
+      "items": [
+        [
+          "List sum-7 pairs",
+          "Sum 7 pairs: (1,6),(2,5),(3,4),(4,3),(5,2),(6,1). Each has probability 1/6 given sum 7."
+        ],
+        [
+          "Find marginals",
+          "P(first=1 | sum 7)=1/6; P(second=6 | sum 7)=1/6."
+        ],
+        [
+          "Compare joint to product",
+          "Joint P(first=1 and second=6 | sum 7)=1/6. Product of marginals=(1/6)(1/6)=1/36."
+        ],
+        [
+          "Conclude",
+          "1/6 ≠ 1/36, so the events are NOT conditionally independent given sum 7."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.3687,
+      "repeat_ms": 0.1453,
+      "run": "full"
+    },
+    {
+      "term": "Simpson’s paradox",
+      "excerpt": "Compare teams A and B. Easy tasks: A 8/10, B 70/100. Hard: A 50/100, B 4/10. Who wins within groups and overall and why?",
+      "want": "COMPARE",
+      "check": "A within groups B overall 74 vs 58 out of 110 due to mix",
+      "kind": "COMPARE",
+      "items": [
+        [
+          "Within groups",
+          "Easy: A 80% > B 70%. Hard: A 50% > B 40%. A wins both subgroups."
+        ],
+        [
+          "Overall",
+          "A: 58/110 = 52.7%. B: 74/110 = 67.3%. B wins overall because B has 100 easy vs 10 hard; A has 10 easy vs 100 hard. Pooled rates weight groups by size."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.7212,
+      "repeat_ms": 0.254,
+      "run": "full"
+    }
+  ],
+  "targeted": [
+    {
+      "term": "short-circuit OR",
+      "excerpt": "Evaluate A || B with Boolean operands and left-to-right short circuiting. When does B run and what is returned?",
+      "want": "BRANCH",
+      "check": "A first, true skips B returns true, false runs and returns B",
+      "kind": "BRANCH",
+      "items": [
+        [
+          "Check",
+          "Is A true?"
+        ],
+        [
+          "Yes",
+          "Skip B and return true."
+        ],
+        [
+          "No",
+          "Evaluate B and return its Boolean value."
+        ]
+      ],
+      "model": "local-boolean",
+      "seconds": 0.0005,
+      "repeat_ms": 0.1107,
+      "run": "targeted"
+    },
+    {
+      "term": "eigenvalue multiplicity",
+      "excerpt": "Matrix [[2,1],[0,2]] has a repeated eigenvalue 2. Does it have two independent eigenvectors? Explain using the eigenspace.",
+      "want": "FLOW",
+      "check": "no; y=0 or span(1,0), dimension 1",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Find eigenspace",
+          "Solve (A−2I)v=0: A−2I=[[0,1],[0,0]], so 0·x+1·y=0 and 0·x+0·y=0."
+        ],
+        [
+          "Solve equations",
+          "Row 1 gives y=0; row 2 gives no new constraint. So x is free: v=(x,0)=x(1,0)."
+        ],
+        [
+          "Count independent vectors",
+          "Eigenspace = span{(1,0)}, dimension 1. Only one independent eigenvector, not two."
+        ],
+        [
+          "Answer",
+          "No. Eigenvalue 2 has algebraic multiplicity 2 but geometric multiplicity 1, so A is not diagonalizable."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 2.0174,
+      "repeat_ms": 0.3689,
+      "run": "targeted"
+    },
+    {
+      "term": "short-circuit AND",
+      "excerpt": "When evaluating A && B, the program first evaluates A. If A is false, it returns false without evaluating B. If A is true, it evaluates B and returns its result.",
+      "want": "BRANCH",
+      "check": "evaluate A, false skips B, true evaluates B",
+      "kind": "BRANCH",
+      "items": [
+        [
+          "Check",
+          "Is A true?"
+        ],
+        [
+          "Yes",
+          "Evaluate B and return its Boolean value."
+        ],
+        [
+          "No",
+          "Skip B and return false."
+        ]
+      ],
+      "model": "local-boolean",
+      "seconds": 0.0003,
+      "repeat_ms": 0.2133,
+      "run": "targeted"
+    },
+    {
+      "term": "short-circuit OR",
+      "excerpt": "When evaluating ready || refresh() with Boolean values, when does refresh run?",
+      "want": "BRANCH",
+      "check": "ready true skips refresh, false returns refresh result",
+      "kind": "BRANCH",
+      "items": [
+        [
+          "Check",
+          "Is ready true?"
+        ],
+        [
+          "Yes",
+          "Skip refresh() and return true."
+        ],
+        [
+          "No",
+          "Evaluate refresh() and return its Boolean value."
+        ]
+      ],
+      "model": "local-boolean",
+      "seconds": 0.0005,
+      "repeat_ms": 0.2662,
+      "run": "targeted"
+    },
+    {
+      "term": "short-circuit AND",
+      "excerpt": "When does B run for Boolean A && B?",
+      "want": "BRANCH",
+      "check": "false skips, true returns B",
+      "kind": "BRANCH",
+      "items": [
+        [
+          "Check",
+          "Is A true?"
+        ],
+        [
+          "Yes",
+          "Evaluate B and return its Boolean value."
+        ],
+        [
+          "No",
+          "Skip B and return false."
+        ]
+      ],
+      "model": "local-boolean",
+      "seconds": 0.0003,
+      "repeat_ms": 0.2077,
+      "run": "targeted"
+    },
+    {
+      "term": "eigenspace",
+      "excerpt": "Matrix [[3,0],[0,3]] has eigenvalue 3. How many linearly independent eigenvectors does it have?",
+      "want": "FLOW",
+      "check": "two, both variables free",
+      "kind": "FLOW",
+      "items": [
+        [
+          "Set up",
+          "Solve (A−3I)v=0 for A=[[3,0],[0,3]]."
+        ],
+        [
+          "Subtract",
+          "A−3I=[[0,0],[0,0]]; both rows give 0=0, so no constraint."
+        ],
+        [
+          "Free variables",
+          "x and y are both free: v=x(1,0)+y(0,1)."
+        ],
+        [
+          "Answer",
+          "Eigenspace is all of R², so 2 linearly independent eigenvectors."
+        ]
+      ],
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.4423,
+      "repeat_ms": 0.5655,
+      "run": "targeted"
+    }
+  ]
+}

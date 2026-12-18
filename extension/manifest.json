@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Honeycomb Marginalia",
+  "version": "0.1.0",
+  "description": "Illustrates complex webpage concepts in the right-hand negative space with interactive diagrams.",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8765/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Honeycomb Marginalia"
+  }
+}

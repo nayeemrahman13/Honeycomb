@@ -1,0 +1,1233 @@
+[
+  {
+    "term": "masked self-attention",
+    "excerpt": "For one query the scaled scores are 0, ln(3), 9. Mask the last token before softmax. Scalar values are 2, 6, 100. What is the output?",
+    "want": "FLOW",
+    "check": "exclude last, weights .25/.75/0, output 5",
+    "kind": "FLOW",
+    "items": [
+      [
+        "Mask",
+        "Drop last token (score 9, value 100); keep scores 0, ln(3) with values 2, 6."
+      ],
+      [
+        "Softmax",
+        "exp(0)=1, exp(ln3)=3; sum=4, so weights are 1/4 and 3/4."
+      ],
+      [
+        "Weighted sum",
+        "(1/4)(2)+(3/4)(6)=0.5+4.5=5."
+      ],
+      [
+        "Output",
+        "5"
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.4073,
+    "repeat_ms": 0.0016,
+    "svg_us": 34.92
+  },
+  {
+    "term": "Bayes’ rule",
+    "excerpt": "Of 1000 widgets, 10 are flawed. The detector flags 9 flawed and 99 good ones. What share of flagged widgets are flawed?",
+    "want": "FLOW",
+    "check": "9/108 = 1/12 or 8.33%",
+    "kind": "FLOW",
+    "items": [
+      [
+        "Count flawed flagged",
+        "9 flawed widgets are flagged."
+      ],
+      [
+        "Count all flagged",
+        "9 + 99 = 108 widgets are flagged."
+      ],
+      [
+        "Share flawed",
+        "9/108 = 1/12 ≈ 8.3% of flagged widgets are flawed."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.0012,
+    "repeat_ms": 0.002,
+    "svg_us": 39.29
+  },
+  {
+    "term": "Simpson’s paradox",
+    "excerpt": "Compare A and B. Easy tasks: A 9/10, B 80/100. Hard tasks: A 20/100, B 1/10. Which wins within groups and overall?",
+    "want": "COMPARE",
+    "check": "A wins both, B overall 81/110 vs 29/110; different mix",
+    "kind": "COMPARE",
+    "items": [
+      [
+        "Within groups",
+        "Easy: A 90% > B 80%. Hard: A 20% > B 10%. A wins in both groups."
+      ],
+      [
+        "Overall (pooled)",
+        "A 29/110 ≈ 26.4%; B 81/110 ≈ 73.6%. B wins overall because A's mix is mostly hard tasks (100/110), B's mostly easy (100/110)."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.6111,
+    "repeat_ms": 0.0042,
+    "svg_us": 168.08
+  },
+  {
+    "term": "gradient accumulation",
+    "excerpt": "Two microbatches have 2 and 6 samples. Their mean gradients are 4 and 8 respectively. How does the true per-sample mean compare with averaging these two means?",
+    "want": "COMPARE",
+    "check": "weighted 7 vs unweighted 6",
+    "kind": "COMPARE",
+    "items": [
+      [
+        "True per-sample mean",
+        "(2·4 + 6·8)/8 = 56/8 = 7. Weights each sample equally."
+      ],
+      [
+        "Average of two means",
+        "(4 + 8)/2 = 6. Weights each microbatch equally, so the 2-sample batch is over-weighted; 6 ≠ 7."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.4056,
+    "repeat_ms": 0.0038,
+    "svg_us": 169.75
+  },
+  {
+    "term": "cache-aside",
+    "excerpt": "A request checks the cache. A hit returns immediately. On a miss the app reads the database, fills the cache, then returns the value. Show both paths.",
+    "want": "BRANCH",
+    "check": "lookup first, hit returns vs miss reads fills returns",
+    "kind": "BRANCH",
+    "items": [
+      [
+        "Check",
+        "Is the key in the cache?"
+      ],
+      [
+        "Yes",
+        "Cache hit: return the cached value immediately; database read and cache fill are skipped."
+      ],
+      [
+        "No",
+        "Cache miss: read the database, fill the cache, then return the value."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.6578,
+    "repeat_ms": 0.0027,
+    "svg_us": 48.5
+  },
+  {
+    "term": "short-circuit OR",
+    "excerpt": "Evaluate A || B with Boolean operands and left-to-right short circuiting. When does B run and what is returned?",
+    "want": "BRANCH",
+    "check": "A first, true skips B returns true, false runs and returns B",
+    "kind": "BRANCH",
+    "items": [
+      [
+        "Check",
+        "Is A true?"
+      ],
+      [
+        "Yes",
+        "Skip B and return true."
+      ],
+      [
+        "No",
+        "Evaluate B and return its Boolean value."
+      ]
+    ],
+    "model": "local-boolean",
+    "seconds": 0.0001,
+    "repeat_ms": 0.0016,
+    "svg_us": 22.87
+  },
+  {
+    "term": "negative feedback",
+    "excerpt": "A tank controller samples level repeatedly. Below 4 L it opens the inlet, above 6 L it closes it, otherwise it holds its prior state. What happens at exactly 4 L?",
+    "want": "TEXT",
+    "check": "hold prior state at 4 L, cannot know open or closed without history",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "At exactly 4 L neither rule fires (4 is not below 4, not above 6), so the controller holds its prior state; the outcome is unclear without that prior state."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.5663,
+    "repeat_ms": 0.0019
+  },
+  {
+    "term": "eigenvalue multiplicity",
+    "excerpt": "Matrix [[2,1],[0,2]] has a repeated eigenvalue 2. Does it have two independent eigenvectors? Explain using the eigenspace.",
+    "want": "FLOW",
+    "check": "no; y=0 or span(1,0), dimension 1",
+    "kind": "FLOW",
+    "items": [
+      [
+        "Form A-λI",
+        "A-2I = [[0,1],[0,0]]."
+      ],
+      [
+        "Row equations",
+        "Row 1: 0x+1y=0 → y=0. Row 2: 0x+0y=0 (all zero)."
+      ],
+      [
+        "Free variable",
+        "Row 1 is the only nonzero row; x is free, so eigenvectors are x·[1,0]."
+      ],
+      [
+        "Answer",
+        "Eigenspace is 1-dimensional, so only one independent eigenvector; not diagonalizable."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.9268,
+    "repeat_ms": 0.0032,
+    "svg_us": 108.88
+  },
+  {
+    "term": "conditional independence",
+    "excerpt": "Two independent fair coins are tossed. Given that at least one is heads, what is the probability both are heads? Are they still independent?",
+    "want": "FLOW",
+    "check": "HH HT TH, 1/3, dependent",
+    "kind": "FLOW",
+    "items": [
+      [
+        "Sample space",
+        "HH, HT, TH, TT each 1/4. Condition C = at least one H: HH, HT, TH, so P(C)=3/4."
+      ],
+      [
+        "Both heads",
+        "P(HH|C) = (1/4)/(3/4) = 1/3."
+      ],
+      [
+        "Marginals given C",
+        "P(coin1=H|C)=2/3, P(coin2=H|C)=2/3; product = 4/9."
+      ],
+      [
+        "Check",
+        "P(both H|C)=1/3=3/9 ≠ 4/9, so not independent given C. Answer: 1/3; no."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.0818,
+    "repeat_ms": 0.0034,
+    "svg_us": 95.46
+  },
+  {
+    "term": "binary search",
+    "excerpt": "Find the first position whose value is at least 5 in [1,5,5,8]. Compare this with the first position strictly greater than 5. Use zero-based indices.",
+    "want": "COMPARE",
+    "check": "1 vs 3",
+    "kind": "COMPARE",
+    "items": [
+      [
+        "First ≥ 5",
+        "Check mid=1: 5≥5, so search left half [0,1]. Check mid=0: 1<5, so answer is index 1."
+      ],
+      [
+        "First > 5",
+        "Check mid=1: 5>5 is false, so search right half [2,3]. Check mid=2: 5>5 is false, so answer is index 3."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.6041,
+    "repeat_ms": 0.0154,
+    "svg_us": 155.46
+  },
+  {
+    "term": "phase",
+    "excerpt": "The researcher reported that the phase changed sharply. What does phase mean here?",
+    "want": "TEXT",
+    "check": "explicit uncertainty, multiple plausible meanings",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "Unclear: could mean a stage of the study, a wave's phase (timing/angle), or a material's phase (solid/liquid/gas). The excerpt doesn't disambiguate."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.7612,
+    "repeat_ms": 0.0021
+  },
+  {
+    "term": "Amdahl’s law",
+    "excerpt": "A program takes 100 ms. We make the 80 ms parallel portion four times faster. The remaining 20 ms is serial. What is the total speedup?",
+    "want": "FLOW",
+    "check": "20+20=40 ms; 2.5x",
+    "kind": "FLOW",
+    "items": [
+      [
+        "Parallel part",
+        "80 ms ÷ 4 = 20 ms."
+      ],
+      [
+        "Serial part",
+        "Stays 20 ms."
+      ],
+      [
+        "New total",
+        "20 + 20 = 40 ms."
+      ],
+      [
+        "Speedup",
+        "100 ÷ 40 = 2.5×."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.1748,
+    "repeat_ms": 0.0013,
+    "svg_us": 27.87
+  },
+  {
+    "term": "self-attention",
+    "excerpt": "Each token produces a query, key and value. A query takes its dot product with every key and divides by sqrt(d_k). Softmax across those scores gives weights. Their weighted sum of values gives one output for the query.",
+    "want": "FLOW",
+    "check": "Q/K/V, scaled dot product, softmax, weighted values",
+    "kind": "FLOW",
+    "items": [
+      [
+        "Project",
+        "Each token makes a query, key, and value."
+      ],
+      [
+        "Score",
+        "Query dot each key, then divide by sqrt(d_k)."
+      ],
+      [
+        "Weights",
+        "Softmax across those scores gives weights."
+      ],
+      [
+        "Output",
+        "Weighted sum of values gives one output for the query."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.9125,
+    "repeat_ms": 0.0023,
+    "svg_us": 45.33
+  },
+  {
+    "term": "serendipity",
+    "excerpt": "Discovering a better route when she took the wrong train was an example of serendipity.",
+    "want": "TEXT",
+    "check": "fortunate discovery by chance",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "Serendipity: finding something good by accident. Here, taking the wrong train led to discovering a better route."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.8779,
+    "repeat_ms": 0.0008
+  },
+  {
+    "term": "recursive DNS lookup",
+    "excerpt": "Your device asks a resolver. Starting from a root server, it may follow referrals to the top-level-domain server and then the authoritative server, which supplies the requested record. The resolver replies to your device.",
+    "want": "FLOW",
+    "check": "device, resolver, referrals, authoritative answer",
+    "kind": "FLOW",
+    "items": [
+      [
+        "Ask resolver",
+        "Your device sends the query to a recursive resolver."
+      ],
+      [
+        "Root referral",
+        "Resolver asks a root server, which refers it to the TLD server."
+      ],
+      [
+        "TLD referral",
+        "Resolver asks the TLD server, which refers it to the authoritative server."
+      ],
+      [
+        "Answer returned",
+        "Authoritative server supplies the record; resolver replies to your device."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.7969,
+    "repeat_ms": 0.0047,
+    "svg_us": 102.71
+  },
+  {
+    "term": "octet",
+    "excerpt": "The packet header contains an octet reserved for future use.",
+    "want": "TEXT",
+    "check": "eight bits",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "An octet is a group of 8 bits (one byte). Here, the header reserves one 8-bit field for future use."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.7958,
+    "repeat_ms": 0.002
+  },
+  {
+    "term": "stack versus queue",
+    "excerpt": "A stack uses last-in, first-out. A queue uses first-in, first-out. Imagine adding A and B in that order and then removing both.",
+    "want": "COMPARE",
+    "check": "stack B then A, queue A then B",
+    "kind": "COMPARE",
+    "items": [
+      [
+        "Stack (LIFO)",
+        "Add A then B; remove B first, then A. Last in is first out."
+      ],
+      [
+        "Queue (FIFO)",
+        "Add A then B; remove A first, then B. First in is first out."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.8038,
+    "repeat_ms": 0.0037,
+    "svg_us": 94.0
+  },
+  {
+    "term": "water cycle",
+    "excerpt": "The water cycle connects evaporation, condensation into clouds, precipitation, and collection. Water from lakes and oceans can evaporate again.",
+    "want": "CYCLE",
+    "check": "evaporation, condensation, precipitation, collection, repeats",
+    "kind": "CYCLE",
+    "items": [
+      [
+        "Evaporation",
+        "Water from lakes and oceans turns into vapor and rises."
+      ],
+      [
+        "Condensation",
+        "Vapor cools and condenses into clouds."
+      ],
+      [
+        "Precipitation",
+        "Water falls from clouds as rain or snow."
+      ],
+      [
+        "Collection",
+        "Water gathers in lakes and oceans, then evaporates again."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.8773,
+    "repeat_ms": 0.0023,
+    "svg_us": 63.67
+  },
+  {
+    "term": "port",
+    "excerpt": "After checking it, Maya confirmed the port was open.",
+    "want": "TEXT",
+    "check": "ambiguous with this context, no asserted meaning as certain",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "“Port” is unclear here: it could mean a network port, a harbor, or a computer connection point. The excerpt only says Maya checked it and found it open."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.4045,
+    "repeat_ms": 0.0015
+  },
+  {
+    "term": "URL anatomy",
+    "excerpt": "In https://example.com/search?q=tea, the scheme is https, the host is example.com, the path is /search, and the query is q=tea.",
+    "want": "PARTS",
+    "check": "correctly pairs all four example components",
+    "kind": "PARTS",
+    "items": [
+      [
+        "Scheme",
+        "https — the protocol part before ://"
+      ],
+      [
+        "Host",
+        "example.com — the domain after :// and before the path"
+      ],
+      [
+        "Path",
+        "/search — the resource path after the host"
+      ],
+      [
+        "Query",
+        "q=tea — the key=value data after ?"
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.8747,
+    "repeat_ms": 0.0022,
+    "svg_us": 60.37
+  },
+  {
+    "term": "deprecation",
+    "excerpt": "The release notes mark the legacy export option for deprecation. It is still available today, but the team plans to remove it in a future release.",
+    "want": "TEXT",
+    "check": "still available, being phased out",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "Deprecation: the legacy export option is marked for future removal but still works now; no removal date is given."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.878,
+    "repeat_ms": 0.0008
+  },
+  {
+    "term": "Git three trees",
+    "excerpt": "When you git add, a working tree change is staged in the index. Git commit records the index as a commit and updates HEAD to that commit.",
+    "want": "FLOW",
+    "check": "working tree to staging index to commit, HEAD updated",
+    "kind": "FLOW",
+    "items": [
+      [
+        "Working tree",
+        "Edit files here; changes are unstaged."
+      ],
+      [
+        "Index",
+        "git add stages the working tree change in the index."
+      ],
+      [
+        "Commit",
+        "git commit records the index as a new commit."
+      ],
+      [
+        "HEAD",
+        "HEAD is updated to point at that new commit."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.0195,
+    "repeat_ms": 0.0035,
+    "svg_us": 74.21
+  },
+  {
+    "term": "router",
+    "excerpt": "He turned the router off and back on after the Wi-Fi dropped.",
+    "want": "TEXT",
+    "check": "networking sense, connects or routes traffic between networks in context",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "A router is a networking device that directs data between networks; here it is the home device providing Wi-Fi, restarted to fix a dropped connection."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.019,
+    "repeat_ms": 0.0025
+  },
+  {
+    "term": "RGB versus CMYK",
+    "excerpt": "RGB uses colored light and is used for screens. CMYK uses ink and is commonly used for four-color printing.",
+    "want": "COMPARE",
+    "check": "RGB light on screens and CMYK ink in printing",
+    "kind": "COMPARE",
+    "items": [
+      [
+        "RGB",
+        "Uses colored light; used for screens."
+      ],
+      [
+        "CMYK",
+        "Uses ink; commonly used for four-color printing."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.7037,
+    "repeat_ms": 0.0031,
+    "svg_us": 58.21
+  },
+  {
+    "term": "feedback loop",
+    "excerpt": "A thermostat senses room temperature. Below the set point it turns the heater on. The room warms, the sensor measures again, and the heater turns off on reaching the set point.",
+    "want": "CYCLE",
+    "check": "sense, compare with set point, heat, re-sense or stop at target",
+    "kind": "CYCLE",
+    "items": [
+      [
+        "Sense",
+        "Thermostat measures room temperature."
+      ],
+      [
+        "Heat",
+        "Below set point: heater turns on."
+      ],
+      [
+        "Warm",
+        "Room warms; sensor measures again."
+      ],
+      [
+        "Stop",
+        "At set point: heater turns off; loop repeats."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.8771,
+    "repeat_ms": 0.0016,
+    "svg_us": 50.12
+  },
+  {
+    "term": "polysemy",
+    "excerpt": "The author calls the related meanings of the word paper an example of polysemy.",
+    "want": "TEXT",
+    "check": "one word, multiple related meanings",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "Polysemy: one word has several related meanings; here, the word “paper” has related meanings."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.6914,
+    "repeat_ms": 0.0025
+  },
+  {
+    "term": "file path",
+    "excerpt": "The log cites /var/log/system.log as its file path. The slash is the root, var and log are directory names, and system.log is the filename.",
+    "want": "PARTS",
+    "check": "root, directories, filename with examples",
+    "kind": "PARTS",
+    "items": [
+      [
+        "Root",
+        "The leading slash / is the root."
+      ],
+      [
+        "Directories",
+        "var and log are directory names."
+      ],
+      [
+        "Filename",
+        "system.log is the filename."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.6684,
+    "repeat_ms": 0.0023,
+    "svg_us": 35.75
+  },
+  {
+    "term": "cache read-through",
+    "excerpt": "The cache looks up the requested key. A hit returns the cached value. On a miss it loads the value from the source, stores it, and returns it.",
+    "want": "BRANCH",
+    "check": "lookup, hit returns, miss fetches stores and returns",
+    "kind": "BRANCH",
+    "items": [
+      [
+        "Check",
+        "Is the key in the cache?"
+      ],
+      [
+        "Yes",
+        "Cache hit: lookup finds the key; returns the cached value. No source load or store runs."
+      ],
+      [
+        "No",
+        "Cache miss: loads value from source, stores it in cache, then returns it."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.2826,
+    "repeat_ms": 0.0017,
+    "svg_us": 35.96
+  },
+  {
+    "term": "short-circuit AND",
+    "excerpt": "When evaluating A && B, the program first evaluates A. If A is false, it returns false without evaluating B. If A is true, it evaluates B and returns its result.",
+    "want": "BRANCH",
+    "check": "evaluate A, false skips B, true evaluates B",
+    "kind": "BRANCH",
+    "items": [
+      [
+        "Check",
+        "Is A true?"
+      ],
+      [
+        "Yes",
+        "Evaluate B and return its Boolean value."
+      ],
+      [
+        "No",
+        "Skip B and return false."
+      ]
+    ],
+    "model": "local-boolean",
+    "seconds": 0.0001,
+    "repeat_ms": 0.0013,
+    "svg_us": 19.21
+  },
+  {
+    "term": "checksum",
+    "excerpt": "The sender appends a checksum so the receiver can detect accidental corruption in the file.",
+    "want": "TEXT",
+    "check": "computed check value for accidental changes",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "A checksum is extra data the sender appends so the receiver can detect accidental corruption in the file."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.8756,
+    "repeat_ms": 0.0015
+  },
+  {
+    "term": "amplitude versus frequency",
+    "excerpt": "Amplitude describes how large the oscillation is. Frequency describes how many cycles occur each second.",
+    "want": "COMPARE",
+    "check": "size of oscillation versus cycles per second",
+    "kind": "COMPARE",
+    "items": [
+      [
+        "Amplitude",
+        "How large the oscillation is."
+      ],
+      [
+        "Frequency",
+        "How many cycles occur each second."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.2031,
+    "repeat_ms": 0.0035,
+    "svg_us": 63.87
+  },
+  {
+    "term": "conditional tense",
+    "excerpt": "The teacher described the use of would in the sentence I would go if I had time as an example of the conditional tense.",
+    "want": "TEXT",
+    "check": "conditional action depends on a condition",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "Conditional tense: verb form like “would go” in “I would go if I had time,” used for a hypothetical or dependent action."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.5812,
+    "repeat_ms": 0.003
+  },
+  {
+    "term": "bank",
+    "excerpt": "I was on my way to the bank.",
+    "want": "TEXT",
+    "check": "unclear",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "Unclear: \"bank\" could mean a financial institution or a riverbank; the excerpt alone does not disambiguate."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.7523,
+    "repeat_ms": 0.002
+  },
+  {
+    "term": "bank",
+    "excerpt": "I deposited my paycheck at the bank.",
+    "want": "TEXT",
+    "check": "financial institution",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "Here “bank” means a financial institution where you deposit money, not a riverbank. The paycheck deposit confirms this meaning."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.0238,
+    "repeat_ms": 0.0011
+  },
+  {
+    "term": "pitch",
+    "excerpt": "The pitch surprised everyone.",
+    "want": "TEXT",
+    "check": "unclear",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "Unclear: “pitch” could mean a thrown ball, a sound’s highness/lowness, a sales talk, or a field; the excerpt does not say which."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.1297,
+    "repeat_ms": 0.0022
+  },
+  {
+    "term": "pitch",
+    "excerpt": "The pitch rose as the singer reached a higher note.",
+    "want": "TEXT",
+    "check": "high or low sound",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "Pitch is how high or low a sound is; here it rose as the singer reached a higher note."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.1751,
+    "repeat_ms": 0.0013
+  },
+  {
+    "term": "cell",
+    "excerpt": "She examined the cell carefully.",
+    "want": "TEXT",
+    "check": "unclear",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "“Cell” is unclear here: it could mean a biological cell, a prison cell, or a spreadsheet cell. The excerpt does not disambiguate it."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.5344,
+    "repeat_ms": 0.0021
+  },
+  {
+    "term": "cell",
+    "excerpt": "The spreadsheet cell displays the total from column C.",
+    "want": "TEXT",
+    "check": "spreadsheet",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "A cell is one box in a spreadsheet; here it shows the total of column C."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.8759,
+    "repeat_ms": 0.0006
+  },
+  {
+    "term": "spring",
+    "excerpt": "We were delighted by the spring.",
+    "want": "TEXT",
+    "check": "unclear",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "Unclear: \"spring\" could mean the season, a water source, a coil, or a jump; the excerpt does not disambiguate which."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.5891,
+    "repeat_ms": 0.0023
+  },
+  {
+    "term": "spring",
+    "excerpt": "The compressed spring pushed the toy upwards.",
+    "want": "TEXT",
+    "check": "elastic energy",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "A spring is a coiled object that stores energy when compressed or stretched; here, the compressed spring pushed the toy upward."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.6367,
+    "repeat_ms": 0.0024
+  },
+  {
+    "term": "short-circuit OR",
+    "excerpt": "When evaluating ready || refresh() with Boolean values, when does refresh run?",
+    "want": "BRANCH",
+    "check": "ready true skips refresh, false returns refresh result",
+    "kind": "BRANCH",
+    "items": [
+      [
+        "Check",
+        "Is ready true?"
+      ],
+      [
+        "Yes",
+        "Skip refresh() and return true."
+      ],
+      [
+        "No",
+        "Evaluate refresh() and return its Boolean value."
+      ]
+    ],
+    "model": "local-boolean",
+    "seconds": 0.0,
+    "repeat_ms": 0.0007,
+    "svg_us": 14.29
+  },
+  {
+    "term": "short-circuit AND",
+    "excerpt": "When does B run for Boolean A && B?",
+    "want": "BRANCH",
+    "check": "false skips, true returns B",
+    "kind": "BRANCH",
+    "items": [
+      [
+        "Check",
+        "Is A true?"
+      ],
+      [
+        "Yes",
+        "Evaluate B and return its Boolean value."
+      ],
+      [
+        "No",
+        "Skip B and return false."
+      ]
+    ],
+    "model": "local-boolean",
+    "seconds": 0.0,
+    "repeat_ms": 0.0011,
+    "svg_us": 28.5
+  },
+  {
+    "term": "mean",
+    "excerpt": "The mean of 3 numbers is 8. After including a fourth the mean is 10. Find the fourth.",
+    "want": "FLOW",
+    "check": "40 - 24 = 16",
+    "kind": "FLOW",
+    "items": [
+      [
+        "Original sum",
+        "3 numbers with mean 8: sum = 3 × 8 = 24."
+      ],
+      [
+        "New sum",
+        "4 numbers with mean 10: sum = 4 × 10 = 40."
+      ],
+      [
+        "Fourth number",
+        "40 − 24 = 16."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.677,
+    "repeat_ms": 0.0028,
+    "svg_us": 44.63
+  },
+  {
+    "term": "mean",
+    "excerpt": "What does mean imply in “That was a mean thing to say”?",
+    "want": "TEXT",
+    "check": "unkind",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "Here “mean” means cruel or unkind: the speaker says the remark was hurtful, not average or stingy."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.2746,
+    "repeat_ms": 0.0019
+  },
+  {
+    "term": "attention",
+    "excerpt": "She paid close attention to the lecture.",
+    "want": "TEXT",
+    "check": "focus",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "Attention here means careful focus: she listened to the lecture closely and with concentration."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.4009,
+    "repeat_ms": 0.0027
+  },
+  {
+    "term": "attention",
+    "excerpt": "For one query the scaled logits are ln(2), 0. Scalar values are 6 and 3. Compute softmax attention.",
+    "want": "FLOW",
+    "check": "weights 2/3 and 1/3, output 5",
+    "kind": "FLOW",
+    "items": [
+      [
+        "Scale logits",
+        "Logits ln(2), 0; scale by 1/√d (d unknown, so keep as given)."
+      ],
+      [
+        "Softmax weights",
+        "exp(ln2)=2, exp(0)=1; sum=3; weights 2/3 and 1/3."
+      ],
+      [
+        "Weighted sum",
+        "(2/3)·6 + (1/3)·3 = 4 + 1 = 5."
+      ],
+      [
+        "Answer",
+        "Attention output = 5."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.9987,
+    "repeat_ms": 0.0023,
+    "svg_us": 52.58
+  },
+  {
+    "term": "probability",
+    "excerpt": "Draw two balls without replacement from a bag of 3 red and 2 blue. What is the chance both are blue?",
+    "want": "FLOW",
+    "check": "2/5 times 1/4 = 1/10",
+    "kind": "FLOW",
+    "items": [
+      [
+        "First draw",
+        "P(blue) = 2/5."
+      ],
+      [
+        "Second draw",
+        "After one blue is removed, 1 blue of 4 balls remains: P(blue) = 1/4."
+      ],
+      [
+        "Multiply",
+        "(2/5)(1/4) = 2/20 = 1/10."
+      ],
+      [
+        "Answer",
+        "Chance both are blue = 1/10 = 10%."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.8015,
+    "repeat_ms": 0.0034,
+    "svg_us": 73.38
+  },
+  {
+    "term": "discounts",
+    "excerpt": "Compare a 20% then 30% discount on 100 points with a single 50% discount.",
+    "want": "COMPARE",
+    "check": "56 vs 50",
+    "kind": "COMPARE",
+    "items": [
+      [
+        "20% then 30%",
+        "100 → 80 → 56 points; total 44% off, so 56 points remain."
+      ],
+      [
+        "Single 50%",
+        "100 → 50 points; 50% off, so 50 points remain. Sequential wins by 6 points."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.9191,
+    "repeat_ms": 0.004,
+    "svg_us": 124.12
+  },
+  {
+    "term": "binary search",
+    "excerpt": "In sorted [0,2,2,4] compare the first index ≥2 and the first index >2. Use zero-based indexing.",
+    "want": "COMPARE",
+    "check": "1 vs 3",
+    "kind": "COMPARE",
+    "items": [
+      [
+        "first index ≥2",
+        "Sorted [0,2,2,4], zero-based: index 1 holds 2, so the first index ≥2 is 1."
+      ],
+      [
+        "first index >2",
+        "Sorted [0,2,2,4], zero-based: indices 0-2 hold 0,2,2; index 3 holds 4, so the first index >2 is 3."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.8789,
+    "repeat_ms": 0.0052,
+    "svg_us": 257.17
+  },
+  {
+    "term": "charge",
+    "excerpt": "They discussed the charge yesterday.",
+    "want": "TEXT",
+    "check": "ambiguous",
+    "kind": "TEXT",
+    "items": [
+      [
+        "",
+        "Unclear: “charge” could mean a fee, an accusation, an electrical charge, or a responsibility; the excerpt does not specify which."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.2766,
+    "repeat_ms": 0.0011
+  },
+  {
+    "term": "exclusive OR",
+    "excerpt": "Compare Boolean XOR and inclusive OR when both inputs are true.",
+    "want": "COMPARE",
+    "check": "false vs true",
+    "kind": "COMPARE",
+    "items": [
+      [
+        "XOR",
+        "Both inputs true: XOR gives false, since exactly one input must be true."
+      ],
+      [
+        "Inclusive OR",
+        "Both inputs true: OR gives true, since at least one input is true."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.7832,
+    "repeat_ms": 0.0034,
+    "svg_us": 81.92
+  },
+  {
+    "term": "average speed",
+    "excerpt": "Travel 60 km at 30 km/h then 60 km at 60 km/h. Find average speed for the whole trip.",
+    "want": "FLOW",
+    "check": "120 km / 3 h = 40 km/h",
+    "kind": "FLOW",
+    "items": [
+      [
+        "Times",
+        "60/30 = 2 h; 60/60 = 1 h. Total time = 3 h."
+      ],
+      [
+        "Distance",
+        "Total distance = 60 + 60 = 120 km."
+      ],
+      [
+        "Divide",
+        "Average speed = 120 km / 3 h = 40 km/h."
+      ],
+      [
+        "Answer",
+        "40 km/h (not the 45 km/h mean of the two speeds)."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.935,
+    "repeat_ms": 0.0032,
+    "svg_us": 77.71
+  },
+  {
+    "term": "eigenspace",
+    "excerpt": "Matrix [[3,0],[0,3]] has eigenvalue 3. How many linearly independent eigenvectors does it have?",
+    "want": "FLOW",
+    "check": "two, both variables free",
+    "kind": "FLOW",
+    "items": [
+      [
+        "Set up",
+        "A−3I = [[0,0],[0,0]]."
+      ],
+      [
+        "Row equations",
+        "Row 1: 0x+0y=0; Row 2: 0x+0y=0. No nonzero row, so x,y are free."
+      ],
+      [
+        "Solve",
+        "Eigenvectors are (x,y) with x,y free; basis (1,0),(0,1)."
+      ],
+      [
+        "Answer",
+        "2 linearly independent eigenvectors."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.5059,
+    "repeat_ms": 0.0035,
+    "svg_us": 92.25
+  },
+  {
+    "term": "conditional independence",
+    "excerpt": "Toss two fair coins independently. Given that the first coin is heads, are the two heads events independent under the condition?",
+    "want": "FLOW",
+    "check": "yes, 1 × 1/2 = 1/2",
+    "kind": "FLOW",
+    "items": [
+      [
+        "Given condition",
+        "Condition C = first coin is heads. P(A|C)=1, P(B|C)=1/2, so product = 1/2."
+      ],
+      [
+        "Joint given C",
+        "P(A∩B|C) = P(both heads | first heads) = 1/2."
+      ],
+      [
+        "Check",
+        "1/2 = 1·(1/2), so yes: the two heads events are conditionally independent given C."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 0.8746,
+    "repeat_ms": 0.0013,
+    "svg_us": 42.58
+  },
+  {
+    "term": "conditional independence",
+    "excerpt": "Two fair independent dice are rolled. Given their sum is 7, are the events first die is 1 and second die is 6 independent?",
+    "want": "FLOW",
+    "check": "no, joint 1/6 vs 1/36",
+    "kind": "FLOW",
+    "items": [
+      [
+        "Condition",
+        "Sum=7: 6 equally likely pairs (1,6),(2,5),(3,4),(4,3),(5,2),(6,1)."
+      ],
+      [
+        "Marginals",
+        "P(first=1|sum=7)=1/6; P(second=6|sum=7)=1/6."
+      ],
+      [
+        "Joint",
+        "P(first=1 and second=6|sum=7)=1/6."
+      ],
+      [
+        "Check",
+        "1/6 ≠ (1/6)(1/6)=1/36, so not independent given sum=7."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.92,
+    "repeat_ms": 0.0041,
+    "svg_us": 136.46
+  },
+  {
+    "term": "Simpson’s paradox",
+    "excerpt": "Compare teams A and B. Easy tasks: A 8/10, B 70/100. Hard: A 50/100, B 4/10. Who wins within groups and overall and why?",
+    "want": "COMPARE",
+    "check": "A within groups B overall 74 vs 58 out of 110 due to mix",
+    "kind": "COMPARE",
+    "items": [
+      [
+        "Within groups",
+        "Easy: A 80% > B 70%. Hard: A 50% > B 40%. A wins both subgroups."
+      ],
+      [
+        "Overall",
+        "A 58/110 = 52.7%; B 74/110 = 67.3%. B wins overall because B's mix is mostly easy tasks (100 vs 10), where rates are higher."
+      ]
+    ],
+    "model": "deepseek-v4p1-flash-1214-ultrafast",
+    "seconds": 1.2224,
+    "repeat_ms": 0.0034,
+    "svg_us": 78.54
+  }
+]

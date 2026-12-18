@@ -1,0 +1,740 @@
+{
+  "model_requested": "auto",
+  "reasoning_effort": "none",
+  "wall_seconds": 2.3926,
+  "p50_seconds": 1.7355,
+  "max_seconds": 2.3907,
+  "ok": 10,
+  "total": 10,
+  "total_prompt_tokens": 9950,
+  "total_completion_tokens": 2468,
+  "total_tokens": 12418,
+  "results": [
+    {
+      "term": "heat pump",
+      "excerpt": "Explain how a heat pump heats a home in winter and cools it in summer by moving heat rather than generating it, using a closed refrigerant cycle (evaporator, compressor, condenser, expansion valve) and a reversing valve.",
+      "expected_kind": "CYCLE",
+      "ok": true,
+      "finish_reason": "stop",
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.7294,
+      "prompt_tokens": 985,
+      "completion_tokens": 268,
+      "total_tokens": 1253,
+      "kind": "CYCLE",
+      "theme": "thermal",
+      "subtitle": "Moves heat instead of making it — one loop, two directions",
+      "items": [
+        {
+          "label": "Evaporator",
+          "body": "Low-pressure refrigerant absorbs heat from outdoor air in winter (or indoor air in summer) and boils into a gas.",
+          "icon": "cold",
+          "stat": "Absorbs ambient heat"
+        },
+        {
+          "label": "Compressor",
+          "body": "Compresses the vapor, raising its temperature and pressure so it is hotter than the space to be heated.",
+          "icon": "motor",
+          "stat": "Raises T and pressure"
+        },
+        {
+          "label": "Condenser",
+          "body": "Hot gas releases heat to the indoor air in winter (or outdoor air in summer) and condenses back to liquid.",
+          "icon": "heat",
+          "stat": "Rejects heat"
+        },
+        {
+          "label": "Expansion Valve",
+          "body": "Throttles the liquid to low pressure, dropping its temperature so it can absorb heat again and close the loop.",
+          "icon": "gear",
+          "stat": "Pressure drop"
+        }
+      ],
+      "modes": [
+        {
+          "name": "Heating",
+          "summary": "Reversing valve sends hot condenser coil indoors; evaporator pulls heat from outdoor air."
+        },
+        {
+          "name": "Cooling",
+          "summary": "Reversing valve swaps coil roles: evaporator indoors absorbs heat, condenser rejects it outside."
+        }
+      ],
+      "gauges": [],
+      "meta": {
+        "theme": "thermal",
+        "subtitle": "Moves heat instead of making it — one loop, two directions",
+        "icons": [
+          "cold",
+          "motor",
+          "heat",
+          "gear"
+        ],
+        "stats": [
+          "Absorbs ambient heat",
+          "Raises T and pressure",
+          "Rejects heat",
+          "Pressure drop"
+        ],
+        "modes": [
+          {
+            "name": "Heating",
+            "summary": "Reversing valve sends hot condenser coil indoors; evaporator pulls heat from outdoor air."
+          },
+          {
+            "name": "Cooling",
+            "summary": "Reversing valve swaps coil roles: evaporator indoors absorbs heat, condenser rejects it outside."
+          }
+        ],
+        "gauges": []
+      }
+    },
+    {
+      "term": "hibernation",
+      "excerpt": "Explain how hibernating mammals survive winter across distinct physiological stages: autumn fat-storage prep, torpor entry, deep torpor with sharp drops in body temperature, heart rate, and metabolism, and spring arousal.",
+      "expected_kind": "STATES",
+      "ok": true,
+      "finish_reason": "stop",
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.7415,
+      "prompt_tokens": 984,
+      "completion_tokens": 273,
+      "total_tokens": 1257,
+      "kind": "STATES",
+      "theme": "bio",
+      "subtitle": "From autumn fat stores to deep torpor and spring arousal",
+      "items": [
+        {
+          "label": "Autumn fat storage",
+          "body": "Mammals overeat to build white fat reserves; brown fat is retained for later heat production during arousal.",
+          "icon": "drop",
+          "stat": "Fat stores peak"
+        },
+        {
+          "label": "Torpor entry",
+          "body": "Metabolic rate and heart rate begin falling as the animal cools toward ambient temperature, conserving energy.",
+          "icon": "cold",
+          "stat": "Cooling begins"
+        },
+        {
+          "label": "Deep torpor",
+          "body": "Body temperature, heart rate, and metabolism drop sharply; breathing slows and the animal stays dormant for days to weeks.",
+          "icon": "heart",
+          "stat": "37°C → ~4°C"
+        },
+        {
+          "label": "Spring arousal",
+          "body": "Brown fat burns to rewarm the body; heart rate and metabolism climb back to normal as the animal wakes.",
+          "icon": "heat",
+          "stat": "Rewarming spike"
+        }
+      ],
+      "modes": [],
+      "gauges": [
+        {
+          "label": "Body Temp",
+          "unit": "°C",
+          "values": [
+            85,
+            55,
+            8,
+            80
+          ]
+        },
+        {
+          "label": "Heart Rate",
+          "unit": "bpm",
+          "values": [
+            80,
+            45,
+            5,
+            75
+          ]
+        },
+        {
+          "label": "Metabolism",
+          "unit": "%",
+          "values": [
+            90,
+            50,
+            5,
+            85
+          ]
+        }
+      ],
+      "meta": {
+        "theme": "bio",
+        "subtitle": "From autumn fat stores to deep torpor and spring arousal",
+        "icons": [
+          "drop",
+          "cold",
+          "heart",
+          "heat"
+        ],
+        "stats": [
+          "Fat stores peak",
+          "Cooling begins",
+          "37°C → ~4°C",
+          "Rewarming spike"
+        ],
+        "modes": [],
+        "gauges": [
+          {
+            "label": "Body Temp",
+            "unit": "°C",
+            "values": [
+              85,
+              55,
+              8,
+              80
+            ]
+          },
+          {
+            "label": "Heart Rate",
+            "unit": "bpm",
+            "values": [
+              80,
+              45,
+              5,
+              75
+            ]
+          },
+          {
+            "label": "Metabolism",
+            "unit": "%",
+            "values": [
+              90,
+              50,
+              5,
+              85
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "term": "garbage disposal",
+      "excerpt": "Explain how an under-sink garbage disposal grinds food waste safely without sharp blades or knives: food enters past the rubber splash guard onto a spinning flywheel with blunt swivel impellers, centrifugal force flings scraps against a stationary toothed shredder ring, and cold water flushes fine particles down the drain.",
+      "expected_kind": "MECHANISM",
+      "ok": true,
+      "finish_reason": "stop",
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 0.9738,
+      "prompt_tokens": 1004,
+      "completion_tokens": 297,
+      "total_tokens": 1301,
+      "kind": "MECHANISM",
+      "theme": "mechanical",
+      "subtitle": "Blunt impellers and a toothed ring shred waste—no sharp blades needed",
+      "items": [
+        {
+          "label": "Splash guard entry",
+          "body": "Food scraps drop through the rubber splash guard into the grinding chamber, which keeps debris and water contained while the motor is off.",
+          "icon": "shield",
+          "stat": "Rubber flap seal"
+        },
+        {
+          "label": "Spinning flywheel",
+          "body": "A high-speed motor turns a flat flywheel fitted with blunt swivel impellers—no sharp blades or knives anywhere in the chamber.",
+          "icon": "motor",
+          "stat": "No sharp blades"
+        },
+        {
+          "label": "Centrifugal fling",
+          "body": "Centrifugal force throws scraps outward against a stationary toothed shredder ring, where repeated impacts shear them into fine particles.",
+          "icon": "gear",
+          "stat": "~1,500–2,000 rpm"
+        },
+        {
+          "label": "Cold water flush",
+          "body": "Running cold water carries the shredded particles out through the drain trap, keeping the chamber cool and clearing residue.",
+          "icon": "drop",
+          "stat": "Cold water flush"
+        }
+      ],
+      "modes": [
+        {
+          "name": "Motor On",
+          "summary": "Flywheel spins, impellers fling waste into the shredder ring while water flushes particles away."
+        },
+        {
+          "name": "Cutaway View",
+          "summary": "Reveals the blunt swivel impellers, stationary toothed ring, and splash guard inside the chamber."
+        }
+      ],
+      "gauges": [],
+      "meta": {
+        "theme": "mechanical",
+        "subtitle": "Blunt impellers and a toothed ring shred waste—no sharp blades needed",
+        "icons": [
+          "shield",
+          "motor",
+          "gear",
+          "drop"
+        ],
+        "stats": [
+          "Rubber flap seal",
+          "No sharp blades",
+          "~1,500–2,000 rpm",
+          "Cold water flush"
+        ],
+        "modes": [
+          {
+            "name": "Motor On",
+            "summary": "Flywheel spins, impellers fling waste into the shredder ring while water flushes particles away."
+          },
+          {
+            "name": "Cutaway View",
+            "summary": "Reveals the blunt swivel impellers, stationary toothed ring, and splash guard inside the chamber."
+          }
+        ],
+        "gauges": []
+      }
+    },
+    {
+      "term": "active noise cancellation",
+      "excerpt": "Explain how active noise-cancelling headphones reduce steady background noise: external microphones sample ambient sound, a DSP chip generates a 180-degree phase-inverted anti-noise wave, and speakers combine it with the noise so destructive interference cancels the hum.",
+      "expected_kind": "FLOW",
+      "ok": true,
+      "finish_reason": "stop",
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.438,
+      "prompt_tokens": 991,
+      "completion_tokens": 243,
+      "total_tokens": 1234,
+      "kind": "MECHANISM",
+      "theme": "wave",
+      "subtitle": "Anti-noise waves cancel steady hum by destructive interference",
+      "items": [
+        {
+          "label": "Ambient sampling",
+          "body": "External microphones capture the incoming sound wave, measuring its amplitude and phase in real time.",
+          "icon": "wave",
+          "stat": "Mic picks up hum"
+        },
+        {
+          "label": "DSP inversion",
+          "body": "A DSP chip processes the sampled signal and generates an anti-noise wave shifted 180° in phase.",
+          "icon": "chip",
+          "stat": "180° phase shift"
+        },
+        {
+          "label": "Speaker output",
+          "body": "Headphone speakers play the anti-noise alongside the noise, so the two waves overlap in the ear.",
+          "icon": "wave",
+          "stat": "Waves combine"
+        },
+        {
+          "label": "Destructive interference",
+          "body": "Opposite-phase peaks and troughs cancel, reducing steady low-frequency hum while voices remain.",
+          "icon": "shield",
+          "stat": "Hum cancelled"
+        }
+      ],
+      "modes": [
+        {
+          "name": "ANC On",
+          "summary": "Anti-noise wave active; steady low-frequency hum is cancelled by destructive interference."
+        },
+        {
+          "name": "ANC Off",
+          "summary": "Anti-noise disabled; ambient sound reaches the ear unaltered for full awareness."
+        }
+      ],
+      "gauges": [],
+      "meta": {
+        "theme": "wave",
+        "subtitle": "Anti-noise waves cancel steady hum by destructive interference",
+        "icons": [
+          "wave",
+          "chip",
+          "wave",
+          "shield"
+        ],
+        "stats": [
+          "Mic picks up hum",
+          "180° phase shift",
+          "Waves combine",
+          "Hum cancelled"
+        ],
+        "modes": [
+          {
+            "name": "ANC On",
+            "summary": "Anti-noise wave active; steady low-frequency hum is cancelled by destructive interference."
+          },
+          {
+            "name": "ANC Off",
+            "summary": "Anti-noise disabled; ambient sound reaches the ear unaltered for full awareness."
+          }
+        ],
+        "gauges": []
+      }
+    },
+    {
+      "term": "induction stove",
+      "excerpt": "Explain how an induction cooktop boils water rapidly while the ceramic glass stays relatively cool: alternating current in a copper coil creates an oscillating magnetic field that induces swirling eddy currents inside a ferromagnetic iron or steel pan, heating the pan directly through electrical resistance.",
+      "expected_kind": "MECHANISM",
+      "ok": true,
+      "finish_reason": "stop",
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 2.0448,
+      "prompt_tokens": 993,
+      "completion_tokens": 242,
+      "total_tokens": 1235,
+      "kind": "MECHANISM",
+      "theme": "electro",
+      "subtitle": "Eddy currents heat the pan, not the glass",
+      "items": [
+        {
+          "label": "AC in copper coil",
+          "body": "A high-frequency alternating current (typically 20–40 kHz) flows through a copper coil beneath the ceramic glass, creating a rapidly oscillating magnetic field.",
+          "icon": "bolt",
+          "stat": "20–40 kHz AC"
+        },
+        {
+          "label": "Oscillating field",
+          "body": "The coil's magnetic field passes through the non-magnetic ceramic glass with little absorption, so the glass itself stays relatively cool.",
+          "icon": "wave",
+          "stat": "Glass stays cool"
+        },
+        {
+          "label": "Eddy currents in pan",
+          "body": "The field induces swirling eddy currents in the ferromagnetic iron or steel pan base; electrical resistance converts them to heat directly in the metal.",
+          "icon": "heat",
+          "stat": "Heats pan directly"
+        },
+        {
+          "label": "Water boils fast",
+          "body": "Because heat is generated in the pan itself rather than transferred through the glass, water heats and boils rapidly with little wasted energy.",
+          "icon": "drop",
+          "stat": "~85–90% efficient"
+        }
+      ],
+      "modes": [],
+      "gauges": [],
+      "meta": {
+        "theme": "electro",
+        "subtitle": "Eddy currents heat the pan, not the glass",
+        "icons": [
+          "bolt",
+          "wave",
+          "heat",
+          "drop"
+        ],
+        "stats": [
+          "20–40 kHz AC",
+          "Glass stays cool",
+          "Heats pan directly",
+          "~85–90% efficient"
+        ],
+        "modes": [],
+        "gauges": []
+      }
+    },
+    {
+      "term": "mRNA vaccine",
+      "excerpt": "Explain how an mRNA vaccine trains the immune system: a lipid nanoparticle delivers fragile mRNA into cells, ribosomes read the genetic instructions to build harmless viral spike proteins, immune cells recognize the spike to form antibodies and memory cells, and cellular enzymes quickly break down the mRNA.",
+      "expected_kind": "FLOW",
+      "ok": true,
+      "finish_reason": "stop",
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 2.2896,
+      "prompt_tokens": 994,
+      "completion_tokens": 204,
+      "total_tokens": 1198,
+      "kind": "FLOW",
+      "theme": "bio",
+      "subtitle": "Lipid-wrapped mRNA teaches cells to show a harmless spike, then vanishes",
+      "items": [
+        {
+          "label": "Lipid nanoparticle",
+          "body": "A fatty bubble protects fragile mRNA and fuses with cells to release the instructions inside.",
+          "icon": "shield",
+          "stat": "Protects fragile mRNA"
+        },
+        {
+          "label": "Ribosome reads mRNA",
+          "body": "Cell ribosomes translate the mRNA into harmless viral spike proteins, which are displayed on the cell surface.",
+          "icon": "chip",
+          "stat": "Spike protein built"
+        },
+        {
+          "label": "Immune recognition",
+          "body": "Immune cells spot the spike, triggering antibody production and forming long-lived memory cells.",
+          "icon": "heart",
+          "stat": "Antibodies + memory"
+        },
+        {
+          "label": "mRNA breakdown",
+          "body": "Cellular enzymes quickly degrade the mRNA, so the instructions are transient and never enter the genome.",
+          "icon": "clock",
+          "stat": "Rapidly degraded"
+        }
+      ],
+      "modes": [],
+      "gauges": [],
+      "meta": {
+        "theme": "bio",
+        "subtitle": "Lipid-wrapped mRNA teaches cells to show a harmless spike, then vanishes",
+        "icons": [
+          "shield",
+          "chip",
+          "heart",
+          "clock"
+        ],
+        "stats": [
+          "Protects fragile mRNA",
+          "Spike protein built",
+          "Antibodies + memory",
+          "Rapidly degraded"
+        ],
+        "modes": [],
+        "gauges": []
+      }
+    },
+    {
+      "term": "MRI scanner",
+      "excerpt": "Explain how an MRI scanner produces detailed soft-tissue images without ionizing radiation: a strong superconducting magnet aligns hydrogen protons in body water, a radiofrequency pulse tips them out of alignment, relaxing protons emit tissue-specific radio signals, and receiver coils reconstruct cross-sectional images.",
+      "expected_kind": "FLOW",
+      "ok": true,
+      "finish_reason": "stop",
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.4433,
+      "prompt_tokens": 993,
+      "completion_tokens": 241,
+      "total_tokens": 1234,
+      "kind": "MECHANISM",
+      "theme": "wave",
+      "subtitle": "Superconducting magnet, RF pulse, and relaxing protons map soft tissue",
+      "items": [
+        {
+          "label": "Superconducting magnet",
+          "body": "A strong, steady magnetic field (typically 1.5–3 T) aligns the magnetic moments of hydrogen protons in body water along the field axis.",
+          "icon": "shield",
+          "stat": "1.5–3 T field"
+        },
+        {
+          "label": "RF pulse tips protons",
+          "body": "A radiofrequency pulse at the Larmor frequency tips proton magnetization out of alignment; no ionizing radiation is used at any stage.",
+          "icon": "wave",
+          "stat": "No X-rays"
+        },
+        {
+          "label": "Relaxation emits signal",
+          "body": "Protons relax back to alignment, emitting radio signals whose T1 and T2 timing differs by tissue, giving soft-tissue contrast.",
+          "icon": "spark",
+          "stat": "T1 / T2 contrast"
+        },
+        {
+          "label": "Coil reconstruction",
+          "body": "Receiver coils detect the emitted signals; gradients encode position and a computer reconstructs cross-sectional images.",
+          "icon": "chip",
+          "stat": "Cross-sectional slices"
+        }
+      ],
+      "modes": [],
+      "gauges": [],
+      "meta": {
+        "theme": "wave",
+        "subtitle": "Superconducting magnet, RF pulse, and relaxing protons map soft tissue",
+        "icons": [
+          "shield",
+          "wave",
+          "spark",
+          "chip"
+        ],
+        "stats": [
+          "1.5–3 T field",
+          "No X-rays",
+          "T1 / T2 contrast",
+          "Cross-sectional slices"
+        ],
+        "modes": [],
+        "gauges": []
+      }
+    },
+    {
+      "term": "tidal locking",
+      "excerpt": "Explain why the same side of the Moon always faces Earth: Earth's gravity raises two tidal bulges on the Moon, faster early lunar rotation carried those bulges slightly ahead of the Earth-Moon line, and Earth's gravitational torque slowed the Moon's spin until its rotation period matched its orbital period.",
+      "expected_kind": "FLOW",
+      "ok": true,
+      "finish_reason": "stop",
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 2.3907,
+      "prompt_tokens": 1001,
+      "completion_tokens": 240,
+      "total_tokens": 1241,
+      "kind": "FLOW",
+      "theme": "wave",
+      "subtitle": "Earth's gravity brakes the Moon's spin until one face always points home",
+      "items": [
+        {
+          "label": "Tidal bulges raised",
+          "body": "Earth's gravity pulls harder on the Moon's near side than its far side, stretching the Moon into two tidal bulges along the Earth-Moon line.",
+          "icon": "wave",
+          "stat": "Two bulges"
+        },
+        {
+          "label": "Bulges lead the line",
+          "body": "The Moon's faster early rotation carried the bulges slightly ahead of the Earth-Moon line, so they were no longer aligned with Earth.",
+          "icon": "motor",
+          "stat": "Spin ahead of orbit"
+        },
+        {
+          "label": "Gravitational torque",
+          "body": "Earth pulled back on the offset bulges, applying a torque that opposed the Moon's spin and steadily drained its rotational energy.",
+          "icon": "gear",
+          "stat": "Spin slows"
+        },
+        {
+          "label": "Spin-orbit lock",
+          "body": "The spin slowed until the rotation period matched the orbital period, so the same hemisphere always faces Earth.",
+          "icon": "clock",
+          "stat": "27.3 d = 27.3 d"
+        }
+      ],
+      "modes": [],
+      "gauges": [],
+      "meta": {
+        "theme": "wave",
+        "subtitle": "Earth's gravity brakes the Moon's spin until one face always points home",
+        "icons": [
+          "wave",
+          "motor",
+          "gear",
+          "clock"
+        ],
+        "stats": [
+          "Two bulges",
+          "Spin ahead of orbit",
+          "Spin slows",
+          "27.3 d = 27.3 d"
+        ],
+        "modes": [],
+        "gauges": []
+      }
+    },
+    {
+      "term": "sourdough fermentation",
+      "excerpt": "Explain how wild sourdough starter transforms flour and water into tangy, airy bread: wild yeast and lactic acid bacteria feed on flour sugars, yeast releases carbon dioxide trapped by gluten to leaven the dough, lactobacilli produce organic acids for tangy flavor and preservation, and baking sets the open crumb.",
+      "expected_kind": "FLOW",
+      "ok": true,
+      "finish_reason": "stop",
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 1.693,
+      "prompt_tokens": 1006,
+      "completion_tokens": 238,
+      "total_tokens": 1244,
+      "kind": "FLOW",
+      "theme": "bio",
+      "subtitle": "Wild yeast and lactobacilli turn flour and water into tangy, airy bread",
+      "items": [
+        {
+          "label": "Wild microbes feed",
+          "body": "Wild yeast and lactic acid bacteria in the starter metabolize flour sugars, multiplying and producing gas and acids.",
+          "icon": "spark",
+          "stat": "Flour + water + time"
+        },
+        {
+          "label": "Yeast releases CO₂",
+          "body": "Yeast fermentation gives off carbon dioxide; the stretchy gluten network traps the gas as bubbles, leavening the dough.",
+          "icon": "wave",
+          "stat": "CO₂ trapped in gluten"
+        },
+        {
+          "label": "Lactobacilli acidify",
+          "body": "Lactic acid bacteria produce organic acids, lowering pH for the tangy flavor and helping preserve the loaf.",
+          "icon": "drop",
+          "stat": "Lower pH, tangy flavor"
+        },
+        {
+          "label": "Baking sets crumb",
+          "body": "Oven heat expands the trapped gas, then sets the gluten and starch into an open, airy crumb and browned crust.",
+          "icon": "heat",
+          "stat": "Gas expands, crumb sets"
+        }
+      ],
+      "modes": [],
+      "gauges": [],
+      "meta": {
+        "theme": "bio",
+        "subtitle": "Wild yeast and lactobacilli turn flour and water into tangy, airy bread",
+        "icons": [
+          "spark",
+          "wave",
+          "drop",
+          "heat"
+        ],
+        "stats": [
+          "Flour + water + time",
+          "CO₂ trapped in gluten",
+          "Lower pH, tangy flavor",
+          "Gas expands, crumb sets"
+        ],
+        "modes": [],
+        "gauges": []
+      }
+    },
+    {
+      "term": "electric guitar pickup",
+      "excerpt": "Explain how a magnetic electric guitar pickup converts a plucked steel string into an audio signal: permanent magnets magnetize pole pieces and the ferromagnetic string, string vibration disturbs the magnetic field, and thousands of fine copper coil turns induce a tiny AC voltage via electromagnetic induction sent to the amplifier.",
+      "expected_kind": "MECHANISM",
+      "ok": true,
+      "finish_reason": "stop",
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "seconds": 2.2132,
+      "prompt_tokens": 999,
+      "completion_tokens": 222,
+      "total_tokens": 1221,
+      "kind": "MECHANISM",
+      "theme": "electro",
+      "subtitle": "Vibrating steel string disturbs a magnetic field to induce audio AC",
+      "items": [
+        {
+          "label": "Permanent magnets",
+          "body": "Permanent magnets magnetize the steel pole pieces, which in turn magnetize the ferromagnetic string above them.",
+          "icon": "shield",
+          "stat": "Static field"
+        },
+        {
+          "label": "String vibration",
+          "body": "Plucking the string makes it oscillate, moving it closer to and farther from the pole pieces and disturbing the magnetic field.",
+          "icon": "wave",
+          "stat": "Field disturbance"
+        },
+        {
+          "label": "Copper coil",
+          "body": "Thousands of fine copper wire turns surround the pole pieces; the changing flux through them induces a tiny AC voltage by electromagnetic induction.",
+          "icon": "bolt",
+          "stat": "~5,000 turns"
+        },
+        {
+          "label": "To amplifier",
+          "body": "The millivolt-level AC signal travels down the cable to the amplifier, where it is boosted and shaped into audible sound.",
+          "icon": "wave",
+          "stat": "Millivolt AC"
+        }
+      ],
+      "modes": [],
+      "gauges": [],
+      "meta": {
+        "theme": "electro",
+        "subtitle": "Vibrating steel string disturbs a magnetic field to induce audio AC",
+        "icons": [
+          "shield",
+          "wave",
+          "bolt",
+          "wave"
+        ],
+        "stats": [
+          "Static field",
+          "Field disturbance",
+          "~5,000 turns",
+          "Millivolt AC"
+        ],
+        "modes": [],
+        "gauges": []
+      }
+    }
+  ]
+}

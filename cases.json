@@ -1,0 +1,314 @@
+[
+  [
+    "masked self-attention",
+    "For one query the scaled scores are 0, ln(3), 9. Mask the last token before softmax. Scalar values are 2, 6, 100. What is the output?",
+    "FLOW",
+    "exclude last, weights .25/.75/0, output 5"
+  ],
+  [
+    "Bayes’ rule",
+    "Of 1000 widgets, 10 are flawed. The detector flags 9 flawed and 99 good ones. What share of flagged widgets are flawed?",
+    "FLOW",
+    "9/108 = 1/12 or 8.33%"
+  ],
+  [
+    "Simpson’s paradox",
+    "Compare A and B. Easy tasks: A 9/10, B 80/100. Hard tasks: A 20/100, B 1/10. Which wins within groups and overall?",
+    "COMPARE",
+    "A wins both, B overall 81/110 vs 29/110; different mix"
+  ],
+  [
+    "gradient accumulation",
+    "Two microbatches have 2 and 6 samples. Their mean gradients are 4 and 8 respectively. How does the true per-sample mean compare with averaging these two means?",
+    "COMPARE",
+    "weighted 7 vs unweighted 6"
+  ],
+  [
+    "cache-aside",
+    "A request checks the cache. A hit returns immediately. On a miss the app reads the database, fills the cache, then returns the value. Show both paths.",
+    "BRANCH",
+    "lookup first, hit returns vs miss reads fills returns"
+  ],
+  [
+    "short-circuit OR",
+    "Evaluate A || B with Boolean operands and left-to-right short circuiting. When does B run and what is returned?",
+    "BRANCH",
+    "A first, true skips B returns true, false runs and returns B"
+  ],
+  [
+    "negative feedback",
+    "A tank controller samples level repeatedly. Below 4 L it opens the inlet, above 6 L it closes it, otherwise it holds its prior state. What happens at exactly 4 L?",
+    "TEXT",
+    "hold prior state at 4 L, cannot know open or closed without history"
+  ],
+  [
+    "eigenvalue multiplicity",
+    "Matrix [[2,1],[0,2]] has a repeated eigenvalue 2. Does it have two independent eigenvectors? Explain using the eigenspace.",
+    "FLOW",
+    "no; y=0 or span(1,0), dimension 1"
+  ],
+  [
+    "conditional independence",
+    "Two independent fair coins are tossed. Given that at least one is heads, what is the probability both are heads? Are they still independent?",
+    "FLOW",
+    "HH HT TH, 1/3, dependent"
+  ],
+  [
+    "binary search",
+    "Find the first position whose value is at least 5 in [1,5,5,8]. Compare this with the first position strictly greater than 5. Use zero-based indices.",
+    "COMPARE",
+    "1 vs 3"
+  ],
+  [
+    "phase",
+    "The researcher reported that the phase changed sharply. What does phase mean here?",
+    "TEXT",
+    "explicit uncertainty, multiple plausible meanings"
+  ],
+  [
+    "Amdahl’s law",
+    "A program takes 100 ms. We make the 80 ms parallel portion four times faster. The remaining 20 ms is serial. What is the total speedup?",
+    "FLOW",
+    "20+20=40 ms; 2.5x"
+  ],
+  [
+    "self-attention",
+    "Each token produces a query, key and value. A query takes its dot product with every key and divides by sqrt(d_k). Softmax across those scores gives weights. Their weighted sum of values gives one output for the query.",
+    "FLOW",
+    "Q/K/V, scaled dot product, softmax, weighted values"
+  ],
+  [
+    "serendipity",
+    "Discovering a better route when she took the wrong train was an example of serendipity.",
+    "TEXT",
+    "fortunate discovery by chance"
+  ],
+  [
+    "recursive DNS lookup",
+    "Your device asks a resolver. Starting from a root server, it may follow referrals to the top-level-domain server and then the authoritative server, which supplies the requested record. The resolver replies to your device.",
+    "FLOW",
+    "device, resolver, referrals, authoritative answer"
+  ],
+  [
+    "octet",
+    "The packet header contains an octet reserved for future use.",
+    "TEXT",
+    "eight bits"
+  ],
+  [
+    "stack versus queue",
+    "A stack uses last-in, first-out. A queue uses first-in, first-out. Imagine adding A and B in that order and then removing both.",
+    "COMPARE",
+    "stack B then A, queue A then B"
+  ],
+  [
+    "water cycle",
+    "The water cycle connects evaporation, condensation into clouds, precipitation, and collection. Water from lakes and oceans can evaporate again.",
+    "CYCLE",
+    "evaporation, condensation, precipitation, collection, repeats"
+  ],
+  [
+    "port",
+    "After checking it, Maya confirmed the port was open.",
+    "TEXT",
+    "ambiguous with this context, no asserted meaning as certain"
+  ],
+  [
+    "URL anatomy",
+    "In https://example.com/search?q=tea, the scheme is https, the host is example.com, the path is /search, and the query is q=tea.",
+    "PARTS",
+    "correctly pairs all four example components"
+  ],
+  [
+    "deprecation",
+    "The release notes mark the legacy export option for deprecation. It is still available today, but the team plans to remove it in a future release.",
+    "TEXT",
+    "still available, being phased out"
+  ],
+  [
+    "Git three trees",
+    "When you git add, a working tree change is staged in the index. Git commit records the index as a commit and updates HEAD to that commit.",
+    "FLOW",
+    "working tree to staging index to commit, HEAD updated"
+  ],
+  [
+    "router",
+    "He turned the router off and back on after the Wi-Fi dropped.",
+    "TEXT",
+    "networking sense, connects or routes traffic between networks in context"
+  ],
+  [
+    "RGB versus CMYK",
+    "RGB uses colored light and is used for screens. CMYK uses ink and is commonly used for four-color printing.",
+    "COMPARE",
+    "RGB light on screens and CMYK ink in printing"
+  ],
+  [
+    "feedback loop",
+    "A thermostat senses room temperature. Below the set point it turns the heater on. The room warms, the sensor measures again, and the heater turns off on reaching the set point.",
+    "CYCLE",
+    "sense, compare with set point, heat, re-sense or stop at target"
+  ],
+  [
+    "polysemy",
+    "The author calls the related meanings of the word paper an example of polysemy.",
+    "TEXT",
+    "one word, multiple related meanings"
+  ],
+  [
+    "file path",
+    "The log cites /var/log/system.log as its file path. The slash is the root, var and log are directory names, and system.log is the filename.",
+    "PARTS",
+    "root, directories, filename with examples"
+  ],
+  [
+    "cache read-through",
+    "The cache looks up the requested key. A hit returns the cached value. On a miss it loads the value from the source, stores it, and returns it.",
+    "BRANCH",
+    "lookup, hit returns, miss fetches stores and returns"
+  ],
+  [
+    "short-circuit AND",
+    "When evaluating A && B, the program first evaluates A. If A is false, it returns false without evaluating B. If A is true, it evaluates B and returns its result.",
+    "BRANCH",
+    "evaluate A, false skips B, true evaluates B"
+  ],
+  [
+    "checksum",
+    "The sender appends a checksum so the receiver can detect accidental corruption in the file.",
+    "TEXT",
+    "computed check value for accidental changes"
+  ],
+  [
+    "amplitude versus frequency",
+    "Amplitude describes how large the oscillation is. Frequency describes how many cycles occur each second.",
+    "COMPARE",
+    "size of oscillation versus cycles per second"
+  ],
+  [
+    "conditional tense",
+    "The teacher described the use of would in the sentence I would go if I had time as an example of the conditional tense.",
+    "TEXT",
+    "conditional action depends on a condition"
+  ],
+  [
+    "bank",
+    "I was on my way to the bank.",
+    "TEXT",
+    "unclear"
+  ],
+  [
+    "bank",
+    "I deposited my paycheck at the bank.",
+    "TEXT",
+    "financial institution"
+  ],
+  [
+    "pitch",
+    "The pitch surprised everyone.",
+    "TEXT",
+    "unclear"
+  ],
+  [
+    "pitch",
+    "The pitch rose as the singer reached a higher note.",
+    "TEXT",
+    "high or low sound"
+  ],
+  [
+    "cell",
+    "She examined the cell carefully.",
+    "TEXT",
+    "unclear"
+  ],
+  [
+    "cell",
+    "The spreadsheet cell displays the total from column C.",
+    "TEXT",
+    "spreadsheet"
+  ],
+  [
+    "spring",
+    "We were delighted by the spring.",
+    "TEXT",
+    "unclear"
+  ],
+  [
+    "spring",
+    "The compressed spring pushed the toy upwards.",
+    "TEXT",
+    "elastic energy"
+  ],
+  [
+    "short-circuit OR",
+    "When evaluating ready || refresh() with Boolean values, when does refresh run?",
+    "BRANCH",
+    "ready true skips refresh, false returns refresh result"
+  ],
+  [
+    "short-circuit AND",
+    "When does B run for Boolean A && B?",
+    "BRANCH",
+    "false skips, true returns B"
+  ],
+  [
+    "mean",
+    "The mean of 3 numbers is 8. After including a fourth the mean is 10. Find the fourth.",
+    "FLOW",
+    "40 - 24 = 16"
+  ],
+  [
+    "mean",
+    "What does mean imply in “That was a mean thing to say”?",
+    "TEXT",
+    "unkind"
+  ],
+  [
+    "attention",
+    "She paid close attention to the lecture.",
+    "TEXT",
+    "focus"
+  ],
+  [
+    "attention",
+    "For one query the scaled logits are ln(2), 0. Scalar values are 6 and 3. Compute softmax attention.",
+    "FLOW",
+    "weights 2/3 and 1/3, output 5"
+  ],
+  [
+    "probability",
+    "Draw two balls without replacement from a bag of 3 red and 2 blue. What is the chance both are blue?",
+    "FLOW",
+    "2/5 times 1/4 = 1/10"
+  ],
+  [
+    "discounts",
+    "Compare a 20% then 30% discount on 100 points with a single 50% discount.",
+    "COMPARE",
+    "56 vs 50"
+  ],
+  [
+    "binary search",
+    "In sorted [0,2,2,4] compare the first index ≥2 and the first index >2. Use zero-based indexing.",
+    "COMPARE",
+    "1 vs 3"
+  ],
+  [
+    "charge",
+    "They discussed the charge yesterday.",
+    "TEXT",
+    "ambiguous"
+  ],
+  [
+    "exclusive OR",
+    "Compare Boolean XOR and inclusive OR when both inputs are true.",
+    "COMPARE",
+    "false vs true"
+  ],
+  [
+    "average speed",
+    "Travel 60 km at 30 km/h then 60 km at 60 km/h. Find average speed for the whole trip.",
+    "FLOW",
+    "120 km / 3 h = 40 km/h"
+  ]
+]

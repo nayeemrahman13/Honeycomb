@@ -1,0 +1,26 @@
+[
+  [
+    "eigenspace",
+    "Matrix [[3,0],[0,3]] has eigenvalue 3. How many linearly independent eigenvectors does it have?",
+    "FLOW",
+    "two, both variables free"
+  ],
+  [
+    "conditional independence",
+    "Toss two fair coins independently. Given that the first coin is heads, are the two heads events independent under the condition?",
+    "FLOW",
+    "yes, 1 × 1/2 = 1/2"
+  ],
+  [
+    "conditional independence",
+    "Two fair independent dice are rolled. Given their sum is 7, are the events first die is 1 and second die is 6 independent?",
+    "FLOW",
+    "no, joint 1/6 vs 1/36"
+  ],
+  [
+    "Simpson’s paradox",
+    "Compare teams A and B. Easy tasks: A 8/10, B 70/100. Hard: A 50/100, B 4/10. Who wins within groups and overall and why?",
+    "COMPARE",
+    "A within groups B overall 74 vs 58 out of 110 due to mix"
+  ]
+]
