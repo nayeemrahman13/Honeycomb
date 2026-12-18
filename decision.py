@@ -283,6 +283,28 @@ def _clamp01(x: float) -> float:
     return x
 
 
+def _safe_num(value: Any, default: float = 0.0) -> float:
+    """Coerce client JSON values to a finite float without raising."""
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, (int, float)):
+        f = float(value)
+    else:
+        try:
+            f = float(str(value).strip())
+        except (TypeError, ValueError, OverflowError):
+            return default
+    if f != f or f in (float("inf"), float("-inf")):
+        return default
+    return f
+
+
+def _safe_text(value: Any) -> str:
+    if value is None:
+        return ""
+    return value if isinstance(value, str) else str(value)
+
+
 def _score_one(text: str, in_viewport: bool) -> tuple[float, list[str]]:
     """Score a single paragraph's visualizability in 0..1."""
     signals: list[str] = []
@@ -378,15 +400,19 @@ def score_paragraphs(
     placement = "margin" if margin_px >= MIN_MARGIN_PX else "inline-pill"
 
     results: list[dict[str, Any]] = []
-    for p in paragraphs:
+    for index, p in enumerate(paragraphs):
+        if not isinstance(p, dict):
+            continue
         pid = p.get("id")
-        text = p.get("text", "") or ""
-        top = p.get("top", 0)
-        height = p.get("height", 0)
+        if pid is None:
+            pid = index
+        text = _safe_text(p.get("text", ""))
+        top = _safe_num(p.get("top", 0), 0.0)
+        height = _safe_num(p.get("height", 0), 0.0)
         if "in_viewport" in p and p["in_viewport"] is not None:
             in_vp = bool(p["in_viewport"])
         else:
-            in_vp = 0 <= top < viewport_h
+            in_vp = 0 <= top < _safe_num(viewport_h, 900.0)
 
         score, signals = _score_one(text, in_vp)
         results.append(
@@ -409,7 +435,7 @@ def score_paragraphs(
     candidates = [r for r in results if r["score"] >= MIN_CANDIDATE_SCORE]
     candidates.sort(key=lambda r: (-r["score"], r["top"]))
 
-    allocated_anchors: list[int] = []
+    allocated_anchors: list[float] = []
     rank = 0
     for cand in candidates:
         anchor = int(cand["top"])
@@ -558,9 +584,9 @@ def _extract_json(content: Any) -> dict[str, Any]:
 
 
 def _anchor_top_for(paragraph: dict[str, Any], anchor_phrase: str) -> float:
-    text = paragraph.get("text", "") or ""
-    top = float(paragraph.get("top", 0) or 0)
-    height = float(paragraph.get("height", 0) or 0)
+    text = _safe_text(paragraph.get("text", ""))
+    top = _safe_num(paragraph.get("top", 0), 0.0)
+    height = _safe_num(paragraph.get("height", 0), 0.0)
     if not text or not anchor_phrase:
         return top
     idx = text.find(anchor_phrase)
@@ -576,7 +602,10 @@ def _render_svg_pair(kind: str, term: str, items: list[Any], meta: dict[str, Any
     t_svg = time.perf_counter()
     svg_bytes = render.svg_for(kind, term, items, meta=meta)
     svg_us = (time.perf_counter() - t_svg) * 1_000_000.0
-    svg_str = svg_bytes.decode("utf-8") if isinstance(svg_bytes, (bytes, bytearray)) else str(svg_bytes)
+    if isinstance(svg_bytes, (bytes, bytearray)):
+        svg_str = bytes(svg_bytes).decode("utf-8", "replace")
+    else:
+        svg_str = str(svg_bytes)
     return svg_str, _strip_xml_decl(svg_str), svg_us
 
 
@@ -588,6 +617,12 @@ def analyze_article(
 ) -> dict[str, Any]:
     """2-Stage Negative-Space & Concept Decision Model over Fireworks Nexus (model='auto')."""
     t0 = time.perf_counter()
+    margin_px = _safe_num(margin_px, 360.0)
+    try:
+        max_slots = int(max_slots)
+    except (TypeError, ValueError, OverflowError):
+        max_slots = 4
+    max_slots = max(1, min(8, max_slots))
     scored = score_paragraphs(paragraphs, margin_px=margin_px)
     stage1_ms = (time.perf_counter() - t0) * 1000.0
     placement = "margin" if margin_px >= MIN_MARGIN_PX else "inline-pill"
@@ -617,14 +652,14 @@ def analyze_article(
         raw_id = p.get("id", i)
         by_id[str(raw_id)] = p
 
-    ranked = sorted(scored, key=lambda p: (-float(p.get("score", 0.0)), float(p.get("top", 0))))
+    ranked = sorted(scored, key=lambda p: (-_safe_num(p.get("score", 0.0)), _safe_num(p.get("top", 0.0))))
     pool = ranked[: max(max_slots * 2, 8)]
 
     candidates = [
         {
             "paragraph_id": str(p.get("id", idx)),
-            "text": (p.get("text", "") or "")[:1200],
-            "score": round(float(p.get("score", 0.0)), 4),
+            "text": _safe_text(p.get("text", ""))[:1200],
+            "score": round(_safe_num(p.get("score", 0.0)), 4),
             "signals": list(p.get("signals", [])),
         }
         for idx, p in enumerate(pool)
@@ -650,14 +685,20 @@ def analyze_article(
             response_format=_SELECT_SCHEMA,
             timeout=20.0,
         )
-        if resp.get("model"):
+        if isinstance(resp, dict) and resp.get("model"):
             model_used = str(resp["model"])
-        usage = resp.get("usage") or {}
-        prompt_tokens += int(usage.get("prompt_tokens", 0) or 0)
-        completion_tokens += int(usage.get("completion_tokens", 0) or 0)
-        content = (((resp.get("choices") or [{}])[0]).get("message") or {}).get("content", "")
+        usage = resp.get("usage") if isinstance(resp, dict) else {}
+        if not isinstance(usage, dict):
+            usage = {}
+        prompt_tokens += int(_safe_num(usage.get("prompt_tokens", 0), 0))
+        completion_tokens += int(_safe_num(usage.get("completion_tokens", 0), 0))
+        choices = resp.get("choices") if isinstance(resp, dict) else None
+        choice0 = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
+        message = choice0.get("message") if isinstance(choice0.get("message"), dict) else {}
+        content = message.get("content", "")
         parsed = _extract_json(content)
-        decisions = parsed.get("decisions", []) if isinstance(parsed, dict) else []
+        raw_decisions = parsed.get("decisions", []) if isinstance(parsed, dict) else []
+        decisions = raw_decisions if isinstance(raw_decisions, list) else []
     except Exception:
         decisions = []
     stage2_select_s = time.perf_counter() - t_sel
@@ -711,17 +752,17 @@ def analyze_article(
     slots: list[dict[str, Any]] = []
     for d in selected:
         p = by_id[d["_pid_key"]]
-        anchor_phrase = d.get("anchor_phrase", "") or ""
+        anchor_phrase = _safe_text(d.get("anchor_phrase", ""))
         anchor_top = _anchor_top_for(p, anchor_phrase)
         slots.append({
             "paragraph_id": d["paragraph_id"],
-            "term": (d.get("term", "") or "").strip() or "Concept",
+            "term": _safe_text(d.get("term", "")).strip() or "Concept",
             "anchor_phrase": anchor_phrase,
-            "reason": d.get("reason", "") or "",
-            "excerpt": (d.get("excerpt", "") or (p.get("text", "") or "")[:300]).strip(),
+            "reason": _safe_text(d.get("reason", "")),
+            "excerpt": (_safe_text(d.get("excerpt", "")) or _safe_text(p.get("text", ""))[:300]).strip(),
             "placement": placement,
             "anchor_top": anchor_top,
-            "score": float(p.get("score", 0.0)),
+            "score": _safe_num(p.get("score", 0.0)),
             "signals": list(p.get("signals", [])),
         })
 
@@ -747,24 +788,41 @@ def analyze_article(
                 pass
 
             def _plan(slot: dict[str, Any]):
-                plan = nexus.plan_topic(slot["term"], slot["excerpt"])
-                kind = str(plan.get("kind", "FLOW")).upper()
-                items = plan.get("items", []) or []
-                meta = plan.get("meta", {}) or {}
-                svg_str, svg_inline, svg_us = _render_svg_pair(kind, slot["term"], items, meta)
-                return slot, plan, kind, items, meta, svg_str, svg_inline, svg_us
+                try:
+                    plan = nexus.plan_topic(slot["term"], slot["excerpt"])
+                    if not isinstance(plan, dict):
+                        raise ValueError("plan_topic returned non-dict")
+                    kind = str(plan.get("kind", "FLOW")).upper()
+                    raw_items = plan.get("items")
+                    items = list(raw_items) if isinstance(raw_items, (list, tuple)) else []
+                    raw_meta = plan.get("meta")
+                    meta = raw_meta if isinstance(raw_meta, dict) else {}
+                    svg_str, svg_inline, svg_us = _render_svg_pair(kind, slot["term"], items, meta)
+                    return slot, plan, kind, items, meta, svg_str, svg_inline, svg_us, None
+                except Exception as exc:
+                    return slot, {}, "", [], {}, "", "", 0.0, f"{type(exc).__name__}: {exc}"
 
             with ThreadPoolExecutor(max_workers=len(slots)) as ex:
                 results = list(ex.map(_plan, slots))
         finally:
             nexus.close()
 
-        for slot, plan, kind, items, meta, svg_str, svg_inline, svg_us in results:
+        for slot, plan, kind, items, meta, svg_str, svg_inline, svg_us, err in results:
+            if err is not None:
+                skipped.append({
+                    "paragraph_id": slot["paragraph_id"],
+                    "term": slot["term"],
+                    "reason": err[:240],
+                    "action": "ERROR",
+                })
+                continue
             svg_total_us += svg_us
-            prompt_tokens += int(plan.get("prompt_tokens", 0) or 0)
-            completion_tokens += int(plan.get("completion_tokens", 0) or 0)
+            prompt_tokens += int(_safe_num(plan.get("prompt_tokens", 0), 0))
+            completion_tokens += int(_safe_num(plan.get("completion_tokens", 0), 0))
             if plan.get("model"):
                 model_used = str(plan["model"])
+            raw_modes = plan.get("modes")
+            raw_gauges = plan.get("gauges")
             diagrams.append({
                 "paragraph_id": slot["paragraph_id"],
                 "term": slot["term"],
@@ -779,14 +837,14 @@ def analyze_article(
                 "theme": plan.get("theme", "general"),
                 "subtitle": plan.get("subtitle", ""),
                 "items": items,
-                "modes": plan.get("modes", []),
-                "gauges": plan.get("gauges", []),
+                "modes": raw_modes if isinstance(raw_modes, list) else [],
+                "gauges": raw_gauges if isinstance(raw_gauges, list) else [],
                 "meta": meta,
                 "svg": svg_str,
                 "svg_inline": svg_inline,
                 "svg_us": round(svg_us, 1),
                 "model": plan.get("model", model_used),
-                "seconds": round(float(plan.get("seconds", 0.0)), 4),
+                "seconds": round(_safe_num(plan.get("seconds", 0.0)), 4),
             })
 
     stage2_gen_s = time.perf_counter() - t_gen
@@ -852,7 +910,7 @@ def _resolve_target(
     if isinstance(active_paragraph, dict):
         active_id = active_paragraph.get("id", active_paragraph.get("paragraph_id"))
 
-    if existing_diagrams:
+    if existing_diagrams and isinstance(existing_diagrams, (list, tuple)):
         # 1. Prefer diagram matching command theme (e.g., cooling -> thermal, phase -> wave)
         wanted_themes = ("wave",) if command == "phase" else _COMMAND_THEME_HINTS.get((command or "", value), ())
         if wanted_themes:
@@ -895,7 +953,7 @@ def voice_resolve(
 ) -> dict[str, Any]:
     """Resolve spoken transcript into either instant local UI control (<0.5ms) or live Nexus diagram."""
     t0 = time.perf_counter()
-    text = (transcript or "").strip()
+    text = _safe_text(transcript).strip()
 
     is_question = text.endswith("?") or bool(_RE_QUESTION_LEAD.search(text))
     command: str | None = None
@@ -959,9 +1017,9 @@ def voice_resolve(
     paragraph_id: Any = 0
     anchor_top: float = 0.0
     if isinstance(active_paragraph, dict):
-        para_text = (active_paragraph.get("text", "") or "")[:600]
+        para_text = _safe_text(active_paragraph.get("text", ""))[:600]
         paragraph_id = active_paragraph.get("id", active_paragraph.get("paragraph_id", 0))
-        anchor_top = float(active_paragraph.get("top", 0) or 0)
+        anchor_top = _safe_num(active_paragraph.get("top", 0), 0.0)
     elif isinstance(active_paragraph, str):
         para_text = active_paragraph[:600]
 
@@ -974,10 +1032,16 @@ def voice_resolve(
     finally:
         nexus.close()
 
+    if not isinstance(plan, dict):
+        plan = {}
     kind = str(plan.get("kind", "FLOW")).upper()
-    items = plan.get("items", []) or []
-    meta = plan.get("meta", {}) or {}
+    raw_items = plan.get("items")
+    items = list(raw_items) if isinstance(raw_items, (list, tuple)) else []
+    raw_meta = plan.get("meta")
+    meta = raw_meta if isinstance(raw_meta, dict) else {}
     svg_str, svg_inline, svg_us = _render_svg_pair(kind, term, items, meta)
+    raw_modes = plan.get("modes")
+    raw_gauges = plan.get("gauges")
 
     diagram = {
         "paragraph_id": paragraph_id,
@@ -993,14 +1057,14 @@ def voice_resolve(
         "theme": plan.get("theme", "general"),
         "subtitle": plan.get("subtitle", ""),
         "items": items,
-        "modes": plan.get("modes", []),
-        "gauges": plan.get("gauges", []),
+        "modes": raw_modes if isinstance(raw_modes, list) else [],
+        "gauges": raw_gauges if isinstance(raw_gauges, list) else [],
         "meta": meta,
         "svg": svg_str,
         "svg_inline": svg_inline,
         "svg_us": round(svg_us, 1),
         "model": plan.get("model", LLM_MODEL),
-        "seconds": round(float(plan.get("seconds", 0.0)), 4),
+        "seconds": round(_safe_num(plan.get("seconds", 0.0)), 4),
     }
 
     latency_s = time.perf_counter() - t0

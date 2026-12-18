@@ -10,7 +10,12 @@ import statistics
 import sys
 import time
 
-from doe_nexus import load_api_key
+from doe_nexus import (
+    _retry_after_seconds,
+    _strip_think,
+    _take_pooled_conn,
+    load_api_key,
+)
 
 KINDS = ('MECHANISM', 'STATES', 'CYCLE', 'FLOW', 'COMPARE', 'BRANCH', 'PARTS')
 THEMES = ('thermal', 'bio', 'mechanical', 'wave', 'electro', 'compute', 'general')
@@ -128,59 +133,89 @@ def _trim(text, limit):
 
 def validate_rich_plan(plan):
     """Validate and normalize a semantic diagram plan from Nexus."""
-    kind = plan['kind']
+    if not isinstance(plan, dict):
+        raise ValueError('Plan must be a JSON object')
+    kind = plan.get('kind')
     if kind not in KINDS:
         raise ValueError(f'Invalid kind: {kind!r}')
-    theme = plan['theme']
+    theme = plan.get('theme')
     if theme not in THEMES:
         raise ValueError(f'Invalid theme: {theme!r}')
 
-    subtitle = ' '.join(str(plan['subtitle']).strip().split())
+    subtitle = ' '.join(str(plan.get('subtitle') or '').strip().split())
     if not subtitle:
         raise ValueError('Empty subtitle')
     if len(subtitle) > 75:
         subtitle = _trim(subtitle, 75)
 
-    raw_items = plan['items']
-    if not (3 <= len(raw_items) <= 4):
-        raise ValueError(f'Expected 3-4 items, got {len(raw_items)}')
+    raw_items = plan.get('items')
+    if not isinstance(raw_items, list) or not (3 <= len(raw_items) <= 4):
+        raise ValueError(f'Expected 3-4 items, got {len(raw_items) if isinstance(raw_items, list) else type(raw_items).__name__}')
     items = []
     for it in raw_items:
-        label = ' '.join(str(it['label']).strip().split())
-        body = ' '.join(str(it['body']).strip().split())
-        icon = str(it['icon']).strip()
-        stat = ' '.join(str(it['stat']).strip().split())
+        if not isinstance(it, dict):
+            raise ValueError('Invalid item')
+        label = ' '.join(str(it.get('label') or '').strip().split())
+        body = ' '.join(str(it.get('body') or '').strip().split())
+        icon = str(it.get('icon') or '').strip()
+        stat = ' '.join(str(it.get('stat') or '').strip().split())
         if not label or not body:
             raise ValueError('Empty item label or body')
         if icon not in ICONS:
             raise ValueError(f'Invalid icon: {icon!r}')
+        if len(label) > 24:
+            label = _trim(label, 24)
+        if len(body) > 140:
+            body = _trim(body, 140)
         if len(stat) > 24:
             stat = _trim(stat, 24)
         items.append({'label': label, 'body': body, 'icon': icon, 'stat': stat})
 
-    raw_modes = plan.get('modes', [])
+    raw_modes = plan.get('modes') or []
+    if not isinstance(raw_modes, list):
+        raise ValueError('modes must be a list')
     if len(raw_modes) > 2:
         raise ValueError(f'Too many modes: {len(raw_modes)}')
     modes = []
     for m in raw_modes:
-        name = ' '.join(str(m['name']).strip().split())
-        summary = ' '.join(str(m['summary']).strip().split())
+        if not isinstance(m, dict):
+            continue
+        name = ' '.join(str(m.get('name') or '').strip().split())
+        summary = ' '.join(str(m.get('summary') or '').strip().split())
         if name and summary:
+            if len(name) > 18:
+                name = _trim(name, 18)
+            if len(summary) > 90:
+                summary = _trim(summary, 90)
             modes.append({'name': name, 'summary': summary})
 
-    raw_gauges = plan.get('gauges', [])
+    raw_gauges = plan.get('gauges') or []
+    if not isinstance(raw_gauges, list):
+        raise ValueError('gauges must be a list')
     if len(raw_gauges) > 3:
         raise ValueError(f'Too many gauges: {len(raw_gauges)}')
     gauges = []
     n_items = len(items)
     for g in raw_gauges:
-        g_label = ' '.join(str(g['label']).strip().split())
-        g_unit = ' '.join(str(g['unit']).strip().split())
-        vals = [max(0, min(100, int(v))) for v in g['values']]
+        if not isinstance(g, dict):
+            continue
+        g_label = ' '.join(str(g.get('label') or '').strip().split())
+        g_unit = ' '.join(str(g.get('unit') or '').strip().split())
+        raw_vals = g.get('values')
+        if not isinstance(raw_vals, list):
+            continue
+        try:
+            vals = [max(0, min(100, int(v))) for v in raw_vals]
+        except (TypeError, ValueError):
+            continue
+        # The JSON schema allows 3-4 items and 3-4 gauge values independently;
+        # drop a mismatched gauge instead of failing the whole diagram.
         if len(vals) != n_items:
-            raise ValueError(
-                f'Gauge {g_label!r} has {len(vals)} values, expected {n_items}'
-            )
+            continue
+        if len(g_label) > 18:
+            g_label = _trim(g_label, 18)
+        if len(g_unit) > 10:
+            g_unit = _trim(g_unit, 10)
         gauges.append({'label': g_label, 'unit': g_unit, 'values': vals})
 
     meta = {
@@ -233,6 +268,7 @@ class RichNexus:
             conn = self._new_conn()
             try:
                 conn.connect()
+                conn._hc_t = time.monotonic()
                 self._pool.put_nowait(conn)
             except (OSError, http.client.HTTPException, queue.Full):
                 conn.close()
@@ -253,23 +289,30 @@ class RichNexus:
 
     def _post(self, body_bytes):
         last_exc = None
-        for attempt in range(2):
-            try:
-                conn = self._pool.get_nowait()
-            except queue.Empty:
-                conn = self._new_conn()
+        for attempt in range(3):
+            conn = _take_pooled_conn(self._pool, self._new_conn) if attempt == 0 else self._new_conn()
             try:
                 conn.request('POST', '/inference/v1/chat/completions', body_bytes, self.headers)
                 response = conn.getresponse()
                 raw = response.read()
+            except TimeoutError as exc:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+                last_exc = exc
+                break
             except (OSError, http.client.HTTPException) as exc:
                 try:
                     conn.close()
                 except OSError:
                     pass
                 last_exc = exc
-                continue
+                if attempt == 0:
+                    continue
+                break
             if response.status == 200:
+                conn._hc_t = time.monotonic()
                 try:
                     self._pool.put_nowait(conn)
                 except queue.Full:
@@ -279,11 +322,15 @@ class RichNexus:
                 conn.close()
             except OSError:
                 pass
-            if response.status >= 500 and attempt == 0:
+            if response.status >= 500 and attempt < 2:
                 last_exc = RuntimeError(f'Nexus HTTP {response.status}')
                 continue
+            if response.status == 429 and attempt < 2:
+                time.sleep(_retry_after_seconds(response.headers, attempt))
+                last_exc = RuntimeError('Nexus HTTP 429')
+                continue
             raise RuntimeError(f'Nexus HTTP {response.status}: {raw[:200]!r}')
-        raise last_exc
+        raise last_exc or RuntimeError('Nexus request failed')
 
     def plan_topic(self, term, excerpt, expected_kind=None):
         """Plan one rich topic via Fireworks Nexus (model='auto', reasoning_effort='none')."""
@@ -304,11 +351,12 @@ class RichNexus:
         raw = self._post(json.dumps(request, ensure_ascii=False).encode('utf-8'))
         elapsed = time.perf_counter() - t0
         data = json.loads(raw)
-        choice = data['choices'][0]
+        choice = (data.get('choices') or [{}])[0]
         finish_reason = choice.get('finish_reason')
         if finish_reason != 'stop':
             raise ValueError(f'Incomplete answer: finish_reason={finish_reason!r}')
-        parsed = json.loads(choice['message']['content'])
+        content = _strip_think((choice.get('message') or {}).get('content') or '')
+        parsed = json.loads(content)
         plan = validate_rich_plan(parsed)
         usage = data.get('usage') or {}
         return {
@@ -319,9 +367,9 @@ class RichNexus:
             'finish_reason': finish_reason,
             'model': data.get('model', ''),
             'seconds': round(elapsed, 4),
-            'prompt_tokens': int(usage.get('prompt_tokens', 0)),
-            'completion_tokens': int(usage.get('completion_tokens', 0)),
-            'total_tokens': int(usage.get('total_tokens', 0)),
+            'prompt_tokens': int(usage.get('prompt_tokens', 0) or 0),
+            'completion_tokens': int(usage.get('completion_tokens', 0) or 0),
+            'total_tokens': int(usage.get('total_tokens', 0) or 0),
             **plan,
         }
 
@@ -344,7 +392,7 @@ class RichNexus:
                     'error': f'{type(exc).__name__}: {exc}',
                 }
 
-        with ThreadPoolExecutor(max_workers=len(topics)) as ex:
+        with ThreadPoolExecutor(max_workers=max(1, len(topics))) as ex:
             results = list(ex.map(_worker, topics))
         wall = time.perf_counter() - t_wall0
 

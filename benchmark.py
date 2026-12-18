@@ -20,28 +20,63 @@ def _run_one(client, sample):
             if kind != 'TEXT':
                 svg_for(kind, term, fields)
             row.update(kind=kind, items=fields, model=model)
-        except (ValueError, RuntimeError, OSError, KeyError, TypeError, IndexError) as exc:
+        except Exception as exc:
+            # Record the failure honestly and never let one bad case abort the batch.
             row['error'] = type(exc).__name__
+            row.pop('kind', None)
+            row.pop('items', None)
+            row.pop('model', None)
         elapsed = time.perf_counter() - start
         row[timing] = round(elapsed * (1000 if timing == 'repeat_ms' else 1), 4)
         if 'error' in row:
             break
     if 'error' not in row and row.get('kind') != 'TEXT':
         t0 = time.perf_counter()
-        svg_for_uncached(row['kind'], term, row['items'])
-        row['svg_us'] = round((time.perf_counter() - t0) * 1e6, 2)
+        try:
+            svg_for_uncached(row['kind'], term, row['items'])
+        except Exception as exc:
+            row['error'] = type(exc).__name__
+            row.pop('kind', None)
+            row.pop('items', None)
+            row.pop('model', None)
+            row.pop('svg_us', None)
+        else:
+            row['svg_us'] = round((time.perf_counter() - t0) * 1e6, 2)
     return row
+
+
+def _layout_match(row):
+    """A row counts as a layout match only when it succeeded and has both kind and want."""
+    if not isinstance(row, dict) or row.get('error'):
+        return False
+    kind = row.get('kind')
+    want = row.get('want')
+    if not isinstance(kind, str) or not isinstance(want, str):
+        return False
+    kind = kind.strip()
+    want = want.strip()
+    return bool(kind) and bool(want) and kind == want
 
 
 def benchmark(client, samples, max_workers=56, prewarm=True):
     samples = list(samples)
     if not samples:
         return []
-    workers = min(max_workers, len(samples))
+    try:
+        max_workers = int(max_workers)
+    except (TypeError, ValueError, OverflowError):
+        max_workers = 1
+    workers = max(1, min(max_workers, len(samples)))
     if prewarm:
         client.prewarm(workers)
     with ThreadPoolExecutor(max_workers=workers) as ex:
         return list(ex.map(lambda s: _run_one(client, s), samples))
+
+
+def _p50(values, fmt):
+    if not values:
+        return 'n/a'
+    return fmt.format(statistics.median(values))
 
 
 if __name__ == '__main__':
@@ -54,15 +89,16 @@ if __name__ == '__main__':
         rows = benchmark(client, samples, max_workers=56, prewarm=False)
         wall = time.perf_counter() - t0
         ok = sum(1 for r in rows if 'error' not in r)
-        matches = sum(1 for r in rows if r.get('kind') == r.get('want'))
+        matches = sum(1 for r in rows if _layout_match(r))
         secs = [r['seconds'] for r in rows if 'seconds' in r]
         reps = [r['repeat_ms'] for r in rows if 'repeat_ms' in r]
         svgs = [r['svg_us'] for r in rows if 'svg_us' in r]
+        cold_max = f'{max(secs):.3f}s' if secs else 'n/a'
         print(
             f'wall={wall:.3f}s | ok={ok}/{len(rows)} | layout={matches}/{len(rows)} | '
-            f'cold p50={statistics.median(secs):.3f}s max={max(secs):.3f}s | '
-            f'repeat_ms p50={statistics.median(reps):.4f}ms | '
-            f'svg_uncached p50={statistics.median(svgs):.1f}us',
+            f'cold p50={_p50(secs, "{:.3f}s")} max={cold_max} | '
+            f'repeat_ms p50={_p50(reps, "{:.4f}ms")} | '
+            f'svg_uncached p50={_p50(svgs, "{:.1f}us")}',
             file=sys.stderr,
         )
         print(json.dumps(rows, ensure_ascii=False, indent=2))

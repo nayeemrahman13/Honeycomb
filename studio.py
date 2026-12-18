@@ -8,6 +8,7 @@ import html
 import inspect
 import json
 from pathlib import Path
+import re
 import statistics
 import sys
 import time
@@ -29,6 +30,36 @@ _SVG_ACCEPTS_META = 'meta' in inspect.signature(svg_for).parameters
 _KIND_ORDER = ('ALL', 'FLOW', 'COMPARE', 'BRANCH', 'CYCLE', 'PARTS', 'TEXT')
 
 _SIM_KEYWORDS = ('motor', 'run', 'spin', 'active', 'on', 'flow', 'grind', 'simulate', 'live')
+# Short keywords need word boundaries so "Rotation"/"Direction"/"Conduction" don't
+# accidentally match "on" (and "coffee" doesn't match "off").
+_SIM_RE = re.compile(r'\b(?:motor|run|spin|active|on|flow|grind|simulate|live)\b')
+_NEG_SIM_RE = re.compile(r'\b(?:inspect|cutaway|off|pause|static|stop)\b')
+_POS_OVERRIDE_RE = re.compile(r'\b(?:run motor|motor on|spin|active)\b')
+
+
+def _safe_float(value, default=0.0):
+    if isinstance(value, bool):
+        return default
+    try:
+        f = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if f != f or f in (float('inf'), float('-inf')):
+        return default
+    return f
+
+
+def _fmt_num(value, spec, default='0'):
+    """Format a numeric row field defensively (None/str/inf never crash the build)."""
+    if isinstance(value, bool) or value is None:
+        return format(0.0, spec)
+    try:
+        f = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return format(0.0, spec)
+    if f != f or f in (float('inf'), float('-inf')):
+        return default
+    return format(f, spec)
 
 
 def _safe_json_for_script(obj):
@@ -67,24 +98,32 @@ def _format_title(term):
 
 def _normalize_items(raw_items):
     """Return (fields_for_svg, step_details, icons, stats) from list of dicts or pairs."""
+    if isinstance(raw_items, dict):
+        raw_items = [raw_items]
+    elif not isinstance(raw_items, (list, tuple)):
+        raw_items = []
     fields = []
     steps = []
     icons = []
     stats = []
-    for item in (raw_items or []):
+
+    def _txt(v):
+        return '' if v is None else (v if isinstance(v, str) else str(v))
+
+    for item in raw_items:
         if isinstance(item, dict):
-            label = str(item.get('label', item.get('l', '')))
-            body = str(item.get('body', item.get('b', '')))
-            icon = str(item.get('icon', ''))
-            stat = str(item.get('stat', ''))
+            label = _txt(item.get('label', item.get('l')))
+            body = _txt(item.get('body', item.get('b')))
+            icon = _txt(item.get('icon'))
+            stat = _txt(item.get('stat'))
         elif isinstance(item, (list, tuple)) and len(item) >= 2:
-            label = str(item[0])
-            body = str(item[1])
-            icon = str(item[2]) if len(item) > 2 else ''
-            stat = str(item[3]) if len(item) > 3 else ''
+            label = _txt(item[0])
+            body = _txt(item[1])
+            icon = _txt(item[2]) if len(item) > 2 else ''
+            stat = _txt(item[3]) if len(item) > 3 else ''
         else:
             label = ''
-            body = str(item)
+            body = _txt(item)
             icon = ''
             stat = ''
         fields.append((label, body))
@@ -115,16 +154,21 @@ def _render_svg_safe(kind, term, fields, meta=None):
     if _SVG_ACCEPTS_META and meta is not None:
         try:
             raw = svg_for(kind, term, fields, meta=meta)
-        except (TypeError, KeyError, ValueError):
+        except Exception:
             raw = None
     if raw is None:
         try:
             raw = svg_for(kind, term, fields)
-        except (KeyError, ValueError):
+        except Exception:
             fallback_kind = _LEGACY_KIND_MAP.get(kind, 'FLOW')
-            raw = svg_for(fallback_kind, term, fields)
+            try:
+                raw = svg_for(fallback_kind, term, fields)
+            except Exception:
+                raw = None
     elapsed_us = (time.perf_counter() - t0) * 1_000_000.0
-    svg_str = _strip_xml_decl(raw.decode('utf-8') if isinstance(raw, bytes) else str(raw))
+    if raw is None:
+        return '', elapsed_us
+    svg_str = _strip_xml_decl(raw.decode('utf-8', 'replace') if isinstance(raw, bytes) else str(raw))
     return svg_str, elapsed_us
 
 
@@ -136,6 +180,9 @@ def _load_rich(rich_path):
     data = json.loads(p.read_text(encoding='utf-8'))
     if isinstance(data, dict):
         rows = data.get('results') or data.get('topics') or data.get('items') or []
+        if not isinstance(rows, list):
+            rows = []
+        rows = [r for r in rows if isinstance(r, dict)]
         summary = {
             'wall_seconds': data.get('wall_seconds'),
             'p50_seconds': data.get('p50_seconds'),
@@ -147,7 +194,8 @@ def _load_rich(rich_path):
         }
         return summary, rows
     if isinstance(data, list):
-        return {'total': len(data), 'ok': len(data)}, data
+        rows = [r for r in data if isinstance(r, dict)]
+        return {'total': len(rows), 'ok': len(rows)}, rows
     return {}, []
 
 
@@ -158,16 +206,19 @@ def _load_bench(bench_path):
         return []
     data = json.loads(p.read_text(encoding='utf-8'))
     if isinstance(data, dict):
-        return data.get('full') or data.get('results') or []
-    return data if isinstance(data, list) else []
+        data = data.get('full') or data.get('results') or []
+    if not isinstance(data, list):
+        return []
+    return [r for r in data if isinstance(r, dict)]
 
 
 def _mode_triggers_sim(mode_obj):
-    text = (str(mode_obj.get('name', '')) + ' ' + str(mode_obj.get('summary', ''))).lower()
-    if any(neg in text for neg in ('inspect', 'cutaway', 'off', 'pause', 'static', 'stop')):
-        if not any(pos in text for pos in ('run motor', 'motor on', 'spin', 'active')):
-            return False
-    return any(k in text for k in _SIM_KEYWORDS)
+    if not isinstance(mode_obj, dict):
+        return False
+    text = (str(mode_obj.get('name', '') or '') + ' ' + str(mode_obj.get('summary', '') or '')).lower()
+    if _NEG_SIM_RE.search(text) and not _POS_OVERRIDE_RE.search(text):
+        return False
+    return bool(_SIM_RE.search(text))
 
 
 def _render_rich_card(idx, entry, featured=False):
@@ -180,8 +231,10 @@ def _render_rich_card(idx, entry, featured=False):
     meta = _build_meta(entry, icons, stats)
     theme = str(meta.get('theme') or 'general').lower()
     subtitle = str(meta.get('subtitle') or '')
-    modes = meta.get('modes') or []
-    gauges = meta.get('gauges') or []
+    raw_modes = meta.get('modes') or []
+    raw_gauges = meta.get('gauges') or []
+    modes = [m for m in raw_modes if isinstance(m, dict)] if isinstance(raw_modes, (list, tuple)) else []
+    gauges = [g for g in raw_gauges if isinstance(g, dict)] if isinstance(raw_gauges, (list, tuple)) else []
     secs = entry.get('seconds')
     model = str(entry.get('model', ''))
 
@@ -212,12 +265,8 @@ def _render_rich_card(idx, entry, featured=False):
     has_flow = 'hc-flow-line' in svg_html
     has_sim_elements = has_spin or has_flow
 
-    # Determine mode -> sim behavior
+    # Determine mode -> sim behavior (keyword-driven only; no arbitrary default-on mode)
     mode_sim_flags = [_mode_triggers_sim(m) for m in modes] if modes else []
-    if has_sim_elements and len(modes) == 2 and not any(mode_sim_flags):
-        # If neither mode explicitly triggered sim, let mode 0 or 1 with active cue trigger it
-        mode_sim_flags = [False, True]
-
     initial_sim = 'on' if (mode_sim_flags and mode_sim_flags[0]) else 'off'
 
     # Controls bar: Mode switcher + Simulate button (if not covered by modes) + Play/Pause
@@ -306,11 +355,12 @@ def _render_rich_card(idx, entry, featured=False):
     if gauges:
         g_rows = []
         for gi, g in enumerate(gauges[:3]):
-            g_label = html.escape(str(g.get('label', f'Metric {gi + 1}')))
-            g_unit = str(g.get('unit', ''))
-            g_vals = g.get('values') or [0]
+            g_label = html.escape(str(g.get('label') or f'Metric {gi + 1}'))
+            g_unit = str(g.get('unit') or '')
+            raw_vals = g.get('values')
+            g_vals = [v for v in raw_vals if isinstance(v, (int, float)) and not isinstance(v, bool)] if isinstance(raw_vals, (list, tuple)) else []
             first_v = g_vals[0] if g_vals else 0
-            ratio = max(0.02, min(1.0, float(first_v) / 100.0))
+            ratio = max(0.02, min(1.0, _safe_float(first_v, 0) / 100.0))
             unit_disp = f'{first_v}{html.escape(g_unit)}' if g_unit else f'{first_v}%'
             g_rows.append(
                 f'<div class="gauge-row" data-gauge-idx="{gi}">'
@@ -372,23 +422,39 @@ def _render_rich_card(idx, entry, featured=False):
         'steps': steps,
         'modes': [
             {
-                'name': str(m.get('name', '')),
-                'summary': str(m.get('summary', '')),
+                'name': str(m.get('name') or ''),
+                'summary': str(m.get('summary') or ''),
                 'sim': bool(mode_sim_flags[mi]) if mi < len(mode_sim_flags) else False,
             }
             for mi, m in enumerate(modes[:2])
         ],
         'gauges': [
             {
-                'label': str(g.get('label', '')),
-                'unit': str(g.get('unit', '')),
-                'values': [float(v) for v in (g.get('values') or [])],
+                'label': str(g.get('label') or ''),
+                'unit': str(g.get('unit') or ''),
+                'values': [
+                    _safe_float(v, 0)
+                    for v in (g.get('values') if isinstance(g.get('values'), (list, tuple)) else [])
+                ],
             }
             for g in gauges[:3]
         ],
         'hasSim': has_sim_elements,
     }
     return card_html, payload
+
+
+def _layout_match(row):
+    """A row counts as a layout match only when it succeeded and has both kind and want."""
+    if not isinstance(row, dict) or row.get('error'):
+        return False
+    kind = row.get('kind')
+    want = row.get('want')
+    if not isinstance(kind, str) or not isinstance(want, str):
+        return False
+    kind = kind.strip()
+    want = want.strip()
+    return bool(kind) and bool(want) and kind == want
 
 
 def _render_bench_card(idx, row):
@@ -403,10 +469,10 @@ def _render_bench_card(idx, row):
     rep = row.get('repeat_ms', 0)
     svg_us_saved = row.get('svg_us')
     model = str(row.get('model', ''))
-    match = (kind == want) if want else True
+    match = _layout_match(row)
     fields, steps, _, _ = _normalize_items(row.get('items', []))
 
-    if kind != 'TEXT' and fields:
+    if not row.get('error') and kind != 'TEXT' and fields:
         svg_html, measured_us = _render_svg_safe(kind, term, fields, meta=None)
         svg_us = svg_us_saved if svg_us_saved is not None else measured_us
         stage_html = (
@@ -451,7 +517,8 @@ def _render_bench_card(idx, row):
 
     match_cls = 'match-ok' if match else 'match-warn'
     match_txt = f'{kind}' if match else f'{kind} (want {want})'
-    svg_meta = f' &middot; {svg_us:.1f} &micro;s SVG' if svg_us is not None else ''
+    svg_us_num = _safe_float(svg_us, None) if svg_us is not None else None
+    svg_meta = f' &middot; {svg_us_num:.1f} &micro;s SVG' if svg_us_num is not None else ''
     search_blob = ' '.join([
         term, kind, want, check, excerpt,
         ' '.join(f'{l} {b}' for l, b in fields),
@@ -470,7 +537,7 @@ def _render_bench_card(idx, row):
         f'<span class="kind-pill kind-{html.escape(kind.lower())} {match_cls}">{html.escape(match_txt)}</span>'
         f'</div>'
         f'</header>'
-        f'<div class="bench-meta">{secs:.3f}s &middot; repeat {rep:.4f}ms{svg_meta} &middot; {html.escape(model)}</div>'
+        f'<div class="bench-meta">{_fmt_num(secs, ".3f")}s &middot; repeat {_fmt_num(rep, ".4f")}ms{svg_meta} &middot; {html.escape(model)}</div>'
         f'{stage_html}'
         f'{pills_html}'
         f'{detail_html}'
@@ -479,7 +546,7 @@ def _render_bench_card(idx, row):
     )
 
     payload = None
-    if kind != 'TEXT' and steps:
+    if not row.get('error') and kind != 'TEXT' and steps:
         payload = {
             'id': card_id,
             'steps': steps,
@@ -541,12 +608,13 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
         bench_counts['ALL'] += 1
         if k in bench_counts:
             bench_counts[k] += 1
-        if row.get('kind') == row.get('want'):
+        if _layout_match(row):
             bench_matches += 1
-        if k != 'TEXT' and row.get('items'):
+        if not row.get('error') and k != 'TEXT' and row.get('items'):
             bench_diagrams += 1
-        if isinstance(row.get('seconds'), (int, float)):
-            bench_secs.append(float(row['seconds']))
+        sec_val = _safe_float(row.get('seconds'), None)
+        if sec_val is not None:
+            bench_secs.append(sec_val)
         c_html, payload = _render_bench_card(i, row)
         bench_html_list.append(c_html)
         if payload:

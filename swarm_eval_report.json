@@ -1,0 +1,474 @@
+{
+  "model_requested": "auto",
+  "reasoning_effort": "none",
+  "models_used": [
+    "deepseek-v4p1-flash-1214-ultrafast",
+    "glm-5p3"
+  ],
+  "total_agents_succeeded": 26,
+  "total_wall_ms": 9659.4,
+  "estimated_sequential_ms": 44651.0,
+  "parallel_speedup": 4.62,
+  "total_prompt_tokens": 34164,
+  "total_completion_tokens": 7368,
+  "total_tokens": 41532,
+  "aggregate_tok_per_s": 762.8,
+  "wave_a": {
+    "wall_ms": 6900.3,
+    "files_audited": 6,
+    "results": [
+      {
+        "file": "macos/HoneycombOverlay.swift",
+        "elapsed_ms": 860.0,
+        "audit": {
+          "file": "macos/HoneycombOverlay.swift",
+          "overall_score": 6,
+          "findings": [
+            {
+              "severity": "warning",
+              "title": "CGEvent click lacks cursor positioning",
+              "detail": "click_target posts mouseDown/Up at targetPt without a preceding mouseMoved; many apps hit-test the current cursor, not event coords.",
+              "fix": "Post a .mouseMoved to targetPt (and small delay) before down/up, mirroring the scroll branch."
+            },
+            {
+              "severity": "warning",
+              "title": "Overlay exclusion is best-effort",
+              "detail": "excluded = content.windows.filter{windowID==excludeWindowID} silently yields empty if window not yet in SCShareableContent, capturing the overlay itself.",
+              "fix": "Verify excluded is non-empty; if empty, retry after a short delay or fall back to excluding by owningApplication."
+            },
+            {
+              "severity": "warning",
+              "title": "ignoresMouseEvents restore race",
+              "detail": "asyncAfter 0.15s restores prevIgnore unconditionally; overlapping actions or window teardown can leave state wrong or touch a released window.",
+              "fix": "Capture a generation token, restore only if still current, and use [weak win] in the closure."
+            }
+          ]
+        },
+        "error": null
+      },
+      {
+        "file": "overlay.html",
+        "elapsed_ms": 1123.3,
+        "audit": {
+          "file": "overlay.html",
+          "overall_score": 6,
+          "findings": [
+            {
+              "severity": "warning",
+              "title": "Unbounded setInterval hit-region polling",
+              "detail": "setInterval(reportHitRegions, 800) runs forever with no clearInterval; leaks timer and keeps reporting after teardown.",
+              "fix": "Store interval id and clear it on pagehide/unload; or use ResizeObserver + rAF-throttled reporting."
+            },
+            {
+              "severity": "warning",
+              "title": "innerHTML injection risk in card rendering",
+              "detail": "Card titles/prompts from native events appear rendered via innerHTML; untrusted msg.prompt could inject markup.",
+              "fix": "Use textContent or escape HTML before inserting dynamic strings into card DOM."
+            },
+            {
+              "severity": "polish",
+              "title": "Hit-region reporting lacks debounce on resize",
+              "detail": "reportHitRegions fires every 800ms regardless of layout change, causing redundant IPC and possible stale rects during drag.",
+              "fix": "Report on drag end, resize, and mode change; throttle with rAF instead of fixed polling."
+            }
+          ]
+        },
+        "error": null
+      },
+      {
+        "file": "render.py",
+        "elapsed_ms": 4267.9,
+        "audit": {
+          "file": "render.py",
+          "overall_score": 7,
+          "findings": [
+            {
+              "severity": "warning",
+              "detail": "XML escape table omits apostrophe ('); attribute values quoted with \" are safe, but unquoted/single-quoted contexts could inject.",
+              "fix": "Add \"'\": '&apos;' to _XML_ESC maketrans dict for full attribute escaping.",
+              "title": "Incomplete XML escaping"
+            },
+            {
+              "severity": "warning",
+              "detail": "svg_for with meta=None and dict fields: _unpack_dict_fields may return empty merged dict, passed as None only if falsy; empty dict vs None cache-key divergence risks duplicate cache entries.",
+              "fix": "Normalize empty merged dicts to None consistently before _render_cached.",
+              "title": "Cache key normalization inconsistency"
+            },
+            {
+              "severity": "polish",
+              "detail": "svg_for hot path re-checks type(fields[0]) per call and rebuilds tuples via map(tuple, fields) even for already-normalized tuple input.",
+              "fix": "Hoist common tuple-of-tuples case to a single fast-path branch before dict checks.",
+              "title": "Redundant per-call normalization"
+            },
+            {
+              "severity": "warning",
+              "detail": "Truncated source prevents verifying height computation vs _HEADER_H/_INNER_W; hard-wrap fallback in _wrap may exceed line budget and overflow card bounds.",
+              "fix": "Audit _wrap line-count against header/body height math; clamp or ellipsize overflow lines.",
+              "title": "Layout bounds unverified"
+            }
+          ]
+        },
+        "error": null
+      },
+      {
+        "file": "server.py",
+        "elapsed_ms": 4609.3,
+        "audit": {
+          "file": "server.py",
+          "overall_score": 5,
+          "findings": [
+            {
+              "severity": "warning",
+              "detail": "No CORS policy or security headers (CSP, X-Content-Type-Options) set on any response; SSE/JSON endpoints exposed cross-origin by default.",
+              "fix": "Add explicit CORS allowlist and set X-Content-Type-Options: nosniff plus CSP on all responses in _json/_begin_sse helpers.",
+              "title": "Missing CORS/security headers"
+            },
+            {
+              "severity": "warning",
+              "detail": "_fireworks_stream leaks the HTTPS connection if conn.request or getresponse raises; no try/finally before returning (conn, resp).",
+              "fix": "Wrap request/getresponse in try/except that closes conn on failure before re-raising.",
+              "title": "Connection leak in _fireworks_stream"
+            },
+            {
+              "severity": "warning",
+              "detail": "ThreadingHTTPServer spawns unbounded threads per connection; no thread cap or request size limits, enabling resource exhaustion.",
+              "fix": "Bound concurrency (e.g., custom server with ThreadPoolExecutor or socket limits) and cap request body sizes.",
+              "title": "Unbounded thread-per-request"
+            }
+          ]
+        },
+        "error": null
+      },
+      {
+        "file": "swarm_engine.py",
+        "elapsed_ms": 5518.9,
+        "audit": {
+          "file": "swarm_engine.py",
+          "overall_score": 6,
+          "findings": [
+            {
+              "severity": "warning",
+              "detail": "Source is truncated mid-file; thread-safety of the HTTPS pool, SSE loop, and chat_json model='auto' cannot be verified from visible code.",
+              "fix": "Provide full source; audit _pool/chat_json/SSE reader for shared-state races and hardcoded model ids.",
+              "title": "Incomplete audit surface"
+            },
+            {
+              "severity": "warning",
+              "detail": "trect (target_rect) from model output is used unclamped for slot placement; only slot.y is clamped, so out-of-range x/w/h can push cards off-canvas.",
+              "fix": "Clamp trect x/y/w/h (and slot x/w) to [0,1] before rendering diagram cards.",
+              "title": "Unclamped target_rect coordinates"
+            },
+            {
+              "severity": "polish",
+              "detail": "card_out may be referenced in return dict without guaranteed initialization if action is 'done' or rig_res fails.",
+              "fix": "Initialize card_out=None (and annotations) before conditional branches.",
+              "title": "card_out possibly unbound"
+            }
+          ]
+        },
+        "error": null
+      },
+      {
+        "file": "screen.html",
+        "elapsed_ms": 6898.5,
+        "audit": {
+          "file": "screen.html",
+          "overall_score": 6,
+          "findings": [
+            {
+              "severity": "warning",
+              "detail": "Autopilot/SSE loop uses try/finally with no catch; stream errors propagate and abort tour with no user feedback.",
+              "fix": "Wrap loop body in try/catch, log error, reset state and show toast before exiting autopilot.",
+              "title": "Unhandled SSE errors in autopilot loop"
+            },
+            {
+              "severity": "warning",
+              "detail": "Ink bbox math hard-codes 1280x800 stage coords, but stage is fluid (aspect-ratio 16/10); region swarm misaligns on other viewport sizes.",
+              "fix": "Normalize stroke coords against live canvas width/height instead of fixed 1280x800 constants.",
+              "title": "Hard-coded 1280x800 coordinate space"
+            },
+            {
+              "severity": "polish",
+              "detail": "btnAskInk silently falls back to full-screen swarm when no strokes exist; user gets no hint their ink was ignored.",
+              "fix": "Show inline hint/toast 'Draw ink first' instead of silently running full swarm.",
+              "title": "Silent fallback when no ink strokes"
+            }
+          ]
+        },
+        "error": null
+      }
+    ]
+  },
+  "wave_b": {
+    "wall_ms": 1586.7,
+    "scenarios_ok": 16,
+    "scenarios_total": 16,
+    "svg_lint_clean": 16,
+    "median_svg_us": 278.44,
+    "total_svg_us": 4650.14,
+    "live_screen_vision": {
+      "ok": true,
+      "app_context": "macOS desktop with Google Chrome open to Gmail in the Social inbox category; the left navigation, message list, and…",
+      "free_zones": 1,
+      "targets": 5,
+      "model": "deepseek-v4p1-flash-1214-ultrafast",
+      "elapsed_ms": 1332.4,
+      "prompt_tokens": 771,
+      "completion_tokens": 583,
+      "total_tokens": 1354,
+      "tok_per_s": 437.6
+    },
+    "scenarios": [
+      {
+        "term": "Arctic Ground Squirrel Hibernation",
+        "ok": true,
+        "kind": "STATES",
+        "theme": "bio",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 834.2,
+        "svg_us": 527.08,
+        "lint_violations": [],
+        "prompt_tokens": 994,
+        "completion_tokens": 328,
+        "total_tokens": 1322,
+        "tok_per_s": 393.2
+      },
+      {
+        "term": "TCP Congestion Control AIMD",
+        "ok": true,
+        "kind": "FLOW",
+        "theme": "compute",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 882.9,
+        "svg_us": 305.04,
+        "lint_violations": [],
+        "prompt_tokens": 980,
+        "completion_tokens": 230,
+        "total_tokens": 1210,
+        "tok_per_s": 260.5
+      },
+      {
+        "term": "CRISPR-Cas9 Double-Strand Cut",
+        "ok": true,
+        "kind": "MECHANISM",
+        "theme": "bio",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 967.9,
+        "svg_us": 264.21,
+        "lint_violations": [],
+        "prompt_tokens": 982,
+        "completion_tokens": 263,
+        "total_tokens": 1245,
+        "tok_per_s": 271.7
+      },
+      {
+        "term": "Raft Leader Election Split Vote",
+        "ok": true,
+        "kind": "FLOW",
+        "theme": "compute",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 992.5,
+        "svg_us": 478.75,
+        "lint_violations": [],
+        "prompt_tokens": 975,
+        "completion_tokens": 228,
+        "total_tokens": 1203,
+        "tok_per_s": 229.7
+      },
+      {
+        "term": "Async Cache Stampede vs Single-Flight",
+        "ok": true,
+        "kind": "COMPARE",
+        "theme": "compute",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 1024.7,
+        "svg_us": 310.38,
+        "lint_violations": [],
+        "prompt_tokens": 977,
+        "completion_tokens": 226,
+        "total_tokens": 1203,
+        "tok_per_s": 220.6
+      },
+      {
+        "term": "B-Tree Page Split on Insert",
+        "ok": true,
+        "kind": "FLOW",
+        "theme": "compute",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 1061.4,
+        "svg_us": 305.88,
+        "lint_violations": [],
+        "prompt_tokens": 972,
+        "completion_tokens": 222,
+        "total_tokens": 1194,
+        "tok_per_s": 209.2
+      },
+      {
+        "term": "Differential Gear Cornering Torque",
+        "ok": true,
+        "kind": "MECHANISM",
+        "theme": "mechanical",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 1071.3,
+        "svg_us": 292.67,
+        "lint_violations": [],
+        "prompt_tokens": 976,
+        "completion_tokens": 294,
+        "total_tokens": 1270,
+        "tok_per_s": 274.4
+      },
+      {
+        "term": "Active Noise Cancellation Phase Inversion",
+        "ok": true,
+        "kind": "FLOW",
+        "theme": "wave",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 1081.3,
+        "svg_us": 197.67,
+        "lint_violations": [],
+        "prompt_tokens": 973,
+        "completion_tokens": 212,
+        "total_tokens": 1185,
+        "tok_per_s": 196.1
+      },
+      {
+        "term": "Simpson's Paradox in Clinical Trials",
+        "ok": true,
+        "kind": "FLOW",
+        "theme": "general",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 1083.5,
+        "svg_us": 377.5,
+        "lint_violations": [],
+        "prompt_tokens": 970,
+        "completion_tokens": 220,
+        "total_tokens": 1190,
+        "tok_per_s": 203.0
+      },
+      {
+        "term": "Garbage Disposal Impeller Mechanism",
+        "ok": true,
+        "kind": "MECHANISM",
+        "theme": "mechanical",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 1087.8,
+        "svg_us": 254.71,
+        "lint_violations": [],
+        "prompt_tokens": 977,
+        "completion_tokens": 275,
+        "total_tokens": 1252,
+        "tok_per_s": 252.8
+      },
+      {
+        "term": "Zero-Copy sendfile Kernel Path",
+        "ok": true,
+        "kind": "FLOW",
+        "theme": "compute",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 1098.3,
+        "svg_us": 162.54,
+        "lint_violations": [],
+        "prompt_tokens": 975,
+        "completion_tokens": 226,
+        "total_tokens": 1201,
+        "tok_per_s": 205.8
+      },
+      {
+        "term": "mRNA Ribosome Translation Cycle",
+        "ok": true,
+        "kind": "CYCLE",
+        "theme": "bio",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 1112.6,
+        "svg_us": 234.29,
+        "lint_violations": [],
+        "prompt_tokens": 986,
+        "completion_tokens": 261,
+        "total_tokens": 1247,
+        "tok_per_s": 234.6
+      },
+      {
+        "term": "Transformer Causal Attention Mask",
+        "ok": true,
+        "kind": "MECHANISM",
+        "theme": "compute",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 1162.6,
+        "svg_us": 161.42,
+        "lint_violations": [],
+        "prompt_tokens": 973,
+        "completion_tokens": 224,
+        "total_tokens": 1197,
+        "tok_per_s": 192.7
+      },
+      {
+        "term": "Reversible Heat Pump 4-Way Valve",
+        "ok": true,
+        "kind": "MECHANISM",
+        "theme": "thermal",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 1165.2,
+        "svg_us": 164.08,
+        "lint_violations": [],
+        "prompt_tokens": 991,
+        "completion_tokens": 247,
+        "total_tokens": 1238,
+        "tok_per_s": 212.0
+      },
+      {
+        "term": "FlashAttention IO-Aware Tiling",
+        "ok": true,
+        "kind": "MECHANISM",
+        "theme": "compute",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 1343.8,
+        "svg_us": 357.42,
+        "lint_violations": [],
+        "prompt_tokens": 1002,
+        "completion_tokens": 333,
+        "total_tokens": 1335,
+        "tok_per_s": 247.8
+      },
+      {
+        "term": "Induction Cooktop Eddy Currents",
+        "ok": true,
+        "kind": "MECHANISM",
+        "theme": "electro",
+        "model": "deepseek-v4p1-flash-1214-ultrafast",
+        "elapsed_ms": 1353.9,
+        "svg_us": 256.5,
+        "lint_violations": [],
+        "prompt_tokens": 976,
+        "completion_tokens": 237,
+        "total_tokens": 1213,
+        "tok_per_s": 175.1
+      }
+    ]
+  },
+  "wave_c": {
+    "wall_ms": 1026.7,
+    "critiques": [
+      {
+        "axis": "Honesty, Demoability & Limits",
+        "score_10": 7,
+        "strength": "Strong reproducibility signals: 6 audited files, 16/16 scenarios passing with clean SVG lint, a concrete wall-time figure (1586.7 ms), and live vision confirmed working — the evidence is specific and verifiable rather than hand-wavy, which supports an honest, demoable claim.",
+        "gap_or_limit": "No evidence of macOS permission transparency (Screen Recording, Accessibility, Input Monitoring prompts and graceful denial handling), no zero-dependency setup proof (e.g., no external installs, no network beyond Fireworks), and no video demo artifact or punchiness notes — the 'auto' Nexus swarm claim is also unquantified in cost/latency variance.",
+        "actionable_tip": "Add a 60-second demo video showing first-run permission grants and a denial-recovery path, plus a README 'Limits' section listing required macOS permissions, zero-dependency install steps, and measured swarm latency/cost spread across the 16 scenarios."
+      },
+      {
+        "axis": "Problem & User Value",
+        "score_10": 7,
+        "strength": "Targets a concrete, recurring pain point: dense screens (papers, dashboards, code, PDFs) are hard to read and act on, and the project pairs screen-reading with screen-painting and computer-use autopilot, so it addresses both comprehension and follow-through rather than just OCR. Evidence of 16/16 scenario passes, live vision working, and ~1.6s wall time suggests the value proposition is demonstrably functional, not aspirational.",
+        "gap_or_limit": "The problem statement is broad ('engineers, researchers, and students') and the evidence is capability-centric (scenario pass counts, latency, lint) rather than user-outcome-centric. There is no measured evidence of comprehension gain, time saved, or error reduction for a real reader, and no differentiation shown against built-in macOS Live Text, screen-reader accessibility tools, or existing vision-LLM assistants. Autopilot/computer-use also raises trust and safety questions that affect perceived value for the stated audience.",
+        "actionable_tip": "Add one concrete before/after user story with a measurable outcome (e.g., 'summarize and annotate a 12-page arXiv PDF in 40s vs 6 min manual, 5/5 key claims captured') and a one-line contrast against macOS Live Text and a generic vision chatbot, so the judge sees unique value rather than feature breadth."
+      },
+      {
+        "axis": "Fireworks Nexus Integration",
+        "score_10": 7,
+        "strength": "Honeycomb Lens genuinely exercises the Nexus model='auto' path for multimodal vision (live_vision_ok true) and runs a parallel swarm that completes 16/16 scenarios in ~1.59s wall time with 16/16 SVG lint-clean outputs, showing the swarm is wired into real screen-reading/screen-painting work rather than a toy demo.",
+        "gap_or_limit": "Evidence does not demonstrate microsecond local compilation or quantify per-call Nexus latency vs. local compile time, and 'auto' routing behavior (which model was selected, fallback handling) is unverified; 6 audited files is a thin surface for judging depth of integration.",
+        "actionable_tip": "Instrument and report a breakdown: per-swarm-member Nexus latency, model='auto' routing decisions/fallbacks, and measured local compile time in microseconds, plus a trace showing one end-to-end screen-read → compile → paint cycle."
+      }
+    ]
+  }
+}

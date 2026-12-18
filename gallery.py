@@ -7,34 +7,81 @@ import sys
 from render import svg_for
 
 
+def _num(value, default=0.0):
+    if isinstance(value, bool):
+        return default
+    try:
+        f = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if f != f or f in (float('inf'), float('-inf')):
+        return default
+    return f
+
+
+def _layout_match(row):
+    """A row counts as a layout match only when it succeeded and has both kind and want."""
+    if not isinstance(row, dict) or row.get('error'):
+        return False
+    kind = row.get('kind')
+    want = row.get('want')
+    if not isinstance(kind, str) or not isinstance(want, str):
+        return False
+    kind = kind.strip()
+    want = want.strip()
+    return bool(kind) and bool(want) and kind == want
+
+
 def build_gallery(results_path, out_path):
     rows = json.loads(Path(results_path).read_text(encoding='utf-8'))
     if isinstance(rows, dict):
         rows = rows.get('full', [])
+    if not isinstance(rows, list):
+        rows = []
+    rows = [r for r in rows if isinstance(r, dict)]
     cards = []
     diagram_count = 0
+    matches = 0
     for i, r in enumerate(rows):
-        kind = r.get('kind', 'ERROR')
-        term = r.get('term', '')
-        want = r.get('want', '')
-        check = r.get('check', '')
-        secs = r.get('seconds', 0)
-        rep = r.get('repeat_ms', 0)
+        kind = str(r.get('kind', 'ERROR'))
+        term = str(r.get('term', ''))
+        want = str(r.get('want', ''))
+        check = str(r.get('check', ''))
+        secs = _num(r.get('seconds', 0))
+        rep = _num(r.get('repeat_ms', 0))
         svg_us = r.get('svg_us')
-        model = r.get('model', '')
-        match = kind == want
-        badge_cls = 'ok' if match else 'warn'
-        if kind != 'TEXT' and 'items' in r:
+        svg_us_num = _num(svg_us, None) if svg_us is not None else None
+        model = str(r.get('model', ''))
+        rendered = False
+        if not r.get('error') and kind != 'TEXT' and isinstance(r.get('items'), (list, tuple)) and r['items']:
             diagram_count += 1
-            svg_html = svg_for(kind, term, r['items']).decode('utf-8')
-            # Strip XML declaration for inline HTML5 embedding
-            if svg_html.startswith('<?xml'):
-                svg_html = svg_html.split('?>', 1)[1]
-            visual = f'<div class="svg-wrap">{svg_html}</div>'
-        else:
-            body = r['items'][0][1] if r.get('items') else r.get('error', '')
+            try:
+                svg_html = svg_for(kind, term, r['items']).decode('utf-8', 'replace')
+                # Strip XML declaration for inline HTML5 embedding
+                if svg_html.startswith('<?xml'):
+                    svg_html = svg_html.split('?>', 1)[1]
+                visual = f'<div class="svg-wrap">{svg_html}</div>'
+                rendered = True
+            except Exception as exc:
+                r = dict(r)
+                r['error'] = f'render failed: {type(exc).__name__}: {exc}'
+        match = _layout_match(r)
+        if match:
+            matches += 1
+        badge_cls = 'ok' if match else 'warn'
+        if not rendered:
+            items = r.get('items')
+            body = ''
+            if isinstance(items, (list, tuple)) and items:
+                first = items[0]
+                if isinstance(first, (list, tuple)) and len(first) >= 2:
+                    body = str(first[1])
+                else:
+                    body = str(first)
+            if not body:
+                body = str(r.get('error', ''))
             visual = f'<div class="text-card"><div class="text-term">{html.escape(term)}</div><p>{html.escape(body)}</p></div>'
-        svg_meta = f' · SVG {svg_us:.1f} µs' if svg_us is not None else ''
+        svg_meta = f' · SVG {svg_us_num:.1f} µs' if svg_us_num is not None else ''
         cards.append(
             f'<article class="card" data-kind="{html.escape(kind)}">'
             f'<header><span class="idx">#{i+1:02d}</span> '
@@ -45,7 +92,6 @@ def build_gallery(results_path, out_path):
             f'</article>'
         )
 
-    matches = sum(1 for r in rows if r.get('kind') == r.get('want'))
     page = f"""<!doctype html>
 <html lang="en">
 <head>

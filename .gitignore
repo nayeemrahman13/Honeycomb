@@ -15,3 +15,6 @@ venv/
 .DS_Store
 Thumbs.db
 *.log
+
+# Compiled native macOS binary
+macos/HoneycombOverlay

@@ -1,0 +1,2445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Honeycomb Lens — Live Screen-Swarm &amp; Paint Studio</title>
+<style>
+:root{
+  --paper:#FAF9F6;
+  --surface:#FFFFFF;
+  --hairline:#E7E5DF;
+  --hairline-strong:#D6D3CC;
+  --ink:#181816;
+  --ink-2:#4A473F;
+  --muted:#78716C;
+  --amber:#D97706;
+  --cobalt:#2E63F1;
+  --vermilion:#D94F34;
+  --teal:#0F8C8C;
+  --emerald:#059669;
+  --ease-out:cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out:cubic-bezier(0.77, 0, 0.175, 1);
+  --serif:Georgia, 'Iowan Old Style', serif;
+  --sans:system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --mono:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --shadow-card:0 2px 6px rgba(20,19,15,0.08), 0 18px 40px -14px rgba(20,19,15,0.20);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--paper);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+button,input{font-family:var(--sans);color:inherit}
+button{cursor:pointer;border:none;background:none}
+
+/* Header */
+.topbar{
+  position:sticky;top:0;z-index:60;
+  background:rgba(250,249,246,0.92);
+  backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--hairline);
+}
+.topbar-inner{
+  max-width:1520px;margin:0 auto;padding:10px 20px;
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:9px;text-decoration:none;color:var(--ink)}
+.brand-title{font-family:var(--serif);font-size:18px;font-weight:600;letter-spacing:-0.01em}
+.brand-sub{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:0.06em;text-transform:uppercase;display:block}
+.chip{
+  display:inline-flex;align-items:center;gap:6px;
+  font-family:var(--mono);font-size:11px;font-variant-numeric:tabular-nums;
+  padding:4px 9px;border-radius:999px;background:#fff;border:1px solid var(--hairline);color:var(--ink-2);
+}
+.dot-live{width:6px;height:6px;border-radius:50%;background:#16A34A;box-shadow:0 0 0 3px rgba(22,163,74,0.16)}
+.spacer{flex:1 1 auto}
+.nav-link{
+  font-size:12px;font-weight:500;text-decoration:none;color:var(--ink-2);
+  padding:6px 11px;border-radius:8px;border:1px solid var(--hairline);background:#fff;
+  transition:background-color 140ms ease, transform 120ms var(--ease-out);
+}
+.nav-link:active{transform:scale(0.97)}
+
+/* Controls Strip */
+.toolbar{
+  max-width:1520px;margin:0 auto;padding:10px 20px;
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  border-bottom:1px solid var(--hairline);
+  background:var(--surface);
+}
+.tool-group{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tool-sep{width:1px;height:22px;background:var(--hairline);margin:0 4px}
+.btn{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:12px;font-weight:600;
+  padding:6px 12px;border-radius:999px;
+  border:1px solid var(--hairline);background:#fff;color:var(--ink);
+  transition:background-color 140ms ease, border-color 140ms ease, transform 120ms var(--ease-out);
+}
+.btn:active{transform:scale(0.97)}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn.active{background:var(--amber);border-color:var(--amber);color:#fff}
+.btn.scene.is-selected{background:#EEF3FE;border-color:#C5D5FB;color:#1C3FA8}
+@media (hover:hover){
+  .btn:hover{background:#F5F4F1}
+  .btn.primary:hover{background:#292524}
+  .btn.active:hover{background:#B45309}
+}
+.prompt-input{
+  flex:1 1 200px;min-width:160px;max-width:300px;
+  padding:6px 12px;border-radius:999px;border:1px solid var(--hairline);
+  background:var(--paper);font-size:12px;outline:none;
+}
+.prompt-input:focus{border-color:var(--cobalt);background:#fff}
+
+.swatch-row{display:none;align-items:center;gap:6px;padding:3px 8px;border-radius:999px;background:var(--paper);border:1px solid var(--hairline)}
+.swatch-row.is-open{display:inline-flex}
+.swatch{width:18px;height:18px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,0.2)}
+.swatch.is-active{transform:scale(1.2);box-shadow:0 0 0 2px var(--ink)}
+
+/* Workspace Layout */
+.workspace{
+  max-width:1520px;margin:0 auto;padding:16px 20px 28px;
+  display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;
+  align-items:start;
+}
+@media (max-width: 1120px){
+  .workspace{grid-template-columns:1fr}
+}
+
+/* Interactive Stage */
+.stage-shell{
+  position:relative;
+  width:100%;
+  aspect-ratio:16 / 10;
+  background:#14130F;
+  border-radius:16px;
+  border:1px solid var(--hairline-strong);
+  box-shadow:var(--shadow-card);
+  overflow:hidden;
+}
+#bgCanvas, #inkSvg, #qobjSvg, #paintCanvas, #cardsLayer{
+  position:absolute;inset:0;width:100%;height:100%;
+}
+#bgCanvas{z-index:1;display:block}
+#inkSvg{z-index:10;pointer-events:none;overflow:visible}
+#qobjSvg{z-index:12;pointer-events:none;overflow:visible}
+#paintCanvas{z-index:20;pointer-events:none}
+.stage-shell[data-mode="lasso"] #paintCanvas,
+.stage-shell[data-mode="paint"] #paintCanvas{
+  pointer-events:auto;cursor:crosshair;
+}
+#cardsLayer{z-index:30;pointer-events:none}
+
+/* 480ms Scanline Shimmer */
+#scanBeam{
+  position:absolute;left:0;right:0;top:-30px;height:30px;z-index:45;
+  pointer-events:none;opacity:0;
+  background:linear-gradient(to bottom,
+    rgba(251,191,36,0) 0%,
+    rgba(251,191,36,0.06) 55%,
+    rgba(251,191,36,0.26) 90%,
+    rgba(255,236,170,0.95) 100%);
+  border-bottom:2px solid rgba(255,224,130,0.95);
+  box-shadow:0 2px 22px 4px rgba(251,191,36,0.45), 0 0 56px 12px rgba(217,119,6,0.22);
+  mix-blend-mode:screen;
+  will-change:transform,opacity;
+}
+#scanBeam.is-scanning{animation:hcScanBeam 480ms cubic-bezier(0.4, 0, 0.2, 1) 1 both}
+@keyframes hcScanBeam{
+  0%{opacity:0;transform:translate3d(0, 0, 0)}
+  12%{opacity:1}
+  86%{opacity:1}
+  100%{opacity:0;transform:translate3d(0, var(--scan-dist, 820px), 0)}
+}
+
+/* Floating Quick-Explain Objects — frosted-dark spatial pill */
+.hc-qobj{
+  --qc:#2E63F1;
+  position:absolute;width:300px;max-width:calc(100% - 8px);
+  display:flex;flex-direction:column;
+  background:rgba(18,17,15,0.88);
+  -webkit-backdrop-filter:blur(16px) saturate(1.35);
+  backdrop-filter:blur(16px) saturate(1.35);
+  border:1px solid rgba(255,255,255,0.14);
+  border-radius:14px;
+  box-shadow:0 12px 34px rgba(0,0,0,0.34), 0 1px 0 rgba(255,255,255,0.08) inset;
+  pointer-events:auto;overflow:visible;color:#FAF9F6;
+  opacity:0;transform:translateY(8px) scale(0.94);
+  transition:opacity 220ms var(--ease-out), transform 260ms var(--ease-out);
+}
+.hc-qobj.is-in{opacity:1;transform:none}
+.hc-qobj.is-dragging{transition:none !important;z-index:58 !important}
+.hc-qobj-head{display:flex;align-items:center;gap:8px;padding:10px 13px 4px;cursor:grab;touch-action:none}
+.hc-qobj-dot{
+  width:10px;height:10px;border-radius:50%;flex:0 0 auto;background:var(--qc);
+  box-shadow:0 0 12px 3px var(--qc), 0 0 22px 6px var(--qc);
+}
+.hc-qobj[data-state="streaming"] .hc-qobj-dot{animation:hcQDot 1s ease-in-out infinite}
+@keyframes hcQDot{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(0.82);opacity:0.72}}
+.hc-qobj-title{font-size:14.5px;font-weight:700;letter-spacing:-0.005em;color:#FAF9F6;flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:break-word;line-height:1.44}
+.hc-qobj-chip{
+  font-family:var(--mono);font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;
+  background:var(--qc);color:#fff;white-space:nowrap;max-width:none;flex-shrink:0;
+  flex:0 0 auto;box-shadow:0 0 12px -2px var(--qc);
+}
+.hc-qobj-chip[hidden]{display:none}
+.hc-qobj-explain{
+  padding:0 13px 11px;font-size:12.5px;line-height:1.44;color:rgba(250,249,246,0.82);
+  white-space:normal;overflow-wrap:break-word;max-height:none;
+}
+.hc-qword{animation:hcWordIn 180ms var(--ease-out) both}
+@keyframes hcWordIn{from{opacity:0}to{opacity:1}}
+.hc-qobj-foot{
+  position:absolute;left:50%;top:calc(100% + 6px);
+  transform:translateX(-50%) translateY(-4px);
+  display:inline-flex;align-items:center;gap:6px;padding:5px 8px;
+  background:rgba(20,19,16,0.78);
+  -webkit-backdrop-filter:blur(14px) saturate(1.3);
+  backdrop-filter:blur(14px) saturate(1.3);
+  border:1px solid rgba(255,255,255,0.12);border-radius:999px;
+  box-shadow:0 10px 26px rgba(0,0,0,0.30);
+  white-space:normal;max-width:calc(100% - 8px);opacity:0;pointer-events:none;
+  transition:opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+.hc-qobj:hover .hc-qobj-foot,
+.hc-qobj:focus-within .hc-qobj-foot{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0)}
+.hc-qobj-tag{font-family:var(--mono);font-size:9.5px;letter-spacing:0.08em;color:rgba(250,249,246,0.56);flex:1 1 auto;text-transform:uppercase;white-space:normal;overflow-wrap:break-word;line-height:1.44}
+.hc-qobj-rig{
+  font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;
+  background:#FAF9F6;color:#181816;border:1px solid #FAF9F6;white-space:nowrap;
+  transition:transform 120ms var(--ease-out), background-color 140ms ease;
+}
+.hc-qobj-rig:active{transform:scale(0.95)}
+.hc-qobj-rig:disabled{opacity:0.65;cursor:progress}
+.hc-qobj .hc-icon-btn{color:rgba(250,249,246,0.72)}
+.hc-qobj .hc-icon-btn:hover{background:rgba(255,255,255,0.12);color:#fff}
+.hc-qleader{animation:hcFlow 0.9s linear infinite}
+
+.hc-ink-draw{stroke-dasharray:1200;stroke-dashoffset:1200;animation:hcDrawIn 420ms var(--ease-out) forwards}
+@keyframes hcDrawIn{to{stroke-dashoffset:0}}
+.hc-ink-fade{opacity:0;animation:hcFadeIn 220ms var(--ease-out) forwards}
+@keyframes hcFadeIn{to{opacity:1}}
+
+/* Swarm Cursor inside Stage */
+#swarmCursor{
+  position:absolute;left:0;top:0;z-index:55;pointer-events:none;
+  opacity:0;transform:translate3d(50%, 50%, 0);
+  transition:transform 320ms var(--ease-out), opacity 180ms var(--ease-out);
+}
+#swarmCursor.is-show{opacity:1}
+.cur-ring{
+  width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;
+  border:2.5px solid var(--amber);background:rgba(217,119,6,0.18);
+  box-shadow:0 0 0 6px rgba(217,119,6,0.14);
+}
+.cur-tag{
+  position:absolute;left:16px;top:-12px;width:max-content;max-width:220px;
+  padding:5px 9px;border-radius:10px;
+  background:rgba(24,24,22,0.92);color:#FAF9F6;
+  font-size:11px;line-height:1.35;border:1px solid rgba(255,255,255,0.16);
+}
+.cur-tag b{display:block;font-family:var(--mono);font-size:9.5px;color:#FBBF24;text-transform:uppercase}
+
+/* Floating Cards on Stage */
+.hc-card{
+  position:absolute;width:288px;max-height:84%;
+  display:flex;flex-direction:column;
+  background:rgba(255,255,255,0.96);backdrop-filter:blur(14px);
+  border:1px solid var(--hairline-strong);border-radius:13px;
+  box-shadow:var(--shadow-card);pointer-events:auto;overflow:hidden;
+  opacity:0;transform:translateY(6px) scale(0.96);
+  transition:opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
+}
+.hc-card.is-in{opacity:1;transform:translateY(0) scale(1)}
+.hc-card.is-morph{animation:hcMorphIn 420ms var(--ease-out) both}
+@keyframes hcMorphIn{
+  0%{opacity:0;transform:translateY(8px) scale(0.9);filter:blur(5px)}
+  60%{opacity:1;filter:blur(0)}
+  100%{opacity:1;transform:none;filter:blur(0)}
+}
+.hc-card.is-dragging{transition:none !important;z-index:60 !important}
+.hc-card.is-collapsed .hc-card-body{display:none}
+.hc-card-head{
+  display:flex;align-items:center;gap:6px;padding:7px 9px;
+  background:var(--paper);border-bottom:1px solid var(--hairline);cursor:grab;
+}
+.hc-dot{width:7px;height:7px;border-radius:50%;background:var(--cobalt);flex:0 0 auto}
+.hc-card[data-theme="thermal"] .hc-dot{background:var(--vermilion)}
+.hc-card[data-theme="bio"] .hc-dot{background:var(--teal)}
+.hc-card[data-theme="mechanical"] .hc-dot{background:var(--amber)}
+.hc-title{font-size:12px;font-weight:650;flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:break-word;line-height:1.44}
+.hc-us{font-family:var(--mono);font-size:9.5px;color:var(--emerald);font-variant-numeric:tabular-nums}
+.hc-icon-btn{width:20px;height:20px;border-radius:5px;color:var(--muted);font-size:13px;display:inline-flex;align-items:center;justify-content:center}
+.hc-insight-btn{
+  font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:0.02em;
+  padding:2px 7px;border-radius:999px;border:1px solid rgba(46,99,241,0.3);
+  background:rgba(46,99,241,0.08);color:#1C3FA8;white-space:nowrap;flex:0 0 auto;
+  transition:background-color 140ms ease, transform 120ms var(--ease-out);
+}
+.hc-insight-btn[hidden]{display:none}
+.hc-insight-btn[aria-expanded="true"]{background:var(--cobalt);border-color:var(--cobalt);color:#fff}
+.hc-insight-btn:active{transform:scale(0.95)}
+.hc-card-body{overflow-y:auto}
+.hc-svg-stage{padding:6px 8px 2px}
+.hc-svg-stage svg{width:100%;height:auto;max-height:176px;display:block}
+.hc-svg-stage [data-step]{cursor:pointer;transition:opacity 160ms var(--ease-out)}
+.hc-svg-stage.is-inspecting [data-step]{opacity:0.34}
+.hc-svg-stage.is-inspecting [data-step].is-active{opacity:1}
+.hc-svg-stage .hc-spin{transform-origin:0 0}
+.hc-svg-stage[data-sim="on"] .hc-spin{animation:hcSpin 1.05s linear infinite}
+.hc-svg-stage .hc-flow-line{transition:stroke 200ms}
+.hc-svg-stage[data-sim="on"] .hc-flow-line,
+.hc-svg-stage[data-theme="thermal"] .hc-flow-line{stroke-dasharray:6 5;animation:hcFlow 0.9s linear infinite}
+.hc-svg-stage[data-mode="1"] .hc-flow-line{animation-direction:reverse}
+.hc-svg-stage[data-mode="1"] .hc-flow-arrow{transform-box:fill-box;transform-origin:center;transform:rotate(180deg)}
+@keyframes hcSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes hcFlow{from{stroke-dashoffset:0}to{stroke-dashoffset:-22}}
+.hc-steps{display:flex;flex-wrap:wrap;gap:4px;padding:3px 8px 5px}
+.hc-step-pill{font-size:10px;padding:2px 7px;border-radius:999px;border:1px solid var(--hairline);background:#fff;color:var(--ink-2)}
+.hc-step-pill.is-new{animation:hcPillIn 240ms var(--ease-out) both}
+@keyframes hcPillIn{from{opacity:0;transform:translateY(3px) scale(0.92)}to{opacity:1;transform:none}}
+.hc-step-pill[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.hc-detail{padding:0 8px 6px;font-size:11px;line-height:1.44;color:var(--ink-2);white-space:normal;overflow-wrap:break-word}
+.hc-enrichment{margin:0 8px 6px;padding:6px 8px;border-radius:8px;background:rgba(46,99,241,0.06);border:1px solid rgba(46,99,241,0.16);font-size:10.5px;line-height:1.44;color:var(--ink-2);white-space:normal;overflow-wrap:break-word}
+.hc-enrichment[hidden]{display:none}
+.hc-controls{display:flex;flex-wrap:wrap;gap:4px;padding:6px 8px 7px;border-top:1px solid var(--hairline);background:var(--paper)}
+.hc-btn{font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:999px;border:1px solid var(--hairline);background:#fff;color:var(--ink)}
+.hc-btn.accent{background:var(--ink);border-color:var(--ink);color:#fff;margin-left:auto}
+
+/* ---------- Pure Floating 3D Objects (ZERO Boxy White Cards) ---------- */
+.hc-card.is-pure-obj{
+  width:340px;max-width:calc(100% - 8px);max-height:none;
+  display:flex;flex-direction:column;align-items:stretch;gap:4px;
+  background:transparent !important;border:none !important;box-shadow:none !important;
+  -webkit-backdrop-filter:none !important;backdrop-filter:none !important;
+  overflow:visible;border-radius:0;padding:0;
+}
+.hc-card.is-pure-obj[data-theme="thermal"]{--dot:#D94F34}
+.hc-card.is-pure-obj[data-theme="bio"]{--dot:#0F8C8C}
+.hc-card.is-pure-obj[data-theme="mechanical"]{--dot:#D97706}
+.hc-card.is-pure-obj[data-theme="wave"]{--dot:#7B4FD1}
+.hc-card.is-pure-obj[data-theme="general"]{--dot:#2E63F1}
+.hc-card.is-pure-obj .hc-svg-stage{
+  padding:0;cursor:grab;touch-action:none;overflow:visible;
+  filter:drop-shadow(0 18px 28px rgba(15,15,12,0.40));
+  transition:transform 220ms var(--ease-out), filter 220ms var(--ease-out);
+}
+.hc-card.is-pure-obj:hover .hc-svg-stage{
+  transform:translateY(-2px);
+  filter:drop-shadow(0 24px 34px rgba(15,15,12,0.46));
+}
+.hc-card.is-pure-obj.is-dragging .hc-svg-stage{cursor:grabbing;transition:none}
+.hc-card.is-pure-obj .hc-svg-stage svg{width:100%;height:auto;max-height:none;display:block;overflow:visible}
+.hc-card.is-pure-obj .hc-caption{
+  display:flex;flex-direction:column;gap:3px;
+  padding:10px 13px;
+  background:rgba(18,17,15,0.88);
+  -webkit-backdrop-filter:blur(16px) saturate(1.35);
+  backdrop-filter:blur(16px) saturate(1.35);
+  border:1px solid rgba(255,255,255,0.14);
+  border-radius:14px;color:#FAF9F6;
+  box-shadow:0 12px 34px rgba(0,0,0,0.34), 0 1px 0 rgba(255,255,255,0.08) inset;
+  cursor:grab;touch-action:none;
+}
+.hc-card.is-pure-obj.is-dragging .hc-caption{cursor:grabbing}
+.hc-card.is-pure-obj .hc-caption-top{display:flex;align-items:center;gap:8px;min-width:0}
+.hc-card.is-pure-obj .hc-dot{
+  width:10px;height:10px;border-radius:50%;flex:0 0 auto;
+  background:var(--dot,#2E63F1);
+  box-shadow:0 0 12px 3px var(--dot,#2E63F1), 0 0 22px 6px var(--dot,#2E63F1);
+}
+.hc-card.is-pure-obj .hc-title{
+  font-size:14.5px;font-weight:700;letter-spacing:-0.01em;color:#FAF9F6;
+  flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:break-word;line-height:1.44;
+}
+.hc-card.is-pure-obj .hc-us{
+  font-family:var(--mono);font-size:11px;font-weight:700;color:#34D399;letter-spacing:0.02em;
+  padding:2px 7px;border-radius:999px;
+  background:rgba(52,211,153,0.14);border:1px solid rgba(52,211,153,0.28);
+  flex:0 0 auto;font-variant-numeric:tabular-nums;
+}
+.hc-card.is-pure-obj .hc-us:empty{display:none}
+.hc-card.is-pure-obj .hc-detail{
+  padding:0;min-height:0;font-size:12.5px;line-height:1.44;color:rgba(250,249,246,0.82);
+  white-space:normal;overflow-wrap:break-word;max-height:none;
+}
+.hc-card.is-pure-obj .hc-detail strong{color:#FAF9F6;font-weight:650}
+.hc-card.is-pure-obj .hc-micro{
+  align-self:center;display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;
+  gap:6px;max-width:100%;padding:6px 10px;
+  background:rgba(20,19,16,0.78);
+  -webkit-backdrop-filter:blur(14px) saturate(1.3);
+  backdrop-filter:blur(14px) saturate(1.3);
+  border:1px solid rgba(255,255,255,0.12);border-radius:999px;
+  box-shadow:0 10px 26px rgba(0,0,0,0.30);
+  opacity:0;pointer-events:none;transform:translateY(-4px);
+  transition:opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+.hc-card.is-pure-obj:hover .hc-micro,
+.hc-card.is-pure-obj:focus-within .hc-micro{opacity:1;pointer-events:auto;transform:translateY(0)}
+.hc-card.is-pure-obj .hc-micro .hc-controls,
+.hc-card.is-pure-obj .hc-micro .hc-modes,
+.hc-card.is-pure-obj .hc-micro .hc-steps{
+  display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px;padding:0;border:none;background:transparent;
+}
+.hc-card.is-pure-obj .hc-micro .hc-controls:empty,
+.hc-card.is-pure-obj .hc-micro .hc-modes:empty,
+.hc-card.is-pure-obj .hc-micro .hc-steps:empty{display:none}
+.hc-card.is-pure-obj .hc-btn{
+  font-size:11px;font-weight:600;padding:4px 9px;border-radius:999px;
+  background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.16);color:#FAF9F6;
+  transition:background-color 140ms ease, color 140ms ease, transform 120ms var(--ease-out);
+}
+.hc-card.is-pure-obj .hc-btn:hover{background:rgba(255,255,255,0.18)}
+.hc-card.is-pure-obj .hc-btn[aria-pressed="true"]{background:#FAF9F6;border-color:#FAF9F6;color:#181816}
+.hc-card.is-pure-obj .hc-btn.hc-accent{background:#FAF9F6;border-color:#FAF9F6;color:#181816;margin-left:0}
+.hc-card.is-pure-obj .hc-btn.hc-accent:hover{background:#fff}
+.hc-card.is-pure-obj .hc-btn.hc-insight-btn{
+  border-color:rgba(147,197,253,0.4);background:rgba(46,99,241,0.24);color:#DBEAFE;flex:0 0 auto;
+}
+.hc-card.is-pure-obj .hc-btn.hc-insight-btn[aria-expanded="true"]{background:var(--cobalt);border-color:var(--cobalt);color:#fff}
+.hc-card.is-pure-obj .hc-btn.hc-close{
+  width:24px;height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center;
+  font-size:14px;line-height:1;
+}
+.hc-card.is-pure-obj .hc-step-pill{
+  width:24px;height:24px;padding:0;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;
+  background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.18);color:#FAF9F6;
+  font-variant-numeric:tabular-nums;
+}
+.hc-card.is-pure-obj .hc-step-pill[aria-pressed="true"]{background:#FAF9F6;border-color:#FAF9F6;color:#181816}
+.hc-card.is-pure-obj .hc-enrichment{
+  margin:0;padding:10px 13px;border-radius:14px;
+  background:rgba(18,17,15,0.88);
+  -webkit-backdrop-filter:blur(16px) saturate(1.35);
+  backdrop-filter:blur(16px) saturate(1.35);
+  border:1px solid rgba(255,255,255,0.14);
+  color:#E7E5E4;font-size:12px;line-height:1.42;max-height:none;
+}
+.hc-card.is-pure-obj .hc-enrichment b{color:#FAF9F6}
+.hc-card.is-pure-obj .hc-enrichment[hidden]{display:none}
+
+.hc-pin{
+  position:absolute;z-index:35;pointer-events:auto;
+  display:inline-flex;align-items:flex-start;gap:5px;padding:3px 8px 3px 5px;
+  border-radius:14px;background:rgba(24,24,22,0.90);color:#FAF9F6;font-size:10.5px;font-weight:600;
+  line-height:1.44;white-space:normal;overflow-wrap:break-word;text-align:left;
+  max-width:calc(280px * var(--ui-scale, 1));
+  border:1px solid rgba(255,255,255,0.16);box-shadow:0 4px 12px rgba(0,0,0,0.22);
+}
+.hc-pin-num{width:16px;height:16px;border-radius:50%;background:var(--amber);color:#fff;font-family:var(--mono);font-size:9px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+.hc-pin[data-sev="gotcha"] .hc-pin-num{background:var(--vermilion)}
+.hc-pin-pop{
+  position:absolute;z-index:55;width:240px;padding:9px 11px;border-radius:11px;
+  background:#fff;border:1px solid var(--hairline-strong);box-shadow:var(--shadow-card);
+  pointer-events:auto;font-size:11.5px;line-height:1.4;color:var(--ink-2);
+}
+
+/* Telemetry Rail */
+.rail{
+  display:flex;flex-direction:column;gap:12px;
+}
+.panel{
+  background:var(--surface);border:1px solid var(--hairline);border-radius:14px;
+  padding:13px 14px;
+}
+.panel-title{
+  font-family:var(--mono);font-size:10.5px;letter-spacing:0.08em;text-transform:uppercase;
+  color:var(--muted);margin:0 0 10px;display:flex;align-items:center;justify-content:space-between;
+}
+.metrics-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.metric-box{padding:8px 10px;border-radius:10px;background:var(--paper);border:1px solid var(--hairline)}
+.metric-lbl{font-family:var(--mono);font-size:9.5px;color:var(--muted);text-transform:uppercase}
+.metric-val{font-family:var(--mono);font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px;color:var(--ink)}
+.metric-val.ok{color:var(--emerald)}
+.metric-val.accent{color:var(--cobalt)}
+.agent-list{display:flex;flex-direction:column;gap:6px;max-height:360px;overflow-y:auto}
+.agent-row{
+  display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:9px;
+  background:var(--paper);border:1px solid var(--hairline);
+  font-family:var(--mono);font-size:10.5px;font-variant-numeric:tabular-nums;
+}
+.agent-dot{width:7px;height:7px;border-radius:50%;background:var(--amber);flex:0 0 auto}
+.agent-row[data-status="running"] .agent-dot{animation:pulse 0.9s infinite}
+.agent-row[data-status="ok"] .agent-dot{background:var(--emerald)}
+.agent-row[data-status="error"] .agent-dot{background:var(--vermilion)}
+.agent-role{font-weight:600;color:var(--ink);flex:1 1 auto}
+.agent-meta{color:var(--muted);font-size:10px}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.35}}
+.note-box{font-size:11.5px;line-height:1.45;color:var(--ink-2)}
+/* Keyboard focus */
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--cobalt);outline-offset:2px;border-radius:6px}
+.btn:focus-visible,.hc-btn:focus-visible,.hc-step-pill:focus-visible,.hc-pin:focus-visible,.swatch:focus-visible,.prompt-input:focus-visible,.hc-qobj-rig:focus-visible,.hc-insight-btn:focus-visible{outline:2px solid var(--cobalt);outline-offset:2px;border-radius:999px}
+.hc-icon-btn:focus-visible{outline:2px solid var(--cobalt);outline-offset:1px;border-radius:5px}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:0.01ms !important;animation-iteration-count:1 !important;transition-duration:0.01ms !important;scroll-behavior:auto !important}
+  .hc-ink-draw{animation:none !important;stroke-dashoffset:0}
+  .hc-ink-fade{animation:none !important;opacity:1}
+  .agent-row[data-status="running"] .agent-dot,
+  .hc-svg-stage[data-sim="on"] .hc-spin,
+  .hc-svg-stage[data-sim="on"] .hc-flow-line,
+  .hc-svg-stage[data-theme="thermal"] .hc-flow-line{animation:none !important}
+  .hc-card,.hc-card.is-in{transform:none}
+  .hc-card.is-morph{animation:none !important}
+  #scanBeam.is-scanning{animation:none !important;opacity:0}
+  .hc-qleader,.hc-qobj[data-state="streaming"] .hc-qobj-dot,.hc-qword,.hc-step-pill.is-new{animation:none !important}
+  .hc-qobj,.hc-qobj.is-in{transform:none}
+  .hc-card.is-pure-obj .hc-micro,.hc-qobj-foot{transition:none !important}
+}
+.note-box code{font-family:var(--mono);font-size:11px;background:var(--paper);padding:1px 5px;border-radius:5px;border:1px solid var(--hairline)}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/">
+      <svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true">
+        <path d="M13 1.6l9.4 5.4v10.8L13 23.2 3.6 17.8V7L13 1.6z" fill="none" stroke="#181816" stroke-width="1.6"/>
+        <path d="M13 6.4l5.2 3v6l-5.2 3-5.2-3v-6l5.2-3z" fill="#D97706" opacity="0.22"/>
+        <path d="M13 6.4l5.2 3v6l-5.2 3-5.2-3v-6l5.2-3z" fill="none" stroke="#D97706" stroke-width="1.2"/>
+      </svg>
+      <span>
+        <span class="brand-title">Honeycomb Lens</span>
+        <span class="brand-sub">Screen-Reading &amp; Painting Fireworks Nexus Swarm</span>
+      </span>
+    </a>
+    <span class="chip"><span class="dot-live"></span><b id="topModel">model="auto"</b></span>
+    <span class="chip">Open Weights Only</span>
+    <span class="spacer"></span>
+    <a class="nav-link" href="/">← Reader</a>
+    <a class="nav-link" href="/gallery">Gallery →</a>
+  </div>
+</header>
+
+<div class="toolbar">
+  <div class="tool-group">
+    <button class="btn" id="btnShareScreen">🖥 Share Live Screen</button>
+    <button class="btn" id="btnCapMac"> Capture Mac Screen</button>
+    <span class="tool-sep"></span>
+    <button class="btn scene is-selected" data-scene="flash">Demo: FlashAttention Paper</button>
+    <button class="btn scene" data-scene="race">Demo: VS Code Cache Race</button>
+    <button class="btn scene" data-scene="heatpump">Demo: Heat Pump Spec</button>
+  </div>
+  <span class="tool-sep"></span>
+  <div class="tool-group" style="flex:1 1 auto">
+    <button class="btn primary" id="btnSwarm">⚡ Swarm Screen</button>
+    <button class="btn" id="btnAutopilot">▶ Autopilot Tour</button>
+    <button class="btn" id="btnLasso">◯ Circle</button>
+    <button class="btn" id="btnPaint">✎ Paint Ink</button>
+    <div class="swatch-row" id="swatchRow">
+      <button class="swatch is-active" data-color="#D97706" data-alpha="0.45" data-width="14" style="background:#D97706" title="Amber Highlighter"></button>
+      <button class="swatch" data-color="#DC2626" data-alpha="0.92" data-width="3.5" style="background:#DC2626" title="Vermilion"></button>
+      <button class="swatch" data-color="#2E63F1" data-alpha="0.92" data-width="3.5" style="background:#2E63F1" title="Cobalt"></button>
+      <button class="swatch" data-color="#181816" data-alpha="0.92" data-width="3.5" style="background:#181816" title="Ink"></button>
+      <button class="btn" id="btnUndo" style="padding:3px 8px;font-size:11px">Undo</button>
+      <button class="btn primary" id="btnAskInk" style="padding:3px 9px;font-size:11px">⚡ Ask About Ink</button>
+    </div>
+    <input class="prompt-input" id="promptInput" type="text" placeholder="Optional focus or question…">
+    <button class="btn" id="btnClear">✕ Clear</button>
+  </div>
+</div>
+
+<main class="workspace">
+  <div class="stage-shell" id="stage" data-mode="idle">
+    <canvas id="bgCanvas" width="1280" height="800"></canvas>
+    <svg id="inkSvg" viewBox="0 0 1280 800" preserveAspectRatio="none"></svg>
+    <svg id="qobjSvg" viewBox="0 0 1280 800" preserveAspectRatio="none"></svg>
+    <canvas id="paintCanvas" width="1280" height="800"></canvas>
+    <div id="cardsLayer"></div>
+    <div id="scanBeam" aria-hidden="true"></div>
+    <div id="swarmCursor">
+      <div class="cur-ring"></div>
+      <div class="cur-tag">
+        <b id="curAction">NEXUS AUTOPILOT</b>
+        <span id="curNote">Ready</span>
+      </div>
+    </div>
+  </div>
+
+  <aside class="rail">
+    <section class="panel">
+      <h3 class="panel-title">
+        <span>Swarm Telemetry</span>
+        <span id="swarmStatus" style="color:var(--cobalt)">READY</span>
+      </h3>
+      <div class="metrics-grid">
+        <div class="metric-box" style="grid-column:1 / -1"><div class="metric-lbl">First Object (TTFPO)</div><div class="metric-val accent" id="mTtfpo">—</div></div>
+        <div class="metric-box"><div class="metric-lbl">Parallel Agents</div><div class="metric-val" id="mAgents">0</div></div>
+        <div class="metric-box"><div class="metric-lbl">Wall Time</div><div class="metric-val accent" id="mWall">—</div></div>
+        <div class="metric-box"><div class="metric-lbl">Swarm Speedup</div><div class="metric-val ok" id="mSpeedup">—</div></div>
+        <div class="metric-box"><div class="metric-lbl">SVG Compile</div><div class="metric-val ok" id="mSvg">—</div></div>
+        <div class="metric-box"><div class="metric-lbl">Aggregate tok/s</div><div class="metric-val" id="mTps">—</div></div>
+        <div class="metric-box"><div class="metric-lbl">Total Tokens</div><div class="metric-val" id="mTokens">—</div></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3 class="panel-title">
+        <span>Live Fireworks Nexus Workers</span>
+        <span style="font-size:10px">SSE</span>
+      </h3>
+      <div class="agent-list" id="agentList">
+        <div class="note-box">Click <b>⚡ Swarm Screen</b>, <b>▶ Autopilot Tour</b>, <b>◯ Circle</b>, or <b>✎ Paint Ink</b> to fire a live parallel Fireworks Nexus <code>model="auto"</code> swarm directly onto the canvas.</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3 class="panel-title"><span>Native macOS Desktop Mode</span></h3>
+      <div class="note-box">
+        Want Honeycomb to float transparently over <b>any real macOS app</b> (Preview PDFs, VS Code, Safari, YouTube) with Apple Vision OCR &amp; click-through? Run:<br><br>
+        <code>./launch_overlay.sh</code>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<video id="shareVideo" autoplay playsinline muted style="display:none"></video>
+
+<script>
+(function () {
+  'use strict';
+
+  const COLOR_MAP = { amber: '#D97706', cobalt: '#2E63F1', vermilion: '#D94F34', teal: '#0F8C8C' };
+  const stage = document.getElementById('stage');
+  const bgCanvas = document.getElementById('bgCanvas');
+  const bgCtx = bgCanvas.getContext('2d');
+  const paintCanvas = document.getElementById('paintCanvas');
+  const pCtx = paintCanvas.getContext('2d');
+  const inkSvg = document.getElementById('inkSvg');
+  const qobjSvg = document.getElementById('qobjSvg');
+  const scanBeam = document.getElementById('scanBeam');
+  const cardsLayer = document.getElementById('cardsLayer');
+  const agentList = document.getElementById('agentList');
+  const shareVideo = document.getElementById('shareVideo');
+  const swarmCursor = document.getElementById('swarmCursor');
+  const curAction = document.getElementById('curAction');
+  const curNote = document.getElementById('curNote');
+  const REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  const state = {
+    mode: 'idle',
+    busy: false,
+    shareStream: null,
+    streamGen: 0, // monotonic; bumping it kills any running drawLoop
+    shareReqGen: 0, // monotonic; bumping it invalidates a pending getDisplayMedia request
+    shareRaf: 0,
+    captureGen: 0, // monotonic; bumping it invalidates a pending local Mac capture
+    runGen: 0, // monotonic; bumping it invalidates in-flight swarm streams
+    runControllers: new Set(),
+    annotations: [],
+    regionPins: [],
+    cards: new Map(),
+    pendingEnrichments: new Map(), // cardId -> card_enrichment event received before its diagram_card
+    qobjs: new Map(), // object_id -> live Quick-Explain Object record
+    pendingRigSteps: new Map(), // rig key -> rig_step events received before rig_frame
+    requestT0: null,
+    ttfpoMs: null,
+    agents: new Map(),
+    strokes: [],
+    currentStroke: null,
+    lassoPoints: [],
+    brush: { color: '#D97706', alpha: 0.45, width: 14 },
+    lastContext: '',
+    autopilotActive: false,
+  };
+
+  function esc(s) {
+    return String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  /* ---------------- Real-DOM Anti-Collision Layout Solver (stage coordinates) ---------------- */
+  let layoutSolveRaf = 0;
+  function scheduleLayoutResolve() {
+    if (layoutSolveRaf) cancelAnimationFrame(layoutSolveRaf);
+    layoutSolveRaf = requestAnimationFrame(() => {
+      layoutSolveRaf = 0;
+      resolveLayoutCollisions();
+    });
+  }
+
+  function resolveLayoutCollisions() {
+    const sr = stage.getBoundingClientRect();
+    if (!sr.width || !sr.height) return;
+    const gap = 18;
+    const dockClearance = 12;
+    const minTop = 44;
+    const minLeft = 16;
+    const maxRight = sr.width - 16;
+    const maxBottom = sr.height - dockClearance;
+
+    const els = Array.from(document.querySelectorAll('.hc-card, .hc-qobj')).filter(
+      (el) => el.isConnected && el.dataset.userDragged !== 'true'
+    );
+    if (!els.length) { renderInkSvg(); renderQobjSvg(); return; }
+
+    const items = els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        el,
+        left: r.left - sr.left,
+        top: r.top - sr.top,
+        width: r.width,
+        height: r.height,
+      };
+    }).filter((it) => it.width > 1 && it.height > 1);
+
+    const clampItem = (it) => {
+      it.left = Math.min(Math.max(it.left, minLeft), Math.max(minLeft, maxRight - it.width));
+      it.top = Math.min(Math.max(it.top, minTop), Math.max(minTop, maxBottom - it.height));
+    };
+    items.forEach(clampItem);
+
+    items.sort((a, b) => a.top - b.top || a.left - b.left);
+
+    for (let pass = 0; pass < 4; pass++) {
+      let moved = false;
+      for (let i = 0; i < items.length; i++) {
+        for (let j = i + 1; j < items.length; j++) {
+          const a = items[i];
+          const b = items[j];
+          const overlapX = a.left < b.left + b.width && a.left + a.width > b.left;
+          const overlapY = a.top < b.top + b.height && a.top + a.height > b.top;
+          if (!(overlapX && overlapY)) continue;
+          const pushDown = a.top + a.height + gap;
+          if (pushDown + b.height <= maxBottom) {
+            b.top = pushDown;
+          } else {
+            const nudgeUp = b.top - gap - a.height;
+            if (nudgeUp >= minTop) {
+              a.top = nudgeUp;
+            } else {
+              b.top = Math.max(minTop, maxBottom - b.height);
+              a.top = Math.max(minTop, b.top - gap - a.height);
+            }
+          }
+          clampItem(a);
+          clampItem(b);
+          moved = true;
+        }
+      }
+      if (!moved) break;
+      items.sort((x, y) => x.top - y.top || x.left - y.left);
+    }
+
+    for (const it of items) {
+      const r = it.el.getBoundingClientRect();
+      const curLeft = r.left - sr.left;
+      const curTop = r.top - sr.top;
+      if (Math.abs(curLeft - it.left) > 0.5 || Math.abs(curTop - it.top) > 0.5) {
+        it.el.style.left = `${(it.left / sr.width) * 100}%`;
+        it.el.style.top = `${(it.top / sr.height) * 100}%`;
+      }
+    }
+    renderInkSvg();
+    renderQobjSvg();
+  }
+
+  /* ---------------- SVG Sanitizer ---------------- */
+  const SVG_BLOCKED_TAGS = new Set(['script', 'foreignobject', 'iframe', 'object', 'embed']);
+  const SVG_URL_ATTRS = new Set(['href', 'xlink:href', 'src', 'action', 'formaction']);
+
+  function isDangerousUrl(value) {
+    const v = String(value || '').replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+    return v.startsWith('javascript:') || v.startsWith('vbscript:') || v.startsWith('data:text/html');
+  }
+
+  // Parses untrusted SVG markup as XML, strips active content, and returns a
+  // sanitized <svg> element imported into this document (or null if invalid).
+  // Returning a node (not a string) avoids an HTML re-parse / mutation-XSS round-trip.
+  function sanitizeSvg(svgString) {
+    if (!svgString || typeof svgString !== 'string') return null;
+    let doc;
+    try {
+      doc = new DOMParser().parseFromString(svgString, 'image/svg+xml');
+    } catch (_e) {
+      return null;
+    }
+    const root = doc.documentElement;
+    if (!root || root.localName !== 'svg' || doc.getElementsByTagName('parsererror').length) return null;
+    for (const node of [root, ...root.querySelectorAll('*')]) {
+      const tag = (node.localName || '').toLowerCase();
+      if (SVG_BLOCKED_TAGS.has(tag)) { node.remove(); continue; }
+      if ((tag === 'animate' || tag === 'set') && /href/i.test(node.getAttribute('attributeName') || '')) {
+        node.remove();
+        continue;
+      }
+      for (const attr of Array.from(node.attributes)) {
+        const name = attr.name.toLowerCase();
+        const isUrlAttr = SVG_URL_ATTRS.has(name) || attr.localName.toLowerCase() === 'href';
+        if (name.startsWith('on') || (isUrlAttr && isDangerousUrl(attr.value))) {
+          node.removeAttributeNode(attr);
+        }
+      }
+    }
+    return document.importNode(root, true);
+  }
+
+  /* ---------------- 480ms Scanline Shimmer ---------------- */
+  function triggerScanPulse() {
+    if (!scanBeam || REDUCED_MOTION) return;
+    scanBeam.style.setProperty('--scan-dist', `${stage.clientHeight + 30}px`);
+    scanBeam.classList.remove('is-scanning');
+    void scanBeam.offsetWidth; // restart the CSS animation
+    scanBeam.classList.add('is-scanning');
+  }
+  scanBeam.addEventListener('animationend', () => scanBeam.classList.remove('is-scanning'));
+
+  /* ---------------- TTFPO (Time To First Object) ---------------- */
+  function setTtfpo(ms) {
+    if (typeof ms !== 'number' || !isFinite(ms) || ms < 0) return;
+    state.ttfpoMs = ms;
+    const el = document.getElementById('mTtfpo');
+    if (el) {
+      el.textContent = `${(ms / 1000).toFixed(2)}s`;
+      el.title = `${Math.round(ms)} ms`;
+    }
+  }
+
+  function noteTtfpo(data) {
+    if (state.ttfpoMs != null) return;
+    if (data && typeof data.ttfpo_ms === 'number') { setTtfpo(data.ttfpo_ms); return; }
+    if (data && typeof data.elapsed_ms === 'number') { setTtfpo(data.elapsed_ms); return; }
+    if (state.requestT0 != null) setTtfpo(performance.now() - state.requestT0);
+  }
+
+  function setStatus(text) {
+    document.getElementById('swarmStatus').textContent = text;
+  }
+
+  // Server emits `event: error` with { error } when a swarm fails mid-stream.
+  function showSwarmError(data) {
+    const msg = (data && (data.error || data.message)) || 'Unknown swarm error';
+    setStatus('ERROR');
+    const row = document.createElement('div');
+    row.className = 'agent-row';
+    row.dataset.status = 'error';
+    row.setAttribute('role', 'alert');
+    row.innerHTML = `<span class="agent-dot"></span><span class="agent-role"></span>`;
+    row.querySelector('.agent-role').textContent = `Swarm error: ${msg}`;
+    agentList.appendChild(row);
+  }
+
+  // Server ink replaces prior AI ink but keeps the user's own lasso halos.
+  function mergeServerInk(annotations) {
+    state.annotations = state.annotations.filter((a) => a.user).concat(annotations || []);
+    renderInkSvg();
+  }
+
+  /* ---------------- 3 Crisp HD Procedural Demo Scenes ---------------- */
+  function drawDemoScene(name) {
+    stopShareStream();
+    clearOverlay();
+    const W = 1280, H = 800;
+    bgCtx.clearRect(0, 0, W, H);
+
+    if (name === 'flash') {
+      // arXiv paper with wide right & left negative-space margins
+      bgCtx.fillStyle = '#F7F6F2';
+      bgCtx.fillRect(0, 0, W, H);
+      bgCtx.fillStyle = '#FFFFFF';
+      bgCtx.fillRect(240, 28, 650, 744);
+      bgCtx.strokeStyle = '#E5E2DA';
+      bgCtx.lineWidth = 1.5;
+      bgCtx.strokeRect(240, 28, 650, 744);
+
+      bgCtx.fillStyle = '#6B7280';
+      bgCtx.font = '600 12px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('arXiv:2205.14135v2  [cs.LG]  ·  GPU MEMORY HIERARCHY & IO-AWARE ATTENTION', 274, 62);
+
+      bgCtx.fillStyle = '#181816';
+      bgCtx.font = '700 26px Georgia, serif';
+      bgCtx.fillText('FlashAttention: Fast and Memory-Efficient', 274, 104);
+      bgCtx.fillText('Exact Attention with IO-Awareness', 274, 136);
+
+      bgCtx.fillStyle = '#4A473F';
+      bgCtx.font = '15px Georgia, serif';
+      const para1 = [
+        'Standard self-attention materializes the N × N attention matrix S = QKᵀ and P = softmax(S)',
+        'in slow GPU High Bandwidth Memory (HBM, 1.5 TB/s, 40 GB), causing O(N²) HBM reads/writes.',
+        'FlashAttention tiles Q, K, V blocks into fast on-chip SRAM (19 TB/s, 20 MB) and computes',
+        'exact softmax incrementally using online rescaling statistics (mᵢ, ℓᵢ) without ever writing',
+        'the N × N matrix back to HBM.',
+      ];
+      para1.forEach((l, i) => bgCtx.fillText(l, 274, 178 + i * 24));
+
+      // Equation box
+      bgCtx.fillStyle = '#F8FAFC';
+      bgCtx.fillRect(274, 314, 582, 86);
+      bgCtx.strokeStyle = '#CBD5E1';
+      bgCtx.strokeRect(274, 314, 582, 86);
+      bgCtx.fillStyle = '#1E3A8A';
+      bgCtx.font = '600 17px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('O_new = diag(ℓ_new)⁻¹ ( diag(ℓ_old) e^(m_old - m_new) O_old + e^(S_ij - m_new) V_j )', 290, 354);
+      bgCtx.fillStyle = '#64748B';
+      bgCtx.font = '12px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('Eq. (1): Online Softmax Tiling Update — Exact attention in O(N² d² M⁻¹) HBM I/O', 290, 382);
+
+      // Hardware hierarchy diagram box
+      bgCtx.fillStyle = '#FFFBEB';
+      bgCtx.fillRect(274, 424, 274, 132);
+      bgCtx.strokeStyle = '#FCD34D';
+      bgCtx.strokeRect(274, 424, 274, 132);
+      bgCtx.fillStyle = '#92400E';
+      bgCtx.font = '700 14px system-ui, sans-serif';
+      bgCtx.fillText('GPU On-Chip SRAM (20 MB)', 290, 452);
+      bgCtx.font = '13px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('Bandwidth: 19 TB/s', 290, 480);
+      bgCtx.fillText('Holds Q_i, K_j, V_j tiles', 290, 504);
+      bgCtx.fillText('Fused matmul + online softmax', 290, 528);
+
+      bgCtx.fillStyle = '#EFF6FF';
+      bgCtx.fillRect(582, 424, 274, 132);
+      bgCtx.strokeStyle = '#93C5FD';
+      bgCtx.strokeRect(582, 424, 274, 132);
+      bgCtx.fillStyle = '#1E40AF';
+      bgCtx.font = '700 14px system-ui, sans-serif';
+      bgCtx.fillText('GPU HBM Main Memory (40 GB)', 598, 452);
+      bgCtx.font = '13px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('Bandwidth: 1.5 TB/s (12× slower)', 598, 480);
+      bgCtx.fillText('Stores full Q, K, V, O tensors', 598, 504);
+      bgCtx.fillText('Never materializes N×N matrix', 598, 528);
+
+      bgCtx.fillStyle = '#181816';
+      bgCtx.font = '700 17px Georgia, serif';
+      bgCtx.fillText('3.2 Backward Pass Recomputation Tradeoff', 274, 602);
+      bgCtx.fillStyle = '#4A473F';
+      bgCtx.font = '14.5px Georgia, serif';
+      bgCtx.fillText('Instead of storing O(N²) attention weights for backprop, FlashAttention stores only', 274, 632);
+      bgCtx.fillText('the O(N) log-sum-exp normalization vector L and recomputes P_ij inside SRAM.', 274, 656);
+      bgCtx.fillText('Extra FLOPs are tiny (<10%), while HBM traffic drops 5–9×, giving 3× wall speedup.', 274, 680);
+
+      bgCtx.fillStyle = '#A8A29E';
+      bgCtx.font = '12px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('← Negative space margin', 38, 400);
+      bgCtx.fillText('Negative space margin →', 945, 400);
+    } else if (name === 'race') {
+      // VS Code dark buffer with Async Cache Stampede Race Condition
+      bgCtx.fillStyle = '#1E1E24';
+      bgCtx.fillRect(0, 0, W, H);
+      bgCtx.fillStyle = '#16161B';
+      bgCtx.fillRect(0, 0, 180, H);
+      bgCtx.fillStyle = '#26262F';
+      bgCtx.fillRect(180, 0, W - 180, 38);
+
+      bgCtx.fillStyle = '#94A3B8';
+      bgCtx.font = '600 12px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('EXPLORER', 20, 28);
+      ['cache_service.py', 'rate_limiter.py', 'worker_pool.py', 'test_race.py'].forEach((f, i) => {
+        bgCtx.fillStyle = i === 0 ? '#F8FAFC' : '#94A3B8';
+        bgCtx.fillText((i === 0 ? '▸ ' : '  ') + f, 18, 66 + i * 28);
+      });
+      bgCtx.fillStyle = '#FBBF24';
+      bgCtx.fillText('cache_service.py  ●  Async Cache-Aside (Thundering Herd Bug)', 200, 24);
+
+      const lines = [
+        ['1',  'import asyncio, time', '#94A3B8'],
+        ['2',  'class AsyncProfileCache:', '#60A5FA'],
+        ['3',  '    def __init__(self, db, ttl=60.0):', '#E2E8F0'],
+        ['4',  '        self.db, self.ttl = db, ttl', '#E2E8F0'],
+        ['5',  '        self._store = {}  # key -> (val, expires_at)', '#94A3B8'],
+        ['6',  '', '#E2E8F0'],
+        ['7',  '    async def get_profile(self, user_id: str):', '#34D399'],
+        ['8',  '        entry = self._store.get(user_id)', '#E2E8F0'],
+        ['9',  '        if entry and entry[1] > time.monotonic():', '#E2E8F0'],
+        ['10', '            return entry[0]  # Cache HIT', '#34D399'],
+        ['11', '', '#E2E8F0'],
+        ['12', '        # BUG: 500 concurrent requests all miss on expiry!', '#F87171'],
+        ['13', '        # No single-flight lock -> 500 simultaneous DB queries', '#F87171'],
+        ['14', '        row = await self.db.fetch_user(user_id)', '#FBBF24'],
+        ['15', '        self._store[user_id] = (row, time.monotonic() + self.ttl)', '#FBBF24'],
+        ['16', '        return row', '#E2E8F0'],
+        ['17', '', '#E2E8F0'],
+        ['18', '    async def invalidate(self, user_id: str):', '#60A5FA'],
+        ['19', '        # BUG 2: stale in-flight fetch can overwrite delete!', '#F87171'],
+        ['20', '        self._store.pop(user_id, None)', '#E2E8F0'],
+        ['21', '        await self.db.mark_dirty(user_id)', '#E2E8F0'],
+      ];
+      lines.forEach(([num, code, col], i) => {
+        const y = 84 + i * 31;
+        bgCtx.fillStyle = '#475569';
+        bgCtx.font = '13px ui-monospace, Menlo, monospace';
+        bgCtx.fillText(num.padStart(2, ' '), 198, y);
+        bgCtx.fillStyle = col;
+        bgCtx.font = '14.5px ui-monospace, Menlo, monospace';
+        bgCtx.fillText(code, 236, y);
+      });
+      bgCtx.strokeStyle = 'rgba(248,113,113,0.45)';
+      bgCtx.lineWidth = 1.5;
+      bgCtx.strokeRect(228, 420, 620, 130);
+    } else {
+      // Reversible Heat Pump Engineering Spec
+      bgCtx.fillStyle = '#FAF8F3';
+      bgCtx.fillRect(0, 0, W, H);
+      bgCtx.fillStyle = '#FFFFFF';
+      bgCtx.fillRect(190, 34, 680, 730);
+      bgCtx.strokeStyle = '#DDD9CF';
+      bgCtx.strokeRect(190, 34, 680, 730);
+
+      bgCtx.fillStyle = '#9A2D18';
+      bgCtx.font = '700 12px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('THERMAL SYSTEMS REFERENCE  ·  VAPOR-COMPRESSION HEAT PUMP', 228, 72);
+      bgCtx.fillStyle = '#181816';
+      bgCtx.font = '700 27px Georgia, serif';
+      bgCtx.fillText('How a Reversible Heat Pump Moves Heat Uphill', 228, 114);
+
+      bgCtx.fillStyle = '#4A473F';
+      bgCtx.font = '15.5px Georgia, serif';
+      [
+        'Unlike a resistive heater (COP ≤ 1.0), a heat pump uses electricity solely to',
+        'compress and circulate refrigerant, moving 3–4× more thermal energy than the',
+        'electrical work input (COP = Q_hot / W_in ≤ T_hot / (T_hot − T_cold)).',
+        '',
+        '1. Outdoor Evaporator Coil: Low-pressure liquid refrigerant boils at −15°C,',
+        '   absorbing latent heat even from freezing winter air.',
+        '2. Compressor: Squeezes cold vapor to high pressure, raising temperature to ~55°C.',
+        '3. Indoor Condenser Coil: Hot vapor condenses to liquid, releasing heat indoors.',
+        '4. Expansion Valve & 4-Way Reversing Valve: Drops pressure back down—and flips',
+        '   flow direction in summer so the indoor coil becomes the evaporator (AC mode).',
+      ].forEach((l, i) => bgCtx.fillText(l, 228, 164 + i * 28));
+
+      bgCtx.fillStyle = '#FDF1EE';
+      bgCtx.fillRect(228, 470, 604, 96);
+      bgCtx.strokeStyle = '#F3C4B9';
+      bgCtx.strokeRect(228, 470, 604, 96);
+      bgCtx.fillStyle = '#9A2D18';
+      bgCtx.font = '700 16px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('COP_heating = Q_H / W = T_H / (T_H - T_C)  ≈  3.8 at 5°C outdoor', 248, 512);
+      bgCtx.fillStyle = '#57534E';
+      bgCtx.font = '13px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('4-Way Reversing Valve swaps Evaporator ↔ Condenser without moving hardware', 248, 542);
+    }
+  }
+
+  /* ---------------- Screen Share / Local Mac Capture ---------------- */
+  function releaseShareStream() {
+    state.streamGen += 1; // invalidate any in-flight drawLoop
+    if (state.shareRaf) { cancelAnimationFrame(state.shareRaf); state.shareRaf = 0; }
+    if (state.shareStream) {
+      state.shareStream.getTracks().forEach((t) => {
+        t.onended = null;
+        try { t.stop(); } catch (_e) { /* ignore */ }
+      });
+      state.shareStream = null;
+    }
+    try { shareVideo.pause(); } catch (_e) { /* ignore */ }
+    shareVideo.srcObject = null;
+  }
+
+  function stopShareStream() {
+    state.shareReqGen += 1; // cancel any pending getDisplayMedia request too
+    releaseShareStream();
+  }
+
+  function stopTracksQuietly(stream) {
+    if (!stream) return;
+    stream.getTracks().forEach((t) => { t.onended = null; try { t.stop(); } catch (_e) { /* ignore */ } });
+  }
+
+  async function startLiveScreenShare() {
+    let stream = null;
+    const reqGen = ++state.shareReqGen;
+    state.captureGen += 1; // a live share supersedes any pending local capture
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: { width: 1280, height: 800 } });
+      // A newer request, a clear/scene change, or an explicit stop superseded us
+      // while the picker was open: release the track immediately.
+      if (reqGen !== state.shareReqGen) { stopTracksQuietly(stream); return; }
+      // Stop any previous stream only after the picker resolves, so overlapping
+      // requests can't orphan a stream; the latest resolved share wins.
+      releaseShareStream();
+      const gen = ++state.streamGen;
+      state.shareStream = stream;
+      stream.getTracks().forEach((track) => {
+        // User clicked the browser's "Stop sharing" bar (or the source window closed).
+        track.onended = () => {
+          if (state.shareStream !== stream || reqGen !== state.shareReqGen) return;
+          stopShareStream();
+          setStatus('SHARE ENDED');
+        };
+      });
+      shareVideo.srcObject = stream;
+      await shareVideo.play();
+      if (reqGen !== state.shareReqGen || state.shareStream !== stream) {
+        if (state.shareStream === stream) stopShareStream();
+        else stopTracksQuietly(stream);
+        return;
+      }
+      const drawLoop = () => {
+        state.shareRaf = 0;
+        if (gen !== state.streamGen || state.shareStream !== stream) return;
+        if (shareVideo.videoWidth > 0) {
+          bgCtx.drawImage(shareVideo, 0, 0, bgCanvas.width, bgCanvas.height);
+        }
+        state.shareRaf = requestAnimationFrame(drawLoop);
+      };
+      state.shareRaf = requestAnimationFrame(drawLoop);
+      setStatus('LIVE SHARE');
+    } catch (err) {
+      if (stream) {
+        if (state.shareStream === stream) stopShareStream();
+        else stopTracksQuietly(stream);
+      }
+      if (reqGen === state.shareReqGen) {
+        setStatus(err && err.name === 'NotAllowedError' ? 'SHARE CANCELLED' : `SHARE ERR: ${err && err.message ? err.message : err}`);
+      }
+    }
+  }
+
+  async function captureLocalMac() {
+    stopShareStream();
+    clearOverlay();
+    const gen = ++state.captureGen;
+    document.getElementById('swarmStatus').textContent = 'CAPTURING MAC…';
+    try {
+      const r = await fetch('/api/capture-local-screen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await r.json();
+      if (gen !== state.captureGen) return;
+      if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+      if (typeof data.preview_data_url !== 'string' || !/^data:image\//i.test(data.preview_data_url)) {
+        throw new Error('Invalid capture payload');
+      }
+      const img = new Image();
+      img.onload = () => {
+        if (gen !== state.captureGen) return;
+        bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+        bgCtx.drawImage(img, 0, 0, bgCanvas.width, bgCanvas.height);
+        document.getElementById('swarmStatus').textContent = 'MAC CAPTURED';
+      };
+      img.onerror = () => {
+        if (gen !== state.captureGen) return;
+        document.getElementById('swarmStatus').textContent = 'ERR: capture image failed';
+      };
+      img.src = data.preview_data_url;
+    } catch (err) {
+      if (gen !== state.captureGen) return;
+      document.getElementById('swarmStatus').textContent = `ERR: ${err.message}`;
+    }
+  }
+
+  function exportStageJPEG(cropRect, includeInk) {
+    const tmp = document.createElement('canvas');
+    const W = bgCanvas.width, H = bgCanvas.height;
+    if (cropRect) {
+      const sx = Math.max(0, Math.round(cropRect.x * W));
+      const sy = Math.max(0, Math.round(cropRect.y * H));
+      const sw = Math.max(40, Math.round(cropRect.w * W));
+      const sh = Math.max(40, Math.round(cropRect.h * H));
+      tmp.width = sw;
+      tmp.height = sh;
+      const tctx = tmp.getContext('2d');
+      tctx.drawImage(bgCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+      if (includeInk) tctx.drawImage(paintCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+    } else {
+      tmp.width = W;
+      tmp.height = H;
+      const tctx = tmp.getContext('2d');
+      tctx.drawImage(bgCanvas, 0, 0);
+      if (includeInk) tctx.drawImage(paintCanvas, 0, 0);
+    }
+    return tmp.toDataURL('image/jpeg', 0.72).split(',')[1];
+  }
+
+  /* ---------------- Ink SVG & Paint Canvas ---------------- */
+  function renderInkSvg() {
+    const W = 1280, H = 800;
+    let out = '';
+    for (const a of state.annotations) {
+      const col = COLOR_MAP[a.color] || COLOR_MAP.amber;
+      const x = a.x * W, y = a.y * H, w = Math.max(24, a.w * W), h = Math.max(18, a.h * H);
+      if (a.style === 'underline') {
+        const uy = y + h + 3;
+        out += `<path class="hc-ink-draw" d="M ${x} ${uy} Q ${x + w * 0.5} ${uy + 5} ${x + w} ${uy}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round"/>`;
+      } else if (a.style === 'halo') {
+        out += `<rect class="hc-ink-draw" x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="10" fill="${col}" fill-opacity="0.10" stroke="${col}" stroke-width="2.4" stroke-dasharray="7 5"/>`;
+      } else {
+        const arm = Math.min(16, w * 0.25, h * 0.35);
+        const d = `M ${x} ${y + arm} V ${y} H ${x + arm} M ${x + w - arm} ${y} H ${x + w} V ${y + arm} M ${x} ${y + h - arm} V ${y + h} H ${x + arm} M ${x + w - arm} ${y + h} H ${x + w} V ${y + h - arm}`;
+        out += `<rect class="hc-ink-fade" x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${col}" fill-opacity="0.08"/>`;
+        out += `<path class="hc-ink-draw" d="${d}" fill="none" stroke="${col}" stroke-width="2.4"/>`;
+      }
+      if (a.tag) {
+        const tx = Math.max(8, Math.min(W - 190, x));
+        const ty = Math.max(22, y - 6);
+        const tw = Math.min(188, a.tag.length * 7 + 16);
+        out += `<g class="hc-ink-fade"><rect x="${tx}" y="${ty - 16}" width="${tw}" height="20" rx="10" fill="${col}"/><text x="${tx + 8}" y="${ty - 2}" fill="#fff" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700">${esc(a.tag)}</text></g>`;
+      }
+    }
+    for (const p of state.regionPins) {
+      const col = COLOR_MAP[p.color] || COLOR_MAP.amber;
+      const px = p.x * W, py = p.y * H;
+      const tw = Math.min(160, p.label.length * 6.8 + 16);
+      out += `<g class="hc-ink-fade"><circle cx="${px}" cy="${py}" r="5" fill="${col}"/><rect x="${px + 10}" y="${py - 11}" width="${tw}" height="21" rx="10" fill="rgba(24,24,22,0.9)"/><text x="${px + 18}" y="${py + 3}" fill="#fff" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="600">${esc(p.label)}</text></g>`;
+    }
+    const sr = stage.getBoundingClientRect();
+    for (const rec of state.cards.values()) {
+      const a = rec.anchorRect;
+      if (!a || !rec.el.isConnected) continue;
+      const cr = rec.el.getBoundingClientRect();
+      const sxNorm = (cr.left - sr.left) / sr.width;
+      const syNorm = (cr.top - sr.top + 28) / sr.height;
+      const cwNorm = cr.width / sr.width;
+      const ax = (a.x + a.w * 0.5) * W;
+      const ay = (a.y + a.h * 0.5) * H;
+      const cardOnRight = (sxNorm + cwNorm * 0.5) * W >= ax;
+      const sx = (cardOnRight ? sxNorm : sxNorm + cwNorm) * W;
+      const sy = syNorm * H;
+      const tx = cardOnRight ? (a.x + a.w) * W : a.x * W;
+      const dx = Math.max(40, Math.abs(sx - tx) * 0.45);
+      const c1x = cardOnRight ? sx - dx : sx + dx;
+      const c2x = cardOnRight ? tx + dx : tx - dx;
+      out += `<path d="M ${sx} ${sy} C ${c1x} ${sy}, ${c2x} ${ay}, ${tx} ${ay}" fill="none" stroke="#2E63F1" stroke-width="2" stroke-opacity="0.75" stroke-dasharray="5 4"/>`;
+      out += `<circle cx="${tx}" cy="${ay}" r="5" fill="#fff" stroke="#2E63F1" stroke-width="2"/>`;
+    }
+    inkSvg.innerHTML = out;
+  }
+
+  function redrawPaint() {
+    pCtx.clearRect(0, 0, paintCanvas.width, paintCanvas.height);
+    const drawSt = (st) => {
+      if (st.points.length < 2) return;
+      pCtx.save();
+      pCtx.lineCap = 'round';
+      pCtx.lineJoin = 'round';
+      pCtx.strokeStyle = st.color;
+      pCtx.globalAlpha = st.alpha;
+      pCtx.lineWidth = st.width;
+      pCtx.beginPath();
+      pCtx.moveTo(st.points[0].x, st.points[0].y);
+      for (let i = 1; i < st.points.length - 1; i++) {
+        const mx = (st.points[i].x + st.points[i + 1].x) * 0.5;
+        const my = (st.points[i].y + st.points[i + 1].y) * 0.5;
+        pCtx.quadraticCurveTo(st.points[i].x, st.points[i].y, mx, my);
+      }
+      pCtx.lineTo(st.points[st.points.length - 1].x, st.points[st.points.length - 1].y);
+      pCtx.stroke();
+      pCtx.restore();
+    };
+    state.strokes.forEach(drawSt);
+    if (state.currentStroke) drawSt(state.currentStroke);
+    if (state.lassoPoints.length > 1) {
+      pCtx.save();
+      pCtx.beginPath();
+      pCtx.moveTo(state.lassoPoints[0].x, state.lassoPoints[0].y);
+      state.lassoPoints.forEach((p) => pCtx.lineTo(p.x, p.y));
+      pCtx.strokeStyle = '#D97706';
+      pCtx.lineWidth = 3;
+      pCtx.setLineDash([8, 6]);
+      pCtx.fillStyle = 'rgba(217,119,6,0.12)';
+      pCtx.stroke();
+      pCtx.fill();
+      pCtx.restore();
+    }
+  }
+
+  function canvasPt(e) {
+    const r = paintCanvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - r.left) / r.width) * paintCanvas.width,
+      y: ((e.clientY - r.top) / r.height) * paintCanvas.height,
+    };
+  }
+
+  paintCanvas.addEventListener('pointerdown', (e) => {
+    const pt = canvasPt(e);
+    if (state.mode === 'lasso') {
+      paintCanvas.setPointerCapture(e.pointerId);
+      state.lassoPoints = [pt];
+      redrawPaint();
+    } else if (state.mode === 'paint') {
+      paintCanvas.setPointerCapture(e.pointerId);
+      state.currentStroke = { ...state.brush, points: [pt] };
+      redrawPaint();
+    }
+  });
+  paintCanvas.addEventListener('pointermove', (e) => {
+    const pt = canvasPt(e);
+    if (state.mode === 'lasso' && state.lassoPoints.length) {
+      state.lassoPoints.push(pt);
+      redrawPaint();
+    } else if (state.mode === 'paint' && state.currentStroke) {
+      state.currentStroke.points.push(pt);
+      redrawPaint();
+    }
+  });
+  paintCanvas.addEventListener('pointerup', () => {
+    if (state.mode === 'lasso' && state.lassoPoints.length > 3) {
+      const xs = state.lassoPoints.map((p) => p.x);
+      const ys = state.lassoPoints.map((p) => p.y);
+      const x1 = Math.max(0, Math.min(...xs) - 10);
+      const y1 = Math.max(0, Math.min(...ys) - 10);
+      const x2 = Math.min(1280, Math.max(...xs) + 10);
+      const y2 = Math.min(800, Math.max(...ys) + 10);
+      state.lassoPoints = [];
+      redrawPaint();
+      setMode('idle');
+      if (x2 - x1 >= 36 && y2 - y1 >= 36) {
+        const rect = { x: +(x1 / 1280).toFixed(4), y: +(y1 / 800).toFixed(4), w: +((x2 - x1) / 1280).toFixed(4), h: +((y2 - y1) / 800).toFixed(4) };
+        state.annotations.push({ id: 'las-' + Date.now(), user: true, style: 'halo', color: 'amber', ...rect, tag: 'Circled Region', note: '' });
+        renderInkSvg();
+        runRegionSwarm(rect, false);
+      }
+    } else if (state.mode === 'paint' && state.currentStroke) {
+      if (state.currentStroke.points.length > 1) state.strokes.push(state.currentStroke);
+      state.currentStroke = null;
+      redrawPaint();
+    }
+  });
+
+  /* ---------------- Telemetry & SSE ---------------- */
+  function resetTelemetry(label) {
+    state.agents.clear();
+    agentList.innerHTML = '';
+    state.requestT0 = performance.now();
+    state.ttfpoMs = null;
+    document.getElementById('swarmStatus').textContent = label || 'SWARMING…';
+    document.getElementById('mTtfpo').textContent = '…';
+    document.getElementById('mTtfpo').removeAttribute('title');
+    document.getElementById('mAgents').textContent = '0';
+    document.getElementById('mWall').textContent = '…';
+    document.getElementById('mSpeedup').textContent = '…';
+    document.getElementById('mSvg').textContent = '…';
+    document.getElementById('mTps').textContent = '…';
+    document.getElementById('mTokens').textContent = '…';
+  }
+
+  function upsertAgent(ev) {
+    let row = state.agents.get(ev.agent_id);
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'agent-row';
+      row.innerHTML = `<span class="agent-dot"></span><span class="agent-role"></span><span class="agent-meta"></span>`;
+      agentList.appendChild(row);
+      state.agents.set(ev.agent_id, row);
+    }
+    row.dataset.status = ev.status || 'running';
+    row.querySelector('.agent-role').textContent = `W${ev.wave || 1} · ${ev.role}`;
+    row.querySelector('.agent-meta').textContent = ev.status === 'ok'
+      ? `${Math.round(ev.elapsed_ms)}ms · ${ev.tok_per_s || 0} t/s`
+      : (ev.status === 'error' ? 'err' : 'running…');
+    const okCount = Array.from(state.agents.values()).filter((r) => r.dataset.status === 'ok').length;
+    document.getElementById('mAgents').textContent = `${okCount}/${state.agents.size}`;
+  }
+
+  function finishTelemetry(s) {
+    document.getElementById('swarmStatus').textContent = 'COMPLETE';
+    if (s && typeof s.ttfpo_ms === 'number') setTtfpo(s.ttfpo_ms);
+    document.getElementById('mAgents').textContent = String(s.total_agents);
+    document.getElementById('mWall').textContent = `${(s.wall_ms / 1000).toFixed(2)}s`;
+    document.getElementById('mSpeedup').textContent = `${s.parallel_speedup}×`;
+    document.getElementById('mSvg').textContent = `${(s.total_svg_us || 0).toFixed(1)} µs`;
+    document.getElementById('mTps').textContent = `${s.aggregate_tok_per_s}`;
+    document.getElementById('mTokens').textContent = String(s.total_tokens);
+    if (s.models_used && s.models_used[0]) {
+      document.getElementById('topModel').textContent = `auto → ${s.models_used[0]}`;
+    }
+  }
+
+  // Starts a cancellable swarm run. Bumping state.runGen (via clearOverlay or a
+  // newer run) makes every callback/finally from this run a no-op.
+  function beginRun() {
+    state.runGen += 1;
+    const gen = state.runGen;
+    const ctrl = new AbortController();
+    state.runControllers.add(ctrl);
+    return {
+      gen,
+      ctrl,
+      isCurrent: () => gen === state.runGen && !ctrl.signal.aborted,
+      done: () => { state.runControllers.delete(ctrl); },
+    };
+  }
+
+  function abortRuns() {
+    state.runGen += 1;
+    for (const ctrl of state.runControllers) {
+      try { ctrl.abort(); } catch (_e) { /* ignore */ }
+    }
+    state.runControllers.clear();
+    state.busy = false;
+    state.autopilotActive = false;
+  }
+
+  async function consumeSSE(url, body, onEvent, run) {
+    const signal = run ? run.ctrl.signal : undefined;
+    const resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+    if (signal && signal.aborted) { try { resp.body && resp.body.cancel(); } catch (_e) {} return; }
+    if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`);
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    while (true) {
+      if (signal && signal.aborted) { try { await reader.cancel(); } catch (_e) {} return; }
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (signal && signal.aborted) { try { await reader.cancel(); } catch (_e) {} return; }
+      buf += dec.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf('\n\n')) !== -1) {
+        const chunk = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        let evName = 'message', dataStr = '';
+        for (const line of chunk.split('\n')) {
+          if (line.startsWith('event:')) evName = line.slice(6).trim();
+          else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+        }
+        if (dataStr) {
+          if (signal && signal.aborted) { try { await reader.cancel(); } catch (_e) {} return; }
+          if (run && !run.isCurrent()) return;
+          try { onEvent(evName, JSON.parse(dataStr)); } catch (_e) {}
+        }
+      }
+    }
+  }
+
+  /* ---------------- Cards & Pins ---------------- */
+  function addCard(card) {
+    if (!card || card.card_id == null) card = Object.assign({}, card, { card_id: `card-${Date.now()}` });
+    const existing = state.cards.get(card.card_id);
+    let carriedPos = null;
+    let carriedDragged = false;
+    if (existing) {
+      // Preserve the user's placement when a replacement payload reuses the id.
+      if (existing.el.isConnected) {
+        carriedPos = currentPosOf(existing.el);
+        carriedDragged = existing.el.dataset.userDragged === 'true';
+      }
+      existing.el.remove();
+      state.cards.delete(card.card_id);
+    }
+    const safeSvg = sanitizeSvg(card.object_svg_inline || card.svg_inline);
+
+    const slot = card.slot || { x: 0.72, y: 0.08 };
+    const el = document.createElement('section');
+    el.className = 'hc-card is-pure-obj' + (card.morph ? ' is-morph' : '');
+    el.dataset.cardId = card.card_id;
+    el.dataset.theme = card.theme || 'general';
+    if (carriedDragged) el.dataset.userDragged = 'true';
+    const sr0 = stage.getBoundingClientRect();
+    const maxLeftPct = sr0.width ? Math.max(1, 100 - (350 / sr0.width) * 100 - 1) : 60;
+    const pos = card._pos || carriedPos;
+    if (pos) {
+      el.style.left = `${Math.max(0.5, Math.min(maxLeftPct, pos.x * 100))}%`;
+      el.style.top = `${Math.max(1, Math.min(74, pos.y * 100))}%`;
+    } else {
+      el.style.left = `${Math.max(1, Math.min(maxLeftPct, slot.x * 100))}%`;
+      el.style.top = `${Math.max(2, Math.min(62, slot.y * 100))}%`;
+    }
+    el.innerHTML = `
+      <div class="hc-svg-stage" data-theme="${esc(card.theme || 'general')}" data-mode="0" data-sim="off"></div>
+      <div class="hc-caption">
+        <div class="hc-caption-top">
+          <span class="hc-dot"></span>
+          <span class="hc-title" title="${esc(card.term)}">${esc(card.term)}</span>
+          <span class="hc-us">${card.svg_us ? `${esc(card.svg_us)} µs` : ''}</span>
+        </div>
+        <div class="hc-detail">${esc(card.subtitle || '')}</div>
+      </div>
+      <div class="hc-micro">
+        <div class="hc-modes"></div>
+        <div class="hc-steps"></div>
+        <div class="hc-controls"></div>
+      </div>
+      <div class="hc-enrichment" hidden></div>
+    `;
+    const stageEl = el.querySelector('.hc-svg-stage');
+    if (safeSvg) stageEl.appendChild(safeSvg);
+    const stepsWrap = el.querySelector('.hc-steps');
+    const modesWrap = el.querySelector('.hc-modes');
+    const detail = el.querySelector('.hc-detail');
+    detail.title = card.subtitle || '';
+    const controls = el.querySelector('.hc-controls');
+    const items = Array.isArray(card.items) ? card.items.map((it) => ({
+      label: String((it && (it.label ?? it.title ?? it.name)) || 'Step'),
+      body: String((it && (it.body ?? it.detail ?? it.text ?? it.description)) || ''),
+    })) : [];
+    const stepIndexMap = new Map(); // rig_step index -> items index
+    let activeStep = -1;
+
+    function setDetailHTML(html, plain) {
+      detail.innerHTML = html;
+      detail.title = plain != null ? plain : detail.textContent || '';
+    }
+    function setStep(idx) {
+      activeStep = idx;
+      stageEl.classList.toggle('is-inspecting', idx >= 0);
+      stageEl.querySelectorAll('[data-step]').forEach((n) => n.classList.toggle('is-active', Number(n.getAttribute('data-step')) === idx));
+      stepsWrap.querySelectorAll('.hc-step-pill').forEach((b, i) => b.setAttribute('aria-pressed', i === idx ? 'true' : 'false'));
+      if (idx >= 0 && items[idx]) {
+        setDetailHTML(`<strong>${esc(items[idx].label)}:</strong> ${esc(items[idx].body)}`, `${items[idx].label}: ${items[idx].body}`);
+      } else {
+        const sub = card.subtitle || '';
+        detail.textContent = sub;
+        detail.title = sub;
+      }
+      scheduleLayoutResolve();
+    }
+    function makePill(idx, isNew) {
+      const b = document.createElement('button');
+      b.className = 'hc-step-pill' + (isNew ? ' is-new' : '');
+      b.type = 'button';
+      b.textContent = `${idx + 1}`;
+      b.title = `${idx + 1}. ${items[idx].label}`;
+      b.setAttribute('aria-label', `${idx + 1}. ${items[idx].label}`);
+      b.addEventListener('click', () => setStep(activeStep === idx ? -1 : idx));
+      stepsWrap.appendChild(b);
+      return b;
+    }
+    items.forEach((_it, idx) => makePill(idx, false));
+
+    function setSvg(svgString) {
+      const safe = sanitizeSvg(svgString);
+      if (!safe) return false;
+      stageEl.innerHTML = '';
+      stageEl.appendChild(safe);
+      return true;
+    }
+
+    // Progressive rig_step: append (or update) step 1..4 live while keeping the object compact.
+    function addRigStep(step) {
+      if (!step) return;
+      const label = String(step.label || '').trim();
+      const body = String(step.body || '').trim();
+      if (!label && !body && !step.svg) return;
+      let idx;
+      const hasKey = step.index != null && stepIndexMap.has(step.index);
+      if (hasKey) {
+        idx = stepIndexMap.get(step.index);
+        items[idx] = { label: label || items[idx].label, body: body || items[idx].body };
+        const pill = stepsWrap.querySelectorAll('.hc-step-pill')[idx];
+        if (pill) {
+          pill.textContent = `${idx + 1}`;
+          pill.title = `${idx + 1}. ${items[idx].label}`;
+          pill.setAttribute('aria-label', `${idx + 1}. ${items[idx].label}`);
+        }
+      } else {
+        idx = items.length;
+        items.push({ label: label || `Step ${idx + 1}`, body });
+        if (step.index != null) stepIndexMap.set(step.index, idx);
+        makePill(idx, true);
+      }
+      if (step.svg) setSvg(step.svg);
+      setStep(idx);
+      renderInkSvg();
+      scheduleLayoutResolve();
+    }
+
+    // Delegated click on the 3D sculpture's [data-step] pins updates the 1-line caption.
+    stageEl.addEventListener('click', (e) => {
+      const node = e.target.closest('[data-step]');
+      if (!node || !stageEl.contains(node)) return;
+      const s = Number(node.getAttribute('data-step'));
+      setStep(activeStep === s ? -1 : s);
+    });
+    setStep(-1);
+
+    (card.modes || []).forEach((m, mi) => {
+      const mb = document.createElement('button');
+      mb.className = 'hc-btn hc-mode-btn';
+      mb.type = 'button';
+      mb.textContent = m.name;
+      mb.setAttribute('aria-pressed', mi === 0 ? 'true' : 'false');
+      mb.addEventListener('click', () => {
+        stageEl.dataset.mode = String(mi);
+        stageEl.dataset.sim = mi === 1 ? 'on' : 'off';
+        el.querySelectorAll('.hc-mode-btn').forEach((x, xi) => x.setAttribute('aria-pressed', xi === mi ? 'true' : 'false'));
+        setDetailHTML(`<strong>${esc(m.name)}:</strong> ${esc(m.summary)}`, `${m.name}: ${m.summary}`);
+      });
+      modesWrap.appendChild(mb);
+    });
+
+    const insightBtn = document.createElement('button');
+    insightBtn.className = 'hc-btn hc-insight-btn';
+    insightBtn.type = 'button';
+    insightBtn.textContent = '✦ Insight';
+    insightBtn.setAttribute('aria-expanded', 'false');
+    insightBtn.title = 'Show critic insight';
+    insightBtn.hidden = true;
+    insightBtn.addEventListener('click', () => {
+      const box = el.querySelector('.hc-enrichment');
+      const open = box.hidden;
+      box.hidden = !open;
+      insightBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      insightBtn.classList.toggle('is-open', open);
+      renderInkSvg();
+      scheduleLayoutResolve();
+    });
+    controls.appendChild(insightBtn);
+
+    const deepBtn = document.createElement('button');
+    deepBtn.className = 'hc-btn hc-accent';
+    deepBtn.type = 'button';
+    deepBtn.textContent = '⚡ Deeper';
+    deepBtn.title = 'Swarm Deeper';
+    deepBtn.addEventListener('click', () => runDeepen(card.term, card.subtitle, card.anchor_rect));
+    controls.appendChild(deepBtn);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'hc-btn hc-close';
+    closeBtn.type = 'button';
+    closeBtn.textContent = '×';
+    closeBtn.title = 'Close';
+    closeBtn.setAttribute('aria-label', 'Close object');
+    closeBtn.addEventListener('click', () => { el.remove(); state.cards.delete(card.card_id); renderInkSvg(); });
+    controls.appendChild(closeBtn);
+
+    // Drag inside stage directly by grabbing the floating 3D SVG sculpture (or its caption pill)
+    function attachDrag(handle) {
+      let drag = null;
+      handle.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button, [data-step]')) return;
+        handle.setPointerCapture(e.pointerId);
+        const sr = stage.getBoundingClientRect();
+        const cr = el.getBoundingClientRect();
+        drag = { dx: e.clientX - cr.left, dy: e.clientY - cr.top, sr };
+        el.dataset.userDragged = 'true';
+        el.classList.add('is-dragging');
+      });
+      handle.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const lx = Math.max(4, Math.min(drag.sr.width - el.offsetWidth - 4, e.clientX - drag.sr.left - drag.dx));
+        const ly = Math.max(4, Math.min(drag.sr.height - el.offsetHeight - 4, e.clientY - drag.sr.top - drag.dy));
+        el.style.left = `${(lx / drag.sr.width) * 100}%`;
+        el.style.top = `${(ly / drag.sr.height) * 100}%`;
+        renderInkSvg();
+      });
+      const endDrag = () => { if (!drag) return; drag = null; el.classList.remove('is-dragging'); };
+      handle.addEventListener('pointerup', endDrag);
+      handle.addEventListener('pointercancel', endDrag);
+      handle.addEventListener('lostpointercapture', endDrag);
+    }
+    attachDrag(stageEl);
+    attachDrag(el.querySelector('.hc-caption'));
+
+    cardsLayer.appendChild(el);
+    const rec = {
+      el,
+      data: card,
+      anchorRect: card.anchor_rect,
+      stageEl,
+      stepsWrap,
+      modesWrap,
+      detail,
+      controls,
+      items,
+      setStep,
+      setSvg,
+      addRigStep,
+      updateTitle(term) {
+        if (!term) return;
+        el.querySelector('.hc-title').textContent = term;
+        el.querySelector('.hc-title').setAttribute('title', term);
+      },
+    };
+    state.cards.set(card.card_id, rec);
+
+    // Apply any enrichment that arrived before this card mounted (or rode in on the card payload).
+    const pending = state.pendingEnrichments.get(card.card_id);
+    if (pending) {
+      state.pendingEnrichments.delete(card.card_id);
+      applyEnrichment(pending);
+    }
+    if (card.enrichment && typeof card.enrichment === 'object') {
+      applyEnrichment(Object.assign({ card_id: card.card_id }, card.enrichment));
+    }
+
+    requestAnimationFrame(() => { el.classList.add('is-in'); resolveLayoutCollisions(); });
+  }
+
+  function applyEnrichment(ev) {
+    if (!ev || ev.card_id == null) return;
+    const rec = state.cards.get(ev.card_id);
+    if (!rec) {
+      // Card not mounted yet — buffer until its diagram_card arrives.
+      state.pendingEnrichments.set(ev.card_id, ev);
+      return;
+    }
+    const box = rec.el.querySelector('.hc-enrichment');
+    const toggle = rec.el.querySelector('.hc-insight-btn');
+    if (box && ev.takeaway) {
+      box.innerHTML = `<b>Takeaway:</b> ${esc(ev.takeaway)}` + (ev.misconception_check ? `<br><span style="color:#9A3412"><b>Watch out:</b> ${esc(ev.misconception_check)}</span>` : '');
+      box.hidden = true; // tucked behind the ✦ Insight toggle to keep cards compact
+      if (toggle) {
+        toggle.hidden = false;
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.title = ev.takeaway;
+      }
+    }
+    scheduleLayoutResolve();
+  }
+
+  /* ---------------- Floating Quick-Explain Objects ---------------- */
+  const THEME_COLOR = {
+    general: '#2E63F1', cobalt: '#2E63F1', blue: '#2E63F1', flow: '#2E63F1', wave: '#2E63F1', circuit: '#0F8C8C',
+    thermal: '#D94F34', vermilion: '#D94F34', red: '#D94F34',
+    bio: '#0F8C8C', teal: '#0F8C8C', cyan: '#0F8C8C',
+    mechanical: '#D97706', amber: '#D97706', orange: '#D97706',
+    emerald: '#059669', green: '#059669',
+  };
+  const KNOWN_THEMES = new Set(['general', 'thermal', 'bio', 'mechanical']);
+  const COLOR_TO_THEME = {
+    amber: 'mechanical', orange: 'mechanical', mechanical: 'mechanical',
+    vermilion: 'thermal', red: 'thermal', thermal: 'thermal',
+    teal: 'bio', cyan: 'bio', emerald: 'bio', green: 'bio', bio: 'bio',
+    cobalt: 'general', blue: 'general', general: 'general', flow: 'general', wave: 'general', circuit: 'general',
+  };
+
+  function themeColorOf(d) {
+    const raw = d.color ?? d.accent ?? d.theme ?? d.kind;
+    const s = String(raw || 'cobalt').trim().toLowerCase();
+    if (/^#[0-9a-f]{6}$/i.test(s)) return s;
+    if (/^#[0-9a-f]{3}$/i.test(s)) return '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+    return THEME_COLOR[s] || '#2E63F1';
+  }
+  function normalizeTheme(v) {
+    const s = String(v || '').trim().toLowerCase();
+    if (KNOWN_THEMES.has(s)) return s;
+    return COLOR_TO_THEME[s] || 'general';
+  }
+  function num(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    if (typeof v === 'string' && v.trim() !== '' && isFinite(Number(v))) return Number(v);
+    return null;
+  }
+  function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+  function formatMetric(v) {
+    if (v == null) return '';
+    if (typeof v === 'object') {
+      return [v.label ?? v.name ?? '', v.value ?? v.text ?? ''].filter((s) => s !== '' && s != null).join(' ').trim();
+    }
+    return String(v).trim();
+  }
+  function normAnchor(d) {
+    const a = d.anchor_rect || d.anchorRect || d.rect || d.bbox || d.bounds || d.region;
+    if (a && typeof a === 'object') {
+      let x = num(a.x ?? a.left ?? a.l), y = num(a.y ?? a.top ?? a.t);
+      if (x != null && y != null) {
+        let w = num(a.w ?? a.width) ?? 0.12, h = num(a.h ?? a.height) ?? 0.05;
+        if (x > 1 || y > 1 || w > 1 || h > 1) { x /= 1280; y /= 800; w /= 1280; h /= 800; }
+        return { x: clamp01(x), y: clamp01(y), w: Math.max(0.015, Math.min(1, w)), h: Math.max(0.015, Math.min(1, h)) };
+      }
+    }
+    const x = num(d.x), y = num(d.y);
+    const wRaw = num(d.w ?? d.width), hRaw = num(d.h ?? d.height);
+    if (x != null && y != null && (wRaw != null || hRaw != null)) {
+      let w = wRaw ?? 0.12, h = hRaw ?? 0.05, px = x, py = y;
+      if (px > 1 || py > 1 || w > 1 || h > 1) { px /= 1280; py /= 800; w /= 1280; h /= 800; }
+      return { x: clamp01(px), y: clamp01(py), w: Math.max(0.015, Math.min(1, w)), h: Math.max(0.015, Math.min(1, h)) };
+    }
+    return null;
+  }
+  function qobjIdOf(d) {
+    const v = d.object_id ?? d.qobj_id ?? d.id ?? d.card_id ?? d.rig_id;
+    if (v != null && String(v).trim()) return String(v);
+    const term = d.term ?? d.title ?? d.label ?? d.name;
+    if (term) return `q:${String(term).toLowerCase().trim().replace(/\s+/g, '-')}`;
+    return `q:${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+  function rigKeyOf(d) {
+    const v = d.card_id ?? d.object_id ?? d.qobj_id ?? d.rig_id ?? d.id;
+    if (v != null && String(v).trim()) return String(v);
+    const term = d.term ?? d.title ?? d.label ?? d.name;
+    return term ? `q:${String(term).toLowerCase().trim().replace(/\s+/g, '-')}` : '';
+  }
+  function pickSvg(d) {
+    const v = d.object_svg_inline || d.svg_inline || d.svg || d.plate_svg || d.plate || d.frame_svg || d.diagram_svg;
+    return typeof v === 'string' && v.trim() ? v : '';
+  }
+  function currentPosOf(el) {
+    const sr = stage.getBoundingClientRect();
+    const cr = el.getBoundingClientRect();
+    if (!sr.width || !sr.height) return { x: 0.72, y: 0.1 };
+    return {
+      x: Math.max(0, (cr.left - sr.left) / sr.width),
+      y: Math.max(0, (cr.top - sr.top) / sr.height),
+    };
+  }
+
+  function handleQuickObject(d) {
+    if (!d || typeof d !== 'object') return;
+    noteTtfpo(d);
+    const id = qobjIdOf(d);
+    const term = String(d.term ?? d.title ?? d.label ?? d.name ?? 'Concept').trim() || 'Concept';
+    const color = themeColorOf(d);
+    const themeName = normalizeTheme(d.theme ?? d.color);
+    const metric = formatMetric(d.metric ?? d.metric_chip ?? d.chip ?? d.stat ?? d.badge ?? d.metric_value);
+    const anchor = normAnchor(d);
+    const explain = d.quick_explain ?? d.explain ?? d.text ?? d.body ?? d.summary ?? d.description;
+    let rec = state.qobjs.get(id);
+    if (!rec) {
+      // Late quick_object update for an object that already morphed into a rig card:
+      // enrich the card instead of spawning a duplicate floating object.
+      const morphed = state.cards.get(`rig-${id}`) || Array.from(state.cards.values()).find((r) => r.data && (r.data._qobjId === id || (r.data._rigIds || []).includes(id)));
+      if (morphed) {
+        if (explain != null && String(explain).trim()) morphed.data.subtitle = String(explain);
+        return;
+      }
+      rec = createQobj(id, term, themeName, color, anchor, metric);
+      state.qobjs.set(id, rec);
+      cardsLayer.appendChild(rec.el);
+      const slot = d.slot || d.position || ((num(d.x) != null && num(d.y) != null && !anchor) ? { x: num(d.x), y: num(d.y) } : null);
+      placeQobj(rec, slot, anchor);
+      requestAnimationFrame(() => {
+        rec.el.classList.add('is-in');
+        resolveLayoutCollisions();
+      });
+    } else {
+      if (metric) { rec.chipEl.textContent = metric; rec.chipEl.hidden = false; }
+      if (anchor && !rec.dragged) rec.anchorRect = anchor;
+      if (d.slot && !rec.dragged) placeQobj(rec, d.slot, anchor);
+    }
+    if (explain != null && String(explain).trim()) setQobjExplain(rec, String(explain));
+    renderQobjSvg();
+  }
+
+  function createQobj(id, term, themeName, color, anchor, metric) {
+    const el = document.createElement('section');
+    el.className = 'hc-qobj';
+    el.dataset.qid = id;
+    el.dataset.state = 'streaming';
+    el.dataset.theme = themeName;
+    el.style.setProperty('--qc', color);
+    el.innerHTML = `
+      <header class="hc-qobj-head">
+        <span class="hc-qobj-dot" aria-hidden="true"></span>
+        <span class="hc-qobj-title"></span>
+        <span class="hc-qobj-chip" hidden></span>
+      </header>
+      <div class="hc-qobj-explain" aria-live="polite"></div>
+      <footer class="hc-qobj-foot">
+        <span class="hc-qobj-tag">QUICK EXPLAIN</span>
+        <button class="hc-qobj-rig" type="button">⚡ 3D Rig</button>
+        <button class="hc-icon-btn hc-qobj-x" type="button" aria-label="Dismiss quick explain">×</button>
+      </footer>`;
+    const titleEl = el.querySelector('.hc-qobj-title');
+    titleEl.textContent = term;
+    titleEl.title = term;
+    const chipEl = el.querySelector('.hc-qobj-chip');
+    if (metric) { chipEl.textContent = metric; chipEl.hidden = false; }
+    const explainEl = el.querySelector('.hc-qobj-explain');
+    const rec = {
+      id, el, term, themeName, color, anchorRect: anchor,
+      fullText: '', words: [], wordsShown: 0, wordTimer: null,
+      explainEl, chipEl, rigRequested: false, dragged: false,
+    };
+
+    // Drag inside #stage; leader thread + bracket follow live.
+    const head = el.querySelector('.hc-qobj-head');
+    let drag = null;
+    head.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      head.setPointerCapture(e.pointerId);
+      const sr = stage.getBoundingClientRect();
+      const cr = el.getBoundingClientRect();
+      drag = { dx: e.clientX - cr.left, dy: e.clientY - cr.top, sr };
+      rec.dragged = true;
+      el.dataset.userDragged = 'true';
+      el.classList.add('is-dragging');
+    });
+    head.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const lx = Math.max(4, Math.min(drag.sr.width - el.offsetWidth - 4, e.clientX - drag.sr.left - drag.dx));
+      const ly = Math.max(4, Math.min(drag.sr.height - 44, e.clientY - drag.sr.top - drag.dy));
+      el.style.left = `${(lx / drag.sr.width) * 100}%`;
+      el.style.top = `${(ly / drag.sr.height) * 100}%`;
+      updateQobjGeometry(rec);
+    });
+    const endDrag = () => { drag = null; el.classList.remove('is-dragging'); };
+    head.addEventListener('pointerup', endDrag);
+    head.addEventListener('pointercancel', endDrag);
+
+    el.querySelector('.hc-qobj-rig').addEventListener('click', () => requestQobjRig(rec));
+    el.querySelector('.hc-qobj-x').addEventListener('click', () => removeQobj(rec));
+    return rec;
+  }
+
+  function placeQobj(rec, slot, anchor) {
+    const sr = stage.getBoundingClientRect();
+    if (!sr.width || !sr.height) return;
+    let fx, fy;
+    if (slot && typeof slot.x === 'number' && typeof slot.y === 'number') {
+      fx = slot.x; fy = slot.y;
+    } else if (anchor) {
+      const rightX = anchor.x + anchor.w + 0.02;
+      const leftX = anchor.x - 0.235;
+      fx = rightX <= 0.72 ? rightX : Math.max(0.015, leftX);
+      fy = anchor.y + anchor.h / 2 - 0.04;
+    } else {
+      fx = 0.72; fy = 0.12;
+    }
+    const w = rec.el.offsetWidth || 300;
+    // Reserve room for the pill height so it never clips off-stage.
+    const h = Math.max(rec.el.offsetHeight || 100, 110);
+    const lx = Math.max(4, Math.min(Math.max(4, sr.width - w - 4), fx * sr.width));
+    const ly = Math.max(4, Math.min(Math.max(4, sr.height - Math.min(h, sr.height - 8) - 4), fy * sr.height));
+    rec.el.style.left = `${(lx / sr.width) * 100}%`;
+    rec.el.style.top = `${(ly / sr.height) * 100}%`;
+  }
+
+  function setQobjExplain(rec, text) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean || clean === rec.fullText) return;
+    if (rec.fullText && clean.startsWith(rec.fullText)) {
+      rec.fullText = clean;
+      rec.words = clean.split(' ');
+      startQobjReveal(rec);
+      return;
+    }
+    rec.fullText = clean;
+    rec.words = clean.split(' ');
+    rec.wordsShown = 0;
+    rec.explainEl.textContent = '';
+    rec.el.dataset.state = 'streaming';
+    startQobjReveal(rec);
+  }
+
+  function startQobjReveal(rec) {
+    if (REDUCED_MOTION) {
+      rec.wordsShown = rec.words.length;
+      rec.explainEl.textContent = rec.fullText;
+      rec.el.dataset.state = 'ready';
+      scheduleLayoutResolve();
+      return;
+    }
+    if (rec.wordsShown >= rec.words.length) {
+      rec.el.dataset.state = 'ready';
+      scheduleLayoutResolve();
+      return;
+    }
+    if (rec.wordTimer) return;
+    rec.el.dataset.state = 'streaming';
+    rec.wordTimer = setInterval(() => {
+      if (!rec.el.isConnected) { clearInterval(rec.wordTimer); rec.wordTimer = null; return; }
+      if (rec.wordsShown >= rec.words.length) {
+        clearInterval(rec.wordTimer); rec.wordTimer = null;
+        rec.el.dataset.state = 'ready';
+        scheduleLayoutResolve();
+        return;
+      }
+      const w = document.createElement('span');
+      w.className = 'hc-qword';
+      w.textContent = rec.words[rec.wordsShown] + (rec.wordsShown < rec.words.length - 1 ? ' ' : '');
+      rec.explainEl.appendChild(w);
+      rec.wordsShown += 1;
+      rec.explainEl.scrollTop = rec.explainEl.scrollHeight;
+      if (rec.wordsShown % 5 === 0) { updateQobjGeometry(rec); scheduleLayoutResolve(); }
+    }, 30);
+  }
+
+  function removeQobj(rec) {
+    if (rec.wordTimer) { clearInterval(rec.wordTimer); rec.wordTimer = null; }
+    rec.el.remove();
+    state.qobjs.delete(rec.id);
+    renderQobjSvg();
+  }
+
+  /* Glowing ink bracket + curved Bezier leader thread (dedicated SVG layer) */
+  function qobjGeom(rec) {
+    const W = 1280, H = 800;
+    const a = rec.anchorRect;
+    const sr = stage.getBoundingClientRect();
+    if (!a || !sr.width || !sr.height || !rec.el.isConnected) return null;
+    const ax = a.x * W, ay = a.y * H;
+    const aw = Math.max(28, a.w * W), ah = Math.max(18, a.h * H);
+    const arm = Math.min(18, aw * 0.28, ah * 0.42);
+    const bracket = `M ${ax} ${ay + arm} V ${ay} H ${ax + arm} M ${ax + aw - arm} ${ay} H ${ax + aw} V ${ay + arm} M ${ax} ${ay + ah - arm} V ${ay + ah} H ${ax + arm} M ${ax + aw - arm} ${ay + ah} H ${ax + aw} V ${ay + ah - arm}`;
+    const cr = rec.el.getBoundingClientRect();
+    const leftN = (cr.left - sr.left) / sr.width;
+    const rightN = (cr.right - sr.left) / sr.width;
+    const cxN = (cr.left - sr.left + cr.width / 2) / sr.width;
+    const cyN = (cr.top - sr.top + cr.height / 2) / sr.height;
+    const sx = cxN * W, sy = cyN * H;
+    const tx = ax + aw / 2, ty = ay + ah / 2;
+    const cardOnRight = sx >= tx;
+    const edgeX = (cardOnRight ? leftN : rightN) * W;
+    const edgeY = sy;
+    const dx = Math.max(40, Math.abs(edgeX - tx) * 0.45);
+    const c1x = cardOnRight ? edgeX - dx : edgeX + dx;
+    const c2x = cardOnRight ? tx + dx : tx - dx;
+    const leader = `M ${edgeX} ${edgeY} C ${c1x} ${edgeY}, ${c2x} ${ty}, ${tx} ${ty}`;
+    return { ax, ay, aw, ah, bracket, leader, tx, ty, edgeX, edgeY };
+  }
+
+  function renderQobjSvg() {
+    let out = '';
+    for (const rec of state.qobjs.values()) {
+      if (!rec.el.isConnected) continue;
+      const g = qobjGeom(rec);
+      if (!g) continue;
+      const col = rec.color;
+      out += `<g data-qid="${esc(rec.id)}">
+        <rect class="hc-qhalo" x="${g.ax}" y="${g.ay}" width="${g.aw}" height="${g.ah}" rx="6" fill="${col}" fill-opacity="0.10"/>
+        <path class="hc-qbracket" d="${g.bracket}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" filter="url(#hcQGlow)"/>
+        <path class="hc-qleader" d="${g.leader}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" filter="url(#hcQGlow)" stroke-dasharray="5 6"/>
+        <circle class="hc-qtip" cx="${g.tx}" cy="${g.ty}" r="4.5" fill="#fff" stroke="${col}" stroke-width="2.5"/>
+        <circle class="hc-qend" cx="${g.edgeX}" cy="${g.edgeY}" r="3.5" fill="${col}"/>
+      </g>`;
+    }
+    if (!out) { qobjSvg.innerHTML = ''; return; }
+    qobjSvg.innerHTML = `<defs><filter id="hcQGlow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>` + out;
+  }
+
+  function updateQobjGeometry(rec) {
+    const g = qobjGeom(rec);
+    if (!g) return;
+    const group = Array.from(qobjSvg.querySelectorAll('g[data-qid]')).find((n) => n.getAttribute('data-qid') === rec.id);
+    if (!group) return;
+    const halo = group.querySelector('.hc-qhalo');
+    if (halo) {
+      halo.setAttribute('x', g.ax); halo.setAttribute('y', g.ay);
+      halo.setAttribute('width', g.aw); halo.setAttribute('height', g.ah);
+    }
+    const br = group.querySelector('.hc-qbracket');
+    if (br) br.setAttribute('d', g.bracket);
+    const ld = group.querySelector('.hc-qleader');
+    if (ld) ld.setAttribute('d', g.leader);
+    const tip = group.querySelector('.hc-qtip');
+    if (tip) { tip.setAttribute('cx', g.tx); tip.setAttribute('cy', g.ty); }
+    const end = group.querySelector('.hc-qend');
+    if (end) { end.setAttribute('cx', g.edgeX); end.setAttribute('cy', g.edgeY); }
+  }
+
+  /* One-click "⚡ 3D Rig": asks the swarm for a full rig and morphs this object in place. */
+  function requestQobjRig(rec) {
+    if (state.busy || rec.rigRequested) return;
+    rec.rigRequested = true;
+    const btn = rec.el.querySelector('.hc-qobj-rig');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Rigging…'; }
+    const run = beginRun();
+    state.busy = true;
+    resetTelemetry('BUILDING 3D RIG…');
+    consumeSSE('/api/swarm-deepen', {
+      term: rec.term,
+      context: rec.fullText || rec.term,
+      anchor_rect: rec.anchorRect || null,
+      object_id: rec.id,
+      quick_object: true,
+    }, (ev, data) => {
+      if (!run.isCurrent()) return;
+      if (ev === 'diagram_card') { morphQobjWithCard(rec, data); return; }
+      if ((ev === 'rig_frame' || ev === 'rig_step') && data && typeof data === 'object') {
+        if (data.object_id == null && data.qobj_id == null && data.rig_id == null && data.card_id == null && data.id == null) {
+          data = Object.assign({ object_id: rec.id }, data);
+        }
+      }
+      handleCommonEvent(ev, data);
+    }, run).catch((err) => {
+      if (run.isCurrent() && !(err && err.name === 'AbortError')) {
+        setStatus(`ERR: ${err.message}`);
+      }
+    }).finally(() => {
+      run.done();
+      if (!run.isCurrent()) return;
+      state.busy = false;
+      if (rec.el.isConnected && btn) {
+        btn.disabled = false;
+        btn.textContent = '⚡ 3D Rig';
+        rec.rigRequested = false;
+      }
+    });
+  }
+
+  function morphQobjWithCard(rec, card) {
+    if (!card || typeof card !== 'object') return;
+    if (!rec.el.isConnected) {
+      // Already morphed by rig_frame/rig_step — fold the diagram into that card.
+      const existing = Array.from(state.cards.values()).find((r) => r.data && r.data._qobjId === rec.id);
+      if (existing) {
+        const foldSvg = card.object_svg_inline || card.svg_inline;
+        if (foldSvg) existing.setSvg(foldSvg);
+        if (card.subtitle) {
+          existing.detail.textContent = card.subtitle;
+          existing.detail.title = card.subtitle;
+        }
+        (Array.isArray(card.items) ? card.items : []).forEach((it) => existing.addRigStep({
+          label: it && it.label, body: it && it.body,
+        }));
+        return;
+      }
+    }
+    const payload = Object.assign({}, card);
+    if (!payload.term) payload.term = rec.term;
+    if (!payload.card_id) payload.card_id = `rig-${rec.id}`;
+    if (!payload.anchor_rect) payload.anchor_rect = rec.anchorRect || null;
+    if (!payload.subtitle) payload.subtitle = rec.fullText || '';
+    if (!payload.theme) payload.theme = rec.themeName;
+    payload._pos = currentPosOf(rec.el);
+    payload.morph = true;
+    payload._qobjId = rec.id;
+    addCard(payload);
+    removeQobj(rec);
+  }
+
+  /* ---------------- Live Rig Frames & Steps ---------------- */
+  function findQobjForRig(d) {
+    const ids = [d.object_id, d.qobj_id, d.rig_id, d.id, d.card_id]
+      .filter((v) => v != null && v !== '').map(String);
+    for (const id of ids) { if (state.qobjs.has(id)) return state.qobjs.get(id); }
+    const term = String(d.term ?? d.title ?? d.label ?? '').toLowerCase().trim();
+    if (term) {
+      for (const q of state.qobjs.values()) {
+        if (q.term.toLowerCase().trim() === term) return q;
+      }
+    }
+    return null;
+  }
+
+  function findRigCard(d) {
+    const ids = [d.card_id, d.object_id, d.qobj_id, d.rig_id, d.id]
+      .filter((v) => v != null && v !== '').map(String);
+    for (const id of ids) { if (state.cards.has(id)) return state.cards.get(id); }
+    const key = rigKeyOf(d);
+    const term = String(d.term ?? d.title ?? d.label ?? '').toLowerCase().trim();
+    for (const rec of state.cards.values()) {
+      const dd = rec.data || {};
+      if (key && (dd._rigKey === key || dd.card_id === key || (dd._rigIds || []).includes(key))) return rec;
+      if (term && String(dd.term || '').toLowerCase().trim() === term) return rec;
+    }
+    return null;
+  }
+
+  function rigToCardPayload(d, qrec, cardId, key) {
+    return {
+      card_id: cardId,
+      term: String(d.term ?? d.title ?? d.label ?? (qrec && qrec.term) ?? 'Concept'),
+      theme: normalizeTheme(d.theme ?? (qrec && qrec.themeName)),
+      subtitle: String(d.subtitle ?? (qrec && qrec.fullText) ?? ''),
+      items: Array.isArray(d.items) ? d.items : [],
+      modes: Array.isArray(d.modes) ? d.modes : [],
+      svg_inline: pickSvg(d),
+      svg_us: d.svg_us,
+      anchor_rect: normAnchor(d) || (qrec && qrec.anchorRect) || null,
+      slot: d.slot || null,
+      _pos: qrec ? currentPosOf(qrec.el) : null,
+      morph: !!qrec,
+      _rigKey: key,
+      _qobjId: qrec ? qrec.id : null,
+    };
+  }
+
+  function flushPendingRigSteps(rec, d, key, cardId) {
+    const keys = new Set([cardId, key, rigKeyOf(d || {}), ...((rec.data && rec.data._rigIds) || [])]
+      .filter((v) => v != null && v !== '').map(String));
+    for (const k of keys) {
+      const list = state.pendingRigSteps.get(k);
+      if (!list) continue;
+      state.pendingRigSteps.delete(k);
+      list.forEach((st) => rec.addRigStep(st));
+    }
+  }
+
+  function handleRigFrame(d) {
+    if (!d || typeof d !== 'object') return;
+    noteTtfpo(d);
+    const key = rigKeyOf(d);
+    const qrec = findQobjForRig(d);
+    const cardId = String(d.card_id || (qrec ? `rig-${qrec.id}` : `rig-${key || 'hero'}`));
+    let rec = state.cards.get(cardId);
+    if (!rec) rec = findRigCard(d);
+    if (rec) {
+      const svgStr = pickSvg(d);
+      if (svgStr) rec.setSvg(svgStr);
+      if (d.term || d.title) rec.updateTitle(String(d.term || d.title));
+      if (d.svg_us) {
+        const us = rec.el.querySelector('.hc-us');
+        if (us) us.textContent = `${d.svg_us} µs`;
+      }
+      rec.data._rigKey = rec.data._rigKey || key;
+      flushPendingRigSteps(rec, d, key, cardId);
+      if (qrec) removeQobj(qrec);
+      renderInkSvg();
+      scheduleLayoutResolve();
+      return;
+    }
+    const payload = rigToCardPayload(d, qrec, cardId, key);
+    addCard(payload);
+    rec = state.cards.get(cardId);
+    if (rec) {
+      rec.data._rigIds = [key, d.card_id, d.object_id, d.qobj_id, d.rig_id, d.id]
+        .filter((v) => v != null && v !== '').map(String);
+      flushPendingRigSteps(rec, d, key, cardId);
+    }
+    if (qrec) removeQobj(qrec);
+  }
+
+  function normalizeRigStep(d) {
+    const src = d.item && typeof d.item === 'object' ? d.item : d;
+    let index = null;
+    const rawIdx = d.index ?? d.step_index ?? d.step ?? d.idx;
+    if (typeof rawIdx === 'number' && isFinite(rawIdx)) index = rawIdx;
+    else if (typeof rawIdx === 'string' && /^\d+$/.test(rawIdx)) index = Number(rawIdx);
+    const label = String(src.label ?? src.title ?? src.name ?? src.step_label ?? '').trim()
+      || (index != null ? `Step ${index + 1}` : '');
+    const body = String(src.body ?? src.detail ?? src.text ?? src.description ?? src.summary ?? '').trim();
+    const svgRaw = d.object_svg_inline || d.svg_inline || d.svg || d.step_svg
+      || src.object_svg_inline || src.svg_inline || src.svg || null;
+    const svg = typeof svgRaw === 'string' && svgRaw.trim() ? svgRaw : null;
+    if (!label && !body && !svg) return null;
+    return { index, label, body, svg };
+  }
+
+  function handleRigStep(d) {
+    if (!d || typeof d !== 'object') return;
+    noteTtfpo(d);
+    const step = normalizeRigStep(d);
+    if (!step) return;
+    const rec = findRigCard(d);
+    if (rec) { rec.addRigStep(step); return; }
+    // rig_step raced ahead of rig_frame — buffer until the plate arrives.
+    const key = rigKeyOf(d);
+    if (!key) return;
+    if (!state.pendingRigSteps.has(key)) state.pendingRigSteps.set(key, []);
+    state.pendingRigSteps.get(key).push(step);
+  }
+
+  function handleCommonEvent(ev, data) {
+    switch (ev) {
+      case 'scan_pulse': triggerScanPulse(data); return true;
+      case 'quick_object': handleQuickObject(data); return true;
+      case 'rig_frame': handleRigFrame(data); return true;
+      case 'rig_step': handleRigStep(data); return true;
+      case 'agent_start':
+      case 'agent_done': upsertAgent(data); return true;
+      case 'diagram_card': addCard(data); return true;
+      case 'card_enrichment': applyEnrichment(data); return true;
+      case 'swarm_done': finishTelemetry(data); return true;
+      case 'error': showSwarmError(data); return true;
+    }
+    return false;
+  }
+
+  function renderInsights(list) {
+    cardsLayer.querySelectorAll('.hc-pin, .hc-pin-pop').forEach((n) => n.remove());
+    (list || []).forEach((ins) => {
+      const b = document.createElement('button');
+      b.className = 'hc-pin';
+      b.dataset.sev = ins.severity || 'key';
+      b.style.left = `${Math.max(2, Math.min(82, ins.x * 100))}%`;
+      b.style.top = `${Math.max(3, Math.min(86, ins.y * 100))}%`;
+      b.innerHTML = `<span class="hc-pin-num">${esc(ins.num)}</span><span>${esc(ins.title)}</span>`;
+      b.addEventListener('click', () => {
+        cardsLayer.querySelectorAll('.hc-pin-pop').forEach((n) => n.remove());
+        const pop = document.createElement('div');
+        pop.className = 'hc-pin-pop';
+        pop.style.left = b.style.left;
+        pop.style.top = `calc(${b.style.top} + 28px)`;
+        pop.innerHTML = `<b>${esc(ins.title)}</b><div style="margin-top:4px">${esc(ins.insight)}</div>`;
+        pop.addEventListener('click', () => pop.remove());
+        cardsLayer.appendChild(pop);
+      });
+      cardsLayer.appendChild(b);
+    });
+  }
+
+  /* ---------------- Swarm Runners ---------------- */
+  // opts.keepUserEdits defaults to true: automatic clears (scene switch, capture,
+  // stale stream cleanup) keep the user's paint strokes, lasso halos, and pins.
+  // The explicit Clear button passes keepUserEdits:false.
+  function clearOverlay(opts) {
+    const keepUserEdits = !opts || opts.keepUserEdits !== false;
+    abortRuns();
+    state.captureGen += 1; // invalidate any pending local capture
+    state.cards.forEach((r) => r.el.remove());
+    state.cards.clear();
+    state.pendingEnrichments.clear();
+    state.qobjs.forEach((r) => { if (r.wordTimer) clearInterval(r.wordTimer); r.el.remove(); });
+    state.qobjs.clear();
+    state.pendingRigSteps.clear();
+    state.annotations = keepUserEdits ? state.annotations.filter((a) => a && a.user) : [];
+    state.regionPins = [];
+    if (!keepUserEdits) state.strokes = [];
+    state.currentStroke = null;
+    state.lassoPoints = [];
+    state.autopilotActive = false;
+    cardsLayer.innerHTML = '';
+    qobjSvg.innerHTML = '';
+    scanBeam.classList.remove('is-scanning');
+    swarmCursor.classList.remove('is-show');
+    redrawPaint();
+    renderInkSvg();
+  }
+
+  async function runScreenSwarm() {
+    if (state.busy) return;
+    const run = beginRun();
+    state.busy = true;
+    resetTelemetry('SWARMING SCREEN…');
+    triggerScanPulse();
+    try {
+      const b64 = exportStageJPEG(null, state.strokes.length > 0);
+      await consumeSSE('/api/swarm-screen', {
+        image_b64: b64,
+        mime: 'image/jpeg',
+        prompt: document.getElementById('promptInput').value.trim(),
+        max_cards: 4,
+      }, (ev, data) => {
+        if (handleCommonEvent(ev, data)) return;
+        if (ev === 'ink_layer') mergeServerInk(data.annotations);
+        else if (ev === 'insights') renderInsights(data.insights || []);
+      }, run);
+    } catch (err) {
+      if (run.isCurrent() && !(err && err.name === 'AbortError')) {
+        document.getElementById('swarmStatus').textContent = `ERR: ${err.message}`;
+      }
+    } finally {
+      run.done();
+      if (run.isCurrent()) state.busy = false;
+    }
+  }
+
+  async function runRegionSwarm(rect, hasUserInk) {
+    if (state.busy) return;
+    const run = beginRun();
+    state.busy = true;
+    resetTelemetry(hasUserInk ? 'READING YOUR INK…' : 'CIRCLED REGION…');
+    triggerScanPulse();
+    try {
+      const cropB64 = exportStageJPEG(rect, hasUserInk);
+      await consumeSSE('/api/swarm-region', {
+        crop_b64: cropB64,
+        mime: 'image/jpeg',
+        crop_rect: rect,
+        prompt: document.getElementById('promptInput').value.trim(),
+        has_user_ink: hasUserInk,
+      }, (ev, data) => {
+        if (handleCommonEvent(ev, data)) return;
+        if (ev === 'region_ink') { state.regionPins = state.regionPins.concat(data.pins || []); renderInkSvg(); }
+      }, run);
+    } catch (err) {
+      if (run.isCurrent() && !(err && err.name === 'AbortError')) {
+        document.getElementById('swarmStatus').textContent = `ERR: ${err.message}`;
+      }
+    } finally {
+      run.done();
+      if (run.isCurrent()) state.busy = false;
+    }
+  }
+
+  async function runDeepen(term, ctxText, anchorRect) {
+    if (state.busy) return;
+    const run = beginRun();
+    state.busy = true;
+    resetTelemetry('SWARM DEEPER…');
+    try {
+      await consumeSSE('/api/swarm-deepen', { term, context: ctxText, anchor_rect: anchorRect }, (ev, data) => {
+        handleCommonEvent(ev, data);
+      }, run);
+    } catch (err) {
+      if (run.isCurrent() && !(err && err.name === 'AbortError')) {
+        setStatus(`ERR: ${err.message}`);
+      }
+    } finally {
+      run.done();
+      if (run.isCurrent()) state.busy = false;
+    }
+  }
+
+  async function runAutopilotTour() {
+    if (state.busy) return;
+    const run = beginRun();
+    state.autopilotActive = true;
+    const goal = document.getElementById('promptInput').value.trim() || 'Walk through the top technical concepts on this screen';
+    const history = [];
+    for (let step = 0; step < 3 && state.autopilotActive && run.isCurrent(); step++) {
+      state.busy = true;
+      resetTelemetry(`AUTOPILOT ${step + 1}/3`);
+      triggerScanPulse();
+      let lastAct = null;
+      try {
+        const b64 = exportStageJPEG(null, false);
+        await consumeSSE('/api/swarm-autopilot', { image_b64: b64, mime: 'image/jpeg', goal, step_index: step, history }, (ev, data) => {
+          if (!run.isCurrent()) return;
+          if (ev === 'error') { showSwarmError(data); state.autopilotActive = false; return; }
+          if (handleCommonEvent(ev, data)) return;
+          if (ev === 'ink_layer') mergeServerInk(data.annotations);
+          else if (ev === 'cu_action') {
+            lastAct = data;
+            const sr = stage.getBoundingClientRect();
+            swarmCursor.style.transform = `translate3d(${Math.round(data.x * sr.width)}px, ${Math.round(data.y * sr.height)}px, 0)`;
+            curAction.textContent = `NEXUS CU · ${String(data.action).toUpperCase()}`;
+            curNote.textContent = data.narration || '';
+            swarmCursor.classList.add('is-show');
+          }
+        }, run);
+      } catch (err) {
+        if (run.isCurrent() && !(err && err.name === 'AbortError')) {
+          document.getElementById('swarmStatus').textContent = `ERR: ${err.message}`;
+        }
+        state.autopilotActive = false;
+      } finally {
+        if (run.isCurrent()) state.busy = false;
+      }
+      if (!run.isCurrent() || !state.autopilotActive) break;
+      if (!lastAct || lastAct.action === 'done') break;
+      history.push({ step: step + 1, action: lastAct.action, target_term: lastAct.target_term });
+      await new Promise((r) => setTimeout(r, 900));
+      if (!run.isCurrent()) break;
+    }
+    run.done();
+    if (run.isCurrent()) {
+      state.autopilotActive = false;
+      state.busy = false;
+    }
+  }
+
+  /* ---------------- UI Bindings ---------------- */
+  function setMode(m) {
+    state.mode = m;
+    stage.dataset.mode = m;
+    document.getElementById('btnLasso').classList.toggle('active', m === 'lasso');
+    document.getElementById('btnPaint').classList.toggle('active', m === 'paint');
+    document.getElementById('swatchRow').classList.toggle('is-open', m === 'paint');
+  }
+
+  document.getElementById('btnShareScreen').addEventListener('click', startLiveScreenShare);
+  document.getElementById('btnCapMac').addEventListener('click', captureLocalMac);
+  document.getElementById('btnSwarm').addEventListener('click', runScreenSwarm);
+  document.getElementById('btnAutopilot').addEventListener('click', runAutopilotTour);
+  document.getElementById('btnLasso').addEventListener('click', () => setMode(state.mode === 'lasso' ? 'idle' : 'lasso'));
+  document.getElementById('btnPaint').addEventListener('click', () => setMode(state.mode === 'paint' ? 'idle' : 'paint'));
+  document.getElementById('btnClear').addEventListener('click', () => clearOverlay({ keepUserEdits: false }));
+  document.getElementById('btnUndo').addEventListener('click', () => { state.strokes.pop(); redrawPaint(); });
+  document.getElementById('btnAskInk').addEventListener('click', () => {
+    if (!state.strokes.length) { runScreenSwarm(); setMode('idle'); return; }
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    state.strokes.forEach((st) => st.points.forEach((p) => {
+      minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
+    }));
+    const pad = 54;
+    const x1 = Math.max(0, minX - pad), y1 = Math.max(0, minY - pad);
+    const x2 = Math.min(1280, maxX + pad), y2 = Math.min(800, maxY + pad);
+    setMode('idle');
+    runRegionSwarm({ x: +(x1 / 1280).toFixed(4), y: +(y1 / 800).toFixed(4), w: +((x2 - x1) / 1280).toFixed(4), h: +((y2 - y1) / 800).toFixed(4) }, true);
+  });
+
+  document.querySelectorAll('.swatch').forEach((sw) => {
+    sw.addEventListener('click', () => {
+      document.querySelectorAll('.swatch').forEach((x) => x.classList.remove('is-active'));
+      sw.classList.add('is-active');
+      state.brush = { color: sw.dataset.color, alpha: Number(sw.dataset.alpha), width: Number(sw.dataset.width) };
+    });
+  });
+
+  document.querySelectorAll('.btn.scene').forEach((b) => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.btn.scene').forEach((x) => x.classList.remove('is-selected'));
+      b.classList.add('is-selected');
+      drawDemoScene(b.dataset.scene);
+    });
+  });
+
+  // Keep leader threads + brackets glued to their anchors across resizes
+  window.addEventListener('resize', () => { resolveLayoutCollisions(); });
+  // Release capture tracks and abort any in-flight stream when the page goes away.
+  window.addEventListener('pagehide', () => { stopShareStream(); abortRuns(); });
+
+  // Load flagship demo scene on open
+  drawDemoScene('flash');
+})();
+</script>
+</body>
+</html>

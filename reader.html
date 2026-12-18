@@ -422,6 +422,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
 .badge.bad{color:#991B1B;border-color:#FECACA;background:#FEF2F2}
 .race-stage{border:1px solid var(--hairline);border-radius:10px;padding:8px;background:#FAFAFA;min-height:220px;display:flex;align-items:center;justify-content:center}
 .race-stage svg{display:block;width:100%;max-width:440px;height:auto}
+.race-stage img{display:block;width:100%;max-width:440px;height:auto;pointer-events:none;user-select:none;-webkit-user-drag:none}
 .race-viols{margin:10px 0 0;padding-left:16px;font-family:var(--mono);font-size:11px;color:#991B1B;line-height:1.5}
 .speedup{
   margin-top:16px;font-family:var(--mono);font-size:12px;color:var(--ink);
@@ -575,6 +576,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     </div>
 
     <span class="spacer"></span>
+    <a class="gallery-link" href="/screen" style="background:#0F172A;color:#fff;border-color:#0F172A">⚡ Screen Swarm →</a>
     <a class="gallery-link" href="/gallery">Gallery →</a>
   </div>
 
@@ -756,7 +758,8 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     recognition: null,
     listening: false,
     selectedText: '',
-    selectedPid: 'p-0'
+    selectedPid: 'p-0',
+    raceGen: 0
   };
 
   const readerGrid = $('#readerGrid');
@@ -809,8 +812,13 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   }
 
   /* ---------- Article Rendering & IntersectionObserver ---------- */
+  function disposeCard(c) {
+    clearCardTimer(c);
+    if (c && c.streamCtrl) { try { c.streamCtrl.abort(); } catch (_e) { /* ignore */ } c.streamCtrl = null; }
+  }
+
   function renderArticle(art) {
-    state.cards.forEach(c => clearCardTimer(c));
+    state.cards.forEach(disposeCard);
     state.cards.clear();
     marginTrack.innerHTML = '';
 
@@ -927,7 +935,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       const data = await resp.json();
       marginTrack.innerHTML = '';
-      state.cards.forEach(c => clearCardTimer(c));
+      state.cards.forEach(disposeCard);
       state.cards.clear();
 
       const diagrams = Array.isArray(data.diagrams) ? data.diagrams : [];
@@ -1023,7 +1031,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     closeBtn.textContent = '×';
     closeBtn.addEventListener('click', () => {
       const rec = state.cards.get(id);
-      if (rec) clearCardTimer(rec);
+      if (rec) disposeCard(rec);
       state.cards.delete(id);
       el.remove();
       layoutMarginCards();
@@ -1477,21 +1485,30 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     placeholder.stage.innerHTML = '<div style="padding:18px"><div class="skel-line w60"></div><div class="skel-box"></div></div>';
     layoutMarginCards();
 
+    const ctrl = new AbortController();
+    placeholder.streamCtrl = ctrl;
+    const isStale = () => ctrl.signal.aborted || !placeholder.el.isConnected || state.cards.get(streamId) !== placeholder;
+    let streamReader = null;
+
     try {
       const resp = await fetch('/api/stream-explain', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ term, excerpt })
+        body: JSON.stringify({ term, excerpt }),
+        signal: ctrl.signal
       });
+      if (isStale()) return;
       if (!resp.ok || !resp.body) throw new Error('Stream HTTP ' + resp.status);
 
       const reader = resp.body.getReader();
+      streamReader = reader;
       const decoder = new TextDecoder();
       let buf = '';
       let evName = '';
       let dataLines = [];
 
       const flush = () => {
+        if (isStale()) return;
         if (!dataLines.length) return;
         const raw = dataLines.join('\n');
         dataLines = [];
@@ -1538,8 +1555,10 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       };
 
       while (true) {
+        if (isStale()) { try { await reader.cancel(); } catch (_e) { /* ignore */ } break; }
         const { value, done } = await reader.read();
         if (done) break;
+        if (isStale()) { try { await reader.cancel(); } catch (_e) { /* ignore */ } break; }
         buf += decoder.decode(value, { stream: true });
         let nl;
         while ((nl = buf.indexOf('\n')) >= 0) {
@@ -1552,9 +1571,13 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       }
       flush();
     } catch (err) {
-      toast('Stream failed: ' + err.message);
-      placeholder.detailBody.textContent = 'Stream error: ' + err.message;
+      if (!isStale() && !(err && err.name === 'AbortError')) {
+        toast('Stream failed: ' + (err && err.message ? err.message : String(err)));
+        placeholder.detailBody.textContent = 'Stream error: ' + (err && err.message ? err.message : String(err));
+      }
     } finally {
+      if (streamReader && isStale()) { try { streamReader.cancel(); } catch (_e) { /* ignore */ } }
+      if (placeholder.streamCtrl === ctrl) placeholder.streamCtrl = null;
       setBusy(false);
     }
   }
@@ -1727,16 +1750,164 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     });
   }
 
+  /* ---------- Safe SVG-as-image + safe DOM metadata helpers ---------- */
+  const IMG_BLOCKED_SVG_TAGS = new Set(['script', 'foreignobject', 'iframe', 'object', 'embed']);
+  const IMG_URL_ATTRS = new Set(['href', 'xlink:href', 'src', 'action', 'formaction']);
+
+  function sanitizeSvgForImage(svgStr) {
+    if (typeof svgStr !== 'string' || !svgStr.trim()) return '';
+    let doc;
+    try {
+      doc = new DOMParser().parseFromString(svgStr, 'image/svg+xml');
+    } catch (_e) {
+      return '';
+    }
+    const root = doc.documentElement;
+    if (!root || root.localName !== 'svg' || doc.getElementsByTagName('parsererror').length) return '';
+    for (const node of [root, ...root.querySelectorAll('*')]) {
+      const tag = (node.localName || '').toLowerCase();
+      if (IMG_BLOCKED_SVG_TAGS.has(tag)) { node.remove(); continue; }
+      if ((tag === 'animate' || tag === 'set') && /href/i.test(node.getAttribute('attributeName') || '')) {
+        node.remove();
+        continue;
+      }
+      for (const attr of Array.from(node.attributes)) {
+        const name = attr.name.toLowerCase();
+        if (name.startsWith('on')) { node.removeAttributeNode(attr); continue; }
+        if (IMG_URL_ATTRS.has(name) || attr.localName.toLowerCase() === 'href') {
+          const v = String(attr.value || '').replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+          if (v.startsWith('javascript:') || v.startsWith('vbscript:') || v.startsWith('data:text/html')) {
+            node.removeAttributeNode(attr);
+          }
+        }
+      }
+    }
+    try {
+      return new XMLSerializer().serializeToString(root);
+    } catch (_e) {
+      return '';
+    }
+  }
+
+  function makeSvgImage(svgStr, altText) {
+    const clean = sanitizeSvgForImage(svgStr);
+    if (!clean) return null;
+    const url = URL.createObjectURL(new Blob([clean], { type: 'image/svg+xml;charset=utf-8' }));
+    const img = document.createElement('img');
+    img.alt = altText || 'Diagram';
+    img.title = altText || 'Diagram';
+    img.draggable = false;
+    img.decoding = 'async';
+    img.setAttribute('aria-label', altText || 'Diagram');
+    img.src = url;
+    img.dataset.objectUrl = url;
+    return img;
+  }
+
+  function setStageImage(stage, svgStr, altText, emptyText) {
+    if (stage._objectUrl) {
+      URL.revokeObjectURL(stage._objectUrl);
+      stage._objectUrl = '';
+    }
+    stage.textContent = '';
+    const img = makeSvgImage(svgStr, altText);
+    if (!img) {
+      const span = document.createElement('span');
+      span.className = 'margin-empty';
+      span.textContent = emptyText || 'No diagram emitted';
+      stage.appendChild(span);
+      return false;
+    }
+    stage._objectUrl = img.dataset.objectUrl;
+    delete img.dataset.objectUrl;
+    stage.appendChild(img);
+    return true;
+  }
+
+  function setStageSkeleton(stage) {
+    if (stage._objectUrl) { URL.revokeObjectURL(stage._objectUrl); stage._objectUrl = ''; }
+    stage.textContent = '';
+    const box = document.createElement('div');
+    box.className = 'skel-box';
+    box.style.width = '100%';
+    stage.appendChild(box);
+  }
+
+  function safeCount(v) {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  }
+
+  function makeBadge(text, cls) {
+    const span = document.createElement('span');
+    span.className = 'badge' + (cls ? ' ' + cls : '');
+    span.textContent = text;
+    return span;
+  }
+
+  function renderStatBadges(container, entries) {
+    container.textContent = '';
+    entries.forEach(([text, cls]) => container.appendChild(makeBadge(text, cls)));
+  }
+
+  function renderViolations(listEl, violations) {
+    listEl.textContent = '';
+    if (!Array.isArray(violations) || !violations.length) {
+      listEl.hidden = true;
+      return;
+    }
+    violations.slice(0, 6).forEach(v => {
+      const li = document.createElement('li');
+      li.textContent = String(v);
+      listEl.appendChild(li);
+    });
+    listEl.hidden = false;
+  }
+
+  function renderSpeedup(container, data, raw, hc) {
+    container.textContent = '';
+    const add = (label, value, suffix) => {
+      const span = document.createElement('span');
+      span.appendChild(document.createTextNode(label + ': '));
+      const b = document.createElement('b');
+      b.textContent = value;
+      span.appendChild(b);
+      if (suffix) span.appendChild(document.createTextNode(suffix));
+      container.appendChild(span);
+    };
+    const finiteOrDash = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? String(v) : '—');
+    add('Honeycomb speedup', finiteOrDash(data.speedup), '×');
+    add('Token reduction', finiteOrDash(data.token_ratio), '×');
+    const lint = document.createElement('span');
+    lint.appendChild(document.createTextNode('Lint score: '));
+    const hcB = document.createElement('b');
+    hcB.textContent = String(safeCount(hc.violation_count));
+    lint.appendChild(hcB);
+    lint.appendChild(document.createTextNode(' vs '));
+    const rawB = document.createElement('b');
+    rawB.textContent = String(safeCount(raw.violation_count));
+    lint.appendChild(rawB);
+    lint.appendChild(document.createTextNode(' violations'));
+    container.appendChild(lint);
+  }
+
   /* ---------- Live Race View ---------- */
   async function runRace() {
     const term = $('#raceTerm').value.trim() || 'Heat pump';
     const excerpt = $('#raceExcerpt').value.trim();
     const btn = $('#raceRunBtn');
+    const gen = ++state.raceGen;
     btn.disabled = true;
     btn.textContent = 'Racing…';
     setBusy(true);
-    $('#raceRawStage').innerHTML = '<div class="skel-box" style="width:100%"></div>';
-    $('#raceHcStage').innerHTML = '<div class="skel-box" style="width:100%"></div>';
+    const rawStage = $('#raceRawStage');
+    const hcStage = $('#raceHcStage');
+    setStageSkeleton(rawStage);
+    setStageSkeleton(hcStage);
+    $('#raceRawStats').textContent = '';
+    $('#raceHcStats').textContent = '';
+    $('#raceRawViols').hidden = true;
+    $('#raceHcViols').hidden = true;
     $('#raceSpeedup').hidden = true;
 
     try {
@@ -1747,54 +1918,52 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       const data = await resp.json();
+      if (gen !== state.raceGen) return;
       const raw = data.raw || {};
       const hc = data.honeycomb || {};
 
-      $('#raceRawStats').innerHTML =
-        `<span class="badge">${Math.round(raw.wall_ms || 0)}ms</span>` +
-        `<span class="badge">${raw.tokens || 0} tok</span>` +
-        `<span class="badge ${(raw.violation_count || 0) === 0 ? 'ok' : 'bad'}">svg_lint: ${raw.violation_count || 0} violations</span>`;
-      $('#raceRawStage').innerHTML = raw.svg || '<span class="margin-empty">No valid &lt;svg&gt; emitted</span>';
-      const rawViols = $('#raceRawViols');
-      if (raw.violations && raw.violations.length) {
-        rawViols.innerHTML = '';
-        raw.violations.slice(0, 6).forEach(v => {
-          const li = document.createElement('li');
-          li.textContent = v;
-          rawViols.appendChild(li);
-        });
-        rawViols.hidden = false;
-      } else rawViols.hidden = true;
+      const rawViolCount = safeCount(raw.violation_count);
+      renderStatBadges($('#raceRawStats'), [
+        [`${Math.round(safeCount(raw.wall_ms))}ms`, ''],
+        [`${safeCount(raw.tokens)} tok`, ''],
+        [`svg_lint: ${rawViolCount} violations`, rawViolCount === 0 ? 'ok' : 'bad'],
+      ]);
+      setStageImage(
+        rawStage,
+        raw.svg,
+        `Raw model SVG diagram for ${term}`,
+        'No valid <svg> emitted'
+      );
+      renderViolations($('#raceRawViols'), raw.violations);
 
-      $('#raceHcStats').innerHTML =
-        `<span class="badge ok">${Math.round(hc.wall_ms || 0)}ms</span>` +
-        `<span class="badge ok">${Math.round(hc.svg_us || 0)}µs SVG</span>` +
-        `<span class="badge">${hc.tokens || 0} tok</span>` +
-        `<span class="badge ${(hc.violation_count || 0) === 0 ? 'ok' : 'bad'}">svg_lint: ${hc.violation_count || 0} violations</span>`;
-      $('#raceHcStage').innerHTML = hc.svg || '';
-      const hcViols = $('#raceHcViols');
-      if (hc.violations && hc.violations.length) {
-        hcViols.innerHTML = '';
-        hc.violations.slice(0, 6).forEach(v => {
-          const li = document.createElement('li');
-          li.textContent = v;
-          hcViols.appendChild(li);
-        });
-        hcViols.hidden = false;
-      } else hcViols.hidden = true;
+      const hcViolCount = safeCount(hc.violation_count);
+      renderStatBadges($('#raceHcStats'), [
+        [`${Math.round(safeCount(hc.wall_ms))}ms`, 'ok'],
+        [`${Math.round(safeCount(hc.svg_us))}µs SVG`, 'ok'],
+        [`${safeCount(hc.tokens)} tok`, ''],
+        [`svg_lint: ${hcViolCount} violations`, hcViolCount === 0 ? 'ok' : 'bad'],
+      ]);
+      setStageImage(
+        hcStage,
+        hc.svg,
+        `Honeycomb diagram for ${term}`,
+        'No diagram emitted'
+      );
+      renderViolations($('#raceHcViols'), hc.violations);
 
       const sp = $('#raceSpeedup');
-      sp.innerHTML = `<span>Honeycomb speedup: <b>${data.speedup || '—'}×</b></span>` +
-        `<span>Token reduction: <b>${data.token_ratio || '—'}×</b></span>` +
-        `<span>Lint score: <b>${hc.violation_count || 0}</b> vs <b>${raw.violation_count || 0}</b> violations</span>`;
+      renderSpeedup(sp, data, raw, hc);
       sp.hidden = false;
       updateHud({ wallMs: hc.wall_ms, svgUs: hc.svg_us });
     } catch (err) {
-      toast('Race failed: ' + err.message);
+      if (gen !== state.raceGen) return;
+      toast('Race failed: ' + (err && err.message ? err.message : String(err)));
     } finally {
-      btn.disabled = false;
-      btn.textContent = 'Run Live Race';
-      setBusy(false);
+      if (gen === state.raceGen) {
+        btn.disabled = false;
+        btn.textContent = 'Run Live Race';
+        setBusy(false);
+      }
     }
   }
 

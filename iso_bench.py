@@ -11,11 +11,19 @@ technical reference plate placed at ``x=20, y=top_y`` inside a 440px canvas.
 # ---------------------------------------------------------------------------
 # Fast XML escaping & typography constants
 # ---------------------------------------------------------------------------
+# Maps XML metacharacters (including ' for single-quoted attributes) and
+# deletes XML 1.0 illegal control chars (C0 except \t, \n, \r), lone surrogates
+# and U+FFFE/U+FFFF noncharacters via None (keeps final UTF-8 encoding safe).
 _XML_ESC = str.maketrans({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',
     '"': '&quot;',
+    "'": '&apos;',
+    **{chr(c): None for c in range(0x20) if c not in (0x09, 0x0A, 0x0D)},
+    **{c: None for c in range(0xD800, 0xE000)},
+    0xFFFE: None,
+    0xFFFF: None,
 })
 
 _FONT_SANS = "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
@@ -141,14 +149,20 @@ def _extract_labels(fields, defaults):
     """Extract up to 4 short labels from tuples, dicts, or strings (zero regex)."""
     if not fields:
         return defaults
+    if isinstance(fields, dict):
+        items = [fields]
+    elif isinstance(fields, (list, tuple)):
+        items = list(fields)
+    else:
+        items = [fields]
     out = []
-    for item in fields[:4]:
+    for item in items[:4]:
         if isinstance(item, dict):
             lbl = str(item.get('label') or item.get('name') or '')
         elif isinstance(item, (tuple, list)) and item:
-            lbl = str(item[0])
+            lbl = '' if item[0] is None else str(item[0])
         else:
-            lbl = str(item)
+            lbl = '' if item is None else str(item)
         if len(lbl) > 16:
             lbl = lbl[:15] + '…'
         out.append(lbl)
@@ -289,6 +303,7 @@ _MECH_DEFAULTS = ('Inlet Chute', 'Spinning Rotor', 'Stator Ring', 'Outlet Pipe')
 
 def iso_mechanism_rig(top_y, fields, theme='mechanical'):
     """Build isometric cutaway mechanism rig (400 x 214) at x=20, y=top_y."""
+    theme = theme if isinstance(theme, str) else ''
     tkey = theme if theme in _THEMES else 'mechanical'
     accent = _THEMES[tkey][0]
     labels = _extract_labels(fields, _MECH_DEFAULTS)
@@ -441,8 +456,9 @@ def _as_mapping(item):
 
 def iso_thermal_rig(top_y, fields, theme='thermal', modes=None):
     """Build isometric thermal loop rig (400 x 220) at x=20, y=top_y."""
+    theme = theme if isinstance(theme, str) else ''
     tkey = theme if theme in _THEMES else 'thermal'
-    reversible = bool(modes and len(modes) >= 2)
+    reversible = bool(modes and isinstance(modes, (list, tuple)) and len(modes) >= 2)
     rev_attr = 'true' if reversible else 'false'
     labels = _extract_labels(fields, _THERM_DEFAULTS)
     esc = _XML_ESC
@@ -569,11 +585,15 @@ def iso_states_console(top_y, fields, gauges=None):
         g0 = _as_mapping(gauges[0])
         if g0 is not None:
             dial_label = str(g0.get('label') or 'INDEX')[:12].upper()
-            vals = g0.get('values') or []
+            vals = g0.get('values')
+            if not isinstance(vals, (list, tuple)):
+                vals = ()
             for v in vals[:n]:
                 try:
                     fv = float(v)
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
+                    fv = 50.0
+                if fv != fv or fv in (float('inf'), float('-inf')):
                     fv = 50.0
                 fv = 0.0 if fv < 0.0 else (100.0 if fv > 100.0 else fv)
                 angles.append(round(-120.0 + fv * 2.4, 1))
@@ -613,19 +633,25 @@ def iso_states_console(top_y, fields, gauges=None):
             if g is None:
                 continue
             glbl = str(g.get('label') or f'CH {idx + 1}')[:11].translate(esc)
-            gvals = g.get('values') or [50]
-            v0 = gvals[0] if gvals else 0
+            gvals = g.get('values')
+            if not isinstance(gvals, (list, tuple)) or not gvals:
+                gvals = [50]
+            v0 = gvals[0]
             try:
-                bar_w = max(4, min(58, int(float(v0) * 0.58)))
-            except (TypeError, ValueError):
+                fv0 = float(v0)
+                if fv0 != fv0 or fv0 in (float('inf'), float('-inf')):
+                    raise ValueError
+                bar_w = max(4, min(58, int(fv0 * 0.58)))
+            except (TypeError, ValueError, OverflowError):
                 bar_w = 24
+            v0_txt = str(v0).translate(esc)
             col = _GAUGE_COLORS[idx % 3]
             ry = 107 + idx * 17
             add(
                 f'<text x="182" y="{ry}" font-family="{_FONT_MONO}" font-size="8.5" fill="#DDD9CF">{glbl}</text>'
                 f'<rect x="254" y="{ry - 7}" width="58" height="6" rx="1.5" fill="#2F2E2A"/>'
                 f'<rect x="254" y="{ry - 7}" width="{bar_w}" height="6" rx="1.5" fill="{col}"/>'
-                f'<text x="332" y="{ry}" text-anchor="end" font-family="{_FONT_MONO}" font-size="8.5" font-weight="700" fill="{col}">{v0}</text>'
+                f'<text x="332" y="{ry}" text-anchor="end" font-family="{_FONT_MONO}" font-size="8.5" font-weight="700" fill="{col}">{v0_txt}</text>'
             )
     else:
         for idx, lbl in enumerate(labels[:3]):

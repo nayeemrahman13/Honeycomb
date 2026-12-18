@@ -28,14 +28,19 @@ from iso_bench import (
 )
 
 # ---------------------------------------------------------------------------
-# Fast XML escaping (includes single quote for full attribute/text safety)
+# Fast XML escaping (includes single quote for full attribute/text safety).
+# Deletes XML 1.0 illegal control chars (C0 except \t, \n, \r) via None.
 # ---------------------------------------------------------------------------
 _XML_ESC = str.maketrans({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',
     '"': '&quot;',
-    "'": '&#39;',
+    "'": '&apos;',
+    **{chr(c): None for c in range(0x20) if c not in (0x09, 0x0A, 0x0D)},
+    **{c: None for c in range(0xD800, 0xE000)},
+    0xFFFE: None,
+    0xFFFF: None,
 })
 
 # ---------------------------------------------------------------------------
@@ -188,6 +193,7 @@ _WAVE_DEFAULTS = ('Input Wave', 'Phase Shift', 'Sum Wave', 'Phase Readout')
 
 def iso_wave_rig(top_y, fields, theme='wave'):
     """Build isometric wave / interferometer bench (400 x 218) at x=20, y=top_y."""
+    theme = theme if isinstance(theme, str) else ''
     tkey = theme if theme in _THEMES_ALL else 'wave'
     accent = _THEMES_ALL[tkey][0]
     labels = _extract_labels(fields, _WAVE_DEFAULTS)
@@ -307,6 +313,7 @@ _CIRCUIT_DEFAULTS = ('Steel Target', 'Flux Rings', 'Copper Coil', 'Field Drive')
 
 def iso_circuit_rig(top_y, fields, theme='electro'):
     """Build isometric copper coil & magnetic field bench (400 x 220) at x=20, y=top_y."""
+    theme = theme if isinstance(theme, str) else ''
     tkey = theme if theme in _THEMES_ALL else 'electro'
     accent = _THEMES_ALL[tkey][0]
     labels = _extract_labels(fields, _CIRCUIT_DEFAULTS)
@@ -432,6 +439,7 @@ _STACK_DEFAULTS = ('Base Layer', 'Runtime', 'Service', 'Interface')
 
 def iso_stack_rig(top_y, fields, theme='compute'):
     """Build isometric vertical layered stack (400 x 224) at x=20, y=top_y."""
+    theme = theme if isinstance(theme, str) else ''
     tkey = theme if theme in _THEMES_ALL else 'compute'
     accent = _THEMES_ALL[tkey][0]
     labels = _extract_labels(fields, _STACK_DEFAULTS)

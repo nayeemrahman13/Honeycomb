@@ -1,14 +1,25 @@
 """High-speed pure-Python stdlib SVG renderer v3 with Emil Design-Eng polish & interactive hooks."""
 from functools import lru_cache
+from math import isfinite as _isfinite
 from iso_bench import iso_mechanism_rig, iso_states_console, iso_thermal_rig
+from iso_bench import _fmt as _iso_fmt, _iso_box, _iso_shadow, iso as _iso
 from iso_rigs_extra import iso_circuit_rig, iso_stack_rig, iso_wave_rig
 
-# Precomputed XML escape table (zero-regex, C-speed str.translate)
+# Precomputed XML escape table (zero-regex, C-speed str.translate).
+# Maps XML metacharacters (including ' for single-quoted attributes) and
+# deletes XML 1.0 illegal control chars (C0 except \t, \n, \r), lone surrogates
+# and the U+FFFE/U+FFFF noncharacters via None. Deleting lone surrogates also
+# guarantees the final .encode('utf-8') cannot raise UnicodeEncodeError.
 _XML_ESC = str.maketrans({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',
     '"': '&quot;',
+    "'": '&apos;',
+    **{chr(c): None for c in range(0x20) if c not in (0x09, 0x0A, 0x0D)},
+    **{c: None for c in range(0xD800, 0xE000)},
+    0xFFFE: None,
+    0xFFFF: None,
 })
 
 _FONT_SANS = "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
@@ -175,17 +186,20 @@ def _parse_num_token(tok):
             try:
                 num = float(parts[0])
                 den = float(parts[1])
-                if den > 0 and num >= 0:
+                if den > 0 and num >= 0 and _isfinite(num) and _isfinite(den) and _isfinite(num / den):
                     return (num / den, tok.strip('.,;:()[]{}!?"\''))
-            except ValueError:
+            except (ValueError, OverflowError):
                 return None
         return None
     try:
         val = float(t)
-        if val >= 0:
+        if val >= 0 and _isfinite(val):
             raw = tok.strip('.,;:()[]{}!?"\'')
-            return (val / 100.0 if is_pct else val, raw)
-    except ValueError:
+            val = val / 100.0 if is_pct else val
+            if not _isfinite(val):
+                return None
+            return (val, raw)
+    except (ValueError, OverflowError):
         return None
     return None
 
@@ -242,8 +256,10 @@ def _extract_compare_pair(fields):
             p0 = r0.endswith('%') or ('/' in r0 and v0 <= 1.0)
             p1 = r1.endswith('%') or ('/' in r1 and v1 <= 1.0)
             if p0 == p1:
-                l0 = t0[:18] + ('…' if len(t0) > 18 else '')
-                l1 = t1[:18] + ('…' if len(t1) > 18 else '')
+                # 12-char labels keep the two mono legend rows from colliding
+                # even with long raw numbers (left x=48, right end x=404).
+                l0 = t0[:12] + ('…' if len(t0) > 12 else '')
+                l1 = t1[:12] + ('…' if len(t1) > 12 else '')
                 return (l0, v0, r0, l1, v1, r1)
     return None
 
@@ -280,7 +296,13 @@ def _emit_text_lines(add, x, y, lines, size, fill, weight=None, lh=17, esc=_XML_
             f'{line.translate(esc)}</text>')
 
 
+def _is_icon(name):
+    return isinstance(name, str) and name in _ICONS
+
+
 def _emit_icon(add, name, x, y, color):
+    if not isinstance(name, str):
+        return
     frag = _ICONS.get(name)
     if frag:
         add(f'<g transform="translate({x},{y})" fill="none" stroke="{color}" '
@@ -288,9 +310,24 @@ def _emit_icon(add, name, x, y, color):
             f'{frag}</g>')
 
 
+def _stat_pill_width(text):
+    s = str(text)[:24] + ('…' if len(str(text)) > 24 else '')
+    return max(44, len(s) * 6 + 16)
+
+
+def _title_limit(stat, base=38):
+    """Title wrap budget that leaves room for a stat pill in the same row."""
+    if not stat:
+        return base
+    pw = _stat_pill_width(stat)
+    # Title starts at x=64; pill starts at 408 - pw; keep ~8px gap at 7.4px/char.
+    return max(12, min(base, int((408 - pw - 72) / 7.4)))
+
+
 def _emit_stat_pill(add, text, right_x, y, fill, stroke, color, esc=_XML_ESC):
-    if not text:
+    if text is None or text == '':
         return
+    text = text if isinstance(text, str) else str(text)
     s = text[:24] + ('…' if len(text) > 24 else '')
     pw = max(44, len(s) * 6 + 16)
     px = right_x - pw
@@ -310,7 +347,7 @@ def _render_flow(add, fields, start_y, icons, stats, esc=_XML_ESC):
         icon = icons[i] if icons and i < len(icons) else None
         stat = stats[i] if stats and i < len(stats) else ''
 
-        title_lim = 26 if (is_res or stat) else 38
+        title_lim = _title_limit(stat, 26 if is_res else 38)
         t_lines = _wrap(title, title_lim)
         b_lines = _wrap(body, 46)
         h = 16 + max(1, len(t_lines)) * 18 + 5 + len(b_lines) * 17 + (28 if mat else 0) + 12
@@ -333,7 +370,7 @@ def _render_flow(add, fields, start_y, icons, stats, esc=_XML_ESC):
                 _emit_stat_pill(add, stat, 408, y + 10, _BG_SUBTLE, _BORDER, _INK_2, esc)
 
         cy = y + 23
-        if icon and icon in _ICONS:
+        if _is_icon(icon):
             add(f'<rect x="30" y="{cy - 12}" width="24" height="24" rx="5" fill="{"#D6EFE3" if is_res else "#EEF3FE"}" stroke="{"#95D2B4" if is_res else "#C5D5FB"}" stroke-width="0.9"/>')
             _emit_icon(add, icon, 34, cy - 8, badge_fill)
         else:
@@ -468,11 +505,13 @@ def _render_branch(add, fields, start_y, icons, stats, esc=_XML_ESC):
 
     lbl_yes = (fields[1][0].strip()[:8] or 'YES').upper()
     lbl_no = (fields[2][0].strip()[:8] or 'NO').upper()
+    pw_yes = max(48, len(lbl_yes) * 6.2 + 12)
+    pw_no = max(48, len(lbl_no) * 6.2 + 12)
 
-    add(f'<rect x="92" y="{fmid - 9}" width="48" height="18" rx="{_R_BADGE}" fill="#EDF7F2" stroke="#1C7C54" stroke-width="1"/>')
+    add(f'<rect x="{116 - pw_yes / 2:g}" y="{fmid - 9}" width="{pw_yes:g}" height="18" rx="{_R_BADGE}" fill="#EDF7F2" stroke="#1C7C54" stroke-width="1"/>')
     add(f'<text x="116" y="{fmid + 3}" text-anchor="middle" font-family="{_FONT_MONO}" font-size="9" font-weight="700" fill="#104E34">{lbl_yes.translate(esc)}</text>')
 
-    add(f'<rect x="300" y="{fmid - 9}" width="48" height="18" rx="{_R_BADGE}" fill="#FDF1EE" stroke="#D94F34" stroke-width="1"/>')
+    add(f'<rect x="{324 - pw_no / 2:g}" y="{fmid - 9}" width="{pw_no:g}" height="18" rx="{_R_BADGE}" fill="#FDF1EE" stroke="#D94F34" stroke-width="1"/>')
     add(f'<text x="324" y="{fmid + 3}" text-anchor="middle" font-family="{_FONT_MONO}" font-size="9" font-weight="700" fill="#9A2D18">{lbl_no.translate(esc)}</text>')
 
     oy = fy1 + 2
@@ -571,7 +610,7 @@ def _render_cycle(add, fields, start_y, term, theme, icons, stats, modes, esc=_X
                         f'fill="none" stroke="{c_accent}" stroke-width="1.3" stroke-linecap="round" opacity="0.75"/>')
                     add('</g>')
 
-            if icon and icon in _ICONS:
+            if _is_icon(icon):
                 add(f'<rect x="{x + 10}" y="{y + 10}" width="22" height="22" rx="4.5" fill="{c_tint}" stroke="{c_border}" stroke-width="0.9"/>')
                 _emit_icon(add, icon, x + 13, y + 13, c_accent)
             else:
@@ -706,7 +745,11 @@ def _render_parts(add, fields, start_y, icons, stats, esc=_XML_ESC):
 
     tokens = _extract_part_tokens(fields)
     if tokens:
-        is_url = any(t.startswith('http') or '.' in t for t in tokens)
+        is_url = (
+            len(tokens) >= 2
+            and tokens[0].lower() in ('http', 'https')
+            and '.' in tokens[1]
+        )
         add(f'<rect x="20" y="{y + 1.5}" width="400" height="44" rx="{_R_CARD}" fill="{_SHADOW_INK}" fill-opacity="0.035"/>')
         add(f'<rect x="20" y="{y}" width="400" height="44" rx="{_R_CARD}" fill="{_BG_CARD}" stroke="{_BORDER}" stroke-width="1"/>')
         cx = 32
@@ -750,7 +793,7 @@ def _render_parts(add, fields, start_y, icons, stats, esc=_XML_ESC):
             body = body.replace('sqrt(d_k)', '√dₖ')
         accent, tint, tcol = _PART_COLORS[i % len(_PART_COLORS)]
         stat = stats[i] if stats and i < len(stats) else ''
-        t_lines = _wrap(title, 28 if stat else 40)
+        t_lines = _wrap(title, _title_limit(stat, 40))
         b_lines = _wrap(body, 48)
         h = 15 + max(1, len(t_lines)) * 18 + 5 + len(b_lines) * 17 + 12
 
@@ -790,7 +833,7 @@ def _render_mechanism(add, fields, start_y, theme, icons, stats, esc=_XML_ESC, r
             body = body.replace('sqrt(d_k)', '√dₖ')
         icon = icons[i] if icons and i < len(icons) else None
         stat = stats[i] if stats and i < len(stats) else ''
-        t_lines = _wrap(title, 26 if stat else 38)
+        t_lines = _wrap(title, _title_limit(stat, 38))
         b_lines = _wrap(body, 46)
         h = 15 + max(1, len(t_lines)) * 18 + 5 + len(b_lines) * 17 + 12
 
@@ -799,7 +842,7 @@ def _render_mechanism(add, fields, start_y, theme, icons, stats, esc=_XML_ESC, r
         add(f'<rect x="20" y="{y}" width="400" height="{h}" rx="{_R_CARD}" fill="{_BG_CARD}" stroke="{_BORDER}" stroke-width="1"/>')
         add(f'<rect x="20" y="{y}" width="3.5" height="{h}" rx="1.75" fill="{primary}"/>')
 
-        if icon and icon in _ICONS:
+        if _is_icon(icon):
             add(f'<rect x="32" y="{y + 11}" width="24" height="24" rx="5" fill="{tint}" stroke="{border}" stroke-width="0.9"/>')
             _emit_icon(add, icon, 36, y + 15, primary)
         else:
@@ -839,29 +882,31 @@ def _render_states(add, fields, start_y, theme, icons, stats, gauges, esc=_XML_E
         gy = y + 32
         track_w = 368
         for g_idx, g in enumerate(g_list):
-            if type(g) is dict:
-                g_label = str(g.get('label', f'Metric {g_idx + 1}'))
-                g_unit = str(g.get('unit', ''))
-                g_vals = g.get('values') or ()
-            elif g and type(g[0]) is tuple and len(g[0]) == 2:
-                g_label = f'Metric {g_idx + 1}'
-                g_unit = ''
-                g_vals = ()
-                for gk, gv in g:
-                    if gk == 'label':
-                        g_label = str(gv)
-                    elif gk == 'unit':
-                        g_unit = str(gv)
-                    elif gk == 'values':
-                        g_vals = gv or ()
-            else:
-                g_label, g_unit, g_vals = str(g[0]), str(g[1]), g[2]
+            g_label = f'Metric {g_idx + 1}'
+            g_unit = ''
+            g_vals = ()
+            if isinstance(g, dict) or (isinstance(g, tuple) and g and isinstance(g[0], tuple) and len(g[0]) == 2):
+                try:
+                    gd = dict(g)
+                except (TypeError, ValueError):
+                    gd = {}
+                g_label = str(gd.get('label') or f'Metric {g_idx + 1}')
+                g_unit = str(gd.get('unit') or '')
+                raw_vals = gd.get('values')
+                g_vals = raw_vals if isinstance(raw_vals, (list, tuple)) else ()
+            elif isinstance(g, (list, tuple)) and len(g) >= 3:
+                g_label = str(g[0])
+                g_unit = str(g[1])
+                g_vals = g[2] if isinstance(g[2], (list, tuple)) else ()
 
             vals_str = ','.join(str(v) for v in g_vals)
             v0 = g_vals[0] if g_vals else 0
             try:
-                ratio = max(0.02, min(1.0, float(v0) / 100.0))
-            except (TypeError, ValueError):
+                fv0 = float(v0)
+                if not _isfinite(fv0):
+                    raise ValueError
+                ratio = max(0.02, min(1.0, fv0 / 100.0))
+            except (TypeError, ValueError, OverflowError):
                 ratio = 0.5
             g_col = _GAUGE_COLORS[g_idx % len(_GAUGE_COLORS)]
             readout = f'{v0}{g_unit}'.translate(esc)
@@ -883,7 +928,7 @@ def _render_states(add, fields, start_y, theme, icons, stats, gauges, esc=_XML_E
             body = body.replace('sqrt(d_k)', '√dₖ')
         icon = icons[i] if icons and i < len(icons) else None
         stat = stats[i] if stats and i < len(stats) else ''
-        t_lines = _wrap(title, 26 if stat else 38)
+        t_lines = _wrap(title, _title_limit(stat, 38))
         b_lines = _wrap(body, 46)
         h = 15 + max(1, len(t_lines)) * 18 + 5 + len(b_lines) * 17 + 12
 
@@ -892,7 +937,7 @@ def _render_states(add, fields, start_y, theme, icons, stats, gauges, esc=_XML_E
         add(f'<rect x="20" y="{y}" width="400" height="{h}" rx="{_R_CARD}" fill="{_BG_CARD}" stroke="{_BORDER}" stroke-width="1"/>')
         add(f'<rect x="20" y="{y}" width="3.5" height="{h}" rx="1.75" fill="{primary}"/>')
 
-        if icon and icon in _ICONS:
+        if _is_icon(icon):
             add(f'<rect x="32" y="{y + 11}" width="24" height="24" rx="5" fill="{tint}" stroke="{border}" stroke-width="0.9"/>')
             _emit_icon(add, icon, 36, y + 15, primary)
         else:
@@ -915,6 +960,9 @@ def _render(kind, term, fields, meta=None):
     add = out.append
     out.append('')  # slot 0: xml decl + <svg> + <title> + <desc> + <style> + canvas rect
 
+    kind = str(kind or 'FLOW').strip().upper() or 'FLOW'
+    fields = _norm_fields(fields)
+
     theme = 'general'
     subtitle = ''
     icons = None
@@ -922,31 +970,35 @@ def _render(kind, term, fields, meta=None):
     modes = None
     gauges = None
 
-    if meta is not None:
-        if type(meta) is dict:
-            theme = meta.get('theme') or 'general'
-            subtitle = meta.get('subtitle') or ''
-            icons = meta.get('icons')
-            stats = meta.get('stats')
-            modes = meta.get('modes')
-            gauges = meta.get('gauges')
-        else:
-            # Frozen tuple of (key, value) pairs
-            for k, v in meta:
-                if k == 'theme' and v:
-                    theme = v
-                elif k == 'subtitle' and v:
-                    subtitle = v
-                elif k == 'icons':
-                    icons = v
-                elif k == 'stats':
-                    stats = v
-                elif k == 'modes':
-                    modes = v
-                elif k == 'gauges':
-                    gauges = v
+    meta_dict = None
+    if isinstance(meta, dict):
+        meta_dict = meta
+    elif meta:
+        try:
+            meta_dict = dict(meta)
+        except (TypeError, ValueError):
+            meta_dict = None
+    if meta_dict:
+        raw_theme = meta_dict.get('theme')
+        if raw_theme:
+            theme = raw_theme if isinstance(raw_theme, str) else str(raw_theme)
+        raw_sub = meta_dict.get('subtitle')
+        if raw_sub:
+            subtitle = raw_sub if isinstance(raw_sub, str) else str(raw_sub)
+        raw_icons = meta_dict.get('icons')
+        if isinstance(raw_icons, (list, tuple)):
+            icons = tuple('' if x is None else (x if isinstance(x, str) else str(x)) for x in raw_icons)
+        raw_stats = meta_dict.get('stats')
+        if isinstance(raw_stats, (list, tuple)):
+            stats = tuple('' if x is None else (x if isinstance(x, str) else str(x)) for x in raw_stats)
+        raw_modes = meta_dict.get('modes')
+        if isinstance(raw_modes, (list, tuple)):
+            modes = list(raw_modes)
+        raw_gauges = meta_dict.get('gauges')
+        if isinstance(raw_gauges, (list, tuple)):
+            gauges = list(raw_gauges)
 
-    term_str = str(term) if term is not None else ''
+    term_str = '' if term is None else (term if isinstance(term, str) else str(term))
     display_term = (term_str[0].upper() + term_str[1:]) if term_str else ''
     title_size = '15' if len(display_term) > 28 else '17' if len(display_term) > 20 else '18.5'
     if len(display_term) > 36:
@@ -961,7 +1013,8 @@ def _render(kind, term, fields, meta=None):
     add(f'<g font-family="{_FONT_SANS}">')
     add(f'<text x="20" y="33" font-size="{title_size}" font-weight="700" fill="{_INK}" letter-spacing="-0.02em">{display_term.translate(esc)}</text>')
     if subtitle:
-        sub_s = subtitle[:72] + ('…' if len(subtitle) > 72 else '')
+        # 58 chars at 11.5px sans stays inside the 400px inner width (x=20..420).
+        sub_s = subtitle[:58] + ('…' if len(subtitle) > 58 else '')
         add(f'<text x="20" y="50" font-size="11.5" fill="{_INK_3}">{sub_s.translate(esc)}</text>')
     add(f'<rect x="{pill_x}" y="16" width="{pill_w}" height="22" rx="{_R_BADGE}" fill="{b_fill}" stroke="{b_stroke}" stroke-width="1"/>')
     add(f'<rect x="{pill_x + 8}" y="24.5" width="5" height="5" rx="1" fill="{b_dot}"/>')
@@ -986,9 +1039,9 @@ def _render(kind, term, fields, meta=None):
         height = _render_mechanism(add, fields, start_y, theme, icons, stats, esc, rig_kind=kind)
     elif kind == 'STATES':
         height = _render_states(add, fields, start_y, theme, icons, stats, gauges, esc)
-    elif meta is not None and theme == 'wave':
+    elif meta_dict is not None and theme == 'wave':
         height = _render_mechanism(add, fields, start_y, theme, icons, stats, esc, rig_kind='WAVE')
-    elif meta is not None and theme == 'electro':
+    elif meta_dict is not None and theme == 'electro':
         height = _render_mechanism(add, fields, start_y, theme, icons, stats, esc, rig_kind='CIRCUIT')
     else:
         height = _render_flow(add, fields, start_y, icons, stats, esc)
@@ -1017,36 +1070,126 @@ def _render(kind, term, fields, meta=None):
     return ''.join(out).encode('utf-8')
 
 
+def _coerce_text(value):
+    if value is None:
+        return ''
+    return value if isinstance(value, str) else str(value)
+
+
+def _norm_fields(fields):
+    """Coerce any item shape into a tuple of (str, str) pairs."""
+    if fields is None:
+        return ()
+    if isinstance(fields, dict):
+        items = [fields]
+    elif isinstance(fields, (list, tuple)):
+        items = list(fields)
+    else:
+        items = [fields]
+    out = []
+    for item in items:
+        if isinstance(item, dict):
+            t = item.get('label', item.get('l'))
+            b = item.get('body', item.get('b'))
+        elif isinstance(item, (list, tuple)):
+            if len(item) >= 2:
+                t, b = item[0], item[1]
+            elif len(item) == 1:
+                t, b = item[0], ''
+            else:
+                t, b = '', ''
+        else:
+            t, b = item, ''
+        out.append((_coerce_text(t), _coerce_text(b)))
+    return tuple(out)
+
+
 def _freeze(obj):
     """Recursively normalize dicts/lists into hashable tuples for lru_cache."""
     t = type(obj)
     if t is dict:
-        return tuple((k, _freeze(v)) for k, v in sorted(obj.items()))
+        try:
+            items = sorted(obj.items(), key=lambda kv: str(kv[0]))
+        except Exception:
+            items = [(str(k), v) for k, v in obj.items()]
+        return tuple((str(k), _freeze(v)) for k, v in items)
     if t is list or t is tuple:
         return tuple(_freeze(x) for x in obj)
+    if t is set or t is frozenset:
+        return tuple(sorted((_freeze(x) for x in obj), key=repr))
+    try:
+        hash(obj)
+    except TypeError:
+        return repr(obj)
     return obj
 
 
+def _normalize_meta(meta):
+    """Canonicalize meta into a dict (or None) so equivalent inputs share a cache key."""
+    if not meta:
+        return None
+    if isinstance(meta, dict):
+        d = meta
+    else:
+        try:
+            d = dict(meta)
+        except (TypeError, ValueError):
+            return None
+    out = {}
+    for k, v in d.items():
+        if not v:
+            continue
+        if k == 'theme' and v == 'general':
+            continue
+        out[str(k)] = v
+    return out or None
+
+
+def _prepare(kind, term, fields, meta):
+    kind_s = str(kind or 'FLOW').strip().upper() or 'FLOW'
+    term_s = _coerce_text(term)
+    if isinstance(fields, (list, tuple)) and fields and any(isinstance(it, dict) for it in fields):
+        pairs, merged = _unpack_dict_fields(fields, meta)
+    else:
+        pairs, merged = _norm_fields(fields), meta
+    return kind_s, term_s, pairs, _normalize_meta(merged)
+
+
 def _unpack_dict_fields(fields, meta):
-    """Support rich dict items {label, body, icon, stat} seamlessly."""
+    """Support rich dict items {label, body, icon, stat} (and mixed shapes) seamlessly."""
     pairs = []
     icons = []
     stats = []
     has_icon = False
     has_stat = False
     for item in fields:
-        lbl = item.get('label', '')
-        bdy = item.get('body', '')
+        if isinstance(item, dict):
+            lbl = item.get('label', item.get('l'))
+            bdy = item.get('body', item.get('b'))
+            ic = item.get('icon', '')
+            st = item.get('stat', '')
+        elif isinstance(item, (list, tuple)):
+            lbl = item[0] if len(item) > 0 else ''
+            bdy = item[1] if len(item) > 1 else ''
+            ic = item[2] if len(item) > 2 else ''
+            st = item[3] if len(item) > 3 else ''
+        else:
+            lbl, bdy, ic, st = item, '', '', ''
+        lbl = _coerce_text(lbl)
+        bdy = _coerce_text(bdy)
+        ic = _coerce_text(ic)
+        st = _coerce_text(st)
         pairs.append((lbl, bdy))
-        ic = item.get('icon', '')
-        st = item.get('stat', '')
         icons.append(ic)
         stats.append(st)
         if ic:
             has_icon = True
         if st:
             has_stat = True
-    merged = dict(meta) if meta else {}
+    try:
+        merged = dict(meta) if meta else {}
+    except (TypeError, ValueError):
+        merged = {}
     if has_icon and 'icons' not in merged:
         merged['icons'] = tuple(icons)
     if has_stat and 'stats' not in merged:
@@ -1061,26 +1204,253 @@ def _render_cached(kind, term, fields, frozen_meta):
 
 def svg_for_uncached(kind, term, fields, meta=None):
     """Render SVG bytes without caching."""
-    if fields and type(fields[0]) is dict:
-        fields, meta = _unpack_dict_fields(fields, meta)
-    return _render(kind, term, fields, meta)
+    kind_s, term_s, pairs, norm_meta = _prepare(kind, term, fields, meta)
+    return _render(kind_s, term_s, pairs, norm_meta)
 
 
 def svg_for(kind, term, fields, meta=None):
     """Render SVG bytes with LRU caching on hashable tuple-normalized inputs."""
-    if meta is None:
-        if type(fields) is tuple and (not fields or type(fields[0]) is tuple):
-            return _render_cached(kind, term, fields, None)
-        if fields and type(fields[0]) is dict:
-            norm_f, norm_m = _unpack_dict_fields(fields, None)
-            return _render_cached(kind, term, norm_f, _freeze(norm_m) if norm_m else None)
-        return _render_cached(kind, term, tuple(map(tuple, fields)), None)
-    if fields and type(fields[0]) is dict:
-        norm_f, norm_m = _unpack_dict_fields(fields, meta)
-        return _render_cached(kind, term, norm_f, _freeze(norm_m))
-    norm_f = (
-        fields
-        if (type(fields) is tuple and (not fields or type(fields[0]) is tuple))
-        else tuple(map(tuple, fields))
+    kind_s, term_s, pairs, norm_meta = _prepare(kind, term, fields, meta)
+    return _render_cached(kind_s, term_s, pairs, _freeze(norm_meta) if norm_meta else None)
+
+
+# ---------------------------------------------------------------------------
+# Pure floating 4-tone isometric object (transparent cutout, zero card chrome)
+# ---------------------------------------------------------------------------
+# _build_plate_chrome emits, in order: plate <rect x="0" y="0" width="400" ...>,
+# grid <path>, corner-bracket <path>, tag chip <rect>, PLATE <text>, spec <text>.
+_PLATE_CHROME_HEAD = '<rect x="0" y="0" width="400" height="'
+_OBJ_W = 400
+_COMPARE_OBJ_H = 216
+
+# Twin-pedestal comparison tones: (top, left, right, stroke, tint)
+_CMP_TONES = (
+    ('#C5D5FB', '#5D86F5', '#2E63F1', '#1C3FA8', '#EEF3FE'),  # Meridian cobalt
+    ('#B4DFDF', '#28A6A6', '#0F8C8C', '#0B5E5E', '#EBF7F7'),  # Meridian teal
+)
+
+
+def _strip_plate_chrome(frag):
+    """Cut the exact _build_plate_chrome prefix (plate rect → … → spec_tag </text>) from a rig fragment.
+
+    Everything after it — 3D polygons, ellipses, flow lines, rotors, needles and
+    [data-step] callout pins — is preserved byte-for-byte.
+    """
+    start = frag.find(_PLATE_CHROME_HEAD)
+    if start == -1:
+        return frag
+    end = frag.find('</text>', start)          # PLATE header text
+    if end != -1:
+        end = frag.find('</text>', end + 7)    # spec_tag text
+    if end == -1:
+        return frag
+    return frag[:start] + frag[end + 7:]
+
+
+def _meta_value(meta, key, default=None):
+    """Read a key from a meta dict or a frozen tuple of (key, value) pairs."""
+    if not meta:
+        return default
+    if isinstance(meta, dict):
+        val = meta.get(key)
+    else:
+        val = None
+        try:
+            for k, v in meta:
+                if k == key:
+                    val = v
+                    break
+        except (TypeError, ValueError):
+            return default
+    return default if val is None else val
+
+
+def _normalize_object_fields(fields, meta):
+    """Coerce dict items / lists / strings into ((label, body), ...) string pairs."""
+    if not fields:
+        return (), meta
+    if isinstance(fields, dict):
+        items = [fields]
+    elif isinstance(fields, (list, tuple)):
+        items = list(fields)
+    else:
+        items = [fields]
+    if any(isinstance(it, dict) for it in items):
+        pairs, merged = _unpack_dict_fields(items, meta)
+        return pairs, merged
+    return _norm_fields(items), meta
+
+
+def _safe_key_number(text):
+    try:
+        found = _find_key_number(text or '')
+    except Exception:
+        return None
+    if found is None or not _isfinite(found[0]) or found[0] <= 0:
+        return None
+    return found
+
+
+def _compare_object(kind, pairs, theme, esc=_XML_ESC):
+    """Transparent twin-pedestal 4-tone isometric comparison sculpture (400 x _COMPARE_OBJ_H)."""
+    sides = list(pairs[1:3]) if (kind == 'BRANCH' and len(pairs) >= 3) else list(pairs[:2])
+    defaults = (('Option A', ''), ('Option B', ''))
+    while len(sides) < 2:
+        sides.append(defaults[len(sides)])
+    labels = [(s[0].strip() or defaults[i][0]) for i, s in enumerate(sides)]
+
+    vals = [None, None]
+    raws = ['', '']
+    comp = None
+    if sides[0][1] and sides[1][1]:
+        try:
+            comp = _extract_compare_pair(sides)
+        except Exception:
+            comp = None
+    if comp is not None and all(_isfinite(v) and v > 0 for v in (comp[1], comp[4])):
+        vals = [comp[1], comp[4]]
+        raws = [comp[2], comp[5]]
+    else:
+        for i in (0, 1):
+            found = _safe_key_number(sides[i][1])
+            if found is not None:
+                vals[i], raws[i] = found
+
+    if vals[0] is not None and vals[1] is not None:
+        vmax = max(vals)
+        bar_hs = [20.0 + 60.0 * (v / vmax) for v in vals]
+        ratio = vmax / min(vals)
+    else:
+        bar_hs = [48.0, 48.0]
+        ratio = None
+
+    ox, oy = 200.0, 148.0
+    ped_dz = 16.0
+    centers = ((-40.0, 40.0), (40.0, -40.0))  # screen x ≈ 120 / 280, same depth
+    fmt = _iso_fmt
+
+    out = [f'<g data-rig="compare" data-theme="{str(theme).translate(esc)}">']
+    add = out.append
+
+    # Proportional link between bar tops (drawn first so it sits behind both sculptures)
+    tops = []
+    for (cx, cy), bh in zip(centers, bar_hs):
+        tops.append(_iso(cx, cy, ped_dz + bh, ox, oy))
+    add(
+        f'<line class="hc-flow-line" x1="{fmt(tops[0][0])}" y1="{fmt(tops[0][1])}" '
+        f'x2="{fmt(tops[1][0])}" y2="{fmt(tops[1][1])}" stroke="#71706B" stroke-width="1.2" '
+        f'stroke-dasharray="4 3" stroke-linecap="round"/>'
     )
-    return _render_cached(kind, term, norm_f, _freeze(meta))
+
+    for i, ((cx, cy), bh) in enumerate(zip(centers, bar_hs)):
+        c_top, c_left, c_right, c_str, c_tint = _CMP_TONES[i]
+        tx, ty = tops[i]
+        add(f'<g class="hc-node" data-step="{i}" data-role="hotspot">')
+        # Ground shadow + 4-tone stone pedestal
+        add(_iso_shadow(ox, oy, cx - 24, cy - 24, 58, 58, z=0, opacity='0.10'))
+        add(_iso_box(ox, oy, cx - 24, cy - 24, 0, 48, 48, ped_dz, '#F5F3EE', '#DDD9CF', '#B5AFA2', '#4A473F', '1'))
+        # Accent inlay stripe on the pedestal's front-left face
+        s0 = _iso(cx - 18, cy + 24, ped_dz * 0.5, ox, oy)
+        s1 = _iso(cx + 18, cy + 24, ped_dz * 0.5, ox, oy)
+        add(
+            f'<line x1="{fmt(s0[0])}" y1="{fmt(s0[1])}" x2="{fmt(s1[0])}" y2="{fmt(s1[1])}" '
+            f'stroke="{c_right}" stroke-width="2" stroke-linecap="round"/>'
+        )
+        # Glowing proportional 3D bar
+        add(_iso_box(ox, oy, cx - 13, cy - 13, ped_dz, 26, 26, bh, c_top, c_left, c_right, c_str, '0.95'))
+        add(
+            f'<ellipse class="hc-flow-line" cx="{fmt(tx)}" cy="{fmt(ty)}" rx="22" ry="11" '
+            f'fill="{c_tint}" fill-opacity="0.45" stroke="{c_right}" stroke-width="1.3" stroke-dasharray="4 3"/>'
+        )
+        # Floating value pill above the bar
+        pill_txt = (raws[i][:14] if raws[i] else f'0{i + 1}').translate(esc)
+        pill_w = max(40.0, len(raws[i][:14] or '00') * 6.6 + 18.0)
+        pill_y = ty - 13.0 - 26.0
+        add(
+            f'<line x1="{fmt(tx)}" y1="{fmt(pill_y + 18)}" x2="{fmt(tx)}" y2="{fmt(ty - 4)}" '
+            f'stroke="#71706B" stroke-width="1" stroke-dasharray="2.5 2"/>'
+            f'<rect x="{fmt(tx - pill_w / 2)}" y="{fmt(pill_y)}" width="{fmt(pill_w)}" height="18" rx="4" '
+            f'fill="#FFFFFF" stroke="{c_right}" stroke-width="1.4"/>'
+            f'<text x="{fmt(tx)}" y="{fmt(pill_y + 12.6)}" text-anchor="middle" font-family="{_FONT_MONO}" '
+            f'font-size="10" font-weight="700" fill="{c_str}" class="hc-num">{pill_txt}</text>'
+        )
+        # Pedestal label under the front corner
+        lbl = labels[i][:17] + ('…' if len(labels[i]) > 17 else '')
+        lx, _ly = _iso(cx, cy, 0, ox, oy)
+        add(
+            f'<text x="{fmt(lx)}" y="{fmt(oy + 44)}" text-anchor="middle" font-family="{_FONT_SANS}" '
+            f'font-size="10.5" font-weight="600" fill="#4A473F">{lbl.translate(esc)}</text>'
+        )
+        add('</g>')
+
+    # Floating VS chip (+ proportional ratio readout) between the pedestals
+    add(
+        f'<rect x="186" y="{fmt(oy - 15)}" width="28" height="18" rx="4" fill="{_PILL_DARK}"/>'
+        f'<text x="200" y="{fmt(oy - 2.6)}" text-anchor="middle" font-family="{_FONT_MONO}" font-size="9" '
+        f'font-weight="700" fill="{_PILL_DARK_TXT}" letter-spacing="0.4">VS</text>'
+    )
+    if ratio is not None and _isfinite(ratio):
+        ratio_txt = f'{ratio:.1f}×' if ratio < 100 else f'{ratio:.0f}×'
+        add(
+            f'<text x="200" y="{fmt(oy + 18)}" text-anchor="middle" font-family="{_FONT_MONO}" font-size="9.5" '
+            f'font-weight="700" fill="#4A473F" class="hc-num">{ratio_txt}</text>'
+        )
+    add('</g>')
+    return ''.join(out), _COMPARE_OBJ_H
+
+
+def pure_object_svg(kind, term, fields, meta=None):
+    """Render ONLY the floating 4-tone isometric 3D object as a 100% transparent cutout SVG.
+
+    No card canvas, no graph-paper plate, no grid, no corner brackets, no PLATE header —
+    just the sculpture (plus its [data-step] callout pins) on a transparent 400 x h viewBox.
+    ``svg_for`` / ``svg_for_uncached`` are unaffected.
+    """
+    esc = _XML_ESC
+    pairs, meta = _normalize_object_fields(fields, meta)
+    theme = str(_meta_value(meta, 'theme', '') or 'general')
+    modes = _meta_value(meta, 'modes') or None
+    gauges = _meta_value(meta, 'gauges') or None
+    if modes is not None and not isinstance(modes, (list, tuple)):
+        modes = None
+    if gauges is not None and not isinstance(gauges, (list, tuple)):
+        gauges = None
+    subtitle = str(_meta_value(meta, 'subtitle', '') or '')
+    kind_s = str(kind or 'FLOW').strip().upper() or 'FLOW'
+    rig_fields = list(pairs)
+
+    if theme == 'thermal' or kind_s == 'CYCLE':
+        frag, h = iso_thermal_rig(0, rig_fields, theme='thermal', modes=modes)
+    elif theme == 'mechanical' or kind_s == 'MECHANISM':
+        frag, h = iso_mechanism_rig(0, rig_fields, theme=theme)
+    elif theme == 'wave' or kind_s == 'WAVE':
+        frag, h = iso_wave_rig(0, rig_fields, theme=theme)
+    elif theme == 'electro' or kind_s == 'CIRCUIT':
+        frag, h = iso_circuit_rig(0, rig_fields, theme=theme)
+    elif theme == 'bio' or kind_s == 'STATES':
+        frag, h = iso_states_console(0, rig_fields, gauges=gauges)
+    elif kind_s in ('COMPARE', 'BRANCH'):
+        frag, h = _compare_object(kind_s, pairs, theme, esc)
+    else:  # STACK / FLOW / PARTS / anything else
+        frag, h = iso_stack_rig(0, rig_fields, theme=theme)
+
+    # No-ops for the compare sculpture (it never carries plate chrome).
+    frag = _strip_plate_chrome(frag)
+    # Rigs are authored at x=20 inside a 440 canvas; the cutout is exactly 400 wide.
+    frag = frag.replace('<g transform="translate(20,0)"', '<g transform="translate(0,0)"', 1)
+
+    term_str = str(term).strip() if term is not None else ''
+    title_esc = term_str.translate(esc).strip() or kind_s.title().translate(esc)
+    desc_txt = '. '.join(f'{n}: {b}' if b else n for n, b in pairs if n or b)
+    desc_esc = desc_txt.translate(esc).strip() or subtitle.translate(esc).strip() or f'{title_esc} isometric object'
+
+    head = (
+        f"<?xml version='1.0' encoding='utf-8'?>\n"
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{_OBJ_W}" height="{h}" '
+        f'viewBox="0 0 {_OBJ_W} {h}" role="img" aria-labelledby="title desc" '
+        f'data-kind="{kind_s.translate(esc)}" data-theme="{theme.translate(esc)}" data-object="pure">'
+        f'<title id="title">{title_esc}</title>'
+        f'<desc id="desc">{desc_esc}</desc>'
+        f'<style>.hc-num{{font-variant-numeric:tabular-nums}}</style>'
+    )
+    return (head + frag + '</svg>').encode('utf-8')

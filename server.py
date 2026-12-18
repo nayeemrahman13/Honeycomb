@@ -36,12 +36,178 @@ from svg_lint import lint_svg
 FIREWORKS_HOST = "api.fireworks.ai"
 FIREWORKS_PATH = "/inference/v1/chat/completions"
 
+MAX_BODY_BYTES = 16 * 1024 * 1024  # 16 MB cap for JSON request bodies
+
+# Sentinel returned by _read_json() when Content-Length exceeds the cap.
+TOO_LARGE = object()
+
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+# Upstream SSE guards: abort a malformed/huge upstream instead of growing forever.
+MAX_UPSTREAM_SSE_BUF = 1 * 1024 * 1024
+MAX_UPSTREAM_CONTENT = 256 * 1024
+
+# Per-connection socket timeout (idle keep-alive / slowloris protection).
+SOCKET_TIMEOUT_S = 120
+
+ALLOWED_IMAGE_MIMES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
+
+# Endpoints that capture, store or forward screen pixels / OCR text. Browser
+# extensions may only reach them when their id is pinned via
+# HONEYCOMB_EXTENSION_IDS (the bundled extension never calls them).
+SCREEN_ENDPOINTS = frozenset({
+    "/api/screen-snapshot",
+    "/api/capture-local-screen",
+    "/api/swarm-screen",
+    "/api/swarm-region",
+    "/api/swarm-autopilot",
+})
+
+
+def _env_list(name):
+    raw = os.environ.get(name, "")
+    return frozenset(
+        s.strip().rstrip("/").lower() for s in raw.split(",") if s.strip()
+    )
+
+
+def _split_host_port(value):
+    """Split 'host[:port]' / '[v6]:port' into (lowercase host, port|None)."""
+    value = (value or "").strip().lower()
+    if value.startswith("["):
+        end = value.find("]")
+        if end == -1:
+            return value, None
+        host, rest = value[1:end], value[end + 1:]
+        port = rest[1:] if rest.startswith(":") else ""
+    elif value.count(":") == 1:
+        host, port = value.split(":", 1)
+    else:
+        host, port = value, ""
+    if port:
+        if not port.isdigit():
+            return host, -1
+        return host, int(port)
+    return host, None
+
+
+def _is_trusted_origin(origin, port=None, screen=False):
+    """True only for loopback HTTP origins (on `port`, when given) and extensions.
+
+    - http://127.0.0.1|localhost|[::1] — must match `port` when it is known, so
+      unrelated local web apps on other ports cannot drive this server.
+    - chrome-extension://<id> — any id unless HONEYCOMB_EXTENSION_IDS pins a set;
+      for `screen` endpoints an id must be pinned explicitly.
+    - Exact origins listed in HONEYCOMB_ALLOWED_ORIGINS.
+    """
+    if not origin or origin == "null":
+        return False
+    origin = origin.strip().rstrip("/")
+    if origin in _env_list("HONEYCOMB_ALLOWED_ORIGINS"):
+        return True
+    scheme, sep, rest = origin.partition("://")
+    if not sep or not rest or "/" in rest or "@" in rest:
+        return False
+    scheme = scheme.lower()
+    if scheme == "chrome-extension":
+        pinned = _env_list("HONEYCOMB_EXTENSION_IDS")
+        if pinned:
+            return rest in pinned
+        return not screen and bool(re.fullmatch(r"[a-p]{32}", rest))
+    if scheme != "http":
+        return False
+    host, oport = _split_host_port(rest)
+    if host not in LOOPBACK_HOSTS:
+        return False
+    if oport == -1:
+        return False
+    if port is not None and (oport or 80) != port:
+        return False
+    return True
+
+
+def _is_allowed_host_header(host_header, extra_hosts=()):
+    """DNS-rebinding guard: the Host header must name a loopback address."""
+    if not host_header:
+        return True  # HTTP/1.0 clients may omit Host; browsers never do.
+    host, port = _split_host_port(host_header)
+    if port == -1:
+        return False
+    return host in LOOPBACK_HOSTS or host in extra_hosts
+
+
+def _is_loopback_bind(host):
+    return host in LOOPBACK_HOSTS or host.startswith("127.")
+
+
+def _clip_str(value, limit, default=""):
+    """Coerce a payload field to a string capped at `limit` characters."""
+    if value is None:
+        return default
+    if isinstance(value, (dict, list)):
+        return default
+    s = str(value)
+    return s[:limit]
+
+
+def _dict_list(value, limit):
+    """Keep only dict entries of a list payload field, capped at `limit`."""
+    if not isinstance(value, list):
+        return []
+    return [v for v in value[:limit] if isinstance(v, dict)]
+
+
+def _safe_mime(value):
+    m = str(value or "").strip().lower()
+    return m if m in ALLOWED_IMAGE_MIMES else "image/jpeg"
+
+
+def _safe_rect(value, default=None):
+    if not isinstance(value, dict):
+        return default
+    out = {}
+    for k in ("x", "y", "w", "h"):
+        try:
+            f = float(value.get(k))
+        except (TypeError, ValueError):
+            return default
+        if f != f or f in (float("inf"), float("-inf")):
+            return default
+        out[k] = f
+    return out
+
+
+class _ClientGone(ConnectionError):
+    """Raised by SSE emitters once the client has disconnected."""
+
+
+def _safe_int(value, default, lo=None, hi=None):
+    """Coerce a JSON payload field to int without raising on bad input.
+
+    Falls back to `default` (then clamps into [lo, hi]) when the value is
+    missing, non-numeric, or otherwise invalid, so handlers never 500.
+    """
+    try:
+        out = int(value)
+    except (TypeError, ValueError, OverflowError):
+        try:
+            out = int(float(value))
+        except (TypeError, ValueError, OverflowError):
+            return default
+    if lo is not None:
+        out = max(lo, out)
+    if hi is not None:
+        out = min(hi, out)
+    return out
+
 _API_KEY = None
 _API_KEY_LOCK = threading.Lock()
 _NEXUS_CLIENT = None
 _NEXUS_LOCK = threading.Lock()
 _DECISION_MOD = None
 _DECISION_LOCK = threading.Lock()
+_SWARM_MOD = None
+_SWARM_LOCK = threading.Lock()
 
 
 def _ssl_context():
@@ -83,6 +249,21 @@ def _get_decision():
         except Exception:
             _DECISION_MOD = None
         return _DECISION_MOD
+
+
+def _get_swarm():
+    """Lazily import swarm_engine.py if present on disk."""
+    global _SWARM_MOD
+    with _SWARM_LOCK:
+        if _SWARM_MOD is not None:
+            return _SWARM_MOD
+        if not (BASE_DIR / "swarm_engine.py").is_file():
+            return None
+        try:
+            _SWARM_MOD = importlib.import_module("swarm_engine")
+        except Exception:
+            _SWARM_MOD = None
+        return _SWARM_MOD
 
 
 def _strip_xml_decl(svg_data):
@@ -157,13 +338,17 @@ def _fireworks_post(payload, api_key, timeout=60):
 def _fireworks_stream(payload, api_key, timeout=90):
     conn = http.client.HTTPSConnection(FIREWORKS_HOST, context=_ssl_context(), timeout=timeout)
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    conn.request(
-        "POST",
-        FIREWORKS_PATH,
-        body=body,
-        headers=_fireworks_headers(api_key, accept="text/event-stream"),
-    )
-    resp = conn.getresponse()
+    try:
+        conn.request(
+            "POST",
+            FIREWORKS_PATH,
+            body=body,
+            headers=_fireworks_headers(api_key, accept="text/event-stream"),
+        )
+        resp = conn.getresponse()
+    except Exception:
+        conn.close()
+        raise
     if resp.status != 200:
         raw = resp.read().decode("utf-8", "replace")
         conn.close()
@@ -446,50 +631,125 @@ def _extract_completed_items(buf):
     return found
 
 
+class _BodyError(Exception):
+    """Request body cannot be read safely; respond with `code` and close."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "HoneycombMarginalia/1.0"
+    timeout = SOCKET_TIMEOUT_S
 
     def log_message(self, fmt, *args):
         sys.stderr.write("[honeycomb] " + (fmt % args) + "\n")
 
-    def _cors(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
-        self.send_header("Access-Control-Max-Age", "86400")
+    # ---------------- access control ----------------
 
-    def _send(self, code, body, ctype="application/json; charset=utf-8"):
+    def _server_port(self):
+        return getattr(self.server, "allowed_port", None)
+
+    def _route_path(self):
+        return self.path.split("?", 1)[0]
+
+    def _origin_ok(self, path=None):
+        origin = self.headers.get("Origin")
+        if origin is None:
+            # Native clients (URLSession, curl, the extension service worker on
+            # some Chrome builds) send no Origin; browsers always send one on
+            # cross-origin and POST requests, so web pages cannot get here.
+            return True
+        path = path or self._route_path()
+        return _is_trusted_origin(origin, self._server_port(), screen=path in SCREEN_ENDPOINTS)
+
+    def _guard(self, check_origin):
+        """Reject DNS-rebinding hosts and untrusted origins. True = proceed."""
+        extra = getattr(self.server, "extra_hosts", ())
+        if not _is_allowed_host_header(self.headers.get("Host"), extra):
+            self._json(403, {"error": "forbidden host"}, close=True)
+            return False
+        if check_origin and not self._origin_ok():
+            self._json(403, {"error": "forbidden origin"}, close=True)
+            return False
+        return True
+
+    def _cors(self):
+        origin = self.headers.get("Origin", "")
+        if origin and self._origin_ok():
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+            self.send_header("Access-Control-Max-Age", "600")
+        # Untrusted / missing origins get no Access-Control-Allow-* headers.
+        self.send_header("Vary", "Origin")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+
+    def _send(self, code, body, ctype="application/json; charset=utf-8", close=False):
         if isinstance(body, str):
             body = body.encode("utf-8")
         self.send_response(code)
         self._cors()
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        if ctype.startswith("text/html"):
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        else:
+            # API responses may carry screenshots / OCR text: never cache.
+            self.send_header("Cache-Control", "no-store")
+        if close:
+            self.send_header("Connection", "close")
+            self.close_connection = True
         self.end_headers()
         try:
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
-            pass
+            self.close_connection = True
 
-    def _json(self, code, obj):
-        self._send(code, json.dumps(obj, ensure_ascii=False))
+    def _json(self, code, obj, close=False):
+        self._send(code, json.dumps(obj, ensure_ascii=False), close=close)
 
     def _read_json(self):
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            length = 0
-        if length <= 0:
+        """Read and parse the JSON request body.
+
+        Returns {} for an empty body, None for malformed JSON, or TOO_LARGE
+        when Content-Length exceeds MAX_BODY_BYTES (without reading the body).
+        Raises _BodyError for framing the server cannot consume safely.
+        """
+        if self.headers.get("Transfer-Encoding"):
+            raise _BodyError(411, "chunked request bodies are not supported; send Content-Length")
+        raw_len = self.headers.get("Content-Length")
+        if raw_len is None or raw_len.strip() == "":
             return {}
-        raw = self.rfile.read(length)
         try:
-            data = json.loads(raw.decode("utf-8", "replace"))
-            return data if isinstance(data, dict) else {}
+            length = int(raw_len.strip())
+        except ValueError:
+            raise _BodyError(400, "invalid Content-Length")
+        if length < 0:
+            raise _BodyError(400, "invalid Content-Length")
+        if length == 0:
+            return {}
+        if length > MAX_BODY_BYTES:
+            return TOO_LARGE
+        raw = self.rfile.read(length)
+        if len(raw) != length:
+            raise _BodyError(400, "incomplete request body")
+        try:
+            data = json.loads(raw.decode("utf-8"))
         except Exception:
             return None
+        if not isinstance(data, dict):
+            raise _BodyError(400, "JSON body must be an object")
+        return data
 
     def do_OPTIONS(self):
+        if not self._guard(check_origin=True):
+            return
         self.send_response(204)
         self._cors()
         self.send_header("Content-Length", "0")
@@ -503,63 +763,109 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, p.read_bytes(), "text/html; charset=utf-8")
 
     def do_GET(self):
-        path = self.path.split("?", 1)[0]
+        if not self._guard(check_origin=False):
+            return
+        path = self._route_path()
         if path == "/":
             self._serve_html("reader.html")
         elif path == "/gallery":
             self._serve_html("gallery.html")
+        elif path == "/overlay":
+            self._serve_html("overlay.html")
+        elif path == "/screen":
+            self._serve_html("screen.html")
         elif path == "/api/health":
             self._json(200, {
                 "ok": True,
                 "model": "auto",
                 "open_weights": True,
                 "has_decision": _get_decision() is not None,
+                "swarm_ready": _get_swarm() is not None,
                 "endpoints": [
                     "/",
                     "/gallery",
+                    "/overlay",
+                    "/screen",
                     "/api/health",
                     "/api/analyze-page",
                     "/api/stream-explain",
                     "/api/voice",
                     "/api/race",
+                    "/api/screen-snapshot",
+                    "/api/capture-local-screen",
+                    "/api/swarm-screen",
+                    "/api/swarm-region",
+                    "/api/swarm-deepen",
+                    "/api/swarm-autopilot",
                 ],
             })
         else:
             self._json(404, {"error": "not found", "path": path})
 
     def do_POST(self):
-        path = self.path.split("?", 1)[0]
+        if not self._guard(check_origin=True):
+            return
+        path = self._route_path()
         routes = {
             "/api/analyze-page": self._h_analyze_page,
             "/api/stream-explain": self._h_stream_explain,
             "/api/voice": self._h_voice,
             "/api/race": self._h_race,
+            "/api/screen-snapshot": self._h_screen_snapshot,
+            "/api/capture-local-screen": self._h_capture_local_screen,
+            "/api/swarm-screen": self._h_swarm_screen,
+            "/api/swarm-region": self._h_swarm_region,
+            "/api/swarm-deepen": self._h_swarm_deepen,
+            "/api/swarm-autopilot": self._h_swarm_autopilot,
         }
         fn = routes.get(path)
         if fn is None:
-            self._json(404, {"error": "not found", "path": path})
+            # Body is not consumed: close so it can't be parsed as a new request.
+            self._json(404, {"error": "not found", "path": path}, close=True)
             return
-        payload = self._read_json()
+        try:
+            payload = self._read_json()
+        except _BodyError as exc:
+            self._json(exc.code, {"error": exc.message}, close=True)
+            return
+        if payload is TOO_LARGE:
+            # Body not read: close the connection so the unread bytes
+            # don't corrupt the next request on a keep-alive connection.
+            self._json(
+                413,
+                {"error": f"request body too large (max {MAX_BODY_BYTES} bytes)"},
+                close=True,
+            )
+            return
         if payload is None:
             self._json(400, {"error": "invalid JSON body"})
             return
+        self._response_started = False
         try:
             fn(payload)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+        except ConnectionError:
+            self.close_connection = True
         except Exception as exc:
             traceback.print_exc()
+            if getattr(self, "_response_started", False):
+                # Headers already sent (SSE): can't send a second status line.
+                self.close_connection = True
+                return
             try:
                 self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
             except Exception:
-                pass
+                self.close_connection = True
 
     # ---------------- POST /api/analyze-page ----------------
 
     def _h_analyze_page(self, payload):
-        paragraphs = payload.get("paragraphs") or []
-        margin_px = int(payload.get("margin_px", 360))
-        max_slots = max(1, min(8, int(payload.get("max_slots", 4))))
+        paragraphs = []
+        for p in _dict_list(payload.get("paragraphs"), 800):
+            p = dict(p)
+            p["text"] = _clip_str(p.get("text"), 4000)
+            paragraphs.append(p)
+        margin_px = _safe_int(payload.get("margin_px", 360), 360, lo=0, hi=10000)
+        max_slots = _safe_int(payload.get("max_slots", 4), 4, lo=1, hi=8)
         dec = _get_decision()
         if dec is not None and hasattr(dec, "analyze_article"):
             result = dec.analyze_article(
@@ -579,8 +885,8 @@ class Handler(BaseHTTPRequestHandler):
     # ---------------- POST /api/stream-explain ----------------
 
     def _h_stream_explain(self, payload):
-        term = str(payload.get("term") or "").strip() or "Concept"
-        excerpt = str(payload.get("excerpt") or "").strip()
+        term = _clip_str(payload.get("term"), 200).strip() or "Concept"
+        excerpt = _clip_str(payload.get("excerpt"), 3000).strip()
         api_key = _load_key()
 
         req = {
@@ -603,22 +909,8 @@ class Handler(BaseHTTPRequestHandler):
             ],
         }
 
-        self.send_response(200)
-        self._cors()
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Cache-Control", "no-cache")
-        self.send_header("Connection", "keep-alive")
-        self.send_header("X-Accel-Buffering", "no")
-        self.send_header("Transfer-Encoding", "chunked")
-        self.end_headers()
-
+        emit, finish = self._begin_sse()
         t0 = time.perf_counter()
-
-        def emit(event, obj):
-            data = json.dumps(obj, ensure_ascii=False)
-            chunk = f"event: {event}\ndata: {data}\n\n".encode("utf-8")
-            self.wfile.write(f"{len(chunk):x}\r\n".encode("ascii") + chunk + b"\r\n")
-            self.wfile.flush()
 
         def elapsed_ms():
             return round((time.perf_counter() - t0) * 1000.0, 1)
@@ -760,11 +1052,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
         finally:
-            try:
-                self.wfile.write(b"0\r\n\r\n")
-                self.wfile.flush()
-            except Exception:
-                pass
+            finish()
 
     # ---------------- POST /api/voice ----------------
 
@@ -888,10 +1176,221 @@ class Handler(BaseHTTPRequestHandler):
             "token_ratio": token_ratio,
         })
 
+    # ---------------- Swarm & Screen Endpoints ----------------
+
+    def _begin_sse(self):
+        self.send_response(200)
+        self._cors()
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        self._response_started = True
+        lock = threading.Lock()
+
+        def emit(event, obj):
+            data = json.dumps(obj, ensure_ascii=False)
+            chunk = f"event: {event}\ndata: {data}\n\n".encode("utf-8")
+            with lock:
+                try:
+                    self.wfile.write(f"{len(chunk):x}\r\n".encode("ascii") + chunk + b"\r\n")
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    pass
+
+        def finish():
+            with lock:
+                try:
+                    self.wfile.write(b"0\r\n\r\n")
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    pass
+
+        return emit, finish
+
+    def _h_screen_snapshot(self, payload):
+        sw = _get_swarm()
+        if sw is None:
+            self._json(503, {"error": "swarm_engine unavailable"})
+            return
+        img_b64 = str(payload.get("image_b64") or "").strip()
+        if not img_b64:
+            self._json(400, {"error": "missing image_b64"})
+            return
+        mime = _safe_mime(payload.get("mime"))
+        width = _safe_int(payload.get("width") or 1280, 1280, lo=1, hi=10000)
+        height = _safe_int(payload.get("height") or 800, 800, lo=1, hi=10000)
+        ocr_blocks = payload.get("ocr_blocks")
+        ocr_blocks = ocr_blocks if isinstance(ocr_blocks, list) else []
+        free_zones = payload.get("free_zones")
+        free_zones = free_zones if isinstance(free_zones, list) else []
+        snap_id = sw.get_snapshot_store().put(
+            image_b64=img_b64,
+            mime=mime,
+            width=width,
+            height=height,
+            ocr_blocks=ocr_blocks,
+            free_zones=free_zones,
+        )
+        self._json(200, {
+            "snapshot_id": snap_id,
+            "width": width,
+            "height": height,
+            "ocr_count": len(ocr_blocks),
+            "free_zone_count": len(free_zones),
+        })
+
+    def _h_capture_local_screen(self, payload):
+        sw = _get_swarm()
+        if sw is None:
+            self._json(503, {"error": "swarm_engine unavailable"})
+            return
+        cap = sw.capture_local_macos_screen(
+            max_dim=_safe_int(payload.get("max_dim") or 1280, 1280, lo=1, hi=10000),
+            quality=_safe_int(payload.get("quality") or 68, 68, lo=1, hi=100),
+        )
+        snap_id = sw.get_snapshot_store().put(
+            image_b64=cap["image_b64"],
+            mime=cap["mime"],
+            width=cap["width"],
+            height=cap["height"],
+        )
+        self._json(200, {
+            "snapshot_id": snap_id,
+            "width": cap["width"],
+            "height": cap["height"],
+            "preview_data_url": f"data:{cap['mime']};base64,{cap['image_b64']}",
+        })
+
+    def _h_swarm_screen(self, payload):
+        sw = _get_swarm()
+        if sw is None:
+            self._json(503, {"error": "swarm_engine unavailable"})
+            return
+        snap_id = str(payload.get("snapshot_id") or "").strip()
+        snap = sw.get_snapshot_store().get(snap_id) if snap_id else None
+        image_b64 = (snap or {}).get("image_b64") or str(payload.get("image_b64") or "").strip()
+        mime = (snap or {}).get("mime") or str(payload.get("mime") or "image/jpeg")
+        ocr_blocks = payload.get("ocr_blocks") if payload.get("ocr_blocks") is not None else (snap or {}).get("ocr_blocks") or []
+        free_zones = payload.get("free_zones") if payload.get("free_zones") is not None else (snap or {}).get("free_zones") or []
+        user_prompt = str(payload.get("prompt") or "")
+        max_cards = _safe_int(payload.get("max_cards") or 4, 4, lo=1, hi=5)
+        if not image_b64 and not ocr_blocks:
+            self._json(400, {"error": "missing snapshot_id, image_b64, or ocr_blocks"})
+            return
+        emit, finish = self._begin_sse()
+        try:
+            sw.stream_screen_swarm(
+                image_b64=image_b64,
+                mime=mime,
+                ocr_blocks=ocr_blocks,
+                free_zones=free_zones,
+                user_prompt=user_prompt,
+                max_cards=max_cards,
+                emit=emit,
+            )
+        except Exception as exc:
+            traceback.print_exc()
+            emit("error", {"error": f"{type(exc).__name__}: {exc}"})
+        finally:
+            finish()
+
+    def _h_swarm_region(self, payload):
+        sw = _get_swarm()
+        if sw is None:
+            self._json(503, {"error": "swarm_engine unavailable"})
+            return
+        crop_b64 = str(payload.get("crop_b64") or payload.get("image_b64") or "").strip()
+        if not crop_b64:
+            self._json(400, {"error": "missing crop_b64"})
+            return
+        mime = str(payload.get("mime") or "image/jpeg")
+        crop_rect = payload.get("crop_rect") or {"x": 0.3, "y": 0.3, "w": 0.25, "h": 0.2}
+        ocr_text = str(payload.get("ocr_text") or "")
+        user_prompt = str(payload.get("prompt") or "")
+        has_user_ink = bool(payload.get("has_user_ink", False))
+        emit, finish = self._begin_sse()
+        try:
+            sw.stream_region_swarm(
+                crop_b64=crop_b64,
+                mime=mime,
+                crop_rect=crop_rect,
+                ocr_text=ocr_text,
+                user_prompt=user_prompt,
+                has_user_ink=has_user_ink,
+                emit=emit,
+            )
+        except Exception as exc:
+            traceback.print_exc()
+            emit("error", {"error": f"{type(exc).__name__}: {exc}"})
+        finally:
+            finish()
+
+    def _h_swarm_deepen(self, payload):
+        sw = _get_swarm()
+        if sw is None:
+            self._json(503, {"error": "swarm_engine unavailable"})
+            return
+        term = str(payload.get("term") or "").strip() or "Concept"
+        context = str(payload.get("context") or "")
+        prompt = str(payload.get("prompt") or "")
+        anchor_rect = payload.get("anchor_rect")
+        emit, finish = self._begin_sse()
+        try:
+            sw.stream_deepen_swarm(
+                term=term,
+                context=context,
+                prompt=prompt,
+                anchor_rect=anchor_rect,
+                emit=emit,
+            )
+        except Exception as exc:
+            traceback.print_exc()
+            emit("error", {"error": f"{type(exc).__name__}: {exc}"})
+        finally:
+            finish()
+
+    def _h_swarm_autopilot(self, payload):
+        sw = _get_swarm()
+        if sw is None:
+            self._json(503, {"error": "swarm_engine unavailable"})
+            return
+        snap_id = str(payload.get("snapshot_id") or "").strip()
+        snap = sw.get_snapshot_store().get(snap_id) if snap_id else None
+        image_b64 = (snap or {}).get("image_b64") or str(payload.get("image_b64") or "").strip()
+        mime = (snap or {}).get("mime") or str(payload.get("mime") or "image/jpeg")
+        ocr_blocks = payload.get("ocr_blocks") if payload.get("ocr_blocks") is not None else (snap or {}).get("ocr_blocks") or []
+        goal = str(payload.get("goal") or "Walk through the key technical concepts on screen")
+        step_index = _safe_int(payload.get("step_index") or 0, 0, lo=0, hi=10000)
+        history = payload.get("history") or []
+        if not image_b64 and not ocr_blocks:
+            self._json(400, {"error": "missing snapshot_id, image_b64, or ocr_blocks"})
+            return
+        emit, finish = self._begin_sse()
+        try:
+            sw.stream_autopilot_step(
+                image_b64=image_b64,
+                mime=mime,
+                goal=goal,
+                step_index=step_index,
+                history=history,
+                ocr_blocks=ocr_blocks,
+                emit=emit,
+            )
+        except Exception as exc:
+            traceback.print_exc()
+            emit("error", {"error": f"{type(exc).__name__}: {exc}"})
+        finally:
+            finish()
+
 
 class HoneycombServer(ThreadingHTTPServer):
     allow_reuse_address = True
     daemon_threads = True
+    allowed_port = None
+    extra_hosts = ()
 
 
 def main():
@@ -901,10 +1400,16 @@ def main():
     args = ap.parse_args()
 
     httpd = HoneycombServer((args.host, args.port), Handler)
+    # Pin the port so loopback origins on other local ports are rejected.
+    httpd.allowed_port = args.port if _is_loopback_bind(args.host) else None
     dec_status = "loaded" if _get_decision() is not None else "fallback mode"
+    sw = _get_swarm()
+    sw_status = "loaded" if sw is not None else "unavailable"
+    if sw is not None:
+        threading.Thread(target=sw.prewarm_swarm_pool, args=(16,), daemon=True).start()
     print(
         f"[honeycomb] serving http://{args.host}:{args.port} "
-        f"(model='auto', decision={dec_status})",
+        f"(model='auto', decision={dec_status}, swarm={sw_status})",
         flush=True,
     )
     try:

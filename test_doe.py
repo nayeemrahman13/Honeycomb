@@ -1,14 +1,19 @@
 import json
 from pathlib import Path
+import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 
+import benchmark as benchmark_mod
+import decision
 from decision import score_paragraphs, voice_resolve
 from doe_nexus import Nexus, validate, layout_hint, parse_plan
+import gallery
 from iso_bench import iso_mechanism_rig, iso_states_console, iso_thermal_rig
 from iso_rigs_extra import iso_circuit_rig, iso_stack_rig, iso_wave_rig
 from render import svg_for, svg_for_uncached
+import studio
 from svg_lint import lint_svg
 
 
@@ -294,6 +299,318 @@ class TestDecisionAndExtension(unittest.TestCase):
         self.assertIn('background', m)
         self.assertIn('service_worker', m['background'])
         self.assertIn('http://127.0.0.1:8765/*', m.get('host_permissions', []))
+
+
+def _minimal_svg(extra=''):
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" '
+        'viewBox="0 0 100 100" role="img" aria-labelledby="title desc">'
+        '<title id="title">T</title><desc id="desc">D</desc>'
+        '<rect x="1" y="1" width="10" height="10" fill="#000"/>'
+        f'{extra}</svg>'
+    )
+
+
+class TestEscapingAndInvalidInput(unittest.TestCase):
+    def test_render_strips_illegal_xml_chars_and_surrogates(self):
+        raw = svg_for_uncached(
+            'FLOW', 'x\x01y\ud800z',
+            (('A\x02', 'B\udfff & <tag>'), ('C', 'D')),
+        )
+        ET.fromstring(raw)
+        self.assertNotIn(b'\x01', raw)
+        self.assertNotIn(b'\x02', raw)
+        raw.decode('utf-8')
+
+    def test_render_normalizes_kind_term_fields_and_meta(self):
+        a = svg_for_uncached('compare', None, [('A', '1'), ('B', '2')], meta={})
+        b = svg_for_uncached('COMPARE', '', [('A', '1'), ('B', '2')], meta=None)
+        self.assertEqual(a, b)
+        self.assertIn(b'data-kind="COMPARE"', a)
+        # Cached path shares one canonical key across equivalent inputs
+        self.assertEqual(
+            svg_for('compare', 'term', [('A', '1'), ('B', '2')], meta={'theme': 'general'}),
+            svg_for('COMPARE', 'term', [('A', '1'), ('B', '2')], meta=None),
+        )
+        self.assertEqual(svg_for('FLOW', None, [('A', 'B')]), svg_for('FLOW', '', [('A', 'B')]))
+
+    def test_render_tolerates_malformed_fields_and_meta(self):
+        raw = svg_for_uncached('FLOW', 't', [None, ('a',), ('b', 5), 7])
+        ET.fromstring(raw)
+        for kind in ('STATES', 'MECHANISM', 'COMPARE', 'BRANCH', 'CYCLE', 'PARTS'):
+            raw = svg_for_uncached(
+                kind, 't', [('A', '1'), ('B', '2')],
+                meta={
+                    'gauges': [None, 'bad', [1], {'label': 'X', 'values': 'nope'},
+                               {'label': 'Y', 'values': [float('nan'), 'x', 50]}],
+                    'modes': 5,
+                    'icons': 'abc',
+                    'stats': 3,
+                    'subtitle': 123,
+                    'theme': ['bad'],
+                },
+            )
+            ET.fromstring(raw)
+
+    def test_render_non_finite_compare_numbers(self):
+        raw = svg_for_uncached('COMPARE', 't', [('A', 'inf'), ('B', '2')])
+        ET.fromstring(raw)
+        raw = svg_for_uncached('COMPARE', 't', [('A', '1e400'), ('B', 'nan')])
+        ET.fromstring(raw)
+
+    def test_iso_states_escapes_gauge_values_and_tolerates_bad_values(self):
+        frag, _h = iso_states_console(
+            0, [('A', 'a'), ('B', 'b')],
+            gauges=[
+                {'label': 'L', 'values': ['<5 & "x"', 40]},
+                {'label': 'N', 'values': [float('nan'), float('inf')]},
+            ],
+        )
+        ET.fromstring(f'<svg xmlns="http://www.w3.org/2000/svg">{frag}</svg>')
+        self.assertIn('&lt;5 &amp; &quot;x&quot;', frag)
+        self.assertNotIn('><5', frag)
+
+    def test_iso_rigs_tolerate_unhashable_theme(self):
+        fields = [('A', 'a'), ('B', 'b'), ('C', 'c'), ('D', 'd')]
+        for fn in (iso_wave_rig, iso_circuit_rig, iso_stack_rig):
+            frag, _h = fn(0, fields, theme=['bad'])
+            ET.fromstring(f'<svg xmlns="http://www.w3.org/2000/svg">{frag}</svg>')
+        frag, _h = iso_mechanism_rig(0, fields, theme=['bad'])
+        ET.fromstring(f'<svg xmlns="http://www.w3.org/2000/svg">{frag}</svg>')
+        frag, _h = iso_thermal_rig(0, fields, theme=['bad'], modes={'a': 1, 'b': 2})
+        ET.fromstring(f'<svg xmlns="http://www.w3.org/2000/svg">{frag}</svg>')
+
+    def test_decision_score_paragraphs_invalid_input(self):
+        scored = score_paragraphs([
+            None,
+            'not a dict',
+            {'text': 123, 'top': 'bad', 'height': None},
+            {'text': 'A heat pump transfers thermal energy using a compressor.', 'top': 10, 'height': 20},
+            {'text': 'Another heat pump paragraph with numbers 30% vs 50%.', 'top': 40, 'height': 10},
+        ])
+        self.assertEqual(len(scored), 3)
+        ids = [s['id'] for s in scored]
+        self.assertEqual(len(set(ids)), 3)
+        for s in scored:
+            self.assertIsInstance(s['text'], str)
+            self.assertIsInstance(s['top'], float)
+
+    def test_decision_voice_resolve_invalid_active_paragraph(self):
+        res = voice_resolve(
+            'Flip to cooling mode',
+            {'id': 'p2', 'text': 123, 'top': 'bad'},
+            existing_diagrams=['junk'],
+        )
+        self.assertEqual(res['action'], 'control')
+        self.assertEqual(res['command'], 'mode')
+
+    def test_analyze_article_isolates_slot_failure_and_bad_decisions(self):
+        class _FakeNexus:
+            def __init__(self, api_key, pool_size=4):
+                pass
+
+            def prewarm(self, n):
+                pass
+
+            def plan_topic(self, term, excerpt):
+                if term == 'bad':
+                    raise RuntimeError('boom')
+                return {
+                    'kind': 'FLOW', 'items': [('A', 'a'), ('B', 'b')],
+                    'meta': {'theme': 'general'}, 'prompt_tokens': 1,
+                    'completion_tokens': 2, 'model': 'auto', 'seconds': 0.01,
+                }
+
+            def close(self):
+                pass
+
+        paras = [
+            {'id': 'p1', 'text': 'First paragraph about heat pumps and compressors.', 'top': 0, 'height': 50},
+            {'id': 'p2', 'text': 'Second paragraph about thermal cycles and condensers.', 'top': 300, 'height': 50},
+        ]
+        decisions_payload = {
+            'decisions': [
+                {'paragraph_id': 'p1', 'term': 'bad', 'anchor_phrase': '', 'reason': 'r', 'excerpt': 'e', 'action': 'VISUALIZE'},
+                {'paragraph_id': 'p2', 'term': 'good', 'anchor_phrase': '', 'reason': 'r', 'excerpt': 'e', 'action': 'VISUALIZE'},
+            ]
+        }
+
+        def fake_chat(*args, **kwargs):
+            return {'choices': [{'message': {'content': json.dumps(decisions_payload)}}], 'usage': {'prompt_tokens': 5}}
+
+        with patch.object(decision, '_fireworks_chat', fake_chat), patch.object(decision, 'RichNexus', _FakeNexus):
+            out = decision.analyze_article(paras, margin_px=360, max_slots=99, api_key='test')
+        self.assertEqual(len(out['diagrams']), 1)
+        self.assertEqual(out['diagrams'][0]['term'], 'good')
+        self.assertTrue(any(s.get('action') == 'ERROR' for s in out['skipped']))
+        ET.fromstring(out['diagrams'][0]['svg'])
+
+        # decisions: null must not raise
+        def fake_chat_null(*args, **kwargs):
+            return {'choices': [{'message': {'content': '{"decisions": null}'}}]}
+
+        with patch.object(decision, '_fireworks_chat', fake_chat_null), patch.object(decision, 'RichNexus', _FakeNexus):
+            out2 = decision.analyze_article(paras, max_slots='bad', api_key='test')
+        self.assertEqual(len(out2['diagrams']), 1)
+
+
+class TestSvgLintSecurityAndA11y(unittest.TestCase):
+    def test_minimal_svg_passes(self):
+        self.assertEqual(lint_svg(_minimal_svg()), [])
+
+    def test_rejects_forbidden_elements_and_external_refs(self):
+        for extra, needle in [
+            ('<script>alert(1)</script>', 'security'),
+            ('<foreignObject><div>x</div></foreignObject>', 'security'),
+            ('<a href="https://evil.example/x">x</a>', 'security'),
+            ('<use href="https://evil.example/x.svg#a"/>', 'security'),
+            ('<rect x="1" y="1" width="5" height="5" fill="#000" style="fill:url(https://evil.example/x)"/>', 'security'),
+            ('<style>@import "https://evil.example/x.css";</style>', 'security'),
+        ]:
+            violations = lint_svg(_minimal_svg(extra))
+            self.assertTrue(any(needle in v for v in violations), f'{extra!r} -> {violations}')
+
+    def test_rejects_duplicate_ids_and_unresolved_aria(self):
+        dup = lint_svg(_minimal_svg('<text id="title" x="5" y="20" font-size="12">X</text>'))
+        self.assertTrue(any('duplicate id' in v for v in dup), dup)
+        bad_aria = lint_svg(_minimal_svg().replace('aria-labelledby="title desc"', 'aria-labelledby="title nope"'))
+        self.assertTrue(any('does not resolve' in v for v in bad_aria), bad_aria)
+
+    def test_rejects_illegal_xml_chars_and_bounds(self):
+        bad = lint_svg(_minimal_svg('<text x="5" y="20" font-size="12">a\x01b</text>'))
+        self.assertTrue(any('illegal XML' in v for v in bad), bad)
+        overflow = lint_svg(_minimal_svg('<text x="95" y="20" font-size="12">AAAA</text>'))
+        self.assertTrue(any('bounds:' in v for v in overflow), overflow)
+        sci = lint_svg(_minimal_svg('<g transform="translate(2e2,0)"><text x="0" y="20" font-size="12">A</text></g>'))
+        self.assertTrue(any('bounds:' in v for v in sci), sci)
+        badnum = lint_svg(_minimal_svg('<rect x="1" y="1" width="5" height="5" fill="#000" data-x="NaN"/>'))
+        self.assertTrue(any('numeric:' in v for v in badnum), badnum)
+
+
+class TestGalleryStudioAndBenchmark(unittest.TestCase):
+    def test_gallery_handles_malformed_rows_and_escapes(self):
+        rows = [
+            'junk',
+            {'term': '<img src=x>', 'kind': 'TEXT', 'want': 'TEXT', 'items': [['T', '<b>hi</b>']],
+             'seconds': None, 'repeat_ms': 'bad', 'model': None, 'svg_us': 'bad'},
+            {'term': 'x', 'kind': 'FLOW', 'want': 'FLOW', 'items': 'not-a-list', 'error': 'Boom'},
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / 'r.json'
+            dst = Path(td) / 'g.html'
+            src.write_text(json.dumps(rows), encoding='utf-8')
+            gallery.build_gallery(src, dst)
+            page = dst.read_text(encoding='utf-8')
+        self.assertIn('&lt;img src=x&gt;', page)
+        self.assertNotIn('<img src=x>', page)
+        self.assertIn('&lt;b&gt;hi&lt;/b&gt;', page)
+        self.assertIn('Boom', page)
+
+    def test_studio_helpers_tolerate_bad_values(self):
+        self.assertFalse(studio._mode_triggers_sim({'name': 'Rotation', 'summary': 'Direction'}))
+        self.assertFalse(studio._mode_triggers_sim({'name': 'Conduction', 'summary': 'Static'}))
+        self.assertTrue(studio._mode_triggers_sim({'name': 'Motor On', 'summary': 'Spinning flywheel'}))
+        fields, steps, _icons, _stats = studio._normalize_items([{'label': None, 'body': None, 'stat': None}])
+        self.assertEqual(fields, [('', '')])
+        html_out, payload = studio._render_rich_card(0, {
+            'term': 'x', 'kind': 'STATES', 'items': [('A', 'a'), ('B', 'b')],
+            'gauges': [{'label': 'G', 'values': ['bad', None, 40]}],
+            'modes': [{'name': 'Rotation', 'summary': ''}, {'name': 'Cooling', 'summary': ''}],
+        })
+        self.assertIn('studio-card', html_out)
+        self.assertEqual(payload['gauges'][0]['values'], [0.0, 0.0, 40.0])
+        bench_html, _payload = studio._render_bench_card(0, {
+            'term': 'x', 'kind': 'FLOW', 'items': [('A', 'a'), ('B', 'b')],
+            'seconds': None, 'repeat_ms': 'bad', 'svg_us': 'bad',
+        })
+        self.assertIn('bench-card', bench_html)
+        svg_str, _us = studio._render_svg_safe('FLOW', 't', [None])
+        self.assertIsInstance(svg_str, str)
+
+    def test_benchmark_records_errors_honestly(self):
+        class _BoomClient:
+            def prewarm(self, n):
+                pass
+
+            def lookup(self, term, excerpt):
+                raise ZeroDivisionError('unexpected')
+
+        row = benchmark_mod._run_one(_BoomClient(), ('t', 'e', 'FLOW', 'check'))
+        self.assertEqual(row['error'], 'ZeroDivisionError')
+        self.assertNotIn('kind', row)
+        self.assertNotIn('items', row)
+        self.assertNotIn('svg_us', row)
+        self.assertIn('seconds', row)
+        self.assertEqual(benchmark_mod.benchmark(_BoomClient(), [], max_workers=0), [])
+        rows = benchmark_mod.benchmark(_BoomClient(), [('t', 'e', 'FLOW', 'check')], max_workers=0, prewarm=False)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['error'], 'ZeroDivisionError')
+
+    def test_benchmark_success_records_metrics(self):
+        class _OkClient:
+            def prewarm(self, n):
+                pass
+
+            def lookup(self, term, excerpt):
+                return 'FLOW', [('A', 'a'), ('B', 'b')], 'auto'
+
+        row = benchmark_mod._run_one(_OkClient(), ('t', 'e', 'FLOW', 'check'))
+        self.assertNotIn('error', row)
+        self.assertIn('seconds', row)
+        self.assertIn('repeat_ms', row)
+        self.assertIn('svg_us', row)
+        self.assertEqual(row['kind'], 'FLOW')
+
+    def test_benchmark_uncached_svg_error_excludes_match(self):
+        class _OkClient:
+            def prewarm(self, n):
+                pass
+
+            def lookup(self, term, excerpt):
+                return 'FLOW', [('A', 'a'), ('B', 'b')], 'auto'
+
+        with patch.object(benchmark_mod, 'svg_for_uncached', side_effect=RuntimeError('uncached boom')):
+            row = benchmark_mod._run_one(_OkClient(), ('t', 'e', 'FLOW', 'check'))
+        self.assertEqual(row['error'], 'RuntimeError')
+        for key in ('kind', 'items', 'model', 'svg_us'):
+            self.assertNotIn(key, row)
+        self.assertIn('seconds', row)
+        self.assertFalse(benchmark_mod._layout_match(row))
+        self.assertFalse(benchmark_mod._layout_match({'kind': 'FLOW', 'want': 'FLOW', 'error': 'Boom'}))
+        self.assertFalse(benchmark_mod._layout_match({'kind': 'FLOW'}))
+        self.assertFalse(benchmark_mod._layout_match({'want': 'FLOW'}))
+        self.assertTrue(benchmark_mod._layout_match({'kind': 'FLOW', 'want': 'FLOW'}))
+
+    def test_failed_and_incomplete_rows_never_count_as_layout_matches(self):
+        rows = [
+            {'term': 'err', 'kind': 'FLOW', 'want': 'FLOW', 'items': [('A', 'a'), ('B', 'b')],
+             'error': 'RuntimeError', 'seconds': 1, 'repeat_ms': 1, 'model': 'auto'},
+            {'term': 'nowant', 'kind': 'FLOW', 'items': [('A', 'a'), ('B', 'b')],
+             'seconds': 1, 'repeat_ms': 1, 'model': 'auto'},
+            {'term': 'nokind', 'want': 'FLOW', 'items': [('A', 'a'), ('B', 'b')],
+             'seconds': 1, 'repeat_ms': 1, 'model': 'auto'},
+            {'term': 'ok', 'kind': 'TEXT', 'want': 'TEXT', 'items': [['T', 'hi']],
+             'seconds': 1, 'repeat_ms': 1, 'model': 'auto'},
+        ]
+        for idx, row in enumerate(rows):
+            bench_html, payload = studio._render_bench_card(idx, row)
+            self.assertEqual('match-ok' in bench_html, row['term'] == 'ok', row['term'])
+            if row['term'] == 'err':
+                self.assertIn('match-warn', bench_html)
+                self.assertIsNone(payload)
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            bench_path = td / 'bench.json'
+            bench_path.write_text(json.dumps(rows), encoding='utf-8')
+            gallery_path = td / 'gallery.html'
+            gallery.build_gallery(bench_path, gallery_path)
+            gallery_page = gallery_path.read_text(encoding='utf-8')
+            self.assertIn('1/4 layout matches', gallery_page)
+            self.assertEqual(gallery_page.count('class="pill ok"'), 1)
+            studio_path = td / 'studio.html'
+            studio.build_studio(td / 'missing-rich.json', bench_path, studio_path)
+            studio_page = studio_path.read_text(encoding='utf-8')
+            self.assertIn('<strong>1/4</strong> Layout Match', studio_page)
 
 
 if __name__ == '__main__':
