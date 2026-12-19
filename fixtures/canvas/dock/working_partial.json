@@ -1,0 +1,10 @@
+{
+  "status": "working",
+  "firstUse": false,
+  "watch": { "active": false },
+  "tour": { "active": false },
+  "subject": null,
+  "answer": "A pending fetch can put the old value back after invalidation.",
+  "waitingMessage": "Explaining your selection…",
+  "error": null
+}

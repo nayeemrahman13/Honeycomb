@@ -6,25 +6,35 @@
 <title>Honeycomb — Voice + Negative-Space Marginalia Reader</title>
 <style>
 :root{
-  --paper:#FAF9F6;
+  color-scheme:light;
+  --paper:#F6F4EF;
+  --paper-raised:#FBF9F4;
   --surface:#FFFFFF;
-  --hairline:#E7E5DF;
-  --hairline-strong:#D6D3CC;
-  --ink:#1C1917;
-  --ink-2:#57534E;
-  --muted:#78716C;
-  --accent:#0F172A;
+  --rule:#DDD9CF;
+  --hairline:#E2DED4;
+  --hairline-strong:#C9C3B7;
+  --ink:#14130F;
+  --ink-2:#4A473F;
+  --muted:#6B6A64;
+  --accent:#14130F;
   --accent-2:#2563EB;
-  --emerald:#059669;
-  --amber:#D97706;
+  --emerald:#047857;
+  --amber:#C97A14;
   --crimson:#DC2626;
   --ease-out:cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out:cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-snap:cubic-bezier(0.34, 1.56, 0.64, 1);
+  --t-struct:520ms;
+  --t-stagger:28ms;
+  --t-pin:340ms;
   --serif:Georgia, 'Iowan Old Style', 'Palatino Linotype', serif;
   --sans:system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --mono:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --shadow-card:0 1px 2px rgba(28,25,23,.04), 0 8px 24px -12px rgba(28,25,23,.12);
-  --shadow-pill:0 2px 6px rgba(28,25,23,.06), 0 18px 40px -18px rgba(28,25,23,.28);
+  --shadow-card:0 1px 2px rgba(20,19,15,.06), 0 6px 16px -6px rgba(20,19,15,.12);
+  --shadow-active:0 2px 6px rgba(20,19,15,.08), 0 18px 42px -14px rgba(20,19,15,.22);
+  --shadow-pill:0 2px 6px rgba(20,19,15,.06), 0 18px 40px -18px rgba(20,19,15,.28);
+  --r-card:14px;
+  --r-sm:8px;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -36,6 +46,14 @@ body{
   text-rendering:optimizeLegibility;
   padding-bottom:144px;
 }
+/* Subtle paper grain: one cached 32px tile, zero filters */
+body::after{
+  content:"";position:fixed;inset:0;z-index:200;pointer-events:none;
+  background-image:url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAAAAABWESUoAAAEK0lEQVR42gEgBN/7AOfu52Fe818w5JtILhXK51AHIB4SYXsP7afhZHeW/wIrAOqO0CqCoXWTDyM3zTeUxSIIAG1rGvDAy9YlZYqsLJ+qAAfRPER+MwUe7vlaYOVhQ9bEO8rXbACKmwprX8kzFUptAOKEBKiXxSUmLmp8B7y+6EH3RcVdTp90f2FRZMb3KNcYADU3E4J6yIPX+5ZZI0B09SWPbGgII4nS5H8eF1qQvEMvALlG5qlHEQnzt58RCib2Ip+jRSUm57wWQq60K/In1Q//AAfDwgYkKS47g9Wpxurh7CoPniz2C3U5/viCBbyaSWdWAK/i/3unz4Bl3GZtxHCia0VE/rMUII1WOebxjG3Tw/yhAOekJhCOFY+1nglFz+hhDIh5SBg75De8J2Vm84NbBfESAFtzi7FRyXIs0sZC5uhkA8Cv7adoMj9tfMcsnqSGCLIqABPhr9eM+Q5vINsRWKtH8Ezh/Cxx4JRUg5/DaptIi/5mANI6AsEOFs0++y9VIerTzol+8vxBrd7zojdi1g+FQgsSAGNPdAaRpLV9/zX/PoBl3wvA01Fob25Fd7FcoaFjb2MxAER6Qy2ExjHe10BmzgkxZre4O69gJPY2DBP2S2FeOmhYAFCQMB9E7Ccxp8jv2rXca78GFGZc0Oi4vc9jVDAHpSvPAGGuhI87Uc9EqL3dXM9pXiSumvAzBbYZdouZrG7PXSfHAP5tPcoLOjd5g+PNGWTABTKEgI2u1DPjJxfFUcXxVv0dANv915HMn7uS94qRlw0HfRVQ0ccbocsZoyVy2/SAfBcyAO9JfToZ1ek8aBq2Tz+64kfV6YbWukaUQXr2Op63jIthAI56YX9kFB8EioTZDRM0cY4lLFJ4v/f1tWutr/1EJj3lAG3j2YTHTbxOppRe2r0x7KUoKt347ZkEJp5tKZv9p5BJAHC3p7s8peGO4JzqonHMfyu5uwy6ysZjvMdPWlot6JALAHEdUZcL2CCcK6spjDWgKw1JMdh9cPqt68mzrKpF/PklABfSsgHBLe0MuQU419dKfVPAVaRox9mVjB7xnTqbT1sfAOoI9hKgN2Vet2948XLiXo/OWJ/1hfjOry/3ccwZb0TFAIwdeQXxvuZ+11DUUKRKhEOIG01bAGhMQSq0ijH17yqbAAlg1WIu4WoT0/1Qn6Gfzyac7yK4Jkc2yew+4wbB83mWADrqBWlNlMCYrMgsg2BmwDionozwqeTDLzRIMENbXGLNABLtLjN0EFA/3tAlrtpHaUvF96nTB82ifQmFqWCvneE2AMFoqpY0UYGYd7RIZWQNZSpFffTVqqguuIjtP+dFeiCHAFarSj4Bk7p7uVRfJ+gQzlxGncMIUWbS7xBJxTzPWKxDAIZ8qhsTSs7+NPCw0tCQ+O3R3jw6qd3XDKQbl93ApJwj93r9s2oxs0kAAAAASUVORK5CYII=");
+  background-size:128px 128px;
+  opacity:.035;
+  mix-blend-mode:multiply;
+}
 button,input,textarea,select{font-family:var(--sans);color:inherit}
 button{cursor:pointer;border:none;background:none}
 :focus-visible{outline:2px solid var(--accent-2);outline-offset:2px;border-radius:6px}
@@ -43,9 +61,9 @@ button{cursor:pointer;border:none;background:none}
 /* ---------- Header & Nexus Auto HUD ---------- */
 .topbar{
   position:sticky;top:0;z-index:60;
-  background:rgba(250,249,246,.88);
+  background:rgba(246,244,239,.9);
   backdrop-filter:saturate(140%) blur(10px);
-  border-bottom:1px solid var(--hairline);
+  border-bottom:1px solid var(--rule);
 }
 .topbar-inner{
   max-width:1360px;margin:0 auto;padding:12px 24px;
@@ -56,19 +74,33 @@ button{cursor:pointer;border:none;background:none}
 .wordmark-text{font-family:var(--serif);font-size:19px;letter-spacing:-.01em;font-weight:600}
 .wordmark-sub{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;display:block;margin-top:1px}
 
+.hud-disclosure{position:relative;font-family:var(--mono);font-size:11px;color:var(--ink-2)}
+.hud-disclosure > summary{
+  list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+  padding:4px 9px;border:1px solid var(--hairline);border-radius:999px;
+  background:var(--surface);white-space:nowrap;
+  transition:border-color 140ms ease, background-color 140ms ease;
+}
+.hud-disclosure > summary::-webkit-details-marker{display:none}
+.hud-disclosure > summary:hover{border-color:var(--hairline-strong)}
+.hud-disclosure[open] > summary{border-color:var(--hairline-strong);background:var(--paper-raised)}
 .hud{
+  position:absolute;left:0;top:calc(100% + 6px);z-index:70;
   display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  min-width:max-content;max-width:min(420px,calc(100vw - 32px));
+  padding:8px;border:1px solid var(--hairline);border-radius:12px;
+  background:var(--surface);box-shadow:var(--shadow-card);
   font-family:var(--mono);font-size:11px;font-variant-numeric:tabular-nums;
   color:var(--ink-2);
 }
 .hud-chip{
   display:inline-flex;align-items:center;gap:6px;
   padding:4px 9px;border:1px solid var(--hairline);border-radius:999px;
-  background:var(--surface);white-space:nowrap;
+  background:var(--paper);white-space:nowrap;
 }
 .hud-chip b{font-weight:600;color:var(--ink)}
 .hud-dot{width:6px;height:6px;border-radius:50%;background:#16A34A;box-shadow:0 0 0 3px rgba(22,163,74,.14);transition:background-color 160ms ease}
-.hud-dot.busy{background:var(--amber);box-shadow:0 0 0 3px rgba(217,119,6,.16)}
+.hud-dot.busy{background:var(--amber);box-shadow:0 0 0 3px rgba(201,122,20,.16)}
 .hud-dot.off{background:#A8A29E;box-shadow:0 0 0 3px rgba(168,162,158,.16)}
 
 .spacer{flex:1 1 auto}
@@ -173,14 +205,14 @@ button{cursor:pointer;border:none;background:none}
   position:absolute;left:0;right:0;
   background:var(--surface);
   border:1px solid var(--hairline);
-  border-radius:14px;
+  border-radius:var(--r-card);
   box-shadow:var(--shadow-card);
   overflow:visible;
   opacity:0;transform:translateY(6px) scale(.97);
   transition:opacity 200ms var(--ease-out), transform 220ms var(--ease-out), border-color 160ms ease, box-shadow 180ms ease;
 }
 .mcard.is-mounted{opacity:1;transform:translateY(0) scale(1)}
-.mcard.is-active{border-color:#CBD5E1;box-shadow:0 1px 2px rgba(28,25,23,.05), 0 14px 34px -16px rgba(15,23,42,.24)}
+.mcard.is-active{border-color:var(--rule);box-shadow:var(--shadow-active)}
 .mcard.is-pinned{border-color:var(--accent-2)}
 
 .mcard-leader{
@@ -194,13 +226,19 @@ button{cursor:pointer;border:none;background:none}
 
 .mcard-head{
   display:flex;align-items:center;gap:7px;
-  padding:10px 12px;border-bottom:1px solid var(--hairline);
-  border-radius:14px 14px 0 0;
-  background:linear-gradient(to bottom,#FFFFFF,#FCFBF9);
+  padding:9px 12px 8px;border-bottom:1px solid var(--hairline);
+  border-radius:var(--r-card) var(--r-card) 0 0;
+  background:linear-gradient(to bottom,#FFFFFF,#FBF9F4);
+}
+.mcard-headtext{flex:1 1 auto;min-width:0}
+.mcard-kicker{
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .mcard-title{
   font-size:12.5px;font-weight:600;letter-spacing:-.005em;color:var(--ink);
-  flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .pill{
   font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;
@@ -222,9 +260,10 @@ button{cursor:pointer;border:none;background:none}
 /* ---------- SVG Stage & Interactive SVG Hooks ---------- */
 .svg-stage{
   position:relative;
-  padding:8px 8px 4px;
-  background:#FAFAFA;
-  border-bottom:1px solid var(--hairline);
+  padding:6px 6px 4px;
+  background:var(--paper);
+  border-bottom:1px solid var(--rule);
+  border-radius:var(--r-sm);
   overflow:hidden;
 }
 .svg-stage svg{display:block;width:100%;height:auto}
@@ -240,8 +279,67 @@ button{cursor:pointer;border:none;background:none}
 .svg-stage[data-active-step="4"] [data-step="4"],
 .svg-stage[data-active-step="5"] [data-step="5"]{
   opacity:1;
-  filter:drop-shadow(0 2px 6px rgba(15,23,42,.14));
+  filter:drop-shadow(0 2px 6px rgba(20,19,15,.14));
 }
+.svg-stage .is-hero,
+.svg-stage [data-hero]{filter:drop-shadow(0 3px 10px rgba(20,19,15,.16))}
+
+/* ---------- Editorial margin note ("why here") ---------- */
+.why-note{
+  display:flex;align-items:flex-start;gap:7px;
+  margin:0;padding:8px 12px 0;
+  font-family:var(--serif);font-style:italic;font-size:12.5px;line-height:1.4;
+  color:var(--ink-2);
+}
+.why-note .why-dot{
+  flex:0 0 auto;width:6px;height:6px;border-radius:50%;
+  margin-top:5px;background:var(--accent-2);
+  box-shadow:0 0 0 3px rgba(37,99,235,.12);
+}
+
+/* ---------- Arrival choreography: INK -> FRAME -> PARTS -> PINS -> BREATHE ---------- */
+@keyframes hcPartIn{
+  from{opacity:0;translate:0 6px;scale:.985}
+  to{opacity:1;translate:0 0;scale:1}
+}
+@keyframes hcPinIn{
+  0%{opacity:0;scale:.6}
+  60%{opacity:1;scale:1.08}
+  100%{opacity:1;scale:1}
+}
+@keyframes hcTrace{to{stroke-dashoffset:0}}
+
+.svg-stage.is-reveal svg > g > :not([data-step]):not(.hc-spin):not(.hc-needle){
+  transform-box:fill-box;transform-origin:center;
+  opacity:0;
+  animation:hcPartIn var(--t-struct,520ms) var(--ease-out) backwards;
+  animation-delay:calc(140ms + var(--i,0) * var(--t-stagger,28ms));
+}
+.svg-stage.is-reveal [data-step]{
+  transform-box:fill-box;transform-origin:center;
+  opacity:0;
+  animation:hcPinIn var(--t-pin,340ms) var(--ease-snap) backwards;
+  animation-delay:calc(340ms + var(--i,0) * 40ms);
+}
+@keyframes hcCurveDraw{to{stroke-dashoffset:0}}
+@keyframes hcAreaIn{from{opacity:0}to{opacity:1}}
+.svg-stage.is-reveal .hc-curve-line{stroke-dasharray:1;stroke-dashoffset:1;animation:hcCurveDraw 640ms var(--ease-out) forwards;animation-delay:260ms}
+.svg-stage.is-reveal .hc-area-fill{opacity:0;animation:hcAreaIn 520ms var(--ease-out) forwards;animation-delay:480ms}
+.svg-stage.is-reveal [data-step] line{
+  stroke-dasharray:1;stroke-dashoffset:1;
+  animation:hcTrace 300ms var(--ease-out) forwards;
+  animation-delay:calc(340ms + var(--i,0) * 40ms);
+}
+/* hold ambient motion until the diagram has assembled */
+.svg-stage.is-reveal:not(.is-settled) .hc-flow-line,
+.svg-stage.is-reveal:not(.is-settled) .hc-spin{animation-play-state:paused}
+
+/* streaming: only the newly arrived part animates, never the whole rig */
+.svg-stage .is-new-part{
+  transform-box:fill-box;transform-origin:center;
+  animation:hcPinIn 360ms var(--ease-snap) backwards;
+}
+.svg-stage .is-new-part > *{animation:hcPartIn 320ms var(--ease-out) backwards}
 
 /* CRITICAL: transform-origin: 0 0 and NO transform-box: fill-box on .hc-spin & .hc-needle */
 .svg-stage .hc-spin{transform-origin:0 0}
@@ -404,13 +502,27 @@ input[type="text"]{
 }
 input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:none}
 
-.race-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+.race-verdict{
+  margin:0 0 16px;padding:12px 16px 12px 16px;
+  border-left:3px solid var(--accent-2);
+  background:var(--surface);border-radius:0 12px 12px 0;
+  box-shadow:var(--shadow-card);
+  font-family:var(--serif);font-size:16px;line-height:1.45;color:var(--ink);
+  opacity:0;transform:translateY(6px);
+  transition:opacity 300ms var(--ease-out), transform 300ms var(--ease-out);
+}
+.race-verdict.is-in{opacity:1;transform:none}
+.race-verdict .verdict-label{
+  display:block;font-family:var(--mono);font-style:normal;font-size:9.5px;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:4px;
+}
+.race-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:6px;position:relative}
 .race-col{
-  background:var(--surface);border:1px solid var(--hairline);border-radius:14px;
+  background:var(--surface);border:1px solid var(--hairline);border-radius:var(--r-card);
   padding:14px;box-shadow:var(--shadow-card);
 }
 .race-col h3{
-  font-size:12px;margin:0 0 10px;font-family:var(--mono);letter-spacing:.05em;
+  font-size:11px;margin:0 0 10px;font-family:var(--mono);letter-spacing:.06em;
   text-transform:uppercase;color:var(--ink-2);display:flex;align-items:center;justify-content:space-between;
 }
 .race-stats{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
@@ -420,16 +532,46 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
 }
 .badge.ok{color:#166534;border-color:#BBF7D0;background:#F0FDF4}
 .badge.bad{color:#991B1B;border-color:#FECACA;background:#FEF2F2}
-.race-stage{border:1px solid var(--hairline);border-radius:10px;padding:8px;background:#FAFAFA;min-height:220px;display:flex;align-items:center;justify-content:center}
+.race-stage{border:1px solid var(--rule);border-radius:var(--r-sm);padding:6px;background:var(--paper);min-height:220px;display:flex;align-items:center;justify-content:center}
+.race-stage.svg-stage[data-active-step] [data-step]{opacity:.34}
+.race-stage.svg-stage[data-active-step="0"] [data-step="0"],
+.race-stage.svg-stage[data-active-step="1"] [data-step="1"],
+.race-stage.svg-stage[data-active-step="2"] [data-step="2"],
+.race-stage.svg-stage[data-active-step="3"] [data-step="3"],
+.race-stage.svg-stage[data-active-step="4"] [data-step="4"],
+.race-stage.svg-stage[data-active-step="5"] [data-step="5"]{opacity:1;filter:drop-shadow(0 2px 6px rgba(20,19,15,.14))}
+.race-stage [data-step]:hover{opacity:.8}
 .race-stage svg{display:block;width:100%;max-width:440px;height:auto}
 .race-stage img{display:block;width:100%;max-width:440px;height:auto;pointer-events:none;user-select:none;-webkit-user-drag:none}
+.race-run-prompt{
+  font-size:12px;font-weight:500;color:var(--ink-2);
+  padding:8px 14px;border:1px solid var(--hairline);border-radius:999px;background:var(--surface);
+  display:inline-flex;align-items:center;gap:6px;
+  transition:border-color 140ms ease, color 140ms ease, transform 140ms var(--ease-out);
+}
+.race-run-prompt:active{transform:scale(.97)}
 .race-viols{margin:10px 0 0;padding-left:16px;font-family:var(--mono);font-size:11px;color:#991B1B;line-height:1.5}
+.bench-disclosure{
+  margin-top:16px;border:1px solid var(--hairline);border-radius:12px;background:var(--paper);
+}
+.bench-disclosure > summary{
+  cursor:pointer;list-style:none;padding:10px 14px;
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);
+  display:flex;align-items:center;gap:8px;
+}
+.bench-disclosure > summary::-webkit-details-marker{display:none}
+.bench-disclosure > summary::before{content:"▸";font-size:10px;color:var(--muted);transition:transform 140ms var(--ease-out)}
+.bench-disclosure[open] > summary::before{transform:rotate(90deg)}
+.bench-disclosure-body{padding:0 14px 12px;display:flex;flex-direction:column;gap:8px}
+.race-data-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.race-data-row .row-label{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);min-width:78px}
 .speedup{
-  margin-top:16px;font-family:var(--mono);font-size:12px;color:var(--ink);
-  padding:10px 14px;border:1px solid var(--hairline);border-radius:12px;background:var(--paper);
+  font-family:var(--mono);font-size:12px;color:var(--ink);
+  padding:10px 14px;border:1px solid var(--hairline);border-radius:10px;background:var(--surface);
   display:flex;gap:14px;flex-wrap:wrap;align-items:center;
 }
 .speedup b{font-size:15px;color:var(--accent-2)}
+.speedup[hidden],.race-verdict[hidden]{display:none}
 
 /* ---------- Floating Voice Companion Pill ---------- */
 .voice-dock{
@@ -463,6 +605,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
 }
 .voice-send:active{transform:scale(.97)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chips.no-chips .voice-status{margin-left:0}
 .chip{
   font-size:11px;color:var(--ink-2);padding:4px 9px;border-radius:999px;
   border:1px solid var(--hairline);background:var(--surface);
@@ -519,6 +662,8 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   .mic-btn.is-listening:hover{background:#B91C1C}
   .voice-send:hover{background:#1E293B}
   .mcard:hover{border-color:var(--hairline-strong)}
+  .race-run-prompt:hover{border-color:var(--hairline-strong);color:var(--ink)}
+  .bench-disclosure > summary:hover{color:var(--ink)}
 }
 
 /* ---------- Responsive Collapse ---------- */
@@ -540,16 +685,27 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
 
 /* ---------- Reduced Motion ---------- */
 @media (prefers-reduced-motion: reduce){
+  .svg-stage.is-reveal svg > g > *,
+  .svg-stage.is-reveal [data-step],
+  .svg-stage.is-reveal .hc-curve-line{animation:none !important;stroke-dashoffset:0 !important;stroke-dasharray:none !important}
+  .svg-stage.is-reveal .hc-area-fill{animation:none !important;opacity:1 !important}
+  .svg-stage.is-reveal [data-step] line,
+  .svg-stage .is-new-part,
+  .svg-stage .is-new-part > *{
+    animation:none !important;opacity:1 !important;transform:none !important;stroke-dashoffset:0 !important;
+  }
   .svg-stage[data-sim="on"] .hc-spin,
   .svg-stage[data-sim="on"] .hc-flow-line,
   .svg-stage[data-theme="thermal"] .hc-flow-line,
   .skel-line,.skel-box{animation:none !important}
-  .mcard,.toast,.sel-pop{transform:none !important}
+  .mcard,.toast,.sel-pop,.race-verdict,.why-note{transform:none !important}
+  .svg-stage .hc-needle,.svg-stage .hc-flow-arrow,.svg-stage .hc-gauge-fill,.svg-stage .hc-flow-line{transition:none !important}
   *,*::before,*::after{
     transition-property:opacity, background-color, border-color, color !important;
   }
 }
 </style>
+<link rel="stylesheet" href="/ask.css">
 </head>
 <body>
 
@@ -567,16 +723,19 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       </span>
     </a>
 
-    <div class="hud" id="hud" aria-live="polite">
-      <span class="hud-chip"><span class="hud-dot" id="hudDot"></span><b>model="auto"</b></span>
-      <span class="hud-chip">Open Weights</span>
-      <span class="hud-chip">wall <b id="hudWall">—</b></span>
-      <span class="hud-chip">svg <b id="hudSvg">—</b></span>
-      <span class="hud-chip">slots <b id="hudSlots">—</b></span>
-    </div>
+    <details class="hud-disclosure" id="hudDetails">
+      <summary><span class="hud-dot" id="hudDot"></span><span>Run details</span></summary>
+      <div class="hud" id="hud" aria-live="polite">
+        <span class="hud-chip">model <b>auto</b></span>
+        <span class="hud-chip">Open Weights</span>
+        <span class="hud-chip">wall <b id="hudWall">—</b></span>
+        <span class="hud-chip">svg <b id="hudSvg">—</b></span>
+        <span class="hud-chip">slots <b id="hudSlots">—</b></span>
+      </div>
+    </details>
 
     <span class="spacer"></span>
-    <a class="gallery-link" href="/screen" style="background:#0F172A;color:#fff;border-color:#0F172A">⚡ Screen Swarm →</a>
+    <a class="gallery-link" href="/screen" style="background:#14130F;color:#fff;border-color:#14130F">⚡ Screen Swarm →</a>
     <a class="gallery-link" href="/gallery">Gallery →</a>
   </div>
 
@@ -611,7 +770,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   <section class="view" id="view-paste">
     <div class="panel">
       <h2>Paste Any Article</h2>
-      <p class="hint">Paste technical prose, documentation, or an essay separated by blank lines. Honeycomb measures your viewport negative space and populates interactive isometric marginalia via Fireworks Nexus (<code>model="auto"</code>).</p>
+      <p class="hint">Paste technical prose, documentation, or an essay separated by blank lines. Honeycomb measures your viewport negative space and populates interactive isometric marginalia via Fireworks Nexus.</p>
       <div class="field-row" style="margin-top:0;margin-bottom:10px">
         <input type="text" id="pasteTitle" placeholder="Article title (optional)" value="Custom Technical Excerpt" style="flex:1 1 280px">
       </div>
@@ -626,7 +785,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   <section class="view" id="view-race">
     <div class="panel">
       <h2>Live Race: Raw LLM SVG XML vs. Honeycomb</h2>
-      <p class="hint">Races both approaches concurrently on Fireworks Nexus (<code>model="auto"</code>, <code>reasoning_effort="none"</code>) and validates both outputs with <code>svg_lint.lint_svg()</code>.</p>
+      <p class="hint">Races both approaches concurrently on Fireworks Nexus and validates both outputs with <code>svg_lint.lint_svg()</code>. The Honeycomb pane is live: click its stages to inspect them.</p>
       <div class="chips" id="racePresets" style="margin-bottom:12px">
         <button type="button" class="chip" data-race-preset="0">Preset: Heat Pump</button>
         <button type="button" class="chip" data-race-preset="1">Preset: Garbage Disposal</button>
@@ -638,22 +797,29 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       </div>
       <textarea id="raceExcerpt" style="min-height:92px">A heat pump moves heat using a reversing valve and refrigerant loop. In heating mode, cold liquid refrigerant evaporates in the outdoor coil to absorb ambient heat, a compressor raises its pressure and temperature, and hot vapor condenses indoors to release heat. Flipping the reversing valve reverses the loop for summer cooling.</textarea>
 
-      <div class="speedup" id="raceSpeedup" hidden></div>
+      <div class="race-verdict" id="raceVerdict" aria-live="polite" hidden></div>
 
       <div class="race-grid">
         <div class="race-col">
-          <h3><span>Raw LLM SVG XML</span><span class="badge">model="auto"</span></h3>
-          <div class="race-stats" id="raceRawStats"></div>
-          <div class="race-stage" id="raceRawStage"><span class="margin-empty">Click Run Live Race to compare</span></div>
+          <h3><span>Raw LLM SVG XML</span></h3>
+          <div class="race-stage" id="raceRawStage"><button type="button" class="race-run-prompt" data-race-run>▶ Run Live Race to compare</button></div>
           <ul class="race-viols" id="raceRawViols" hidden></ul>
         </div>
         <div class="race-col">
-          <h3><span>Honeycomb (Nexus + render.py)</span><span class="badge">model="auto"</span></h3>
-          <div class="race-stats" id="raceHcStats"></div>
-          <div class="race-stage" id="raceHcStage"><span class="margin-empty">Click Run Live Race to compare</span></div>
+          <h3><span>Honeycomb (Nexus + render.py)</span></h3>
+          <div class="race-stage svg-stage" id="raceHcStage" data-sim="off" data-mode="0"><button type="button" class="race-run-prompt" data-race-run>▶ Run Live Race to compare</button></div>
           <ul class="race-viols" id="raceHcViols" hidden></ul>
         </div>
       </div>
+
+      <details class="bench-disclosure" id="raceDetails">
+        <summary>Benchmark data</summary>
+        <div class="bench-disclosure-body">
+          <div class="race-data-row"><span class="row-label">Raw XML</span><div class="race-stats" id="raceRawStats" style="margin:0"></div></div>
+          <div class="race-data-row"><span class="row-label">Honeycomb</span><div class="race-stats" id="raceHcStats" style="margin:0"></div></div>
+          <div class="speedup" id="raceSpeedup" hidden></div>
+        </div>
+      </details>
     </div>
   </section>
 
@@ -678,18 +844,16 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     <input type="text" class="voice-input" id="voiceInput" placeholder="Ask about this paragraph or say a command (e.g. 'Flip to cooling', 'Run motor')…">
     <button type="button" class="voice-send" id="voiceSend">Send</button>
   </div>
-  <div class="chips">
-    <button type="button" class="chip" data-voice="Why no sharp blades?">Why no sharp blades?</button>
-    <button type="button" class="chip" data-voice="Flip to cooling">Flip to cooling</button>
-    <button type="button" class="chip" data-voice="Run motor">Run motor</button>
-    <button type="button" class="chip" data-voice="Phase 180°">Phase 180°</button>
-    <span class="voice-status" id="voiceStatus">Tracking active paragraph</span>
+  <div class="chips no-chips" id="voiceChips">
+    <span class="voice-status" id="voiceStatus">Voice ready</span>
   </div>
 </div>
 
 <script>
 (() => {
   'use strict';
+
+  const ASK_MODE = /^\/ask\/?$/.test(location.pathname);
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -753,6 +917,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     activeParagraphId: 'p-0',
     cards: new Map(),
     cardSeq: 0,
+    figSeq: 0,
     observer: null,
     analyzing: false,
     recognition: null,
@@ -761,6 +926,71 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     selectedPid: 'p-0',
     raceGen: 0
   };
+
+  const REDUCED_MOTION = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  /* ---------- Arrival choreography: INK -> FRAME -> PARTS -> PINS -> BREATHE ---------- */
+  function revealStage(stage, onSettled) {
+    const settle = () => {
+      stage.classList.remove('is-reveal');
+      stage.classList.add('is-settled');
+      if (typeof onSettled === 'function') onSettled();
+    };
+    if (REDUCED_MOTION) { settle(); return; }
+    const root = stage.querySelector('svg > g') || stage.querySelector('svg g');
+    if (!root) { settle(); return; }
+    let i = 0, p = 0;
+    for (const el of root.children) {
+      const isPin = Boolean(el.matches && el.matches('[data-step]'));
+      if (el.style && el.style.setProperty) el.style.setProperty('--i', String(Math.min(isPin ? p++ : i++, 12)));
+      if (isPin) {
+        el.querySelectorAll('line,path').forEach(n => { try { n.setAttribute('pathLength', '1'); } catch (_e) {} });
+      }
+    }
+    stage.classList.remove('is-reveal', 'is-settled');
+    void stage.offsetWidth; // restart the keyframes
+    stage.classList.add('is-reveal');
+    clearTimeout(stage._revealT);
+    stage._revealT = setTimeout(settle, 960);
+  }
+
+  function setStageSvgQuiet(stage, svgStr, newStepIdx) {
+    if (!svgStr) return;
+    stage.innerHTML = svgStr;
+    stage.classList.remove('is-reveal');
+    stage.classList.add('is-settled');
+    stage.removeAttribute('data-active-step');
+    if (!REDUCED_MOTION && newStepIdx != null && newStepIdx >= 0) {
+      const fresh = stage.querySelector(`[data-step="${newStepIdx}"]`);
+      if (fresh) {
+        fresh.classList.add('is-new-part');
+        fresh.addEventListener('animationend', () => fresh.classList.remove('is-new-part'), { once: true });
+      }
+    }
+  }
+
+  function cardPlateLabel(svgStr, kind, theme) {
+    const m = /data-plate="([^"]+)"/.exec(svgStr || '');
+    if (m && m[1]) return m[1].replace(/&amp;/g, '&').replace(/&middot;/g, '·').trim();
+    return `${kind} · ${String(theme || 'general').toUpperCase()}`;
+  }
+
+  function simNoun(rec) {
+    const kind = rec.kind || '';
+    const theme = rec.theme || '';
+    const term = (rec.term || '').toLowerCase();
+    if (/heat pump|disposal|motor|pump|fan|turbine|engine|rotor/.test(term)) return 'motor';
+    if (kind === 'WAVE' || theme === 'wave') return 'wave';
+    if (kind === 'CYCLE' || theme === 'thermal') return 'loop';
+    if (kind === 'STATES') return 'sweep';
+    if (kind === 'MECHANISM') return 'motion';
+    return 'sim';
+  }
+
+  function simLabel(rec, on) {
+    const noun = simNoun(rec);
+    return on ? `❚❚ Pause ${noun}` : `▶ Play ${noun}`;
+  }
 
   const readerGrid = $('#readerGrid');
   const articleCol = $('#articleCol');
@@ -779,6 +1009,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   const voiceInput = $('#voiceInput');
   const voiceSend = $('#voiceSend');
   const voiceStatus = $('#voiceStatus');
+  const voiceChipsEl = $('#voiceChips');
 
   function toast(msg) {
     const el = document.createElement('div');
@@ -820,7 +1051,9 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   function renderArticle(art) {
     state.cards.forEach(disposeCard);
     state.cards.clear();
+    state.figSeq = 0;
     marginTrack.innerHTML = '';
+    updateVoiceChips();
 
     articleKicker.textContent = art.kicker || 'Article';
     articleTitle.textContent = art.title || 'Untitled';
@@ -877,11 +1110,13 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   }
 
   function setActiveParagraph(pid) {
+    const changed = pid !== state.activeParagraphId;
     state.activeParagraphId = pid;
     $$('.para', prose).forEach(p => p.classList.toggle('is-active', p.dataset.pid === pid));
     state.cards.forEach(c => c.el.classList.toggle('is-active', c.pid === pid));
     const idx = pid.replace('p-', '');
     voiceStatus.textContent = `Active: paragraph ${Number(idx) + 1}`;
+    if (changed && state.cards.size) updateVoiceChips();
   }
 
   function getActiveParagraphObj() {
@@ -941,6 +1176,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       const diagrams = Array.isArray(data.diagrams) ? data.diagrams : [];
       diagrams.forEach(d => mountCard(d));
       layoutMarginCards();
+      updateVoiceChips();
 
       const st = data.stats || {};
       updateHud({
@@ -949,7 +1185,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
         slots: `${diagrams.length}/${(data.slots || diagrams).length}`
       });
       if (!diagrams.length) {
-        marginTrack.innerHTML = '<div class="margin-empty">No diagrams selected for this excerpt. Click "Stream Diagram" on any paragraph.</div>';
+        marginTrack.innerHTML = '<div class="margin-empty">No diagrams selected for this excerpt yet. Click <b>Stream Diagram</b> on any paragraph to draw one.</div>';
       }
     } catch (err) {
       marginTrack.innerHTML = '<div class="margin-empty">Backend offline or busy — click "Stream Diagram" on any paragraph to retry.</div>';
@@ -974,16 +1210,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       || Boolean(stage && stage.querySelector('[data-role="wave-inv"], .wave-inv'));
   }
 
-  function mountCard(d, existingId = null) {
-    const id = existingId || d.id || ('card-' + (++state.cardSeq));
-    const pid = d.paragraph_id || d.pid || state.activeParagraphId || 'p-0';
-    const items = Array.isArray(d.items) ? d.items : [];
-    const modes = Array.isArray(d.modes) ? d.modes : ((d.meta && d.meta.modes) || []);
-    const gauges = Array.isArray(d.gauges) ? d.gauges : ((d.meta && d.meta.gauges) || []);
-    const theme = String(d.theme || (d.meta && d.meta.theme) || 'general').toLowerCase();
-    const kind = String(d.kind || 'FLOW').toUpperCase();
-    const svgStr = d.svg_inline || d.svg || '';
-
+  function createCardShell(d, id, pid) {
     const el = document.createElement('article');
     el.className = 'mcard' + (pid === state.activeParagraphId ? ' is-active' : '');
     el.dataset.cardId = id;
@@ -996,27 +1223,28 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
 
     const head = document.createElement('div');
     head.className = 'mcard-head';
+    const headText = document.createElement('div');
+    headText.className = 'mcard-headtext';
+    const kickerEl = document.createElement('div');
+    kickerEl.className = 'mcard-kicker';
+    kickerEl.textContent = 'FIG. —';
     const titleEl = document.createElement('div');
     titleEl.className = 'mcard-title';
     titleEl.textContent = d.term || d.subtitle || 'Diagram';
-    head.appendChild(titleEl);
+    headText.appendChild(kickerEl);
+    headText.appendChild(titleEl);
+    head.appendChild(headText);
 
     const kindPill = document.createElement('span');
     kindPill.className = 'pill kind';
-    kindPill.textContent = kind;
+    kindPill.textContent = String(d.kind || 'FLOW').toUpperCase();
     head.appendChild(kindPill);
-
-    if (d.svg_us != null && d.svg_us > 0) {
-      const usPill = document.createElement('span');
-      usPill.className = 'pill us';
-      usPill.textContent = Math.round(d.svg_us) + 'µs';
-      head.appendChild(usPill);
-    }
 
     const pinBtn = document.createElement('button');
     pinBtn.type = 'button';
     pinBtn.className = 'icon-btn';
     pinBtn.title = 'Pin card';
+    pinBtn.setAttribute('aria-label', 'Pin card');
     pinBtn.textContent = '◉';
     pinBtn.addEventListener('click', () => {
       el.classList.toggle('is-pinned');
@@ -1028,6 +1256,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     closeBtn.type = 'button';
     closeBtn.className = 'icon-btn';
     closeBtn.title = 'Dismiss diagram';
+    closeBtn.setAttribute('aria-label', 'Dismiss diagram');
     closeBtn.textContent = '×';
     closeBtn.addEventListener('click', () => {
       const rec = state.cards.get(id);
@@ -1035,26 +1264,123 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       state.cards.delete(id);
       el.remove();
       layoutMarginCards();
+      updateVoiceChips();
     });
     head.appendChild(closeBtn);
     el.appendChild(head);
 
     const stage = document.createElement('div');
     stage.className = 'svg-stage';
+    stage.dataset.theme = 'general';
+    stage.dataset.mode = '0';
+    stage.dataset.sim = 'off';
+    el.appendChild(stage);
+
+    const body = document.createElement('div');
+    body.className = 'mcard-body';
+    el.appendChild(body);
+
+    const record = {
+      id, pid, figNo: ++state.figSeq, term: '', kind: '', theme: 'general',
+      items: [], modes: [], gauges: [], modeSimFlags: [], hasSim: false, hasSpin: false, hasFlow: false,
+      whyHere: '', heroStep: null,
+      el, stage, body, head, kickerEl, titleEl, kindPill,
+      detailInner: null, detailTitle: null, detailStat: null, detailBody: null,
+      activeStep: -1, timer: null, phase: 180, streamCtrl: null
+    };
+    state.cards.set(id, record);
+    wireCard(record);
+    marginTrack.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('is-mounted'));
+    return record;
+  }
+
+  function autoStartSim(rec) {
+    if (REDUCED_MOTION || !rec.hasSim) return;
+    const modeOk = rec.modes.length < 2 || rec.modeSimFlags[0] || rec.theme === 'thermal';
+    if (modeOk) setSim(rec, true);
+  }
+
+  function fillCard(record, d, opts = {}) {
+    const { reveal = false, quiet = false, newStepIdx = null } = opts;
+    const items = Array.isArray(d.items) ? d.items : [];
+    const modes = Array.isArray(d.modes) ? d.modes : ((d.meta && d.meta.modes) || []);
+    const gauges = Array.isArray(d.gauges) ? d.gauges : ((d.meta && d.meta.gauges) || []);
+    const theme = String(d.theme || (d.meta && d.meta.theme) || 'general').toLowerCase();
+    const kind = String(d.kind || 'FLOW').toUpperCase();
+    const svgStr = d.svg_inline || d.svg || '';
+    const meta = d.meta || {};
+    const whyRaw = d.why_here != null ? d.why_here : meta.why_here;
+    const whyHere = typeof whyRaw === 'string' ? whyRaw.trim().slice(0, 60) : '';
+    const heroRaw = d.hero_step != null ? d.hero_step : meta.hero_step;
+    const heroStep = (typeof heroRaw === 'number' && Number.isFinite(heroRaw)) ? Math.round(heroRaw)
+      : (typeof heroRaw === 'string' && /^\d+$/.test(heroRaw) ? Number(heroRaw) : null);
+
+    const el = record.el;
+    const stage = record.stage;
+    const body = record.body;
+
+    record.term = d.term || '';
+    record.kind = kind;
+    record.theme = theme;
+    record.items = items;
+    record.modes = modes;
+    record.gauges = gauges;
+    record.whyHere = whyHere;
+    record.heroStep = heroStep;
+    record.activeStep = -1;
+
+    // Head: editorial kicker + title + kind
+    record.titleEl.textContent = d.term || d.subtitle || 'Diagram';
+    record.kindPill.className = 'pill kind';
+    record.kindPill.textContent = kind;
+    record.kickerEl.textContent = `FIG. ${String(record.figNo).padStart(2, '0')} · ${cardPlateLabel(svgStr, kind, theme)}`;
+
+    // Stage: sim flags & theme
     stage.dataset.theme = theme;
     stage.dataset.mode = '0';
+    stage.removeAttribute('data-active-step');
     const hasSpin = svgStr.includes('hc-spin');
     const hasFlow = svgStr.includes('hc-flow-line');
     const modeSimFlags = modes.map(modeTriggersSim);
     if ((hasSpin || hasFlow) && modes.length >= 2 && !modeSimFlags.some(Boolean)) {
       modeSimFlags[1] = true;
     }
-    stage.dataset.sim = (modeSimFlags[0] ? 'on' : 'off');
-    stage.innerHTML = svgStr;
-    el.appendChild(stage);
+    record.hasSpin = hasSpin;
+    record.hasFlow = hasFlow;
+    record.hasSim = hasSpin || hasFlow;
+    record.modeSimFlags = modeSimFlags;
+    stage.dataset.sim = 'off';
+    stage.classList.remove('is-reveal', 'is-settled');
+    stage.innerHTML = svgStr || '';
 
-    const body = document.createElement('div');
-    body.className = 'mcard-body';
+    // "Why here" margin note + hero marking
+    const oldWhy = el.querySelector('.why-note');
+    if (oldWhy) oldWhy.remove();
+    stage.querySelectorAll('.is-hero').forEach(n => n.classList.remove('is-hero'));
+    if (whyHere) {
+      const note = document.createElement('div');
+      note.className = 'why-note';
+      const dot = document.createElement('span');
+      dot.className = 'why-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      const txt = document.createElement('span');
+      txt.textContent = whyHere;
+      note.appendChild(dot);
+      note.appendChild(txt);
+      stage.insertAdjacentElement('afterend', note);
+    }
+    if (heroStep != null) {
+      stage.dataset.hero = String(heroStep);
+      stage.querySelectorAll('[data-step]').forEach(n => {
+        if (Number(n.getAttribute('data-step')) === heroStep) n.classList.add('is-hero');
+      });
+      stage.querySelectorAll('[data-hero]').forEach(n => n.classList.add('is-hero'));
+    }
+
+    // Rebuild body controls (used both on first mount and when a streamed card completes in place)
+    body.textContent = '';
+    record.detailInner = null; record.detailTitle = null; record.detailStat = null; record.detailBody = null;
 
     const ctrlRow = document.createElement('div');
     ctrlRow.className = 'controls-row';
@@ -1073,13 +1399,13 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
         seg.appendChild(b);
       });
       ctrlRow.appendChild(seg);
-    } else if (hasSpin || hasFlow) {
+    } else if (record.hasSim) {
       const simBtn = document.createElement('button');
       simBtn.type = 'button';
       simBtn.className = 'btn';
       simBtn.dataset.action = 'sim';
       simBtn.setAttribute('aria-pressed', 'false');
-      simBtn.textContent = 'Run Motor';
+      simBtn.textContent = simLabel(record, false);
       ctrlRow.appendChild(simBtn);
     }
 
@@ -1121,15 +1447,16 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       slider.min = '0';
       slider.max = '180';
       slider.step = '1';
-      slider.value = '180';
+      slider.value = String(record.phase);
       slider.className = 'phase-slider';
       const ro = document.createElement('span');
       ro.className = 'phase-readout';
-      ro.textContent = '180°';
+      ro.textContent = record.phase + '°';
       phaseRow.appendChild(lbl);
       phaseRow.appendChild(slider);
       phaseRow.appendChild(ro);
       body.appendChild(phaseRow);
+      slider.addEventListener('input', () => updateWave(record, Number(slider.value)));
     }
 
     // Telemetry gauges (GPU scaleX only)
@@ -1139,26 +1466,27 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       gauges.forEach((g, gi) => {
         const gEl = document.createElement('div');
         gEl.className = 'gauge';
-        const meta = document.createElement('div');
-        meta.className = 'gauge-meta';
+        const metaEl = document.createElement('div');
+        metaEl.className = 'gauge-meta';
         const gl = document.createElement('span');
         gl.className = 'gauge-label';
         gl.textContent = g.label || 'Metric';
         const gv = document.createElement('span');
         gv.className = 'gauge-val';
         gv.dataset.gaugeVal = String(gi);
-        gv.textContent = `${g.values[0] ?? 0}${g.unit ? ' ' + g.unit : ''}`;
-        meta.appendChild(gl);
-        meta.appendChild(gv);
+        const vals = g.values || [];
+        gv.textContent = `${vals[0] ?? 0}${g.unit ? ' ' + g.unit : ''}`;
+        metaEl.appendChild(gl);
+        metaEl.appendChild(gv);
         const trk = document.createElement('div');
         trk.className = 'gauge-track';
         const fill = document.createElement('div');
         fill.className = `gauge-fill gauge-c${gi % 3}`;
         fill.dataset.gaugeFill = String(gi);
-        const initRatio = clamp((g.values[0] ?? 0) / 100, 0.02, 1);
+        const initRatio = clamp((vals[0] ?? 0) / 100, 0.02, 1);
         fill.style.transform = `scaleX(${initRatio.toFixed(4)})`;
         trk.appendChild(fill);
-        gEl.appendChild(meta);
+        gEl.appendChild(metaEl);
         gEl.appendChild(trk);
         gWrap.appendChild(gEl);
       });
@@ -1174,35 +1502,48 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     detailTop.className = 'detail-top';
     const detailTitle = document.createElement('span');
     detailTitle.className = 'detail-title';
-    detailTitle.textContent = d.subtitle || (items[0] ? items[0].label : 'Inspect');
+    const firstItem = items[0];
+    detailTitle.textContent = firstItem ? `${1}. ${firstItem.label || 'Stage'}` : (d.subtitle || d.term || 'Inspect');
     const detailStat = document.createElement('span');
     detailStat.className = 'detail-stat';
-    detailStat.hidden = true;
+    detailStat.hidden = !(firstItem && firstItem.stat);
+    if (firstItem && firstItem.stat) detailStat.textContent = firstItem.stat;
     detailTop.appendChild(detailTitle);
     detailTop.appendChild(detailStat);
     const detailBody = document.createElement('p');
     detailBody.className = 'detail-body';
-    detailBody.textContent = items[0] ? (items[0].body || '') : 'Click any step or use arrow keys 1–4.';
+    detailBody.textContent = firstItem ? (firstItem.body || '') : (d.subtitle || 'Click any step or use arrow keys 1–4.');
     detailInner.appendChild(detailTop);
     detailInner.appendChild(detailBody);
     detailBar.appendChild(detailInner);
     body.appendChild(detailBar);
+    record.detailInner = detailInner;
+    record.detailTitle = detailTitle;
+    record.detailStat = detailStat;
+    record.detailBody = detailBody;
 
-    el.appendChild(body);
-
-    const record = {
-      id, pid, term: d.term || '', kind, theme, items, modes, gauges,
-      modeSimFlags, hasSim: hasSpin || hasFlow,
-      el, stage, detailInner, detailTitle, detailStat, detailBody,
-      activeStep: -1, timer: null, phase: 180
+    // Stage SVG: reveal on mount, quiet in-place swap for streamed updates
+    const finish = () => {
+      if (record.items.length) setStep(record, 0, { instant: true, toggle: false });
+      if (hasWaveRig(record.theme, svgStr, stage)) updateWave(record, record.phase);
+      autoStartSim(record);
     };
-    state.cards.set(id, record);
-    wireCard(record);
-    marginTrack.appendChild(el);
-    requestAnimationFrame(() => el.classList.add('is-mounted'));
+    if (reveal && svgStr) {
+      revealStage(stage, finish);
+    } else if (quiet && svgStr) {
+      setStageSvgQuiet(stage, svgStr, newStepIdx);
+      finish();
+    } else if (svgStr) {
+      finish();
+    }
+    return record;
+  }
 
-    if (items.length) setStep(record, 0, { instant: true, toggle: false });
-    if (hasWaveRig(theme, svgStr, stage)) updateWave(record, 180);
+  function mountCard(d, existingId = null) {
+    const id = existingId || d.id || ('card-' + (++state.cardSeq));
+    const pid = d.paragraph_id || d.pid || state.activeParagraphId || 'p-0';
+    const record = createCardShell(d, id, pid);
+    fillCard(record, d, { reveal: true });
     return record;
   }
 
@@ -1327,7 +1668,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     const simBtn = rec.el.querySelector('[data-action="sim"]');
     if (simBtn) {
       simBtn.setAttribute('aria-pressed', String(on));
-      simBtn.textContent = on ? 'Stop Motor' : 'Run Motor';
+      simBtn.textContent = simLabel(rec, on);
     }
   }
 
@@ -1398,11 +1739,6 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       }
     });
 
-    const slider = rec.el.querySelector('.phase-slider');
-    if (slider) {
-      slider.addEventListener('input', () => updateWave(rec, Number(slider.value)));
-    }
-
     // 0ms instant keyboard navigation
     rec.el.addEventListener('keydown', (e) => {
       if (!rec.items.length) return;
@@ -1467,6 +1803,12 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   }
 
   /* ---------- Live SSE Streaming (/api/stream-explain) ---------- */
+  let layoutRaf = 0;
+  function scheduleLayout() {
+    if (layoutRaf) return;
+    layoutRaf = requestAnimationFrame(() => { layoutRaf = 0; layoutMarginCards(); });
+  }
+
   async function streamExplain(pid, term, excerpt) {
     setBusy(true);
     const streamId = 'stream-' + pid + '-' + (++state.cardSeq);
@@ -1480,7 +1822,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       items: [],
       svg_inline: ''
     }, streamId);
-    const kindPill = placeholder.el.querySelector('.pill.kind');
+    const kindPill = placeholder.kindPill;
     if (kindPill) { kindPill.className = 'pill live'; kindPill.textContent = 'STREAMING'; }
     placeholder.stage.innerHTML = '<div style="padding:18px"><div class="skel-line w60"></div><div class="skel-box"></div></div>';
     layoutMarginCards();
@@ -1515,24 +1857,26 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
         let payload;
         try { payload = JSON.parse(raw); } catch { return; }
         if (evName === 'frame') {
-          if (payload.svg) placeholder.stage.innerHTML = payload.svg;
+          if (payload.svg) setStageSvgQuiet(placeholder.stage, payload.svg, null);
           placeholder.stage.dataset.theme = payload.theme || 'general';
-          if (kindPill) kindPill.textContent = `${payload.kind || 'FLOW'} · ${Math.round(payload.elapsed_ms || 0)}ms`;
+          placeholder.stage.dataset.sim = 'off';
+          if (kindPill) { kindPill.className = 'pill kind'; kindPill.textContent = String(payload.kind || 'FLOW').toUpperCase(); }
+          placeholder.titleEl.textContent = payload.term || term || placeholder.term;
+          placeholder.kickerEl.textContent = `FIG. ${String(placeholder.figNo).padStart(2, '0')} · ${cardPlateLabel(payload.svg || '', payload.kind || 'FLOW', payload.theme || 'general')}`;
           placeholder.detailTitle.textContent = payload.subtitle || term;
           placeholder.detailBody.textContent = 'Streaming steps from Fireworks Nexus…';
-          layoutMarginCards();
+          scheduleLayout();
         } else if (evName === 'item') {
-          if (payload.svg) placeholder.stage.innerHTML = payload.svg;
+          const stepIdx = Math.max(0, Number(payload.items_so_far || 1) - 1);
+          if (payload.svg) setStageSvgQuiet(placeholder.stage, payload.svg, stepIdx);
           if (payload.item) {
-            placeholder.detailTitle.textContent = `${payload.items_so_far}. ${payload.item.label || ''}`;
+            placeholder.detailTitle.textContent = `${stepIdx + 1}. ${payload.item.label || ''}`;
             placeholder.detailBody.textContent = payload.item.body || '';
           }
-          layoutMarginCards();
+          scheduleLayout();
         } else if (evName === 'done') {
           clearCardTimer(placeholder);
-          placeholder.el.remove();
-          state.cards.delete(streamId);
-          mountCard({
+          const doneData = {
             paragraph_id: pid,
             term: payload.term || term,
             kind: payload.kind,
@@ -1542,12 +1886,18 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
             modes: payload.modes,
             gauges: payload.gauges,
             meta: payload.meta,
+            why_here: payload.why_here,
+            hero_step: payload.hero_step,
             svg_inline: payload.svg,
             svg_us: payload.svg_us
-          });
+          };
+          // Reuse the placeholder card in place: no blink, pin state and position survive.
+          const lastIdx = Array.isArray(payload.items) && payload.items.length ? payload.items.length - 1 : null;
+          fillCard(placeholder, doneData, { quiet: true, newStepIdx: lastIdx });
           updateHud({ wallMs: payload.wall_ms, svgUs: payload.svg_us, slots: state.cards.size });
           layoutMarginCards();
-          toast(`Streamed ${payload.kind} in ${Math.round(payload.wall_ms)}ms (${Math.round(payload.svg_us)}µs SVG)`);
+          updateVoiceChips();
+          toast(`Streamed ${payload.kind} in ${Math.round(payload.wall_ms)}ms`);
         } else if (evName === 'error') {
           throw new Error(payload.error || 'Stream error');
         }
@@ -1583,6 +1933,53 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   }
 
   /* ---------- Voice Companion Pill ---------- */
+  function updateVoiceChips() {
+    if (!voiceChipsEl) return;
+    voiceChipsEl.querySelectorAll('.chip[data-voice]').forEach(c => c.remove());
+    const articleView = $('#view-article').classList.contains('is-active');
+    if (!articleView) {
+      voiceChipsEl.classList.add('no-chips');
+      voiceStatus.textContent = 'Voice ready';
+      return;
+    }
+    const cmds = [];
+    const seen = new Set();
+    const add = (label, say) => {
+      const key = (say || label).toLowerCase();
+      if (seen.has(key) || cmds.length >= 4) return;
+      seen.add(key);
+      cmds.push({ label, say: say || label });
+    };
+    const cards = Array.from(state.cards.values()).filter(c => c.items.length || c.modes.length);
+    cards.sort((a, b) => (b.pid === state.activeParagraphId ? 1 : 0) - (a.pid === state.activeParagraphId ? 1 : 0));
+    for (const c of cards) {
+      if (c.modes.length >= 2) {
+        const names = c.modes.map(m => String(m.name || ''));
+        const hasHeat = names.some(n => /heat/i.test(n));
+        const hasCool = names.some(n => /cool/i.test(n));
+        if (hasHeat && hasCool) {
+          add('Flip to cooling', 'Flip to cooling');
+          add('Flip to heating', 'Flip to heating');
+        } else if (names[1]) {
+          add(names[1], names[1]);
+        }
+      }
+      if (c.el.querySelector('.phase-slider')) add('Phase 180°', 'Phase 180°');
+      if (c.hasSpin && c.theme !== 'wave') add('Run motor', 'Run motor');
+      if (c.kind === 'STATES' && c.items.length) add('Deep torpor', 'Deep torpor');
+    }
+    cmds.forEach(({ label, say }) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.dataset.voice = say;
+      b.textContent = label;
+      voiceChipsEl.insertBefore(b, voiceStatus);
+    });
+    voiceChipsEl.classList.toggle('no-chips', cmds.length === 0);
+    voiceStatus.textContent = cmds.length ? 'Commands for this article' : 'Voice ready';
+  }
+
   function findTargetCard(targetId, predicate) {
     const list = Array.from(state.cards.values());
     if (targetId != null) {
@@ -1692,6 +2089,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
         d.paragraph_id = res.paragraph_id || active.id;
         mountCard(d);
         layoutMarginCards();
+        updateVoiceChips();
         updateHud({ wallMs: (res.latency_s || 0) * 1000, svgUs: d.svg_us, slots: state.cards.size });
         voiceStatus.textContent = `Spawned "${d.term || 'diagram'}" in ${res.latency_s ?? '?'}s`;
         toast(`Anchored "${d.term || 'diagram'}" beside ${d.paragraph_id}`);
@@ -1892,6 +2290,43 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   }
 
   /* ---------- Live Race View ---------- */
+  function setStageInline(stage, svgStr, altText, emptyText) {
+    const clean = sanitizeSvgForImage(svgStr);
+    stage.textContent = '';
+    stage.removeAttribute('data-active-step');
+    stage.classList.remove('is-reveal', 'is-settled');
+    if (!clean) {
+      const span = document.createElement('span');
+      span.className = 'margin-empty';
+      span.textContent = emptyText || 'No diagram emitted';
+      stage.appendChild(span);
+      return false;
+    }
+    stage.innerHTML = clean;
+    stage.setAttribute('aria-label', altText || 'Diagram');
+    return true;
+  }
+
+  function svgThemeOf(svgStr) {
+    const m = /data-theme="([^"]+)"/.exec(svgStr || '');
+    return m && m[1] ? m[1].toLowerCase() : 'general';
+  }
+
+  function buildVerdict(term, data, raw, hc) {
+    const hcV = safeCount(hc.violation_count);
+    const rawV = safeCount(raw.violation_count);
+    const speed = Number(data.speedup);
+    const tok = Number(data.token_ratio);
+    const bits = [];
+    if (hcV === 0 && rawV > 0) bits.push('Honeycomb passed lint clean');
+    else if (hcV === 0 && rawV === 0) bits.push('both passed lint clean');
+    else if (hcV < rawV) bits.push(`Honeycomb had fewer lint issues (${hcV} vs ${rawV})`);
+    else bits.push(`lint ${hcV} vs ${rawV} issues`);
+    if (Number.isFinite(speed) && speed > 0) bits.push(`${Number(speed).toFixed(speed >= 10 ? 0 : 1)}× faster`);
+    if (Number.isFinite(tok) && tok > 0) bits.push(`${Number(tok).toFixed(tok >= 10 ? 0 : 2)}× fewer tokens`);
+    return `Same idea — ${bits.join(', ')}.`;
+  }
+
   async function runRace() {
     const term = $('#raceTerm').value.trim() || 'Heat pump';
     const excerpt = $('#raceExcerpt').value.trim();
@@ -1902,6 +2337,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     setBusy(true);
     const rawStage = $('#raceRawStage');
     const hcStage = $('#raceHcStage');
+    const verdict = $('#raceVerdict');
     setStageSkeleton(rawStage);
     setStageSkeleton(hcStage);
     $('#raceRawStats').textContent = '';
@@ -1909,6 +2345,8 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     $('#raceRawViols').hidden = true;
     $('#raceHcViols').hidden = true;
     $('#raceSpeedup').hidden = true;
+    verdict.hidden = true;
+    verdict.classList.remove('is-in');
 
     try {
       const resp = await fetch('/api/race', {
@@ -1943,17 +2381,34 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
         [`${safeCount(hc.tokens)} tok`, ''],
         [`svg_lint: ${hcViolCount} violations`, hcViolCount === 0 ? 'ok' : 'bad'],
       ]);
-      setStageImage(
-        hcStage,
-        hc.svg,
-        `Honeycomb diagram for ${term}`,
-        'No diagram emitted'
-      );
+      // Honeycomb side is live inline SVG: interactive steps + sim CSS apply.
+      hcStage.dataset.theme = (hc.plan && hc.plan.theme) || svgThemeOf(hc.svg);
+      hcStage.dataset.mode = '0';
+      hcStage.dataset.sim = 'off';
+      const mounted = setStageInline(hcStage, hc.svg, `Honeycomb diagram for ${term}`, 'No diagram emitted');
+      if (mounted) {
+        revealStage(hcStage, () => {
+          if (!REDUCED_MOTION && gen === state.raceGen) hcStage.dataset.sim = 'on';
+        });
+      }
       renderViolations($('#raceHcViols'), hc.violations);
 
       const sp = $('#raceSpeedup');
       renderSpeedup(sp, data, raw, hc);
       sp.hidden = false;
+
+      const vLabel = document.createElement('span');
+      vLabel.className = 'verdict-label';
+      vLabel.textContent = 'Verdict';
+      const vText = document.createElement('span');
+      vText.className = 'verdict-text';
+      vText.textContent = buildVerdict(term, data, raw, hc);
+      verdict.textContent = '';
+      verdict.appendChild(vLabel);
+      verdict.appendChild(vText);
+      verdict.hidden = false;
+      requestAnimationFrame(() => verdict.classList.add('is-in'));
+
       updateHud({ wallMs: hc.wall_ms, svgUs: hc.svg_us });
     } catch (err) {
       if (gen !== state.raceGen) return;
@@ -1978,7 +2433,9 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       state.articleIdx = articleIdx;
       state.customArticle = null;
       renderArticle(ARTICLES[articleIdx]);
-      analyzeCurrentArticle();
+      if (!ASK_MODE) analyzeCurrentArticle();
+    } else {
+      updateVoiceChips();
     }
   }
 
@@ -2038,11 +2495,25 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     $$('.tab').forEach(t => t.setAttribute('aria-selected', 'false'));
     $$('.view').forEach(v => v.classList.toggle('is-active', v.id === 'view-article'));
     renderArticle(state.customArticle);
-    analyzeCurrentArticle();
+    if (!ASK_MODE) analyzeCurrentArticle();
   });
 
   // Race view
   $('#raceRunBtn').addEventListener('click', runRace);
+  $('#view-race').addEventListener('click', (e) => {
+    const prompt = e.target.closest('[data-race-run]');
+    if (prompt) { runRace(); return; }
+  });
+  // Live step inspection on the inline Honeycomb race diagram
+  const raceHcStageEl = $('#raceHcStage');
+  raceHcStageEl.addEventListener('click', (e) => {
+    const step = e.target.closest('[data-step]');
+    if (!step || !raceHcStageEl.contains(step)) return;
+    const idx = step.getAttribute('data-step');
+    if (idx == null) return;
+    if (raceHcStageEl.getAttribute('data-active-step') === idx) raceHcStageEl.removeAttribute('data-active-step');
+    else raceHcStageEl.setAttribute('data-active-step', idx);
+  });
   $$('[data-race-preset]').forEach(btn => {
     btn.addEventListener('click', () => {
       const p = RACE_PRESETS[Number(btn.dataset.racePreset)];
@@ -2064,8 +2535,9 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       if (val) { voiceInput.value = ''; sendVoice(val); }
     }
   });
-  $$('.chip[data-voice]').forEach(ch => {
-    ch.addEventListener('click', () => sendVoice(ch.dataset.voice));
+  voiceChipsEl.addEventListener('click', (e) => {
+    const ch = e.target.closest('.chip[data-voice]');
+    if (ch) sendVoice(ch.dataset.voice);
   });
 
   window.addEventListener('resize', () => {
@@ -2079,8 +2551,9 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   fetch('/api/health').then(r => r.json()).then(h => {
     if (!h.ok) hudDot.classList.add('off');
   }).catch(() => hudDot.classList.add('off'));
-  analyzeCurrentArticle();
+  if (!ASK_MODE) analyzeCurrentArticle();
 })();
 </script>
+<script src="/ask.js"></script>
 </body>
 </html>

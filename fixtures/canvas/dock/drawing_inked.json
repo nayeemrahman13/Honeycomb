@@ -1,0 +1,9 @@
+{
+  "status": "drawing",
+  "firstUse": false,
+  "watch": { "active": false },
+  "tour": { "active": false },
+  "drawing": { "active": true, "hasInk": true },
+  "subject": null,
+  "error": null
+}

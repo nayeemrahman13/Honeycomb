@@ -1,0 +1,55 @@
+{
+  "name": "reject_duplicate_id",
+  "kind": "plan",
+  "sources": [
+    {
+      "id": "o14",
+      "text": "row = await self.db.fetch_user(user_id)",
+      "x": 0.22,
+      "y": 0.38,
+      "w": 0.32,
+      "h": 0.025
+    },
+    {
+      "id": "o15",
+      "text": "self._store[user_id] = (row, time.monotonic() + self.ttl)",
+      "x": 0.22,
+      "y": 0.41,
+      "w": 0.44,
+      "h": 0.025
+    },
+    {
+      "id": "o20",
+      "text": "self._store.pop(user_id, None)",
+      "x": 0.22,
+      "y": 0.56,
+      "w": 0.26,
+      "h": 0.025
+    }
+  ],
+  "input": {
+    "v": 1,
+    "mode": "scene",
+    "answer": "Short answer.",
+    "anchor": "o15",
+    "basis": "illustration",
+    "parts": [
+      {
+        "id": "a",
+        "op": "lane",
+        "label": "One"
+      },
+      {
+        "id": "a",
+        "op": "lane",
+        "label": "Two"
+      }
+    ]
+  },
+  "expect": {
+    "ok": false,
+    "codes": [
+      "DUPLICATE_ID"
+    ]
+  }
+}

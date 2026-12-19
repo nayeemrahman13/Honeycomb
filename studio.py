@@ -221,6 +221,69 @@ def _mode_triggers_sim(mode_obj):
     return bool(_SIM_RE.search(text))
 
 
+def _sim_noun(kind, theme, term):
+    """Kind-aware word for the play/pause sim control (never 'Run Motor' for a heat pump)."""
+    k = str(kind or '').upper()
+    t = str(theme or '').lower()
+    low = str(term or '').lower()
+    if k == 'CYCLE' or t == 'thermal' or re.search(r'heat pump', low):
+        return 'loop'
+    if k == 'WAVE' or t == 'wave':
+        return 'wave'
+    if k == 'STATES':
+        return 'sweep'
+    if k == 'CIRCUIT' or t == 'electro':
+        return 'field'
+    if k == 'MECHANISM' or re.search(r'disposal|motor|fan|turbine|engine|rotor', low):
+        return 'motion'
+    if k == 'STACK':
+        return 'flow'
+    return 'sim'
+
+
+def _sim_label(on, noun):
+    return f'Pause {noun}' if on else f'Play {noun}'
+
+
+def _plate_from_svg(svg_html, kind, theme):
+    """Editorial plate tag: prefer the SVG root's data-plate attr, fall back to kind · theme."""
+    m = re.search(r'data-plate="([^"]+)"', svg_html or '')
+    if m and m.group(1).strip():
+        return html.unescape(m.group(1)).strip()
+    return f'{kind} · {str(theme or "general").upper()}'
+
+
+def _cue_for(entry, fields, fallback=''):
+    """One-line 'what to look at' cue: subtitle > first item body > fallback (why_here is shown in .why-note)."""
+    meta = entry.get('meta') if isinstance(entry.get('meta'), dict) else {}
+    sub = entry.get('subtitle') if entry.get('subtitle') is not None else meta.get('subtitle')
+    if isinstance(sub, str) and sub.strip():
+        return sub.strip()
+    for label, body in (fields or []):
+        if body and body.strip():
+            txt = body.strip()
+            return txt if len(txt) <= 96 else txt[:93].rstrip() + '…'
+    return fallback
+
+
+def _why_here_for(entry):
+    meta = entry.get('meta') if isinstance(entry.get('meta'), dict) else {}
+    why = entry.get('why_here') if entry.get('why_here') is not None else meta.get('why_here')
+    return why.strip()[:84] if isinstance(why, str) and why.strip() else ''
+
+
+def _hero_step_for(entry):
+    meta = entry.get('meta') if isinstance(entry.get('meta'), dict) else {}
+    raw = entry.get('hero_step') if entry.get('hero_step') is not None else meta.get('hero_step')
+    if isinstance(raw, bool) or raw is None:
+        return None
+    try:
+        n = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return n if 0 <= n <= 9 else None
+
+
 def _render_rich_card(idx, entry, featured=False):
     card_id = f'rich-{idx}'
     term = str(entry.get('term', ''))
@@ -237,6 +300,10 @@ def _render_rich_card(idx, entry, featured=False):
     gauges = [g for g in raw_gauges if isinstance(g, dict)] if isinstance(raw_gauges, (list, tuple)) else []
     secs = entry.get('seconds')
     model = str(entry.get('model', ''))
+    why_here = _why_here_for(entry)
+    hero_step = _hero_step_for(entry)
+    cue = _cue_for(entry, fields)
+    sim_noun = _sim_noun(kind, theme, term)
 
     if not ok or not fields:
         err = html.escape(str(entry.get('error', 'No diagram data')))
@@ -285,7 +352,7 @@ def _render_rich_card(idx, entry, featured=False):
         controls_parts.append(
             '<button type="button" class="ctrl-btn" data-action="sim" aria-pressed="false">'
             '<span class="ctrl-dot" aria-hidden="true"></span>'
-            '<span class="ctrl-label">Run Simulation</span>'
+            f'<span class="ctrl-label">{html.escape(_sim_label(False, sim_noun))}</span>'
             '</button>'
         )
 
@@ -386,31 +453,42 @@ def _render_rich_card(idx, entry, featured=False):
         )
 
     featured_badge = '<span class="featured-pill">Spotlight</span>' if featured else ''
-    sec_str = f'{secs:.2f}s' if isinstance(secs, (int, float)) else ''
-    svg_str_meta = f'{svg_us:.0f} &micro;s SVG' if svg_us > 0 else ''
-    meta_bits = [b for b in (sec_str, svg_str_meta) if b]
-    meta_html = f'<span class="card-metric">{" &middot; ".join(meta_bits)}</span>' if meta_bits else ''
+    plate = _plate_from_svg(svg_html, kind, theme)
+    kicker_html = f'<div class="card-kicker">FIG. {idx + 1:02d} &middot; {html.escape(plate)}</div>'
+    cue_html = (
+        f'<p class="card-sub"><span class="cue-label">Look for</span> {html.escape(cue)}</p>'
+        if cue else ''
+    )
+    why_html = (
+        f'<div class="why-note"><span class="why-dot" aria-hidden="true"></span>'
+        f'<span>{html.escape(why_here)}</span></div>'
+        if why_here else ''
+    )
+    hero_attr = f' data-hero-step="{hero_step}"' if hero_step is not None else ''
 
     card_cls = 'studio-card is-featured' if featured else 'studio-card'
     card_html = (
         f'<article class="{card_cls}" id="{card_id}" data-card-id="{card_id}" '
         f'data-kind="{html.escape(kind)}" data-theme="{html.escape(theme)}" '
+        f'data-sim-noun="{html.escape(sim_noun)}"{hero_attr} '
         f'tabindex="0" aria-label="{html.escape(title)} interactive diagram">'
         f'<header class="card-head">'
         f'<div class="card-title-group">'
-        f'{featured_badge}'
-        f'<h3>{html.escape(title)}</h3>'
+        f'<div class="card-title-text">'
+        f'{kicker_html}'
+        f'<div class="card-title-row">{featured_badge}<h3>{html.escape(title)}</h3></div>'
+        f'</div>'
         f'</div>'
         f'<div class="card-badges">'
-        f'{meta_html}'
         f'<span class="kind-pill kind-{html.escape(kind.lower())}">{html.escape(kind)}</span>'
         f'</div>'
         f'</header>'
-        f'{f"<p class=\"card-sub\">{html.escape(subtitle)}</p>" if subtitle else ""}'
+        f'{cue_html}'
         f'{controls_html}'
         f'{mode_caption_html}'
         f'<div class="svg-stage" data-role="svg-stage" data-mode="0" data-sim="{initial_sim}" '
         f'data-theme="{html.escape(theme)}">{stage_inner}</div>'
+        f'{why_html}'
         f'{pills_html}'
         f'{detail_html}'
         f'{gauges_html}'
@@ -440,6 +518,8 @@ def _render_rich_card(idx, entry, featured=False):
             for g in gauges[:3]
         ],
         'hasSim': has_sim_elements,
+        'simNoun': sim_noun,
+        'initialSim': initial_sim == 'on',
     }
     return card_html, payload
 
@@ -475,8 +555,11 @@ def _render_bench_card(idx, row):
     if not row.get('error') and kind != 'TEXT' and fields:
         svg_html, measured_us = _render_svg_safe(kind, term, fields, meta=None)
         svg_us = svg_us_saved if svg_us_saved is not None else measured_us
+        _theme_m = re.search(r'data-theme="([^"]+)"', svg_html or '')
+        _bench_theme = _theme_m.group(1).lower() if _theme_m else 'general'
         stage_html = (
-            f'<div class="svg-stage svg-stage-bench" data-role="svg-stage" data-mode="0" data-sim="off">'
+            f'<div class="svg-stage svg-stage-bench" data-role="svg-stage" data-mode="0" data-sim="off" '
+            f'data-theme="{html.escape(_bench_theme)}">'
             f'{svg_html}'
             f'</div>'
         )
@@ -505,6 +588,7 @@ def _render_bench_card(idx, row):
         )
     else:
         svg_us = None
+        svg_html = ''
         body = fields[0][1] if fields else str(row.get('error', ''))
         stage_html = (
             f'<div class="text-prose">'
@@ -516,32 +600,59 @@ def _render_bench_card(idx, row):
         detail_html = ''
 
     match_cls = 'match-ok' if match else 'match-warn'
-    match_txt = f'{kind}' if match else f'{kind} (want {want})'
+    match_txt = 'Layout match' if match else (f'Layout differs (want {want})' if want else 'Layout differs')
     svg_us_num = _safe_float(svg_us, None) if svg_us is not None else None
     svg_meta = f' &middot; {svg_us_num:.1f} &micro;s SVG' if svg_us_num is not None else ''
     search_blob = ' '.join([
         term, kind, want, check, excerpt,
         ' '.join(f'{l} {b}' for l, b in fields),
     ]).lower()
+    cue = _cue_for(row, fields, check)
+    why_here = _why_here_for(row)
+    hero_step = _hero_step_for(row)
+    plate_m = re.search(r'data-plate="([^"]+)"', svg_html or '')
+    plate = html.unescape(plate_m.group(1)).strip() if plate_m and plate_m.group(1).strip() else kind
+    has_sim_elements = bool(svg_html) and ('hc-spin' in svg_html or 'hc-flow-line' in svg_html)
+    hero_attr = f' data-hero-step="{hero_step}"' if hero_step is not None else ''
+    cue_html = (
+        f'<p class="card-sub"><span class="cue-label">Look for</span> {html.escape(cue)}</p>'
+        if cue else ''
+    )
+    why_html = (
+        f'<div class="why-note"><span class="why-dot" aria-hidden="true"></span>'
+        f'<span>{html.escape(why_here)}</span></div>'
+        if why_here else ''
+    )
 
     card_html = (
         f'<article class="studio-card bench-card" id="{card_id}" data-card-id="{card_id}" '
         f'data-kind="{html.escape(kind)}" data-search="{html.escape(search_blob)}" '
+        f'data-sim-noun="sim"{hero_attr} '
         f'tabindex="0" aria-label="{html.escape(title)} benchmark case">'
         f'<header class="card-head bench-head">'
         f'<div class="card-title-group">'
-        f'<span class="bench-idx">#{idx + 1:02d}</span>'
-        f'<h3>{html.escape(title)}</h3>'
+        f'<div class="card-title-text">'
+        f'<div class="card-kicker">FIG. {idx + 1:02d} &middot; {html.escape(plate)}</div>'
+        f'<div class="card-title-row"><h3>{html.escape(title)}</h3></div>'
+        f'</div>'
         f'</div>'
         f'<div class="card-badges">'
-        f'<span class="kind-pill kind-{html.escape(kind.lower())} {match_cls}">{html.escape(match_txt)}</span>'
+        f'<span class="kind-pill kind-{html.escape(kind.lower())}">{html.escape(kind)}</span>'
         f'</div>'
         f'</header>'
-        f'<div class="bench-meta">{_fmt_num(secs, ".3f")}s &middot; repeat {_fmt_num(rep, ".4f")}ms{svg_meta} &middot; {html.escape(model)}</div>'
+        f'{cue_html}'
         f'{stage_html}'
+        f'{why_html}'
         f'{pills_html}'
         f'{detail_html}'
-        f'<footer class="bench-foot"><strong>Check:</strong> {html.escape(check)}</footer>'
+        f'<details class="bench-data">'
+        f'<summary>Benchmark data</summary>'
+        f'<div class="bench-data-body">'
+        f'<span class="bench-result {match_cls}">{html.escape(match_txt)}</span>'
+        f'<span class="bench-meta">{_fmt_num(secs, ".3f")}s &middot; repeat {_fmt_num(rep, ".4f")}ms{svg_meta} &middot; {html.escape(model)}</span>'
+        f'<span class="bench-foot"><strong>Check:</strong> {html.escape(check)}</span>'
+        f'</div>'
+        f'</details>'
         f'</article>'
     )
 
@@ -552,7 +663,9 @@ def _render_bench_card(idx, row):
             'steps': steps,
             'modes': [],
             'gauges': [],
-            'hasSim': False,
+            'hasSim': has_sim_elements,
+            'simNoun': 'sim',
+            'initialSim': False,
         }
     return card_html, payload
 
@@ -647,7 +760,7 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
             f'<span class="stat-chip"><strong>{bench_matches}/{bench_count}</strong> Layout Match &middot; '
             f'p50 {p50:.2f}s</span>'
         )
-    stat_pills.append('<span class="stat-chip">Fireworks Nexus <code>model="auto"</code> &middot; Offline Zero-CDN</span>')
+    stat_pills.append('<span class="stat-chip">Fireworks Nexus &middot; Offline Zero-CDN</span>')
 
     # Showcase content
     if rich_count > 0:
@@ -657,7 +770,7 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
                 '<section class="studio-section" aria-labelledby="sec-spotlight">'
                 '<div class="section-head">'
                 '<h2 id="sec-spotlight">Featured Interactive Spotlight</h2>'
-                '<p>Click any diagram node, toggle operating modes, run motor simulations, or scrub live telemetry gauges.</p>'
+                '<p>Each diagram assembles, then runs itself. Click a stage to inspect it, switch modes, or pause the simulation.</p>'
                 '</div>'
                 f'<div class="spotlight-grid">{"".join(featured_html_list)}</div>'
                 '</section>'
@@ -668,7 +781,7 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
                 '<section class="studio-section" aria-labelledby="sec-more">'
                 '<div class="section-head">'
                 '<h2 id="sec-more">Everyday &amp; Science Visuals</h2>'
-                f'<p>{len(other_html_list)} additional live-generated interactive explanations from Fireworks Nexus.</p>'
+                f'<p>{len(other_html_list)} more live explanations &mdash; hover or click any stage to read it.</p>'
                 '</div>'
                 f'<div class="showcase-grid">{"".join(other_html_list)}</div>'
                 '</section>'
@@ -694,17 +807,24 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
 <title>Honeycomb Interactive SVG Studio ({rich_count} Showcase &middot; {bench_count} Benchmark)</title>
 <style>
   :root {{
+    color-scheme: light;
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-    --bg: #F3F0E9;
-    --surface: #FFFFFF;
-    --surface-subtle: #EAE6DC;
-    --border: #DDD9CF;
+    --ease-snap: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --t-struct: 520ms;
+    --t-stagger: 28ms;
+    --t-pin: 340ms;
+    --bg: #F6F4EF;
+    --paper-raised: #FBF9F4;
+    --surface: #FBF9F4;
+    --surface-subtle: #EFECE5;
+    --border: #E2DED4;
+    --rule: #DDD9CF;
     --border-strong: #C4BEB1;
     --ink: #14130F;
     --ink-2: #4A473F;
-    --ink-3: #71706B;
-    --accent: #181816;
+    --ink-3: #6B6A64;
+    --accent: #14130F;
     --indigo: #2E63F1;
     --sky: #2B5C8F;
     --orange: #D94F34;
@@ -712,8 +832,10 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     --amber: #C97A14;
     --rose: #C73B6B;
     --violet: #7B4FD1;
-    --radius-card: 12px;
+    --radius-card: 14px;
     --radius-sm: 8px;
+    --elev-1: 0 1px 2px rgba(20, 19, 15, 0.06), 0 6px 16px -6px rgba(20, 19, 15, 0.12);
+    --elev-2: 0 2px 6px rgba(20, 19, 15, 0.08), 0 18px 42px -12px rgba(20, 19, 15, 0.22);
     --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }}
@@ -730,6 +852,19 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+  }}
+
+  /* Subtle paper grain: one cached 32px tile, zero filters */
+  body::after {{
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    pointer-events: none;
+    background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAAAAABWESUoAAAEK0lEQVR42gEgBN/7AOfu52Fe818w5JtILhXK51AHIB4SYXsP7afhZHeW/wIrAOqO0CqCoXWTDyM3zTeUxSIIAG1rGvDAy9YlZYqsLJ+qAAfRPER+MwUe7vlaYOVhQ9bEO8rXbACKmwprX8kzFUptAOKEBKiXxSUmLmp8B7y+6EH3RcVdTp90f2FRZMb3KNcYADU3E4J6yIPX+5ZZI0B09SWPbGgII4nS5H8eF1qQvEMvALlG5qlHEQnzt58RCib2Ip+jRSUm57wWQq60K/In1Q//AAfDwgYkKS47g9Wpxurh7CoPniz2C3U5/viCBbyaSWdWAK/i/3unz4Bl3GZtxHCia0VE/rMUII1WOebxjG3Tw/yhAOekJhCOFY+1nglFz+hhDIh5SBg75De8J2Vm84NbBfESAFtzi7FRyXIs0sZC5uhkA8Cv7adoMj9tfMcsnqSGCLIqABPhr9eM+Q5vINsRWKtH8Ezh/Cxx4JRUg5/DaptIi/5mANI6AsEOFs0++y9VIerTzol+8vxBrd7zojdi1g+FQgsSAGNPdAaRpLV9/zX/PoBl3wvA01Fob25Fd7FcoaFjb2MxAER6Qy2ExjHe10BmzgkxZre4O69gJPY2DBP2S2FeOmhYAFCQMB9E7Ccxp8jv2rXca78GFGZc0Oi4vc9jVDAHpSvPAGGuhI87Uc9EqL3dXM9pXiSumvAzBbYZdouZrG7PXSfHAP5tPcoLOjd5g+PNGWTABTKEgI2u1DPjJxfFUcXxVv0dANv915HMn7uS94qRlw0HfRVQ0ccbocsZoyVy2/SAfBcyAO9JfToZ1ek8aBq2Tz+64kfV6YbWukaUQXr2Op63jIthAI56YX9kFB8EioTZDRM0cY4lLFJ4v/f1tWutr/1EJj3lAG3j2YTHTbxOppRe2r0x7KUoKt347ZkEJp5tKZv9p5BJAHC3p7s8peGO4JzqonHMfyu5uwy6ysZjvMdPWlot6JALAHEdUZcL2CCcK6spjDWgKw1JMdh9cPqt68mzrKpF/PklABfSsgHBLe0MuQU419dKfVPAVaRox9mVjB7xnTqbT1sfAOoI9hKgN2Vet2948XLiXo/OWJ/1hfjOry/3ccwZb0TFAIwdeQXxvuZ+11DUUKRKhEOIG01bAGhMQSq0ijH17yqbAAlg1WIu4WoT0/1Qn6Gfzyac7yK4Jkc2yew+4wbB83mWADrqBWlNlMCYrMgsg2BmwDionozwqeTDLzRIMENbXGLNABLtLjN0EFA/3tAlrtpHaUvF96nTB82ifQmFqWCvneE2AMFoqpY0UYGYd7RIZWQNZSpFffTVqqguuIjtP+dFeiCHAFarSj4Bk7p7uVRfJ+gQzlxGncMIUWbS7xBJxTzPWKxDAIZ8qhsTSs7+NPCw0tCQ+O3R3jw6qd3XDKQbl93ApJwj93r9s2oxs0kAAAAASUVORK5CYII=");
+    background-size: 128px 128px;
+    opacity: 0.035;
+    mix-blend-mode: multiply;
   }}
 
   code {{
@@ -781,8 +916,8 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     width: 32px;
     height: 32px;
     border-radius: 7px;
-    background: #181816;
-    color: #FBFBF9;
+    background: #14130F;
+    color: #FBF9F4;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -874,7 +1009,7 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     grid-auto-flow: column;
     grid-auto-columns: max-content;
     pointer-events: none;
-    background: #181816;
+    background: #14130F;
     border-radius: 9px;
     clip-path: inset(0 50% 0 0 round 9px);
     transition: clip-path 240ms var(--ease-in-out);
@@ -956,28 +1091,53 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     gap: 18px;
   }}
 
-  /* Studio Card */
+  /* Studio Card: mounted print on warm paper */
   .studio-card {{
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: var(--paper-raised);
+    border: 1px solid var(--rule);
     border-radius: var(--radius-card);
-    padding: 18px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-    transition: border-color 180ms ease, box-shadow 180ms ease;
+    gap: 10px;
+    box-shadow: var(--elev-1);
+    transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms var(--ease-out);
     outline: none;
   }}
 
+  .studio-card[hidden] {{
+    display: none;
+  }}
+
   .studio-card.is-featured {{
-    border-color: #CBD5E1;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    border-color: var(--rule);
+    box-shadow: var(--elev-1);
   }}
 
   .studio-card:focus-visible {{
     border-color: var(--indigo);
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+    box-shadow: 0 0 0 3px rgba(46, 99, 241, 0.16), var(--elev-1);
+  }}
+
+  /* Gallery card entrance + arrival choreography */
+  @keyframes hcCardIn {{
+    from {{ opacity: 0; transform: translate3d(0, 10px, 0) scale(0.97); }}
+    to {{ opacity: 1; transform: none; }}
+  }}
+  @keyframes hcPartIn {{
+    from {{ opacity: 0; translate: 0 6px; scale: 0.985; }}
+    to {{ opacity: 1; translate: 0 0; scale: 1; }}
+  }}
+  @keyframes hcPinIn {{
+    0% {{ opacity: 0; scale: 0.6; }}
+    60% {{ opacity: 1; scale: 1.08; }}
+    100% {{ opacity: 1; scale: 1; }}
+  }}
+  @keyframes hcTrace {{ to {{ stroke-dashoffset: 0; }} }}
+
+  .view-panel.is-staggering .studio-card {{
+    animation: hcCardIn 360ms var(--ease-out) backwards;
+    animation-delay: calc(var(--i, 0) * 24ms);
   }}
 
   .card-head {{
@@ -995,12 +1155,61 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     min-width: 0;
   }}
 
+  .card-title-text {{ min-width: 0; }}
+
+  .card-title-row {{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }}
+
+  .card-kicker {{
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin-bottom: 3px;
+  }}
+
   .card-head h3 {{
     margin: 0;
     font-size: 16px;
     font-weight: 700;
     letter-spacing: -0.015em;
     color: var(--ink);
+  }}
+
+  .cue-label {{
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin-right: 6px;
+  }}
+
+  .why-note {{
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 0 4px;
+    font-family: Georgia, 'Iowan Old Style', serif;
+    font-style: italic;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--ink-2);
+  }}
+
+  .why-note .why-dot {{
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-top: 6px;
+    background: var(--indigo);
+    box-shadow: 0 0 0 3px rgba(46, 99, 241, 0.12);
   }}
 
   .card-badges {{
@@ -1022,7 +1231,7 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     font-weight: 600;
     padding: 2px 8px;
     border-radius: 999px;
-    background: #0F172A;
+    background: #14130F;
     color: #FFFFFF;
   }}
 
@@ -1095,7 +1304,7 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
   .ctrl-seg-btn[aria-pressed="true"] {{
     background: var(--surface);
     color: var(--ink);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    box-shadow: 0 1px 2px rgba(20, 19, 15, 0.08);
   }}
 
   .ctrl-seg-btn:active {{
@@ -1124,8 +1333,8 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
   }}
 
   .ctrl-btn[aria-pressed="true"] {{
-    background: #0F172A;
-    border-color: #0F172A;
+    background: #14130F;
+    border-color: #14130F;
     color: #FFFFFF;
   }}
 
@@ -1186,12 +1395,12 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     white-space: nowrap;
   }}
 
-  /* SVG Stage & Interactive SVG Hooks */
+  /* SVG Stage & Interactive SVG Hooks: flush with the plate, one frame not three */
   .svg-stage {{
-    background: #F6F4EF;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 8px;
+    background: var(--bg);
+    border: 0;
+    border-radius: var(--radius-sm);
+    padding: 6px;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -1223,7 +1432,55 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
   .svg-stage[data-active-step="4"] [data-step="4"],
   .svg-stage[data-active-step="5"] [data-step="5"] {{
     opacity: 1;
-    filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.14));
+    filter: drop-shadow(0 2px 6px rgba(20, 19, 15, 0.14));
+  }}
+
+  .svg-stage .is-hero,
+  .svg-stage [data-hero] {{
+    filter: drop-shadow(0 3px 10px rgba(20, 19, 15, 0.16));
+  }}
+
+  /* Arrival choreography: INK -> FRAME -> PARTS -> PINS -> BREATHE */
+  .svg-stage.is-reveal svg > g > :not([data-step]):not(.hc-spin):not(.hc-needle) {{
+    transform-box: fill-box;
+    transform-origin: center;
+    opacity: 0;
+    animation: hcPartIn var(--t-struct, 520ms) var(--ease-out) backwards;
+    animation-delay: calc(140ms + var(--i, 0) * var(--t-stagger, 28ms));
+  }}
+
+  .svg-stage.is-reveal [data-step] {{
+    transform-box: fill-box;
+    transform-origin: center;
+    opacity: 0;
+    animation: hcPinIn var(--t-pin, 340ms) var(--ease-snap) backwards;
+    animation-delay: calc(340ms + var(--i, 0) * 40ms);
+  }}
+
+  @keyframes hcCurveDraw {{ to {{ stroke-dashoffset: 0; }} }}
+  @keyframes hcAreaIn {{ from {{ opacity: 0; }} to {{ opacity: 1; }} }}
+  .svg-stage.is-reveal .hc-curve-line {{ stroke-dasharray: 1; stroke-dashoffset: 1; animation: hcCurveDraw 640ms var(--ease-out) forwards; animation-delay: 260ms; }}
+  .svg-stage.is-reveal .hc-area-fill {{ opacity: 0; animation: hcAreaIn 520ms var(--ease-out) forwards; animation-delay: 480ms; }}
+  .svg-stage.is-reveal [data-step] line {{
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: hcTrace 300ms var(--ease-out) forwards;
+    animation-delay: calc(340ms + var(--i, 0) * 40ms);
+  }}
+
+  .svg-stage.is-reveal:not(.is-settled) .hc-flow-line,
+  .svg-stage.is-reveal:not(.is-settled) .hc-spin {{
+    animation-play-state: paused;
+  }}
+
+  .svg-stage .is-new-part {{
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: hcPinIn 360ms var(--ease-snap) backwards;
+  }}
+
+  .svg-stage .is-new-part > * {{
+    animation: hcPartIn 320ms var(--ease-out) backwards;
   }}
 
   /* GPU Rotor Spin & Flow Lines (Garbage Disposal / Mechanisms) */
@@ -1329,8 +1586,8 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
   }}
 
   .step-pill[aria-pressed="true"] {{
-    background: #0F172A;
-    border-color: #0F172A;
+    background: #14130F;
+    border-color: #14130F;
     color: #FFFFFF;
   }}
 
@@ -1399,7 +1656,7 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
   }}
 
   .detail-bar[data-empty="false"] .detail-badge {{
-    background: #0F172A;
+    background: #14130F;
     color: #FFFFFF;
   }}
 
@@ -1494,7 +1751,7 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
   .gauge-track {{
     height: 8px;
     border-radius: 999px;
-    background: #E2E8F0;
+    background: var(--surface-subtle);
     overflow: hidden;
   }}
 
@@ -1554,8 +1811,8 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
   }}
 
   .filter-pill[aria-pressed="true"] {{
-    background: #0F172A;
-    border-color: #0F172A;
+    background: #14130F;
+    border-color: #14130F;
     color: #FFFFFF;
   }}
 
@@ -1621,22 +1878,81 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
 
   .bench-meta {{
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: 11px;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
-    margin-top: -6px;
   }}
 
   .bench-foot {{
     font-size: 12px;
     color: var(--ink-2);
-    border-top: 1px solid var(--border);
-    padding-top: 9px;
-    margin-top: auto;
   }}
 
   .bench-foot strong {{
     color: var(--ink);
+  }}
+
+  /* Collapsible benchmark data footer (timings, lint, check) */
+  .bench-data {{
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+    margin-top: auto;
+  }}
+
+  .bench-data > summary {{
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    padding: 2px 0;
+  }}
+
+  .bench-data > summary::-webkit-details-marker {{
+    display: none;
+  }}
+
+  .bench-data > summary::before {{
+    content: "▸";
+    font-size: 10px;
+    transition: transform 140ms var(--ease-out);
+  }}
+
+  .bench-data[open] > summary::before {{
+    transform: rotate(90deg);
+  }}
+
+  .bench-data-body {{
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-top: 8px;
+  }}
+
+  .bench-result {{
+    align-self: flex-start;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+  }}
+
+  .bench-result.match-ok {{
+    background: #EDF7F2;
+    border-color: #B3DFCA;
+    color: #104E34;
+  }}
+
+  .bench-result.match-warn {{
+    background: #FDF5E9;
+    border-color: #F0D2A2;
+    color: #854D09;
   }}
 
   .text-prose {{
@@ -1697,6 +2013,8 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     }}
     .studio-card:hover {{
       border-color: var(--border-strong);
+      box-shadow: var(--elev-2);
+      transform: translateY(-1px);
     }}
     .svg-stage[data-active-step] [data-step]:hover {{
       opacity: 0.78;
@@ -1705,6 +2023,19 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
 
   /* Reduced motion: remove movement/rotation while preserving opacity/color cues */
   @media (prefers-reduced-motion: reduce) {{
+    .svg-stage.is-reveal svg > g > *,
+    .svg-stage.is-reveal [data-step],
+    .svg-stage.is-reveal .hc-curve-line {{ animation: none !important; stroke-dashoffset: 0 !important; stroke-dasharray: none !important; }}
+    .svg-stage.is-reveal .hc-area-fill {{ animation: none !important; opacity: 1 !important; }}
+    .svg-stage.is-reveal [data-step] line,
+    .svg-stage .is-new-part,
+    .svg-stage .is-new-part > *,
+    .view-panel.is-staggering .studio-card {{
+      animation: none !important;
+      opacity: 1 !important;
+      transform: none !important;
+      stroke-dashoffset: 0 !important;
+    }}
     .view-switcher-overlay,
     .view-panel,
     .detail-inner,
@@ -1713,10 +2044,12 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     .svg-stage .hc-gauge-fill,
     .svg-stage .hc-needle,
     .svg-stage .hc-flow-arrow,
+    .svg-stage .hc-flow-line,
     .ctrl-btn,
     .ctrl-seg-btn,
     .step-pill,
     .filter-pill,
+    .studio-card,
     .view-tab {{
       transition: opacity 160ms ease, color 160ms ease, background-color 160ms ease, border-color 160ms ease !important;
       transform: none !important;
@@ -1726,6 +2059,9 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     .svg-stage[data-sim="on"] .hc-flow-line,
     .svg-stage[data-theme="thermal"] .hc-flow-line {{
       animation: none !important;
+    }}
+    .studio-card:hover {{
+      transform: none !important;
     }}
   }}
 
@@ -1748,7 +2084,7 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
         </span>
         <h1>Honeycomb Interactive Studio</h1>
       </div>
-      <p class="brand-sub">High-speed structured SVG explanations with click-to-inspect stages, mode reversal, and live telemetry.</p>
+      <p class="brand-sub">Isometric explanations that assemble, run themselves, and answer to a click.</p>
       <div class="stat-row">{"".join(stat_pills)}</div>
     </div>
 
@@ -1801,6 +2137,104 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
 
   const playTimers = new Map();
   let activeTab = document.body.dataset.defaultTab || 'showcase';
+  const REDUCED_MOTION = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  /* ---- Arrival choreography: INK -> FRAME -> PARTS -> PINS -> BREATHE ---- */
+  function revealStage(stage, onSettled) {{
+    const settle = () => {{
+      stage.classList.remove('is-reveal');
+      stage.classList.add('is-settled');
+      if (typeof onSettled === 'function') onSettled();
+    }};
+    if (stage._revealed) {{ stage.classList.add('is-settled'); if (typeof onSettled === 'function') onSettled(); return; }}
+    stage._revealed = true;
+    if (REDUCED_MOTION) {{ settle(); return; }}
+    const root = stage.querySelector('svg > g') || stage.querySelector('svg g');
+    if (!root) {{ settle(); return; }}
+    let i = 0, p = 0;
+    for (const el of root.children) {{
+      const isPin = Boolean(el.matches && el.matches('[data-step]'));
+      if (el.style && el.style.setProperty) el.style.setProperty('--i', String(Math.min(isPin ? p++ : i++, 12)));
+      if (isPin) el.querySelectorAll('line,path').forEach(n => {{ try {{ n.setAttribute('pathLength', '1'); }} catch (_e) {{}} }});
+    }}
+    stage.classList.remove('is-reveal', 'is-settled');
+    void stage.offsetWidth;
+    stage.classList.add('is-reveal');
+    clearTimeout(stage._revealT);
+    stage._revealT = setTimeout(settle, 960);
+  }}
+
+  function simLabel(cardEl, info, on) {{
+    const noun = (info && info.simNoun) || cardEl.dataset.simNoun || 'sim';
+    return on ? `Pause ${{noun}}` : `Play ${{noun}}`;
+  }}
+
+  function autoStartSim(cardEl, info) {{
+    if (REDUCED_MOTION) return;
+    const stage = cardEl.querySelector('[data-role="svg-stage"]');
+    if (!stage) return;
+    const hasSim = Boolean(stage.querySelector('.hc-spin, .hc-flow-line')) || Boolean(info && info.hasSim);
+    if (!hasSim) return;
+    const modes = (info && info.modes) || [];
+    const allow = modes.length < 2 || (modes[0] && modes[0].sim) || !modes.some(m => m.sim);
+    if (!allow) return;
+    if (stage.getAttribute('data-sim') !== 'on') {{
+      stage.setAttribute('data-sim', 'on');
+      const btn = cardEl.querySelector('[data-action="sim"]');
+      if (btn) {{
+        btn.setAttribute('aria-pressed', 'true');
+        const lbl = btn.querySelector('.ctrl-label');
+        if (lbl) lbl.textContent = simLabel(cardEl, info, true);
+      }}
+    }}
+  }}
+
+  function playPanelEntrance(tabName) {{
+    const panel = panels[tabName];
+    if (!panel) return;
+    const cards = Array.from(panel.querySelectorAll('.studio-card')).filter(c => !c.hidden);
+    panel.classList.remove('is-staggering');
+    if (!REDUCED_MOTION) {{
+      cards.forEach((c, i) => c.style.setProperty('--i', String(Math.min(i, 12))));
+      void panel.offsetWidth;
+      panel.classList.add('is-staggering');
+      clearTimeout(panel._staggerT);
+      panel._staggerT = setTimeout(() => panel.classList.remove('is-staggering'), 360 + 12 * 24 + 80);
+    }}
+    const stages = Array.from(panel.querySelectorAll('.svg-stage[data-role="svg-stage"]'));
+    if (panel._revealIO) {{ panel._revealIO.disconnect(); panel._revealIO = null; }}
+    const initStage = (stage, idx) => {{
+      if (!stage.querySelector('svg')) return;
+      const cardEl = stage.closest('.studio-card');
+      const info = cardEl ? DATA[cardEl.dataset.cardId] : null;
+      const heroStep = cardEl ? cardEl.dataset.heroStep : null;
+      if (heroStep != null) {{
+        stage.querySelectorAll('[data-step]').forEach(n => {{
+          if (n.getAttribute('data-step') === heroStep) n.classList.add('is-hero');
+        }});
+        stage.querySelectorAll('[data-hero]').forEach(n => n.classList.add('is-hero'));
+      }}
+      const delay = Math.min(idx, 6) * 70;
+      const run = () => revealStage(stage, () => autoStartSim(cardEl, info));
+      if (delay > 0 && !REDUCED_MOTION) setTimeout(run, delay); else run();
+    }};
+    if (REDUCED_MOTION || !('IntersectionObserver' in window)) {{
+      stages.forEach((stage, i) => initStage(stage, i));
+      return;
+    }}
+    const io = new IntersectionObserver((entries) => {{
+      entries.forEach((en) => {{
+        if (!en.isIntersecting) return;
+        const st = en.target;
+        io.unobserve(st);
+        initStage(st, Number(st.dataset.revealIdx || 0));
+      }});
+    }}, {{ rootMargin: '180px 0px' }});
+    panel._revealIO = io;
+    stages.forEach((stage, i) => {{ stage.dataset.revealIdx = String(i); io.observe(stage); }});
+  }}
+
+  // clearTimeout on a possibly-undefined handle is harmless; keep helper-free
 
   /* ---- 1. Clip-path Segmented View Switcher ---- */
   function updateTabClip(tabName, instant) {{
@@ -1844,6 +2278,7 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     }});
     if (tabName !== 'showcase') stopAllPlayback();
     updateTabClip(tabName, instant);
+    playPanelEntrance(tabName);
   }}
 
   tabs.forEach((btn, idx) => {{
@@ -2048,11 +2483,12 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     const stage = cardEl.querySelector('[data-role="svg-stage"]');
     if (!stage) return;
     cardEl.removeAttribute('data-instant');
+    const info = DATA[cardEl.dataset.cardId];
     const nextOn = stage.getAttribute('data-sim') !== 'on';
     stage.setAttribute('data-sim', nextOn ? 'on' : 'off');
     btn.setAttribute('aria-pressed', String(nextOn));
     const lbl = btn.querySelector('.ctrl-label');
-    if (lbl) lbl.textContent = nextOn ? 'Stop Simulation' : 'Run Simulation';
+    if (lbl) lbl.textContent = simLabel(cardEl, info, nextOn);
   }}
 
   function togglePlay(cardEl, btn) {{

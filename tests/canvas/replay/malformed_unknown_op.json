@@ -1,0 +1,22 @@
+{
+  "description": "Model plan containing an unknown operation; validators must reject it and keep a grounded answer.",
+  "plan": {
+    "v": 1,
+    "mode": "scene",
+    "answer": "A pending fetch can put the old value back after invalidation.",
+    "anchor": "o15",
+    "basis": "illustration",
+    "parts": [
+      {
+        "id": "bad",
+        "op": "magic_chart",
+        "effect": "none",
+        "label": "Invented chart",
+        "refs": [],
+        "sources": [
+          "o14"
+        ]
+      }
+    ]
+  }
+}

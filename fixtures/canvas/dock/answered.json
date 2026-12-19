@@ -1,0 +1,16 @@
+{
+  "status": "answered",
+  "firstUse": false,
+  "watch": { "active": false },
+  "tour": { "active": false },
+  "drawing": { "active": false, "hasInk": false },
+  "subject": { "id": "cache-race", "label": "Cache invalidation" },
+  "answer": "A pending fetch can put the old value back after invalidation.",
+  "error": null,
+  "suggestions": { "tryExample": true, "stepThrough": true },
+  "diagnostics": {
+    "models": ["fireworks/auto"],
+    "agents": 2,
+    "timings": [{ "label": "total", "ms": 812 }]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "source_blocks_reject_empty",
+  "kind": "source_blocks",
+  "input": [
+    {
+      "id": "o1",
+      "text": "zero",
+      "x": 0.2,
+      "y": 0.2,
+      "w": 0.0,
+      "h": 0.1
+    }
+  ],
+  "expect": {
+    "ok": false,
+    "codes": [
+      "EMPTY_BOX"
+    ]
+  }
+}

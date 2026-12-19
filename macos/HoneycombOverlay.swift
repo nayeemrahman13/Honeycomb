@@ -168,6 +168,117 @@ enum ScreenReader {
         return blocks
     }
 
+    // MARK: Pure coordinate projection (F)
+    //
+    // Crop-local OCR boxes are projected into display-normalized (0..1, top-left origin)
+    // coordinates exactly once, here at the Swift boundary. Neither this projection nor
+    // runVisionOCR touches the Retina backing scale: capture images are already normalized
+    // to the display, and the web overlay maps normalized values to CSS pixels itself.
+
+    // F-TEST-BEGIN
+    static func round4(_ v: Double) -> Double {
+        (v * 10000).rounded() / 10000
+    }
+
+    /// Projects a crop-local normalized rectangle into display-normalized coordinates:
+    ///   screen.x = crop.x + local.x * crop.w
+    ///   screen.y = crop.y + local.y * crop.h
+    ///   screen.w = local.w * crop.w
+    ///   screen.h = local.h * crop.h
+    /// Clips to the display, rejects non-finite input and empty boxes.
+    static func projectCropRect(local: CGRect, crop: CGRect) -> CGRect? {
+        let lx = Double(local.origin.x)
+        let ly = Double(local.origin.y)
+        let lw = Double(local.size.width)
+        let lh = Double(local.size.height)
+        let cx = Double(crop.origin.x)
+        let cy = Double(crop.origin.y)
+        let cw = Double(crop.size.width)
+        let ch = Double(crop.size.height)
+        guard lx.isFinite, ly.isFinite, lw.isFinite, lh.isFinite,
+              cx.isFinite, cy.isFinite, cw.isFinite, ch.isFinite,
+              cw > 0, ch > 0, lw > 0, lh > 0 else { return nil }
+        let sx = cx + lx * cw
+        let sy = cy + ly * ch
+        let sw = lw * cw
+        let sh = lh * ch
+        guard sx.isFinite, sy.isFinite, sw.isFinite, sh.isFinite else { return nil }
+        // Clip the projected box to the display in display-normalized space.
+        let x0 = min(max(0.0, sx), 1.0)
+        let y0 = min(max(0.0, sy), 1.0)
+        let x1 = min(max(0.0, sx + sw), 1.0)
+        let y1 = min(max(0.0, sy + sh), 1.0)
+        let rx0 = round4(x0)
+        let ry0 = round4(y0)
+        let rx1 = round4(x1)
+        let ry1 = round4(y1)
+        let rw = round4(rx1 - rx0)
+        let rh = round4(ry1 - ry0)
+        guard rw > 0, rh > 0 else { return nil }
+        return CGRect(x: rx0, y: ry0, width: rw, height: rh)
+    }
+    // F-TEST-END
+
+    /// Projects crop-local OCR blocks into display-normalized coordinates, preserving
+    /// each block's ID and text and dropping blocks that project to an empty box.
+    static func projectBlocks(_ blocks: [OCRBlock], fromCrop crop: CGRect) -> [OCRBlock] {
+        var out: [OCRBlock] = []
+        out.reserveCapacity(blocks.count)
+        for b in blocks {
+            let local = CGRect(x: b.x, y: b.y, width: b.w, height: b.h)
+            guard let r = projectCropRect(local: local, crop: crop) else { continue }
+            out.append(OCRBlock(
+                id: b.id,
+                text: b.text,
+                x: r.origin.x,
+                y: r.origin.y,
+                w: r.size.width,
+                h: r.size.height
+            ))
+        }
+        return out
+    }
+
+    static func rectDict(_ r: CGRect) -> [String: Double] {
+        [
+            "x": round4(Double(r.origin.x)),
+            "y": round4(Double(r.origin.y)),
+            "w": round4(Double(r.size.width)),
+            "h": round4(Double(r.size.height)),
+        ]
+    }
+
+    static func ocrDicts(_ blocks: [OCRBlock]) -> [[String: Any]] {
+        blocks.map { ["id": $0.id, "text": $0.text, "x": $0.x, "y": $0.y, "w": $0.w, "h": $0.h] }
+    }
+
+    /// Builds the local `geometry` payload carried by region_ready and snapshot_ready.
+    /// Everything is in display-normalized top-left coordinates. `blocks` maps source IDs
+    /// to rectangles only (never text); text lives only in the authorized `ocr_blocks`.
+    static func geometryPayload(
+        displayID: CGDirectDisplayID,
+        generation: UInt64,
+        blocks: [String: [String: Double]],
+        occupancy: [CGRect],
+        freeZones: [CGRect],
+        pointer: CGPoint?
+    ) -> [String: Any] {
+        var geo: [String: Any] = [
+            "display_id": Int(displayID),
+            "generation": Int(generation),
+            "blocks": blocks,
+            "occupancy": occupancy.map { rectDict($0) },
+            "free_zones": freeZones.map { rectDict($0) },
+        ]
+        if let pointer {
+            geo["pointer"] = [
+                "x": round4(Double(pointer.x)),
+                "y": round4(Double(pointer.y)),
+            ]
+        }
+        return geo
+    }
+
     /// 24x14 grid free-space detector with two tiers:
     /// - `desktop_open`: wallpaper cells outside every app window (no variance gate, so
     ///   detailed photos like the Golden Gate Bridge still produce open-space zones).
@@ -499,11 +610,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     /// "localhost" is deliberately excluded because it can resolve to other interfaces).
     private nonisolated static let allowedNavigationHosts: Set<String> = ["127.0.0.1"]
 
-    /// Port of the local Honeycomb server, read from HONEYCOMB_PORT (default 8765).
-    /// Non-numeric or out-of-range values fall back to 8765 so the value can never
-    /// change the host or path of the URLs built from it.
+    /// Port of the local Honeycomb server: HONEYCOMB_PORT env var, then the last
+    /// port written by launch_overlay.sh (UserDefaults), then 8765. Non-numeric
+    /// or out-of-range values fall back to 8765 so the value can never change
+    /// the host or path of the URLs built from it.
     private nonisolated static let serverPort: Int = {
-        let raw = ProcessInfo.processInfo.environment["HONEYCOMB_PORT"] ?? "8765"
+        let env = ProcessInfo.processInfo.environment["HONEYCOMB_PORT"]
+        let saved = UserDefaults(suiteName: "com.honeycomb.lens")?.string(forKey: "HONEYCOMB_PORT")
+        let raw = env ?? saved ?? "8765"
         if let port = UInt16(raw.trimmingCharacters(in: .whitespacesAndNewlines)), port > 0 {
             return Int(port)
         }
@@ -546,6 +660,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     /// Monotonic epoch for native work. Bumped on clear/stop/reload/screen change so that
     /// in-flight captures, uploads, watch ticks and OS input actions become no-ops.
     private var sessionEpoch: UInt64 = 0
+    /// Capture generation for the active session. Bumped on clear/cancel, on a superseding
+    /// capture request, and on a display switch. Every region_ready/snapshot_ready payload
+    /// carries the generation it was produced under so the web client can drop stale results.
+    private var captureGeneration: UInt64 = 0
+    /// Display the overlay is currently attached to; identity of the active capture session.
+    private var activeDisplayID: CGDirectDisplayID?
     /// Epoch owned by the JS page. Echoed back on every event so the page can drop
     /// responses that were produced before its last clear/stop.
     private var clientEpoch = 0
@@ -593,6 +713,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         overlayWindow?.ignoresMouseEvents = true
         let target = currentMouseScreen()
         activeScreen = target
+        activeDisplayID = ScreenReader.displayID(for: target)
         overlayWindow?.setFrame(target.frame, display: true)
         webView?.frame = CGRect(origin: .zero, size: target.frame.size)
         sendToJS([
@@ -609,13 +730,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.title = "⬡ Honeycomb"
         let menu = NSMenu()
-        menu.addItem(withTitle: "⚡ Swarm Scan Screen (⌘⇧H)", action: #selector(menuScan), keyEquivalent: "")
-        menu.addItem(withTitle: "▶ Autopilot Guided Tour (⌘⇧A)", action: #selector(menuAutopilot), keyEquivalent: "")
-        menu.addItem(withTitle: "◯ Circle to Explain (⌘⇧L)", action: #selector(menuLasso), keyEquivalent: "")
-        menu.addItem(withTitle: "✎ Paint Ink on Screen (⌘⇧P)", action: #selector(menuPaint), keyEquivalent: "")
-        menu.addItem(withTitle: "◎ Toggle Live Watch", action: #selector(menuWatch), keyEquivalent: "")
+        // Labels mirror the P0 Lens dock (docs/HONEYCOMB_INTELLIGENT_CANVAS.md). Each item
+        // emits the existing bridge event type so the web overlay can route it through the
+        // shared action dispatcher. Shortcuts stay visible in the titles; the global Carbon
+        // hotkeys below own the actual key bindings.
+        menu.addItem(withTitle: "Circle to explain · ⌘⇧L", action: #selector(menuLasso), keyEquivalent: "")
+        menu.addItem(withTitle: "Explain screen · ⌘⇧H", action: #selector(menuScan), keyEquivalent: "")
+        menu.addItem(withTitle: "Draw · ⌘⇧P", action: #selector(menuPaint), keyEquivalent: "")
+        menu.addItem(withTitle: "Guided tour · ⌘⇧A", action: #selector(menuAutopilot), keyEquivalent: "")
+        menu.addItem(withTitle: "Watch for changes", action: #selector(menuWatch), keyEquivalent: "")
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(withTitle: "✕ Clear All Paint (⌘⇧X)", action: #selector(menuClear), keyEquivalent: "")
+        menu.addItem(withTitle: "Clear all · ⌘⇧X", action: #selector(menuClear), keyEquivalent: "")
         menu.addItem(withTitle: "Enable OS Computer-Use (Accessibility…)", action: #selector(menuRequestAX), keyEquivalent: "")
         menu.addItem(withTitle: "Open Web Screen-Swarm Studio", action: #selector(menuOpenWebStudio), keyEquivalent: "")
         menu.addItem(NSMenuItem.separator())
@@ -657,6 +782,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             "ax_trusted": ax && post,
             "ax_accessibility": ax,
             "post_event_access": post,
+            "screen_recording": CGPreflightScreenCaptureAccess(),
         ])
     }
     @objc private func menuQuit() {
@@ -718,6 +844,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     private func alignToMouseScreen() {
         let target = currentMouseScreen()
+        let targetID = ScreenReader.displayID(for: target)
+        if activeDisplayID != targetID {
+            // Display switch: start a new capture generation and forget snapshot identity
+            // so results captured on the previous display can never be applied here.
+            activeDisplayID = targetID
+            captureGeneration &+= 1
+            lastCaptureDisplayID = nil
+        }
         if activeScreen != target, let win = overlayWindow {
             activeScreen = target
             win.setFrame(target.frame, display: true)
@@ -727,6 +861,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private func setupOverlayWindow() {
         let screen = currentMouseScreen()
         activeScreen = screen
+        activeDisplayID = ScreenReader.displayID(for: screen)
 
         let win = OverlayWindow(
             contentRect: screen.frame,
@@ -737,7 +872,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         win.isOpaque = false
         win.backgroundColor = .clear
         win.hasShadow = false
-        win.level = .floating
+        // Above the macOS menu bar and Dock so Lens UI is never hidden behind them;
+        // click-through outside hit regions keeps the menu bar / Dock usable.
+        win.level = .screenSaver
         win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         // Keep .readOnly so QuickTime / Loom / OBS demo recordings capture our painted overlay!
         win.sharingType = .readOnly
@@ -820,10 +957,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         overlayWindow?.ignoresMouseEvents = true
     }
 
-    /// Bumps the epoch so every in-flight async capture/action observes a stale epoch.
+    /// Bumps the epoch and capture generation so every in-flight async capture/action
+    /// observes a stale epoch/generation and discards its result.
     private func invalidatePendingWork() {
         sessionEpoch &+= 1
+        captureGeneration &+= 1
         suppressHitTest = false
+    }
+
+    /// Starts a new capture generation for a superseding capture request.
+    private func nextCaptureGeneration() -> UInt64 {
+        captureGeneration &+= 1
+        return captureGeneration
+    }
+
+    /// Normalized (0..1, top-left origin) pointer position on `screen`, if on that display.
+    private func normalizedPointer(on screen: NSScreen) -> CGPoint? {
+        let frame = screen.frame
+        guard frame.width > 0, frame.height > 0 else { return nil }
+        let loc = NSEvent.mouseLocation
+        let x = (loc.x - frame.origin.x) / frame.width
+        let y = (frame.maxY - loc.y) / frame.height
+        guard x.isFinite, y.isFinite, (0.0...1.0).contains(x), (0.0...1.0).contains(y) else { return nil }
+        return CGPoint(x: x, y: y)
     }
 
     /// Fails safe (click-through, no watch) and retries loading the overlay with backoff.
@@ -978,15 +1134,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let prompt = Self.capped(body["prompt"] as? String, 2000)
             let purpose = (body["purpose"] as? String) == "autopilot" ? "autopilot" : "scan"
             let requestID = Self.capped(body["request_id"] as? String, 64)
+            guard !captureInFlight else {
+                if !requestID.isEmpty {
+                    sendToJS(["type": "error", "message": "Capture already in progress", "request_id": requestID])
+                }
+                return
+            }
             alignToMouseScreen()
-            Task { await self.captureAndUploadFullScreen(prompt: prompt, purpose: purpose, requestID: requestID) }
-
+            captureInFlight = true
+            let generation = nextCaptureGeneration()
+            Task {
+                await self.captureAndUploadFullScreen(
+                    prompt: prompt,
+                    purpose: purpose,
+                    requestID: requestID,
+                    generation: generation
+                )
+            }
 
         case "captureRegion":
             let requestID = Self.capped(body["request_id"] as? String, 64)
             guard let cropDict = body["crop"] as? [String: Any],
                   let rect = Self.normalizedCrop(cropDict) else {
                 sendToJS(["type": "error", "message": "Invalid region", "request_id": requestID])
+                return
+            }
+            guard !captureInFlight else {
+                if !requestID.isEmpty {
+                    sendToJS(["type": "error", "message": "Capture already in progress", "request_id": requestID])
+                }
                 return
             }
             var inkDataURL = (body["inkDataURL"] as? String) ?? ""
@@ -996,13 +1172,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
             let hasUserInk = (body["hasUserInk"] as? Bool) ?? false
             let prompt = Self.capped(body["prompt"] as? String, 2000)
+            alignToMouseScreen()
+            captureInFlight = true
+            let generation = nextCaptureGeneration()
             Task {
                 await self.captureAndSendRegion(
                     normCrop: rect,
                     inkDataURL: inkDataURL,
                     hasUserInk: hasUserInk,
                     prompt: prompt,
-                    requestID: requestID
+                    requestID: requestID,
+                    generation: generation
                 )
             }
 
@@ -1070,12 +1250,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     // MARK: Native Screen Capture + Upload
 
-    private func captureAndUploadFullScreen(prompt: String, purpose: String, requestID: String) async {
+    /// True while `epoch`/`generation` still identify the active capture session. A clear,
+    /// cancel, reload, display switch or superseding request invalidates both.
+    private func isCurrentCapture(epoch: UInt64, generation: UInt64) -> Bool {
+        epoch == sessionEpoch && generation == captureGeneration
+    }
+
+    /// Caller must have set `captureInFlight = true` and bumped the capture generation.
+    private func captureAndUploadFullScreen(prompt: String, purpose: String, requestID: String, generation: UInt64) async {
         let epoch = sessionEpoch
-        guard !captureInFlight else {
+        defer { captureInFlight = false }
+        // A clear/cancel/display switch between the bridge message and this task must not
+        // start a capture at all.
+        guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
+        guard CGPreflightScreenCaptureAccess() else {
             if !requestID.isEmpty {
-                sendToJS(["type": "error", "message": "Capture already in progress", "request_id": requestID])
+                sendToJS([
+                    "type": "error",
+                    "message": "Screen Recording permission required — System Settings → Privacy & Security → Screen Recording → HoneycombOverlay, then relaunch Lens",
+                    "reason": "screen_permission",
+                    "request_id": requestID,
+                ])
             }
+            sendNativeStatus()
             return
         }
         guard let screen = activeScreen ?? NSScreen.main,
@@ -1085,17 +1282,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
             return
         }
-        captureInFlight = true
-        defer { captureInFlight = false }
         let dispID = ScreenReader.displayID(for: screen)
         let ownWinID = CGWindowID(win.windowNumber)
 
         do {
             let capture = try await ScreenReader.captureDisplayWithWindows(displayID: dispID, excludeWindowID: ownWinID)
-            guard epoch == sessionEpoch else { return }
+            guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
             let cgImg = capture.image
             let ocrBlocks = ScreenReader.runVisionOCR(on: cgImg, accurate: false)
-            guard epoch == sessionEpoch else { return }
+            guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
             let freeZones = ScreenReader.detectFreeZones(
                 image: cgImg,
                 ocrBlocks: ocrBlocks,
@@ -1114,11 +1309,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 "mime": "image/jpeg",
                 "width": w,
                 "height": h,
-                "ocr_blocks": ocrBlocks.map { ["id": $0.id, "text": $0.text, "x": $0.x, "y": $0.y, "w": $0.w, "h": $0.h] },
+                "ocr_blocks": ScreenReader.ocrDicts(ocrBlocks),
                 "free_zones": freeZones.map { ["x": $0.x, "y": $0.y, "w": $0.w, "h": $0.h, "label": $0.label, "tier": $0.tier] },
             ]
             let snapID = try await uploadSnapshot(snapPayload)
-            guard epoch == sessionEpoch else { return }
+            guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
+
+            // Local geometry for placement: every full-screen block is authorized for a
+            // snapshot, so IDs, rects, and text may all be shared with the overlay.
+            var blocksMap: [String: [String: Double]] = [:]
+            var occupancy: [CGRect] = []
+            for b in ocrBlocks {
+                let r = CGRect(x: b.x, y: b.y, width: b.w, height: b.h)
+                blocksMap[b.id] = ScreenReader.rectDict(r)
+                occupancy.append(r)
+            }
+            let geometry = ScreenReader.geometryPayload(
+                displayID: dispID,
+                generation: generation,
+                blocks: blocksMap,
+                occupancy: occupancy,
+                freeZones: freeZones.map { CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h) },
+                pointer: normalizedPointer(on: screen)
+            )
             sendToJS([
                 "type": "snapshot_ready",
                 "snapshot_id": snapID,
@@ -1126,19 +1339,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 "purpose": purpose,
                 "request_id": requestID,
                 "ocr_count": ocrBlocks.count,
+                "display_id": Int(dispID),
+                "generation": Int(generation),
+                "geometry": geometry,
+                "ocr_blocks": ScreenReader.ocrDicts(ocrBlocks),
             ])
         } catch {
-            guard epoch == sessionEpoch else { return }
+            guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
             sendToJS(["type": "error", "message": "Screen capture failed: \(error.localizedDescription)", "request_id": requestID])
         }
     }
 
-    private func captureAndSendRegion(normCrop: CGRect, inkDataURL: String, hasUserInk: Bool, prompt: String, requestID: String) async {
+    /// Caller must have set `captureInFlight = true` and bumped the capture generation.
+    private func captureAndSendRegion(normCrop: CGRect, inkDataURL: String, hasUserInk: Bool, prompt: String, requestID: String, generation: UInt64) async {
         let epoch = sessionEpoch
-        guard !captureInFlight else {
+        defer { captureInFlight = false }
+        guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
+        guard CGPreflightScreenCaptureAccess() else {
             if !requestID.isEmpty {
-                sendToJS(["type": "error", "message": "Capture already in progress", "request_id": requestID])
+                sendToJS([
+                    "type": "error",
+                    "message": "Screen Recording permission required — System Settings → Privacy & Security → Screen Recording → HoneycombOverlay, then relaunch Lens",
+                    "reason": "screen_permission",
+                    "request_id": requestID,
+                ])
             }
+            sendNativeStatus()
             return
         }
         guard let screen = activeScreen ?? NSScreen.main,
@@ -1148,14 +1374,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
             return
         }
-        captureInFlight = true
-        defer { captureInFlight = false }
         let dispID = ScreenReader.displayID(for: screen)
         let ownWinID = CGWindowID(win.windowNumber)
 
         do {
-            let cgImg = try await ScreenReader.captureDisplayImage(displayID: dispID, excludeWindowID: ownWinID)
-            guard epoch == sessionEpoch else { return }
+            let capture = try await ScreenReader.captureDisplayWithWindows(displayID: dispID, excludeWindowID: ownWinID)
+            guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
+            let cgImg = capture.image
             guard let cropped = ScreenReader.cropAndCompositeInk(
                 screenImage: cgImg,
                 normCrop: normCrop,
@@ -1164,14 +1389,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 sendToJS(["type": "error", "message": "Region crop failed", "request_id": requestID])
                 return
             }
-            let ocrBlocks = ScreenReader.runVisionOCR(on: cropped, accurate: true)
-            guard epoch == sessionEpoch else { return }
-            let ocrText = ocrBlocks.map { $0.text }.joined(separator: " ")
+            // Authorized OCR runs on the selected crop only; its IDs are preserved and its
+            // boxes are projected into display-normalized coordinates exactly once.
+            let cropBlocks = ScreenReader.runVisionOCR(on: cropped, accurate: true)
+            guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
+            let projected = ScreenReader.projectBlocks(cropBlocks, fromCrop: normCrop)
+            let ocrText = projected.map { $0.text }.joined(separator: " ")
+
+            // Surrounding geometry stays local: full-screen OCR provides rects only for
+            // occupancy/blocks (never text) and free zones; no surrounding pixels are sent.
+            let screenBlocks = ScreenReader.runVisionOCR(on: cgImg, accurate: false)
+            guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
+            let freeZones = ScreenReader.detectFreeZones(
+                image: cgImg,
+                ocrBlocks: screenBlocks,
+                appWindowRects: capture.appWindowRects
+            )
+
             guard let (b64, _, _) = ScreenReader.resizeAndEncodeJPEG(image: cropped, maxWidth: 1024, quality: 0.78) else {
                 sendToJS(["type": "error", "message": "Region JPEG encode failed", "request_id": requestID])
                 return
             }
-            guard epoch == sessionEpoch else { return }
+            guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
+
+            var blocksMap: [String: [String: Double]] = [:]
+            var occupancy: [CGRect] = []
+            for b in projected {
+                let r = CGRect(x: b.x, y: b.y, width: b.w, height: b.h)
+                blocksMap[b.id] = ScreenReader.rectDict(r)
+                occupancy.append(r)
+            }
+            for b in screenBlocks {
+                let r = CGRect(x: b.x, y: b.y, width: b.w, height: b.h)
+                // Surrounding blocks only: skip anything overlapping the authorized crop.
+                if r.intersects(normCrop) { continue }
+                // Distinct key namespace so surrounding rects can never shadow crop IDs.
+                blocksMap["bg_\(b.id)"] = ScreenReader.rectDict(r)
+                occupancy.append(r)
+            }
+            let geometry = ScreenReader.geometryPayload(
+                displayID: dispID,
+                generation: generation,
+                blocks: blocksMap,
+                occupancy: occupancy,
+                freeZones: freeZones.map { CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h) },
+                pointer: normalizedPointer(on: screen)
+            )
             sendToJS([
                 "type": "region_ready",
                 "crop_b64": b64,
@@ -1185,9 +1448,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 "prompt": prompt,
                 "has_user_ink": hasUserInk,
                 "request_id": requestID,
+                "display_id": Int(dispID),
+                "generation": Int(generation),
+                "geometry": geometry,
+                "ocr_blocks": ScreenReader.ocrDicts(projected),
             ])
         } catch {
-            guard epoch == sessionEpoch else { return }
+            guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
             sendToJS(["type": "error", "message": "Region capture failed: \(error.localizedDescription)", "request_id": requestID])
         }
     }
@@ -1227,6 +1494,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             lastWatchFingerprint = []
             // Stop any watch capture that is mid-flight.
             sessionEpoch &+= 1
+            captureGeneration &+= 1
         }
     }
 
@@ -1235,7 +1503,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
               let screen = activeScreen ?? NSScreen.main, let win = overlayWindow else { return }
         let epoch = sessionEpoch
         watchBusy = true
-        defer { watchBusy = false }
+        captureInFlight = true
+        defer {
+            watchBusy = false
+            captureInFlight = false
+        }
         let dispID = ScreenReader.displayID(for: screen)
         let ownWinID = CGWindowID(win.windowNumber)
         do {
@@ -1255,7 +1527,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if diff >= 0.28 {
                 guard watchEnabled, epoch == sessionEpoch else { return }
                 lastWatchFingerprint = fp
-                await captureAndUploadFullScreen(prompt: "", purpose: "scan", requestID: "")
+                let generation = nextCaptureGeneration()
+                await captureAndUploadFullScreen(prompt: "", purpose: "scan", requestID: "", generation: generation)
             }
         } catch {}
     }

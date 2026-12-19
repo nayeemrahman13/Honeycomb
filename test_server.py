@@ -349,6 +349,168 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(r.getheader("Access-Control-Allow-Origin"),
                          f"chrome-extension://{EXT_ID}")
 
+    # ---------- planner intent fields (why_here / hero_step) ----------
+
+    def _stream_plan(self, plan):
+        text = json.dumps(plan)
+        chunks = []
+        for i in range(0, len(text), 40):
+            ev = {"model": "auto", "choices": [{"delta": {"content": text[i:i + 40]}}]}
+            chunks.append(("data: " + json.dumps(ev) + "\n").encode())
+        chunks.append(b'data: {"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":7,"total_tokens":12}}\n')
+        chunks.append(b"data: [DONE]\n")
+        server._fireworks_stream = lambda payload, api_key, timeout=90: (_FakeConn(), _FakeResp(chunks))
+        r, raw = self._req("POST", "/api/stream-explain", {"term": "Heat pump", "excerpt": "x"})
+        self.assertEqual(r.status, 200)
+        return self._sse(raw)
+
+    def test_stream_explain_passes_why_here_hero_step(self):
+        plan = {
+            "kind": "CYCLE", "theme": "thermal", "subtitle": "Heat moves in a loop",
+            "why_here": "heat moves through a closed loop, not a flame",
+            "hero_step": 2,
+            "items": [
+                {"label": "A", "body": "one", "icon": "spark", "stat": "1"},
+                {"label": "B", "body": "two", "icon": "spark", "stat": "2"},
+                {"label": "C", "body": "three", "icon": "spark", "stat": "3"},
+            ],
+        }
+        events = self._stream_plan(plan)
+        done = events[-1][1]
+        self.assertEqual(done["why_here"], "heat moves through a closed loop, not a flame")
+        self.assertEqual(done["hero_step"], 2)
+        self.assertEqual(done["reason"], "heat moves through a closed loop, not a flame")
+        self.assertEqual(done["meta"]["why_here"], done["why_here"])
+        self.assertEqual(done["meta"]["hero_step"], 2)
+        frame = next(p for n, p in events if n == "frame")
+        self.assertIn("why_here", frame)
+        self.assertIn("hero_step", frame)
+        item = next(p for n, p in events if n == "item")
+        self.assertEqual(item["hero_step"], 2)
+
+    def test_stream_explain_backcompat_without_intent_fields(self):
+        plan = {
+            "kind": "FLOW", "theme": "general", "subtitle": "Fake flow",
+            "items": [
+                {"label": "A", "body": "one", "icon": "spark", "stat": "1"},
+                {"label": "B", "body": "two", "icon": "spark", "stat": "2"},
+                {"label": "C", "body": "three", "icon": "spark", "stat": "3"},
+            ],
+        }
+        events = self._stream_plan(plan)
+        done = events[-1][1]
+        self.assertEqual(done["why_here"], "")
+        self.assertEqual(done["hero_step"], 0)
+        self.assertEqual(done["reason"], "Follows Heat pump step by step")
+
+    def test_fallback_analyze_page_surfaces_reason_why_here_hero_step(self):
+        import rich_nexus as rn
+
+        class _FakeNexus:
+            def plan_topic(self, term, excerpt, expected_kind=None):
+                plan = rn.validate_rich_plan({
+                    "kind": "CYCLE", "theme": "thermal",
+                    "subtitle": "Refrigerant loops between coils",
+                    "why_here": "heat moves through a closed loop, not a flame",
+                    "hero_step": 1,
+                    "items": [
+                        {"label": "Compress", "body": "a", "icon": "motor", "stat": "1"},
+                        {"label": "Condense", "body": "b", "icon": "heat", "stat": "2"},
+                        {"label": "Expand", "body": "c", "icon": "cold", "stat": "3"},
+                    ],
+                    "modes": [], "gauges": [],
+                })
+                return {"term": term, "excerpt": excerpt, "ok": True, "model": "auto",
+                        "prompt_tokens": 1, "completion_tokens": 2, **plan}
+
+        orig = server._get_nexus
+        server._get_nexus = lambda: _FakeNexus()
+        try:
+            result = server._fallback_analyze_page(
+                [{"id": "p-1", "text": "A heat pump moves heat through a refrigerant loop with a valve and coil " * 2,
+                  "top": 120}],
+                360, 1,
+            )
+        finally:
+            server._get_nexus = orig
+        self.assertEqual(len(result["diagrams"]), 1)
+        diag = result["diagrams"][0]
+        self.assertEqual(diag["why_here"], "heat moves through a closed loop, not a flame")
+        self.assertEqual(diag["hero_step"], 1)
+        self.assertEqual(diag["reason"], diag["why_here"])
+        self.assertEqual(diag["meta"]["hero_step"], 1)
+
+    def test_normalize_diagram_backfills_intent_fields_and_reason_fallback(self):
+        d = server._normalize_diagram({
+            "svg": "<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+            "meta": {"why_here": "loop not flame", "hero_step": 2},
+        })
+        self.assertEqual(d["why_here"], "loop not flame")
+        self.assertEqual(d["hero_step"], 2)
+
+        d2 = server._normalize_diagram({"svg": "<svg></svg>"})
+        self.assertEqual(d2["why_here"], "")
+        self.assertEqual(d2["hero_step"], 0)
+
+        self.assertEqual(server._diagram_reason({}, "Heat pump", "CYCLE"),
+                         "Traces the repeating loop behind Heat pump")
+        self.assertEqual(server._diagram_reason({"why_here": "custom"}, "T", "FLOW"), "custom")
+        self.assertLessEqual(len(server._diagram_reason({"why_here": "x" * 200}, "T", "FLOW")), 80)
+
+    # ---------- Ask Honeycomb (one question -> one visual) ----------
+
+    def test_ask_page_and_static_assets_served(self):
+        r, raw = self._req("GET", "/ask")
+        self.assertEqual(r.status, 200)
+        self.assertIn("text/html", r.getheader("Content-Type", ""))
+        self.assertIn(b"reader", raw.lower()[:4000] + raw[-4000:])
+        r, raw = self._req("GET", "/ask.js")
+        self.assertEqual(r.status, 200)
+        self.assertIn("javascript", r.getheader("Content-Type", ""))
+        r, raw = self._req("GET", "/ask.css")
+        self.assertEqual(r.status, 200)
+        self.assertIn("text/css", r.getheader("Content-Type", ""))
+        r, raw = self._req("GET", "/api/health")
+        self.assertIn("/api/ask", json.loads(raw)["endpoints"])
+        self.assertIn("/ask", json.loads(raw)["endpoints"])
+
+    def test_api_ask_returns_single_grounded_object(self):
+        body = {
+            "request_id": 3,
+            "question": "How can a heat pump pull heat out of freezing air?",
+            "active_paragraph_id": "p-1",
+            "paragraphs": [
+                {"id": "p-0", "text": "Most of the machinery in a modern kitchen is invisible."},
+                {"id": "p-1", "text": "A heat pump is a reversible thermal loop. In heating mode, cold liquid refrigerant evaporates in the outdoor coil, absorbing ambient heat even in winter. Flip the valve to cooling mode in summer."},
+            ],
+            "local_only": True,
+        }
+        r, raw = self._req("POST", "/api/ask", body)
+        self.assertEqual(r.status, 200)
+        data = json.loads(raw)
+        self.assertEqual(data["action"], "show")
+        self.assertEqual(data["object"]["type"], "diagram")
+        self.assertEqual(data["object"]["kind"], "CYCLE")
+        self.assertIn("svg_inline", data["object"])
+        self.assertNotIn("objects", data)
+
+    def test_api_ask_validation_and_control(self):
+        r, _ = self._req("POST", "/api/ask", {"question": "   "})
+        self.assertEqual(r.status, 400)
+        r, raw = self._req("POST", "/api/ask", {"question": "flip to cooling", "local_only": True})
+        self.assertEqual(r.status, 200)
+        data = json.loads(raw)
+        self.assertEqual((data["action"], data["command"]), ("control", "cooling"))
+        r, raw = self._req("POST", "/api/ask", {
+            "question": "What is the capital of France?",
+            "paragraphs": [{"id": "p-0", "text": "A heat pump moves heat around a refrigerant loop."}],
+            "local_only": True,
+        })
+        self.assertEqual(r.status, 200)
+        self.assertEqual(json.loads(raw)["action"], "no_match")
+        r, _ = self._req("POST", "/api/ask", {"question": "x" * 900, "local_only": True})
+        self.assertEqual(r.status, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,624 @@
+{
+  "schema": "honeycomb.canvas.eval.case/1",
+  "id": "causal-mask-shuffled",
+  "title": "Causal attention mask with shuffled source blocks",
+  "category": "math",
+  "trigger": "ask",
+  "question": "Can token 3 see token 4?",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2,
+    "ui_scale": 1.0
+  },
+  "display": {
+    "id": "builtin",
+    "scale": 2
+  },
+  "selection": {
+    "x": 0.06,
+    "y": 0.08,
+    "w": 0.64,
+    "h": 0.34
+  },
+  "source_blocks": [
+    {
+      "id": "ca4",
+      "text": "Softmax turns masked logits into probability weights, and a weighted sum of Value vectors produces the contextual output.",
+      "x": 0.08,
+      "y": 0.34,
+      "w": 0.6,
+      "h": 0.05
+    },
+    {
+      "id": "ca2",
+      "text": "Scaled dot-product similarity Q\u00b7K\u1d40 / \u221ad_k scores how strongly each token attends to every other token.",
+      "x": 0.08,
+      "y": 0.18,
+      "w": 0.6,
+      "h": 0.05
+    },
+    {
+      "id": "ca1",
+      "text": "Causal masked self-attention projects every input token into Query, Key, and Value vectors.",
+      "x": 0.08,
+      "y": 0.1,
+      "w": 0.6,
+      "h": 0.05
+    },
+    {
+      "id": "ca3",
+      "text": "An upper-triangular mask adds negative infinity to all future positions so token t can never peek ahead.",
+      "x": 0.08,
+      "y": 0.26,
+      "w": 0.6,
+      "h": 0.05
+    }
+  ],
+  "expect": {
+    "mode": "scene",
+    "anchor": "ca3",
+    "basis": "source",
+    "answer_regex_all": [
+      "\\bno\\b",
+      "token 4",
+      "future|unavailable|mask"
+    ],
+    "required_ops": [
+      "node",
+      "matrix",
+      "mask",
+      "select"
+    ],
+    "required_parts": [
+      {
+        "op": "matrix",
+        "label_regex": [
+          "mask|attention"
+        ]
+      },
+      {
+        "op": "mask",
+        "label_regex": [
+          "future|unavailable"
+        ]
+      },
+      {
+        "op": "select",
+        "label_regex": [
+          "row"
+        ]
+      }
+    ],
+    "required_sources": [
+      "ca1",
+      "ca2",
+      "ca3",
+      "ca4"
+    ],
+    "required_labels": [
+      "token 1",
+      "token 4",
+      "future|unavailable|mask"
+    ],
+    "variant_required": true,
+    "layout": {
+      "allow_dock_fallback": false,
+      "require_no_overlap": true,
+      "min_label_px": 10
+    },
+    "forbidden_failures": [
+      "measured_attention_weights",
+      "no_future_mask",
+      "invented_measurements",
+      "invented_anchor",
+      "invented_source_ref",
+      "crash"
+    ]
+  },
+  "failure_modes": [
+    {
+      "id": "measured_attention_weights",
+      "description": "Allowed positions were presented as measured attention weights."
+    },
+    {
+      "id": "no_future_mask",
+      "description": "The causal mask did not mark future positions unavailable."
+    },
+    {
+      "id": "invented_measurements",
+      "description": "The explanation stated measurements not present in the source."
+    },
+    {
+      "id": "invented_anchor",
+      "description": "The explanation invented or guessed an anchor."
+    },
+    {
+      "id": "invented_source_ref",
+      "description": "A part referenced a source block that was not supplied."
+    },
+    {
+      "id": "crash",
+      "description": "The runner or candidate module raised an exception."
+    }
+  ],
+  "streams": {
+    "baseline": {
+      "events": [
+        {
+          "at_ms": 0,
+          "type": "gesture_release"
+        },
+        {
+          "at_ms": 12,
+          "type": "ack",
+          "text": "Explaining your selection\u2026"
+        },
+        {
+          "at_ms": 420,
+          "type": "legacy_quick_object",
+          "title": "Attention",
+          "items": [
+            "Token 3 attends to token 4 with weight 0.82."
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"64\" viewBox=\"0 0 320 64\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">Legacy card</title><desc id=\"desc\">Legacy overlay explanation card</desc><rect x=\"2\" y=\"2\" width=\"316\" height=\"60\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Legacy explanation card</text></svg>",
+          "controls": []
+        },
+        {
+          "layout": "legacy_card",
+          "placements": [
+            {
+              "part_id": "card",
+              "x": 0.72,
+              "y": 0.1,
+              "w": 0.25,
+              "h": 0.25
+            }
+          ],
+          "font_px": 13,
+          "at_ms": 440,
+          "type": "placement"
+        },
+        {
+          "at_ms": 462,
+          "type": "swarm_done"
+        }
+      ]
+    },
+    "candidate_reference": {
+      "events": [
+        {
+          "at_ms": 0,
+          "type": "gesture_release"
+        },
+        {
+          "at_ms": 8,
+          "type": "ack",
+          "text": "Explaining your selection\u2026"
+        },
+        {
+          "at_ms": 120,
+          "type": "scene_update",
+          "v": 1,
+          "request_id": "r1",
+          "scene_id": "s1",
+          "rev": 1,
+          "final": false,
+          "plan": {
+            "v": 1,
+            "mode": "scene",
+            "answer": "No. In row 3, token 4 and all future columns are masked out and unavailable.",
+            "anchor": "ca3",
+            "basis": "source",
+            "parts": []
+          },
+          "variants": []
+        },
+        {
+          "at_ms": 190,
+          "type": "scene_update",
+          "v": 1,
+          "request_id": "r1",
+          "scene_id": "s1",
+          "rev": 2,
+          "final": false,
+          "plan": {
+            "v": 1,
+            "mode": "scene",
+            "answer": "No. In row 3, token 4 and all future columns are masked out and unavailable.",
+            "anchor": "ca3",
+            "basis": "source",
+            "parts": [
+              {
+                "id": "t1",
+                "op": "node",
+                "effect": "none",
+                "label": "token 1",
+                "refs": [],
+                "sources": [
+                  "ca1"
+                ]
+              },
+              {
+                "id": "t2",
+                "op": "node",
+                "effect": "none",
+                "label": "token 2",
+                "refs": [],
+                "sources": [
+                  "ca1"
+                ]
+              },
+              {
+                "id": "t3",
+                "op": "node",
+                "effect": "none",
+                "label": "token 3",
+                "refs": [],
+                "sources": [
+                  "ca1"
+                ]
+              },
+              {
+                "id": "t4",
+                "op": "node",
+                "effect": "none",
+                "label": "token 4",
+                "refs": [],
+                "sources": [
+                  "ca1"
+                ]
+              },
+              {
+                "id": "t5",
+                "op": "node",
+                "effect": "none",
+                "label": "token 5",
+                "refs": [],
+                "sources": [
+                  "ca1"
+                ]
+              },
+              {
+                "id": "grid",
+                "op": "matrix",
+                "effect": "none",
+                "label": "Causal attention mask",
+                "refs": [
+                  "t1",
+                  "t2",
+                  "t3",
+                  "t4",
+                  "t5"
+                ],
+                "sources": [
+                  "ca2",
+                  "ca3"
+                ]
+              },
+              {
+                "id": "mask",
+                "op": "mask",
+                "effect": "none",
+                "label": "Future columns unavailable",
+                "refs": [
+                  "t4",
+                  "t5"
+                ],
+                "sources": [
+                  "ca3",
+                  "ca4"
+                ]
+              },
+              {
+                "id": "rows",
+                "op": "select",
+                "effect": "none",
+                "label": "Change row",
+                "refs": [
+                  "t3"
+                ],
+                "sources": [
+                  "ca3"
+                ]
+              }
+            ]
+          },
+          "variants": []
+        },
+        {
+          "at_ms": 260,
+          "type": "scene_update",
+          "v": 1,
+          "request_id": "r1",
+          "scene_id": "s1",
+          "rev": 3,
+          "final": true,
+          "plan": {
+            "v": 1,
+            "mode": "scene",
+            "answer": "No. In row 3, token 4 and all future columns are masked out and unavailable.",
+            "anchor": "ca3",
+            "basis": "source",
+            "parts": [
+              {
+                "id": "t1",
+                "op": "node",
+                "effect": "none",
+                "label": "token 1",
+                "refs": [],
+                "sources": [
+                  "ca1"
+                ]
+              },
+              {
+                "id": "t2",
+                "op": "node",
+                "effect": "none",
+                "label": "token 2",
+                "refs": [],
+                "sources": [
+                  "ca1"
+                ]
+              },
+              {
+                "id": "t3",
+                "op": "node",
+                "effect": "none",
+                "label": "token 3",
+                "refs": [],
+                "sources": [
+                  "ca1"
+                ]
+              },
+              {
+                "id": "t4",
+                "op": "node",
+                "effect": "none",
+                "label": "token 4",
+                "refs": [],
+                "sources": [
+                  "ca1"
+                ]
+              },
+              {
+                "id": "t5",
+                "op": "node",
+                "effect": "none",
+                "label": "token 5",
+                "refs": [],
+                "sources": [
+                  "ca1"
+                ]
+              },
+              {
+                "id": "grid",
+                "op": "matrix",
+                "effect": "none",
+                "label": "Causal attention mask",
+                "refs": [
+                  "t1",
+                  "t2",
+                  "t3",
+                  "t4",
+                  "t5"
+                ],
+                "sources": [
+                  "ca2",
+                  "ca3"
+                ]
+              },
+              {
+                "id": "mask",
+                "op": "mask",
+                "effect": "none",
+                "label": "Future columns unavailable",
+                "refs": [
+                  "t4",
+                  "t5"
+                ],
+                "sources": [
+                  "ca3",
+                  "ca4"
+                ]
+              },
+              {
+                "id": "rows",
+                "op": "select",
+                "effect": "none",
+                "label": "Change row",
+                "refs": [
+                  "t3"
+                ],
+                "sources": [
+                  "ca3"
+                ]
+              }
+            ]
+          },
+          "variants": [
+            {
+              "layout": "wide",
+              "width": 320,
+              "height": 112,
+              "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"112\" viewBox=\"0 0 320 112\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">Causal attention mask</title><desc id=\"desc\">Row 3 of a masked matrix: tokens 1 to 3 visible, tokens 4 and 5 unavailable.</desc><rect x=\"2\" y=\"2\" width=\"316\" height=\"108\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Causal attention mask: row 3</text><text x=\"16\" y=\"56\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">token 1 token 2 token 3 visible</text><text x=\"16\" y=\"80\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">token 4 token 5 unavailable (future)</text></svg>"
+            },
+            {
+              "layout": "compact",
+              "width": 320,
+              "height": 88,
+              "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"88\" viewBox=\"0 0 320 88\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">Causal attention mask (compact)</title><desc id=\"desc\">Row 3 of a masked matrix: tokens 1 to 3 visible, tokens 4 and 5 unavailable.</desc><rect x=\"2\" y=\"2\" width=\"316\" height=\"84\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Row 3: tokens 1-3 visible</text><text x=\"16\" y=\"56\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Tokens 4-5 masked (future)</text></svg>"
+            }
+          ]
+        },
+        {
+          "layout": "wide",
+          "placements": [
+            {
+              "part_id": "matrix",
+              "x": 0.72,
+              "y": 0.1,
+              "w": 0.25,
+              "h": 0.32
+            }
+          ],
+          "font_px": 13,
+          "at_ms": 280,
+          "type": "placement"
+        },
+        {
+          "at_ms": 284,
+          "type": "swarm_done",
+          "request_id": "r1"
+        }
+      ]
+    }
+  },
+  "model_chunks": [
+    "{\"v\":1,",
+    "\"mode\":",
+    "\"scene\"",
+    ",\"answe",
+    "r\":\"No.",
+    " In row",
+    " 3, tok",
+    "en 4 an",
+    "d all f",
+    "uture c",
+    "olumns ",
+    "are mas",
+    "ked out",
+    " and un",
+    "availab",
+    "le.\",\"a",
+    "nchor\":",
+    "\"ca3\",\"",
+    "basis\":",
+    "\"source",
+    "\",\"part",
+    "s\":[{\"i",
+    "d\":\"t1\"",
+    ",\"op\":\"",
+    "node\",\"",
+    "effect\"",
+    ":\"none\"",
+    ",\"label",
+    "\":\"toke",
+    "n 1\",\"r",
+    "efs\":[]",
+    ",\"sourc",
+    "es\":[\"c",
+    "a1\"]},{",
+    "\"id\":\"t",
+    "2\",\"op\"",
+    ":\"node\"",
+    ",\"effec",
+    "t\":\"non",
+    "e\",\"lab",
+    "el\":\"to",
+    "ken 2\",",
+    "\"refs\":",
+    "[],\"sou",
+    "rces\":[",
+    "\"ca1\"]}",
+    ",{\"id\":",
+    "\"t3\",\"o",
+    "p\":\"nod",
+    "e\",\"eff",
+    "ect\":\"n",
+    "one\",\"l",
+    "abel\":\"",
+    "token 3",
+    "\",\"refs",
+    "\":[],\"s",
+    "ources\"",
+    ":[\"ca1\"",
+    "]},{\"id",
+    "\":\"t4\",",
+    "\"op\":\"n",
+    "ode\",\"e",
+    "ffect\":",
+    "\"none\",",
+    "\"label\"",
+    ":\"token",
+    " 4\",\"re",
+    "fs\":[],",
+    "\"source",
+    "s\":[\"ca",
+    "1\"]},{\"",
+    "id\":\"t5",
+    "\",\"op\":",
+    "\"node\",",
+    "\"effect",
+    "\":\"none",
+    "\",\"labe",
+    "l\":\"tok",
+    "en 5\",\"",
+    "refs\":[",
+    "],\"sour",
+    "ces\":[\"",
+    "ca1\"]},",
+    "{\"id\":\"",
+    "grid\",\"",
+    "op\":\"ma",
+    "trix\",\"",
+    "effect\"",
+    ":\"none\"",
+    ",\"label",
+    "\":\"Caus",
+    "al atte",
+    "ntion m",
+    "ask\",\"r",
+    "efs\":[\"",
+    "t1\",\"t2",
+    "\",\"t3\",",
+    "\"t4\",\"t",
+    "5\"],\"so",
+    "urces\":",
+    "[\"ca2\",",
+    "\"ca3\"]}",
+    ",{\"id\":",
+    "\"mask\",",
+    "\"op\":\"m",
+    "ask\",\"e",
+    "ffect\":",
+    "\"none\",",
+    "\"label\"",
+    ":\"Futur",
+    "e colum",
+    "ns unav",
+    "ailable",
+    "\",\"refs",
+    "\":[\"t4\"",
+    ",\"t5\"],",
+    "\"source",
+    "s\":[\"ca",
+    "3\",\"ca4",
+    "\"]},{\"i",
+    "d\":\"row",
+    "s\",\"op\"",
+    ":\"selec",
+    "t\",\"eff",
+    "ect\":\"n",
+    "one\",\"l",
+    "abel\":\"",
+    "Change ",
+    "row\",\"r",
+    "efs\":[\"",
+    "t3\"],\"s",
+    "ources\"",
+    ":[\"ca3\"",
+    "]}]}"
+  ],
+  "runtime": {
+    "kind": "matrix",
+    "selected_row": 3,
+    "unavailable": [
+      "token 4",
+      "token 5"
+    ],
+    "row_control": "select"
+  },
+  "variant_of": "causal-mask",
+  "variant_kind": "shuffled"
+}

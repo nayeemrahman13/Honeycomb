@@ -17,13 +17,22 @@
   --cobalt:#2E63F1;
   --vermilion:#D94F34;
   --teal:#0F8C8C;
-  --emerald:#059669;
+  --emerald:#047857;
   --ease-out:cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out:cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-snap:cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-glide:cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-ink:420ms; --t-frame:360ms; --t-struct:520ms; --t-pin:340ms;
+  --t-stagger:28ms; --t-flow:640ms;
   --serif:Georgia, 'Iowan Old Style', serif;
   --sans:system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --mono:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --shadow-card:0 2px 6px rgba(20,19,15,0.08), 0 18px 40px -14px rgba(20,19,15,0.20);
+  --elev-1:0 1px 2px rgba(20,19,15,0.06), 0 6px 16px -6px rgba(20,19,15,0.12);
+  --elev-2:0 2px 6px rgba(20,19,15,0.08), 0 18px 42px -12px rgba(20,19,15,0.22);
+  --elev-3:0 4px 12px rgba(20,19,15,0.10), 0 24px 56px -14px rgba(20,19,15,0.28);
+  --obj-shadow:drop-shadow(0 4px 6px rgba(20,16,10,0.22)) drop-shadow(0 16px 26px rgba(20,16,10,0.36));
+  --obj-shadow-lift:drop-shadow(0 6px 8px rgba(20,16,10,0.24)) drop-shadow(0 22px 32px rgba(20,16,10,0.40));
+  --shadow-card:var(--elev-2);
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:var(--paper);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
@@ -76,12 +85,12 @@ button{cursor:pointer;border:none;background:none}
 }
 .btn:active{transform:scale(0.97)}
 .btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
-.btn.active{background:var(--amber);border-color:var(--amber);color:#fff}
+.btn.active{background:var(--amber);border-color:var(--amber);color:#181816}
 .btn.scene.is-selected{background:#EEF3FE;border-color:#C5D5FB;color:#1C3FA8}
 @media (hover:hover){
   .btn:hover{background:#F5F4F1}
   .btn.primary:hover{background:#292524}
-  .btn.active:hover{background:#B45309}
+  .btn.active:hover{background:#F59E0B}
 }
 .prompt-input{
   flex:1 1 200px;min-width:160px;max-width:300px;
@@ -167,6 +176,8 @@ button{cursor:pointer;border:none;background:none}
   transition:opacity 220ms var(--ease-out), transform 260ms var(--ease-out);
 }
 .hc-qobj.is-in{opacity:1;transform:none}
+.hc-qobj.is-in[data-enter]{animation:hcCardIn var(--t-frame,360ms) var(--ease-out) backwards}
+.hc-qobj.is-out{opacity:0 !important;transform:translate3d(var(--ex,0px), var(--ey,8px), 0) scale(0.96) !important;transition:opacity 150ms var(--ease-out), transform 150ms var(--ease-out) !important;pointer-events:none !important}
 .hc-qobj.is-dragging{transition:none !important;z-index:58 !important}
 .hc-qobj-head{display:flex;align-items:center;gap:8px;padding:10px 13px 4px;cursor:grab;touch-action:none}
 .hc-qobj-dot{
@@ -178,7 +189,7 @@ button{cursor:pointer;border:none;background:none}
 .hc-qobj-title{font-size:14.5px;font-weight:700;letter-spacing:-0.005em;color:#FAF9F6;flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:break-word;line-height:1.44}
 .hc-qobj-chip{
   font-family:var(--mono);font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;
-  background:var(--qc);color:#fff;white-space:nowrap;max-width:none;flex-shrink:0;
+  background:var(--qc);color:var(--qc-ink,#fff);white-space:nowrap;max-width:none;flex-shrink:0;
   flex:0 0 auto;box-shadow:0 0 12px -2px var(--qc);
 }
 .hc-qobj-chip[hidden]{display:none}
@@ -203,6 +214,7 @@ button{cursor:pointer;border:none;background:none}
 .hc-qobj:hover .hc-qobj-foot,
 .hc-qobj:focus-within .hc-qobj-foot{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0)}
 .hc-qobj-tag{font-family:var(--mono);font-size:9.5px;letter-spacing:0.08em;color:rgba(250,249,246,0.56);flex:1 1 auto;text-transform:uppercase;white-space:normal;overflow-wrap:break-word;line-height:1.44}
+.hc-qobj-tag:empty{display:none}
 .hc-qobj-rig{
   font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;
   background:#FAF9F6;color:#181816;border:1px solid #FAF9F6;white-space:nowrap;
@@ -214,10 +226,10 @@ button{cursor:pointer;border:none;background:none}
 .hc-qobj .hc-icon-btn:hover{background:rgba(255,255,255,0.12);color:#fff}
 .hc-qleader{animation:hcFlow 0.9s linear infinite}
 
-.hc-ink-draw{stroke-dasharray:1200;stroke-dashoffset:1200;animation:hcDrawIn 420ms var(--ease-out) forwards}
-@keyframes hcDrawIn{to{stroke-dashoffset:0}}
-.hc-ink-fade{opacity:0;animation:hcFadeIn 220ms var(--ease-out) forwards}
-@keyframes hcFadeIn{to{opacity:1}}
+.hc-ink-draw{stroke-dasharray:1200;animation:hcDrawIn var(--t-ink,420ms) var(--ease-out) backwards}
+@keyframes hcDrawIn{from{stroke-dashoffset:1200}to{stroke-dashoffset:0}}
+.hc-ink-fade{animation:hcFadeIn 220ms var(--ease-out) backwards}
+@keyframes hcFadeIn{from{opacity:0}to{opacity:1}}
 
 /* Swarm Cursor inside Stage */
 #swarmCursor{
@@ -250,13 +262,14 @@ button{cursor:pointer;border:none;background:none}
   transition:opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
 }
 .hc-card.is-in{opacity:1;transform:translateY(0) scale(1)}
-.hc-card.is-morph{animation:hcMorphIn 420ms var(--ease-out) both}
-@keyframes hcMorphIn{
-  0%{opacity:0;transform:translateY(8px) scale(0.9);filter:blur(5px)}
-  60%{opacity:1;filter:blur(0)}
-  100%{opacity:1;transform:none;filter:blur(0)}
+/* Entrance from the anchor direction; `backwards` (NOT `both`) so nothing stays pinned. */
+@keyframes hcCardIn{
+  from{opacity:0;transform:translate3d(var(--ex,0px), var(--ey,10px), 0) scale(0.94)}
+  to{opacity:1;transform:none}
 }
-.hc-card.is-dragging{transition:none !important;z-index:60 !important}
+.hc-card.is-in[data-enter]{animation:hcCardIn var(--t-frame,360ms) var(--ease-out) backwards}
+.hc-card.is-out{opacity:0 !important;transform:translate3d(var(--ex,0px), var(--ey,8px), 0) scale(0.96) !important;transition:opacity 150ms var(--ease-out), transform 150ms var(--ease-out) !important;pointer-events:none !important}
+.hc-card.is-dragging{transition:none !important;z-index:60 !important;box-shadow:var(--elev-3)}
 .hc-card.is-collapsed .hc-card-body{display:none}
 .hc-card-head{
   display:flex;align-items:center;gap:6px;padding:7px 9px;
@@ -284,19 +297,74 @@ button{cursor:pointer;border:none;background:none}
 .hc-svg-stage [data-step]{cursor:pointer;transition:opacity 160ms var(--ease-out)}
 .hc-svg-stage.is-inspecting [data-step]{opacity:0.34}
 .hc-svg-stage.is-inspecting [data-step].is-active{opacity:1}
+
+/* --- INK -> FRAME -> PARTS -> PINS -> BREATHE ---
+   Hidden-from state is scoped to .is-reveal (removed once settled), and the
+   reduced-motion block clears it, so a missed class can never hide a diagram. */
+@keyframes hcPartIn{
+  from{opacity:0;translate:0 6px;scale:0.985}
+  to{opacity:1;translate:0 0;scale:1}
+}
+@keyframes hcPinIn{
+  0%{opacity:0;scale:0.6}
+  60%{opacity:1;scale:1.08}
+  100%{opacity:1;scale:1}
+}
+@keyframes hcTrace{to{stroke-dashoffset:0}}
+.hc-svg-stage.is-reveal svg > g > :not([data-step]){
+  transform-box:fill-box;transform-origin:center;
+  opacity:0;
+  animation:hcPartIn var(--t-struct,520ms) var(--ease-out) both;
+  animation-delay:calc(160ms + var(--i,0) * var(--t-stagger,28ms));
+}
+.hc-svg-stage.is-reveal [data-step]{
+  transform-box:fill-box;transform-origin:center;
+  opacity:0;
+  animation:hcPinIn var(--t-pin,340ms) var(--ease-snap) both;
+  animation-delay:calc(360ms + var(--i,0) * 40ms);
+}
+@keyframes hcCurveDraw{to{stroke-dashoffset:0}}
+@keyframes hcAreaIn{from{opacity:0}to{opacity:1}}
+.hc-svg-stage.is-reveal .hc-curve-line{stroke-dasharray:1;stroke-dashoffset:1;animation:hcCurveDraw 640ms var(--ease-out) forwards;animation-delay:260ms}
+.hc-svg-stage.is-reveal .hc-area-fill{opacity:0;animation:hcAreaIn 520ms var(--ease-out) forwards;animation-delay:480ms}
+.hc-svg-stage.is-reveal [data-step] line{
+  stroke-dasharray:1;stroke-dashoffset:1;
+  animation:hcTrace 300ms var(--ease-out) forwards;
+  animation-delay:calc(360ms + var(--i,0) * 40ms);
+}
+/* streaming: only the freshly arrived part animates, never the whole rig */
+.hc-svg-stage .is-new-part{transform-box:fill-box;transform-origin:center;animation:hcPinIn 360ms var(--ease-snap) backwards}
+.hc-svg-stage .is-new-part > *{transform-box:fill-box;transform-origin:center;animation:hcPartIn 320ms var(--ease-out) backwards}
+/* hold ambient motion until the diagram has assembled */
+.hc-svg-stage:not(.is-settled) .hc-flow-line,
+.hc-svg-stage:not(.is-settled) .hc-spin{animation-play-state:paused}
+
+/* Focus hierarchy: dim siblings + their leader ink while one object is attended */
+#cardsLayer.has-focus .hc-card:not(.is-focus),
+#cardsLayer.has-focus .hc-qobj:not(.is-focus){opacity:0.6}
+#inkSvg [data-cleader],#qobjSvg g[data-qid]{transition:opacity 180ms var(--ease-out)}
+#inkSvg.has-focus [data-cleader]:not(.is-focus),
+#qobjSvg.has-focus g[data-qid]:not(.is-focus){opacity:0.35}
+
 .hc-svg-stage .hc-spin{transform-origin:0 0}
 .hc-svg-stage[data-sim="on"] .hc-spin{animation:hcSpin 1.05s linear infinite}
-.hc-svg-stage .hc-flow-line{transition:stroke 200ms}
+.hc-svg-stage .hc-needle{transform-origin:0 0;transition:transform 220ms var(--ease-out)}
+.hc-svg-stage .hc-flow-line{transition:stroke 200ms var(--ease-out)}
 .hc-svg-stage[data-sim="on"] .hc-flow-line,
 .hc-svg-stage[data-theme="thermal"] .hc-flow-line{stroke-dasharray:6 5;animation:hcFlow 0.9s linear infinite}
 .hc-svg-stage[data-mode="1"] .hc-flow-line{animation-direction:reverse}
-.hc-svg-stage[data-mode="1"] .hc-flow-arrow{transform-box:fill-box;transform-origin:center;transform:rotate(180deg)}
+.hc-svg-stage .hc-flow-arrow{transform-box:fill-box;transform-origin:center;transition:transform 220ms var(--ease-out)}
+.hc-svg-stage[data-mode="1"] .hc-flow-arrow{transform:rotate(180deg)}
 @keyframes hcSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-@keyframes hcFlow{from{stroke-dashoffset:0}to{stroke-dashoffset:-22}}
+@keyframes hcFlow{from{stroke-dashoffset:22}to{stroke-dashoffset:0}}
 .hc-steps{display:flex;flex-wrap:wrap;gap:4px;padding:3px 8px 5px}
-.hc-step-pill{font-size:10px;padding:2px 7px;border-radius:999px;border:1px solid var(--hairline);background:#fff;color:var(--ink-2)}
-.hc-step-pill.is-new{animation:hcPillIn 240ms var(--ease-out) both}
-@keyframes hcPillIn{from{opacity:0;transform:translateY(3px) scale(0.92)}to{opacity:1;transform:none}}
+.hc-step-pill{font-size:10px;padding:2px 7px;border-radius:999px;border:1px solid var(--hairline);background:#fff;color:var(--ink-2);transition:background-color 140ms ease, color 140ms ease, transform 120ms var(--ease-out)}
+.hc-step-pill.is-new{animation:hcPillPulse 620ms var(--ease-out) both}
+@keyframes hcPillPulse{
+  0%{opacity:0;transform:translateY(3px) scale(0.9);box-shadow:0 0 0 0 rgba(46,99,241,0.55)}
+  40%{opacity:1;transform:translateY(0) scale(1.06);box-shadow:0 0 0 4px rgba(46,99,241,0.28)}
+  100%{opacity:1;transform:none;box-shadow:0 0 0 0 rgba(46,99,241,0)}
+}
 .hc-step-pill[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
 .hc-detail{padding:0 8px 6px;font-size:11px;line-height:1.44;color:var(--ink-2);white-space:normal;overflow-wrap:break-word}
 .hc-enrichment{margin:0 8px 6px;padding:6px 8px;border-radius:8px;background:rgba(46,99,241,0.06);border:1px solid rgba(46,99,241,0.16);font-size:10.5px;line-height:1.44;color:var(--ink-2);white-space:normal;overflow-wrap:break-word}
@@ -319,18 +387,28 @@ button{cursor:pointer;border:none;background:none}
 .hc-card.is-pure-obj[data-theme="wave"]{--dot:#7B4FD1}
 .hc-card.is-pure-obj[data-theme="general"]{--dot:#2E63F1}
 .hc-card.is-pure-obj .hc-svg-stage{
+  position:relative;perspective:900px;
   padding:0;cursor:grab;touch-action:none;overflow:visible;
-  filter:drop-shadow(0 18px 28px rgba(15,15,12,0.40));
-  transition:transform 220ms var(--ease-out), filter 220ms var(--ease-out);
+  /* Static warm stage shadow: never transitioned. */
+  filter:var(--obj-shadow);
 }
-.hc-card.is-pure-obj:hover .hc-svg-stage{
-  transform:translateY(-2px);
-  filter:drop-shadow(0 24px 34px rgba(15,15,12,0.46));
+.hc-card.is-pure-obj.is-dragging .hc-svg-stage{cursor:grabbing;transition:none;filter:var(--obj-shadow-lift)}
+.hc-card.is-pure-obj .hc-svg-stage svg{
+  width:100%;height:auto;max-height:none;display:block;overflow:visible;
+  transform:rotateX(calc(var(--py,0) * -7deg)) rotateY(calc(var(--px,0) * 9deg)) translate3d(0, calc(var(--hover,0) * -3px), 0);
+  transition:transform 220ms var(--ease-out);
 }
-.hc-card.is-pure-obj.is-dragging .hc-svg-stage{cursor:grabbing;transition:none}
-.hc-card.is-pure-obj .hc-svg-stage svg{width:100%;height:auto;max-height:none;display:block;overflow:visible}
+.hc-card.is-pure-obj.is-tilting .hc-svg-stage svg{transition:transform 40ms linear}
+.hc-sheen{
+  position:absolute;inset:0;pointer-events:none;border-radius:18px;
+  background:radial-gradient(220px circle at calc(50% + var(--px,0) * 100%) calc(42% + var(--py,0) * 100%),
+             rgba(255,255,255,0.22), transparent 62%);
+  opacity:var(--hover,0);transition:opacity 180ms var(--ease-out);mix-blend-mode:soft-light;
+}
 .hc-card.is-pure-obj .hc-caption{
   display:flex;flex-direction:column;gap:3px;
+  transition:transform 220ms var(--ease-out);
+  transform:translate3d(0, calc(var(--hover,0) * -3px), 0);
   padding:10px 13px;
   background:rgba(18,17,15,0.88);
   -webkit-backdrop-filter:blur(16px) saturate(1.35);
@@ -420,7 +498,7 @@ button{cursor:pointer;border:none;background:none}
 .hc-card.is-pure-obj .hc-enrichment b{color:#FAF9F6}
 .hc-card.is-pure-obj .hc-enrichment[hidden]{display:none}
 
-.hc-pin{
+button.hc-pin{
   position:absolute;z-index:35;pointer-events:auto;
   display:inline-flex;align-items:flex-start;gap:5px;padding:3px 8px 3px 5px;
   border-radius:14px;background:rgba(24,24,22,0.90);color:#FAF9F6;font-size:10.5px;font-weight:600;
@@ -428,8 +506,9 @@ button{cursor:pointer;border:none;background:none}
   max-width:calc(280px * var(--ui-scale, 1));
   border:1px solid rgba(255,255,255,0.16);box-shadow:0 4px 12px rgba(0,0,0,0.22);
 }
-.hc-pin-num{width:16px;height:16px;border-radius:50%;background:var(--amber);color:#fff;font-family:var(--mono);font-size:9px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
-.hc-pin[data-sev="gotcha"] .hc-pin-num{background:var(--vermilion)}
+.hc-pin-num{width:16px;height:16px;border-radius:50%;background:var(--amber);color:#181816;font-family:var(--mono);font-size:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+button.hc-pin[data-sev="gotcha"] .hc-pin-num{background:#B23A22;color:#fff}
+button.hc-pin[data-sev="tip"] .hc-pin-num{background:#0A6F6F;color:#fff}
 .hc-pin-pop{
   position:absolute;z-index:55;width:240px;padding:9px 11px;border-radius:11px;
   background:#fff;border:1px solid var(--hairline-strong);box-shadow:var(--shadow-card);
@@ -448,6 +527,13 @@ button{cursor:pointer;border:none;background:none}
   font-family:var(--mono);font-size:10.5px;letter-spacing:0.08em;text-transform:uppercase;
   color:var(--muted);margin:0 0 10px;display:flex;align-items:center;justify-content:space-between;
 }
+.telemetry-line{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums;min-height:18px}
+.telemetry-details{margin-top:10px}
+.telemetry-details summary{cursor:pointer;font-family:var(--mono);font-size:10px;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);list-style:none;padding:2px 0}
+.telemetry-details summary::-webkit-details-marker{display:none}
+.telemetry-details summary::before{content:"▸ ";display:inline-block;transition:transform 140ms var(--ease-out)}
+.telemetry-details[open] summary::before{content:"▾ "}
+.telemetry-details[open] summary{margin-bottom:8px}
 .metrics-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .metric-box{padding:8px 10px;border-radius:10px;background:var(--paper);border:1px solid var(--hairline)}
 .metric-lbl{font-family:var(--mono);font-size:9.5px;color:var(--muted);text-transform:uppercase}
@@ -471,7 +557,7 @@ button{cursor:pointer;border:none;background:none}
 /* Keyboard focus */
 :focus{outline:none}
 :focus-visible{outline:2px solid var(--cobalt);outline-offset:2px;border-radius:6px}
-.btn:focus-visible,.hc-btn:focus-visible,.hc-step-pill:focus-visible,.hc-pin:focus-visible,.swatch:focus-visible,.prompt-input:focus-visible,.hc-qobj-rig:focus-visible,.hc-insight-btn:focus-visible{outline:2px solid var(--cobalt);outline-offset:2px;border-radius:999px}
+.btn:focus-visible,.hc-btn:focus-visible,.hc-step-pill:focus-visible,button.hc-pin:focus-visible,.swatch:focus-visible,.prompt-input:focus-visible,.hc-qobj-rig:focus-visible,.hc-insight-btn:focus-visible{outline:2px solid var(--cobalt);outline-offset:2px;border-radius:999px}
 .hc-icon-btn:focus-visible{outline:2px solid var(--cobalt);outline-offset:1px;border-radius:5px}
 
 @media (prefers-reduced-motion: reduce){
@@ -481,13 +567,31 @@ button{cursor:pointer;border:none;background:none}
   .agent-row[data-status="running"] .agent-dot,
   .hc-svg-stage[data-sim="on"] .hc-spin,
   .hc-svg-stage[data-sim="on"] .hc-flow-line,
-  .hc-svg-stage[data-theme="thermal"] .hc-flow-line{animation:none !important}
-  .hc-card,.hc-card.is-in{transform:none}
-  .hc-card.is-morph{animation:none !important}
+  .hc-svg-stage[data-theme="thermal"] .hc-flow-line,
+  .hc-svg-stage .hc-needle,
+  .hc-svg-stage .hc-flow-arrow{animation:none !important;transition:none !important}
+  .hc-svg-stage .hc-flow-line{transition:none !important}
+  .hc-card,.hc-card.is-in,.hc-qobj,.hc-qobj.is-in{transform:none}
   #scanBeam.is-scanning{animation:none !important;opacity:0}
   .hc-qleader,.hc-qobj[data-state="streaming"] .hc-qobj-dot,.hc-qword,.hc-step-pill.is-new{animation:none !important}
-  .hc-qobj,.hc-qobj.is-in{transform:none}
+  /* reveal + streaming-part choreography resolves to the final frame instantly */
+  .hc-svg-stage.is-reveal svg > g > *,
+  .hc-svg-stage.is-reveal [data-step],
+  .hc-svg-stage.is-reveal .hc-curve-line{animation:none !important;stroke-dashoffset:0 !important;stroke-dasharray:none !important}
+  .hc-svg-stage.is-reveal .hc-area-fill{animation:none !important;opacity:1 !important}
+  .hc-svg-stage.is-reveal [data-step] line,
+  .hc-svg-stage .is-new-part,
+  .hc-svg-stage .is-new-part > *,
+  .hc-card.is-in[data-enter],.hc-qobj.is-in[data-enter]{animation:none !important;opacity:1 !important;stroke-dashoffset:0 !important;translate:none !important;scale:none !important}
+  .hc-svg-stage:not(.is-settled) .hc-flow-line,
+  .hc-svg-stage:not(.is-settled) .hc-spin{animation-play-state:running}
+  /* no hover tilt / lift / sheen */
+  .hc-card.is-pure-obj .hc-svg-stage svg,
+  .hc-card.is-pure-obj:hover .hc-svg-stage svg{transform:none !important;transition:none !important}
+  .hc-card.is-pure-obj .hc-caption{transform:none !important;transition:none !important}
+  .hc-sheen{display:none !important}
   .hc-card.is-pure-obj .hc-micro,.hc-qobj-foot{transition:none !important}
+  .hc-card.is-out,.hc-qobj.is-out{transition:none !important}
 }
 .note-box code{font-family:var(--mono);font-size:11px;background:var(--paper);padding:1px 5px;border-radius:5px;border:1px solid var(--hairline)}
 </style>
@@ -507,8 +611,7 @@ button{cursor:pointer;border:none;background:none}
         <span class="brand-sub">Screen-Reading &amp; Painting Fireworks Nexus Swarm</span>
       </span>
     </a>
-    <span class="chip"><span class="dot-live"></span><b id="topModel">model="auto"</b></span>
-    <span class="chip">Open Weights Only</span>
+    <span class="chip" title="Open-weights model, routed automatically"><span class="dot-live"></span><b id="topModel">auto</b></span>
     <span class="spacer"></span>
     <a class="nav-link" href="/">← Reader</a>
     <a class="nav-link" href="/gallery">Gallery →</a>
@@ -523,6 +626,8 @@ button{cursor:pointer;border:none;background:none}
     <button class="btn scene is-selected" data-scene="flash">Demo: FlashAttention Paper</button>
     <button class="btn scene" data-scene="race">Demo: VS Code Cache Race</button>
     <button class="btn scene" data-scene="heatpump">Demo: Heat Pump Spec</button>
+    <button class="btn scene" data-scene="integrals">Demo: Integrals Notes</button>
+    <button class="btn scene" data-scene="deadweight">Demo: Deadweight Loss</button>
   </div>
   <span class="tool-sep"></span>
   <div class="tool-group" style="flex:1 1 auto">
@@ -563,18 +668,22 @@ button{cursor:pointer;border:none;background:none}
   <aside class="rail">
     <section class="panel">
       <h3 class="panel-title">
-        <span>Swarm Telemetry</span>
+        <span>Swarm</span>
         <span id="swarmStatus" style="color:var(--cobalt)">READY</span>
       </h3>
-      <div class="metrics-grid">
-        <div class="metric-box" style="grid-column:1 / -1"><div class="metric-lbl">First Object (TTFPO)</div><div class="metric-val accent" id="mTtfpo">—</div></div>
-        <div class="metric-box"><div class="metric-lbl">Parallel Agents</div><div class="metric-val" id="mAgents">0</div></div>
-        <div class="metric-box"><div class="metric-lbl">Wall Time</div><div class="metric-val accent" id="mWall">—</div></div>
-        <div class="metric-box"><div class="metric-lbl">Swarm Speedup</div><div class="metric-val ok" id="mSpeedup">—</div></div>
-        <div class="metric-box"><div class="metric-lbl">SVG Compile</div><div class="metric-val ok" id="mSvg">—</div></div>
-        <div class="metric-box"><div class="metric-lbl">Aggregate tok/s</div><div class="metric-val" id="mTps">—</div></div>
-        <div class="metric-box"><div class="metric-lbl">Total Tokens</div><div class="metric-val" id="mTokens">—</div></div>
-      </div>
+      <div class="telemetry-line" id="telemetryLine" aria-live="polite">Ready when you are.</div>
+      <details class="telemetry-details">
+        <summary>Run details</summary>
+        <div class="metrics-grid">
+          <div class="metric-box" style="grid-column:1 / -1"><div class="metric-lbl">First Object (TTFPO)</div><div class="metric-val accent" id="mTtfpo">—</div></div>
+          <div class="metric-box"><div class="metric-lbl">Parallel Agents</div><div class="metric-val" id="mAgents">0</div></div>
+          <div class="metric-box"><div class="metric-lbl">Wall Time</div><div class="metric-val accent" id="mWall">—</div></div>
+          <div class="metric-box"><div class="metric-lbl">Swarm Speedup</div><div class="metric-val ok" id="mSpeedup">—</div></div>
+          <div class="metric-box"><div class="metric-lbl">SVG Compile</div><div class="metric-val ok" id="mSvg">—</div></div>
+          <div class="metric-box"><div class="metric-lbl">Aggregate tok/s</div><div class="metric-val" id="mTps">—</div></div>
+          <div class="metric-box"><div class="metric-lbl">Total Tokens</div><div class="metric-val" id="mTokens">—</div></div>
+        </div>
+      </details>
     </section>
 
     <section class="panel">
@@ -583,7 +692,7 @@ button{cursor:pointer;border:none;background:none}
         <span style="font-size:10px">SSE</span>
       </h3>
       <div class="agent-list" id="agentList">
-        <div class="note-box">Click <b>⚡ Swarm Screen</b>, <b>▶ Autopilot Tour</b>, <b>◯ Circle</b>, or <b>✎ Paint Ink</b> to fire a live parallel Fireworks Nexus <code>model="auto"</code> swarm directly onto the canvas.</div>
+        <div class="note-box">Click <b>⚡ Swarm Screen</b>, <b>▶ Autopilot Tour</b>, <b>◯ Circle</b>, or <b>✎ Paint Ink</b> to fire a live parallel Fireworks Nexus open-weights swarm directly onto the canvas.</div>
       </div>
     </section>
 
@@ -636,6 +745,7 @@ button{cursor:pointer;border:none;background:none}
     pendingEnrichments: new Map(), // cardId -> card_enrichment event received before its diagram_card
     qobjs: new Map(), // object_id -> live Quick-Explain Object record
     pendingRigSteps: new Map(), // rig key -> rig_step events received before rig_frame
+    blockedCards: new Set(), // card/rig ids whose payload was capture meta-commentary — never mount or stream into them
     requestT0: null,
     ttfpoMs: null,
     agents: new Map(),
@@ -645,10 +755,213 @@ button{cursor:pointer;border:none;background:none}
     brush: { color: '#D97706', alpha: 0.45, width: 14 },
     lastContext: '',
     autopilotActive: false,
+    inkAnimated: new Set(), // annotation keys whose draw-in has already played
+    focused: null, // card/qobj record currently attended (focus dimming)
   };
+  const FINE_POINTER = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
 
   function esc(s) {
     return String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  /* ---------------- Meta-Artifact Guard (defense-in-depth) ----------------
+     Client-side backstop: even if a model slips capture/overlay commentary past
+     the server validators ("Cropped text fragment", "dark-background prose is
+     cut off", "Model comparison", "Tradeoff callout", …), it never reaches the
+     screen as a concept. Word-boundary matching keeps real concept names —
+     "Scaled Dot-Product Attention", "Encoder stack", "Heat pump", "Eddy currents
+     in pan", "KV cache", "Self-attention", "Softmax weights" — unflagged. */
+  const META_ARTIFACT_RE = /\b(?:excerpt|cropped?|fragments?|screenshots?|partial words?|cut(?:\s|-)?off|dark[-\s]background|readability|overlay|annotations?|prose|mentions?|visible content|ocr|correct model|correct mental model|common pitfalls?|pitfalls?\s*(?:&|and)\s*trade-?offs?|trade-?offs?\s+to\s+keep\s+in\s+view|evidence\s+in\s+the\s+(?:excerpt|screenshot|cropped?|fragments?)|layered diagram|models?\s+comparisons?|trade-?off\s+callouts?)\b/i;
+
+  function isMetaArtifact(text) {
+    if (text == null) return false;
+    const s = String(text);
+    if (!s.trim()) return false;
+    return META_ARTIFACT_RE.test(s);
+  }
+
+  // A diagram/rig payload is capture commentary if its term is meta, or if at
+  // least two of its item labels are (e.g. a companion card labeled
+  // "Pitfalls & Tradeoffs" / "Correct mental model").
+  function cardLooksMeta(card) {
+    if (!card || typeof card !== 'object') return false;
+    if (isMetaArtifact(card.term ?? card.title ?? card.label)) return true;
+    const labels = (Array.isArray(card.items) ? card.items : [])
+      .map((it) => it && (it.label ?? it.title ?? it.name))
+      .filter((v) => v != null && String(v).trim());
+    return labels.filter((v) => isMetaArtifact(v)).length >= 2;
+  }
+
+  function idsOf(d) {
+    return [d && d.card_id, d && d.object_id, d && d.qobj_id, d && d.rig_id, d && d.id]
+      .filter((v) => v != null && v !== '').map(String);
+  }
+
+  function isBlockedCard(d) {
+    const key = d ? rigKeyOf(d) : null;
+    if (key && state.blockedCards.has(String(key))) return true;
+    return idsOf(d).some((v) => state.blockedCards.has(v));
+  }
+
+  function blockCardIds(d) {
+    idsOf(d).forEach((v) => state.blockedCards.add(v));
+    const key = d ? rigKeyOf(d) : null;
+    if (key) state.blockedCards.add(String(key));
+  }
+
+  /* ---------------- Motion & Focus Choreography Helpers ---------------- */
+  // INK -> FRAME -> PARTS -> PINS -> BREATHE. Scoped to .is-reveal, which is
+  // removed once settled, so a missed timer can never leave a diagram hidden.
+  function revealStage(stageEl) {
+    if (!stageEl) return;
+    if (stageEl._revealT) { clearTimeout(stageEl._revealT); stageEl._revealT = null; }
+    stageEl.classList.remove('is-reveal', 'is-settled');
+    if (REDUCED_MOTION) { stageEl.classList.add('is-settled'); return; }
+    const root = stageEl.querySelector('svg > g');
+    if (!root) { stageEl.classList.add('is-settled'); return; }
+    let i = 0, pinI = 0;
+    for (const el of root.children) {
+      const isPin = el.matches && el.matches('[data-step]');
+      if (el.style && el.style.setProperty) el.style.setProperty('--i', String(Math.min(isPin ? pinI : i, 12)));
+      if (isPin) {
+        pinI += 1;
+        if (el.querySelectorAll) el.querySelectorAll('line, path').forEach((n) => n.setAttribute('pathLength', '1'));
+      }
+      i += 1;
+    }
+    void stageEl.offsetWidth; // restart
+    stageEl.classList.add('is-reveal');
+    const settleAt = Math.max(
+      640,
+      160 + Math.min(i, 12) * 28 + 520 + 40,
+      360 + Math.min(pinI, 12) * 40 + 340 + 40
+    );
+    stageEl._revealT = setTimeout(() => {
+      stageEl._revealT = null;
+      stageEl.classList.remove('is-reveal');
+      stageEl.classList.add('is-settled');
+    }, settleAt);
+  }
+
+  // Dim siblings + their leader ink while one object is attended.
+  function setFocus(rec) {
+    const next = rec || null;
+    if (state.focused === next) return;
+    state.focused = next;
+    const any = !!next;
+    cardsLayer.classList.toggle('has-focus', any);
+    inkSvg.classList.toggle('has-focus', any);
+    qobjSvg.classList.toggle('has-focus', any);
+    for (const r of state.cards.values()) r.el.classList.toggle('is-focus', any && r === next);
+    for (const q of state.qobjs.values()) q.el.classList.toggle('is-focus', any && q === next);
+    inkSvg.querySelectorAll('[data-cleader]').forEach((g) => {
+      g.classList.toggle('is-focus', any && next.el && g.getAttribute('data-cleader') === String(next.el.dataset.cardId));
+    });
+    qobjSvg.querySelectorAll('g[data-qid]').forEach((g) => {
+      g.classList.toggle('is-focus', any && next.id != null && g.getAttribute('data-qid') === String(next.id));
+    });
+  }
+  function wireFocus(rec) {
+    const el = rec.el;
+    el.addEventListener('pointerenter', () => {
+      if (!el.classList.contains('is-dragging')) setFocus(rec);
+    });
+    el.addEventListener('pointerleave', () => { if (state.focused === rec) setFocus(null); });
+    el.addEventListener('focusin', () => setFocus(rec));
+    el.addEventListener('focusout', (e) => {
+      if (!el.contains(e.relatedTarget) && state.focused === rec) setFocus(null);
+    });
+  }
+
+  // Entrance vector in stage pixels: start the frame toward the anchor.
+  function enterVector(el, anchor) {
+    let ex = 0, ey = 10;
+    if (anchor) {
+      const sr = stage.getBoundingClientRect();
+      const ax = (anchor.x + anchor.w / 2) * sr.width;
+      const ay = (anchor.y + anchor.h / 2) * sr.height;
+      const cx = el.offsetLeft + el.offsetWidth / 2;
+      const cy = el.offsetTop + el.offsetHeight / 2;
+      const dx = ax - cx, dy = ay - cy;
+      const d = Math.hypot(dx, dy);
+      if (d > 1) {
+        const k = Math.min(28, d) / d;
+        ex = dx * k; ey = dy * k;
+      }
+    }
+    el.style.setProperty('--ex', `${ex.toFixed(1)}px`);
+    el.style.setProperty('--ey', `${ey.toFixed(1)}px`);
+    el.dataset.enter = '';
+  }
+
+  function exitAndRemove(el, done) {
+    if (!el) { if (done) done(); return; }
+    if (!el.isConnected) { if (done) done(); return; }
+    if (REDUCED_MOTION || !el.animate) { el.remove(); if (done) done(); return; }
+    el.classList.remove('is-in');
+    el.classList.add('is-out');
+    el.style.pointerEvents = 'none';
+    setTimeout(() => { el.remove(); if (done) done(); }, 165);
+  }
+
+  // Pointer tilt + light-follow on pure-object stages (static shadow; no filter anim).
+  function wireTilt(card, stageEl) {
+    if (!card || !stageEl || !FINE_POINTER || REDUCED_MOTION) return;
+    let r = null, raf = 0, mx = 0, my = 0;
+    card.addEventListener('pointerenter', () => {
+      if (card.classList.contains('is-dragging')) return;
+      r = stageEl.getBoundingClientRect();
+      card.style.setProperty('--hover', '1');
+      card.classList.add('is-tilting');
+    });
+    card.addEventListener('pointermove', (e) => {
+      if (!r || raf || card.classList.contains('is-dragging')) return;
+      mx = e.clientX; my = e.clientY;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (!r) return;
+        const px = Math.max(-0.5, Math.min(0.5, (mx - r.left) / r.width - 0.5));
+        const py = Math.max(-0.5, Math.min(0.5, (my - r.top) / r.height - 0.5));
+        card.style.setProperty('--px', px.toFixed(3));
+        card.style.setProperty('--py', py.toFixed(3));
+      });
+    });
+    const reset = () => {
+      r = null;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      card.style.setProperty('--hover', '0');
+      card.style.setProperty('--px', '0');
+      card.style.setProperty('--py', '0');
+      card.classList.remove('is-tilting');
+    };
+    card.addEventListener('pointerleave', reset);
+    card.addEventListener('pointercancel', reset);
+  }
+
+  // Pick the higher-contrast text colour (white vs warm ink) for an accent fill.
+  function chipInk(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+    if (!m) return '#fff';
+    const n = parseInt(m[1], 16);
+    const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+    const onWhite = 1.05 / (L + 0.05);
+    const onInk = (L + 0.05) / 0.0556;
+    return onInk > onWhite ? '#111110' : '#fff';
+  }
+
+  function settleAfterDrag(el, vx, vy) {
+    if (REDUCED_MOTION || !el.animate) return;
+    const sx = Math.max(-36, Math.min(36, vx * 110));
+    const sy = Math.max(-36, Math.min(36, vy * 110));
+    if (Math.abs(sx) < 1 && Math.abs(sy) < 1) return;
+    try {
+      el._glideAnim = el.animate(
+        [{ transform: `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)` }, { transform: 'none' }],
+        { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+      );
+      el._glideAnim.addEventListener('finish', () => { el._glideAnim = null; });
+    } catch (_e) {}
   }
 
   /* ---------------- Real-DOM Anti-Collision Layout Solver (stage coordinates) ---------------- */
@@ -676,14 +989,16 @@ button{cursor:pointer;border:none;background:none}
     );
     if (!els.length) { renderInkSvg(); renderQobjSvg(); return; }
 
+    // offset* reflects layout position (not in-flight transforms), so measuring
+    // during the entrance animation is accurate and avoids forced reflow per item.
     const items = els.map((el) => {
-      const r = el.getBoundingClientRect();
+      if (el._glideAnim) { try { el._glideAnim.cancel(); } catch (_e) {} el._glideAnim = null; }
       return {
         el,
-        left: r.left - sr.left,
-        top: r.top - sr.top,
-        width: r.width,
-        height: r.height,
+        left: el.offsetLeft,
+        top: el.offsetTop,
+        width: el.offsetWidth,
+        height: el.offsetHeight,
       };
     }).filter((it) => it.width > 1 && it.height > 1);
 
@@ -725,13 +1040,21 @@ button{cursor:pointer;border:none;background:none}
       items.sort((x, y) => x.top - y.top || x.left - y.left);
     }
 
+    // FLIP glide: commit final %, animate the visual delta back to zero.
     for (const it of items) {
-      const r = it.el.getBoundingClientRect();
-      const curLeft = r.left - sr.left;
-      const curTop = r.top - sr.top;
-      if (Math.abs(curLeft - it.left) > 0.5 || Math.abs(curTop - it.top) > 0.5) {
-        it.el.style.left = `${(it.left / sr.width) * 100}%`;
-        it.el.style.top = `${(it.top / sr.height) * 100}%`;
+      const dx = it.left - it.el.offsetLeft;
+      const dy = it.top - it.el.offsetTop;
+      if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) continue;
+      it.el.style.left = `${(it.left / sr.width) * 100}%`;
+      it.el.style.top = `${(it.top / sr.height) * 100}%`;
+      if (!REDUCED_MOTION && !it.el.classList.contains('is-dragging') && !it.el.classList.contains('is-out') && it.el.animate) {
+        try {
+          it.el._glideAnim = it.el.animate(
+            [{ transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)` }, { transform: 'none' }],
+            { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+          );
+          it.el._glideAnim.addEventListener('finish', () => { it.el._glideAnim = null; });
+        } catch (_e) {}
       }
     }
     renderInkSvg();
@@ -970,6 +1293,112 @@ button{cursor:pointer;border:none;background:none}
       bgCtx.strokeStyle = 'rgba(248,113,113,0.45)';
       bgCtx.lineWidth = 1.5;
       bgCtx.strokeRect(228, 420, 620, 130);
+    } else if (name === 'integrals') {
+      // Calculus lecture notes: definite integrals / area under a curve
+      bgCtx.fillStyle = '#F7F6F2';
+      bgCtx.fillRect(0, 0, W, H);
+      bgCtx.fillStyle = '#FFFFFF';
+      bgCtx.fillRect(250, 30, 640, 740);
+      bgCtx.strokeStyle = '#E5E2DA';
+      bgCtx.lineWidth = 1.5;
+      bgCtx.strokeRect(250, 30, 640, 740);
+
+      bgCtx.fillStyle = '#6B7280';
+      bgCtx.font = '600 12px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('MATH 101 · LECTURE NOTES  ·  THE DEFINITE INTEGRAL', 284, 64);
+      bgCtx.fillStyle = '#181816';
+      bgCtx.font = '700 26px Georgia, serif';
+      bgCtx.fillText('Integrals: Signed Area Under a Curve', 284, 106);
+
+      bgCtx.fillStyle = '#4A473F';
+      bgCtx.font = '15px Georgia, serif';
+      [
+        'A definite integral gives the signed area between a curve y = f(x) and the',
+        'x-axis, from a lower limit a to an upper limit b. Area below the axis counts',
+        'negative. The integral from a to b of f(x) dx is written with limits a and b.',
+        '',
+        'The Fundamental Theorem of Calculus connects area to antiderivatives:',
+        'the integral from a to b of f(x) dx equals F(b) − F(a), where F is any',
+        'antiderivative of f, so F\'(x) = f(x). No summing of strips is needed.',
+        '',
+        'Example: f(x) = x² from 0 to 3. The antiderivative is F(x) = x³/3, so',
+        'the area is F(3) − F(0) = 27/3 − 0 = 9.',
+      ].forEach((l, i) => bgCtx.fillText(l, 284, 156 + i * 28));
+
+      bgCtx.fillStyle = '#FDF1EE';
+      bgCtx.fillRect(284, 470, 572, 104);
+      bgCtx.strokeStyle = '#F3C4B9';
+      bgCtx.strokeRect(284, 470, 572, 104);
+      bgCtx.fillStyle = '#9A2D18';
+      bgCtx.font = '700 17px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('∫₀³ x² dx = F(3) − F(0) = 27/3 − 0 = 9', 304, 514);
+      bgCtx.fillStyle = '#57534E';
+      bgCtx.font = '13px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('Shaded area under f(x) = x² between a = 0 and b = 3', 304, 546);
+
+      bgCtx.fillStyle = '#F4F0FC';
+      bgCtx.fillRect(284, 596, 572, 92);
+      bgCtx.strokeStyle = '#D4C3F2';
+      bgCtx.strokeRect(284, 596, 572, 92);
+      bgCtx.fillStyle = '#4E2B96';
+      bgCtx.font = '700 15px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('Steps: read the curve → shade the area → find F → evaluate F(b) − F(a)', 304, 636);
+      bgCtx.fillStyle = '#57534E';
+      bgCtx.font = '13px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('Antiderivative of x^n is x^(n+1)/(n+1) for n ≠ −1', 304, 664);
+    } else if (name === 'deadweight') {
+      // Economics notes: price ceiling and deadweight loss triangle
+      bgCtx.fillStyle = '#F7F6F2';
+      bgCtx.fillRect(0, 0, W, H);
+      bgCtx.fillStyle = '#FFFFFF';
+      bgCtx.fillRect(250, 30, 640, 740);
+      bgCtx.strokeStyle = '#E5E2DA';
+      bgCtx.lineWidth = 1.5;
+      bgCtx.strokeRect(250, 30, 640, 740);
+
+      bgCtx.fillStyle = '#6B7280';
+      bgCtx.font = '600 12px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('ECON 201 · MICRO NOTES  ·  SURPLUS & PRICE CONTROLS', 284, 64);
+      bgCtx.fillStyle = '#181816';
+      bgCtx.font = '700 26px Georgia, serif';
+      bgCtx.fillText('Deadweight Loss from a Price Ceiling', 284, 106);
+
+      bgCtx.fillStyle = '#4A473F';
+      bgCtx.font = '15px Georgia, serif';
+      [
+        'In a free market the demand curve slopes down and the supply curve slopes up.',
+        'They cross at equilibrium price P* and quantity Q*, where marginal benefit',
+        'equals marginal cost and total surplus (consumer + producer surplus) peaks.',
+        '',
+        'A price ceiling set below equilibrium makes quantity supplied fall to Q_c',
+        'while quantity demanded rises, opening a shortage. Trades between Q_c and Q*',
+        'that would have benefited both buyer and seller no longer happen.',
+        '',
+        'The lost surplus is the deadweight loss triangle between the demand and',
+        'supply curves, from the controlled quantity Q_c to equilibrium Q*.',
+      ].forEach((l, i) => bgCtx.fillText(l, 284, 156 + i * 28));
+
+      bgCtx.fillStyle = '#FDF5E9';
+      bgCtx.fillRect(284, 470, 572, 104);
+      bgCtx.strokeStyle = '#F0D2A2';
+      bgCtx.strokeRect(284, 470, 572, 104);
+      bgCtx.fillStyle = '#854D09';
+      bgCtx.font = '700 17px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('DWL = ½ · (Q* − Q_c) · (P_d − P_s)', 304, 514);
+      bgCtx.fillStyle = '#57534E';
+      bgCtx.font = '13px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('Shaded triangle between supply and demand, Q_c to Q*', 304, 546);
+
+      bgCtx.fillStyle = '#EDF7F2';
+      bgCtx.fillRect(284, 596, 572, 92);
+      bgCtx.strokeStyle = '#B3DFCA';
+      bgCtx.strokeRect(284, 596, 572, 92);
+      bgCtx.fillStyle = '#104E34';
+      bgCtx.font = '700 15px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('Steps: curves cross at Q* → ceiling binds at Q_c → shade DWL triangle', 304, 636);
+      bgCtx.fillStyle = '#57534E';
+      bgCtx.font = '13px ui-monospace, Menlo, monospace';
+      bgCtx.fillText('Surplus kept at Q_c is smaller than total surplus at equilibrium', 304, 664);
     } else {
       // Reversible Heat Pump Engineering Spec
       bgCtx.fillStyle = '#FAF8F3';
@@ -1144,57 +1573,101 @@ button{cursor:pointer;border:none;background:none}
   }
 
   /* ---------------- Ink SVG & Paint Canvas ---------------- */
+  function cardLeaderGeom(rec) {
+    const a = rec.anchorRect;
+    if (!a || !rec.el.isConnected) return null;
+    const W = 1280, H = 800;
+    const sr = stage.getBoundingClientRect();
+    if (!sr.width || !sr.height) return null;
+    const cr = rec.el.getBoundingClientRect();
+    const sxNorm = (cr.left - sr.left) / sr.width;
+    const syNorm = (cr.top - sr.top + 28) / sr.height;
+    const cwNorm = cr.width / sr.width;
+    const ax = (a.x + a.w * 0.5) * W;
+    const ay = (a.y + a.h * 0.5) * H;
+    const cardOnRight = (sxNorm + cwNorm * 0.5) * W >= ax;
+    const sx = (cardOnRight ? sxNorm : sxNorm + cwNorm) * W;
+    const sy = syNorm * H;
+    const tx = cardOnRight ? (a.x + a.w) * W : a.x * W;
+    const dx = Math.max(40, Math.abs(sx - tx) * 0.45);
+    const c1x = cardOnRight ? sx - dx : sx + dx;
+    const c2x = cardOnRight ? tx + dx : tx - dx;
+    return { sx, sy, tx, ty: ay, d: `M ${sx} ${sy} C ${c1x} ${sy}, ${c2x} ${ay}, ${tx} ${ay}` };
+  }
+
+  function updateCardLeader(rec) {
+    if (!rec || !rec.el || !rec.el.isConnected) return;
+    const g = cardLeaderGeom(rec);
+    if (!g) return;
+    const cid = String(rec.el.dataset.cardId || '');
+    let group = null;
+    for (const node of inkSvg.querySelectorAll('[data-cleader]')) {
+      if (node.getAttribute('data-cleader') === cid) { group = node; break; }
+    }
+    if (!group) return;
+    const p = group.querySelector('[data-cleader-path]');
+    if (p) p.setAttribute('d', g.d);
+    const t = group.querySelector('[data-cleader-t]');
+    if (t) { t.setAttribute('cx', g.tx); t.setAttribute('cy', g.ty); }
+  }
+
   function renderInkSvg() {
     const W = 1280, H = 800;
     let out = '';
-    for (const a of state.annotations) {
+    // Draw-in plays once per annotation; later rebuilds render static (no flicker).
+    const inkCls = (key, cls) => {
+      if (state.inkAnimated.has(key)) return '';
+      state.inkAnimated.add(key);
+      return cls;
+    };
+    state.annotations.forEach((a, ai) => {
       const col = COLOR_MAP[a.color] || COLOR_MAP.amber;
       const x = a.x * W, y = a.y * H, w = Math.max(24, a.w * W), h = Math.max(18, a.h * H);
+      const key = a.id != null ? `ann:${a.id}` : `ann:${ai}:${a.style}:${a.x}:${a.y}:${a.w}:${a.h}`;
+      const drawCls = inkCls(key + ':d', ' class="hc-ink-draw"');
+      const fadeCls = inkCls(key + ':f', ' class="hc-ink-fade"');
       if (a.style === 'underline') {
         const uy = y + h + 3;
-        out += `<path class="hc-ink-draw" d="M ${x} ${uy} Q ${x + w * 0.5} ${uy + 5} ${x + w} ${uy}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round"/>`;
+        out += `<path${drawCls} d="M ${x} ${uy} Q ${x + w * 0.5} ${uy + 5} ${x + w} ${uy}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round"/>`;
       } else if (a.style === 'halo') {
-        out += `<rect class="hc-ink-draw" x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="10" fill="${col}" fill-opacity="0.10" stroke="${col}" stroke-width="2.4" stroke-dasharray="7 5"/>`;
+        out += `<rect${drawCls} x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="10" fill="${col}" fill-opacity="0.10" stroke="${col}" stroke-width="2.4" stroke-dasharray="7 5"/>`;
       } else {
         const arm = Math.min(16, w * 0.25, h * 0.35);
         const d = `M ${x} ${y + arm} V ${y} H ${x + arm} M ${x + w - arm} ${y} H ${x + w} V ${y + arm} M ${x} ${y + h - arm} V ${y + h} H ${x + arm} M ${x + w - arm} ${y + h} H ${x + w} V ${y + h - arm}`;
-        out += `<rect class="hc-ink-fade" x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${col}" fill-opacity="0.08"/>`;
-        out += `<path class="hc-ink-draw" d="${d}" fill="none" stroke="${col}" stroke-width="2.4"/>`;
+        out += `<rect${fadeCls} x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${col}" fill-opacity="0.08"/>`;
+        out += `<path${drawCls} d="${d}" fill="none" stroke="${col}" stroke-width="2.4"/>`;
       }
       if (a.tag) {
         const tx = Math.max(8, Math.min(W - 190, x));
         const ty = Math.max(22, y - 6);
         const tw = Math.min(188, a.tag.length * 7 + 16);
-        out += `<g class="hc-ink-fade"><rect x="${tx}" y="${ty - 16}" width="${tw}" height="20" rx="10" fill="${col}"/><text x="${tx + 8}" y="${ty - 2}" fill="#fff" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700">${esc(a.tag)}</text></g>`;
+        out += `<g${inkCls(key + ':t', ' class="hc-ink-fade"')}><rect x="${tx}" y="${ty - 16}" width="${tw}" height="20" rx="10" fill="${col}"/><text x="${tx + 8}" y="${ty - 2}" fill="#fff" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700">${esc(a.tag)}</text></g>`;
       }
-    }
-    for (const p of state.regionPins) {
+    });
+    state.regionPins.forEach((p, pi) => {
+      if (isMetaArtifact(p.label) || isMetaArtifact(p.note)) return; // belt-and-braces re-check
       const col = COLOR_MAP[p.color] || COLOR_MAP.amber;
       const px = p.x * W, py = p.y * H;
       const tw = Math.min(160, p.label.length * 6.8 + 16);
-      out += `<g class="hc-ink-fade"><circle cx="${px}" cy="${py}" r="5" fill="${col}"/><rect x="${px + 10}" y="${py - 11}" width="${tw}" height="21" rx="10" fill="rgba(24,24,22,0.9)"/><text x="${px + 18}" y="${py + 3}" fill="#fff" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="600">${esc(p.label)}</text></g>`;
-    }
-    const sr = stage.getBoundingClientRect();
+      out += `<g${inkCls(`pin:${pi}:${p.label}:${p.x}:${p.y}`, ' class="hc-ink-fade"')}><circle cx="${px}" cy="${py}" r="5" fill="${col}"/><rect x="${px + 10}" y="${py - 11}" width="${tw}" height="21" rx="10" fill="rgba(24,24,22,0.9)"/><text x="${px + 18}" y="${py + 3}" fill="#fff" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="600">${esc(p.label)}</text></g>`;
+    });
     for (const rec of state.cards.values()) {
-      const a = rec.anchorRect;
-      if (!a || !rec.el.isConnected) continue;
-      const cr = rec.el.getBoundingClientRect();
-      const sxNorm = (cr.left - sr.left) / sr.width;
-      const syNorm = (cr.top - sr.top + 28) / sr.height;
-      const cwNorm = cr.width / sr.width;
-      const ax = (a.x + a.w * 0.5) * W;
-      const ay = (a.y + a.h * 0.5) * H;
-      const cardOnRight = (sxNorm + cwNorm * 0.5) * W >= ax;
-      const sx = (cardOnRight ? sxNorm : sxNorm + cwNorm) * W;
-      const sy = syNorm * H;
-      const tx = cardOnRight ? (a.x + a.w) * W : a.x * W;
-      const dx = Math.max(40, Math.abs(sx - tx) * 0.45);
-      const c1x = cardOnRight ? sx - dx : sx + dx;
-      const c2x = cardOnRight ? tx + dx : tx - dx;
-      out += `<path d="M ${sx} ${sy} C ${c1x} ${sy}, ${c2x} ${ay}, ${tx} ${ay}" fill="none" stroke="#2E63F1" stroke-width="2" stroke-opacity="0.75" stroke-dasharray="5 4"/>`;
-      out += `<circle cx="${tx}" cy="${ay}" r="5" fill="#fff" stroke="#2E63F1" stroke-width="2"/>`;
+      const g = cardLeaderGeom(rec);
+      if (!g) continue;
+      const cid = String(rec.el.dataset.cardId || '');
+      const fresh = !state.inkAnimated.has('cleader:' + cid);
+      if (fresh) state.inkAnimated.add('cleader:' + cid);
+      const cls = [state.focused === rec ? 'is-focus' : '', fresh ? 'hc-ink-fade' : ''].filter(Boolean).join(' ');
+      out += `<g data-cleader="${esc(cid)}"${cls ? ` class="${cls}"` : ''}>`;
+      out += `<path data-cleader-path d="${g.d}" fill="none" stroke="#2E63F1" stroke-width="2" stroke-opacity="0.75" stroke-dasharray="5 4"/>`;
+      out += `<circle data-cleader-t cx="${g.tx}" cy="${g.ty}" r="5" fill="#fff" stroke="#2E63F1" stroke-width="2"/>`;
+      out += `</g>`;
     }
     inkSvg.innerHTML = out;
+    inkSvg.classList.toggle('has-focus', !!state.focused);
+    inkSvg.querySelectorAll('.hc-ink-draw, .hc-ink-fade').forEach((n) => {
+      n.addEventListener('animationend', () => n.classList.remove('hc-ink-draw', 'hc-ink-fade'), { once: true });
+    });
   }
 
   function redrawPaint() {
@@ -1296,6 +1769,8 @@ button{cursor:pointer;border:none;background:none}
     state.requestT0 = performance.now();
     state.ttfpoMs = null;
     document.getElementById('swarmStatus').textContent = label || 'SWARMING…';
+    const line = document.getElementById('telemetryLine');
+    if (line) line.textContent = label ? label.replace(/…$/, '') + '…' : 'Swarming…';
     document.getElementById('mTtfpo').textContent = '…';
     document.getElementById('mTtfpo').removeAttribute('title');
     document.getElementById('mAgents').textContent = '0';
@@ -1322,11 +1797,17 @@ button{cursor:pointer;border:none;background:none}
       : (ev.status === 'error' ? 'err' : 'running…');
     const okCount = Array.from(state.agents.values()).filter((r) => r.dataset.status === 'ok').length;
     document.getElementById('mAgents').textContent = `${okCount}/${state.agents.size}`;
+    const line = document.getElementById('telemetryLine');
+    if (line) line.textContent = `${okCount}/${state.agents.size} agents working…`;
   }
 
   function finishTelemetry(s) {
     document.getElementById('swarmStatus').textContent = 'COMPLETE';
     if (s && typeof s.ttfpo_ms === 'number') setTtfpo(s.ttfpo_ms);
+    const line = document.getElementById('telemetryLine');
+    if (line && s) {
+      line.textContent = `${s.total_agents} agents · ${(s.wall_ms / 1000).toFixed(2)}s · ${s.parallel_speedup}× speedup`;
+    }
     document.getElementById('mAgents').textContent = String(s.total_agents);
     document.getElementById('mWall').textContent = `${(s.wall_ms / 1000).toFixed(2)}s`;
     document.getElementById('mSpeedup').textContent = `${s.parallel_speedup}×`;
@@ -1398,6 +1879,10 @@ button{cursor:pointer;border:none;background:none}
   /* ---------------- Cards & Pins ---------------- */
   function addCard(card) {
     if (!card || card.card_id == null) card = Object.assign({}, card, { card_id: `card-${Date.now()}` });
+    if (isBlockedCard(card)) return; // belongs to a blocked meta card — drop silently
+    // Capture meta-commentary cards (e.g. "Transformer paper excerpt (cropped):
+    // Pitfalls & Tradeoffs") are dropped silently; clean cards still mount.
+    if (cardLooksMeta(card)) { blockCardIds(card); return; }
     const existing = state.cards.get(card.card_id);
     let carriedPos = null;
     let carriedDragged = false;
@@ -1414,7 +1899,7 @@ button{cursor:pointer;border:none;background:none}
 
     const slot = card.slot || { x: 0.72, y: 0.08 };
     const el = document.createElement('section');
-    el.className = 'hc-card is-pure-obj' + (card.morph ? ' is-morph' : '');
+    el.className = 'hc-card is-pure-obj';
     el.dataset.cardId = card.card_id;
     el.dataset.theme = card.theme || 'general';
     if (carriedDragged) el.dataset.userDragged = 'true';
@@ -1434,9 +1919,8 @@ button{cursor:pointer;border:none;background:none}
         <div class="hc-caption-top">
           <span class="hc-dot"></span>
           <span class="hc-title" title="${esc(card.term)}">${esc(card.term)}</span>
-          <span class="hc-us">${card.svg_us ? `${esc(card.svg_us)} µs` : ''}</span>
         </div>
-        <div class="hc-detail">${esc(card.subtitle || '')}</div>
+        <div class="hc-detail">${esc(card.why_here || card.subtitle || '')}</div>
       </div>
       <div class="hc-micro">
         <div class="hc-modes"></div>
@@ -1447,10 +1931,16 @@ button{cursor:pointer;border:none;background:none}
     `;
     const stageEl = el.querySelector('.hc-svg-stage');
     if (safeSvg) stageEl.appendChild(safeSvg);
+    const sheen = document.createElement('div');
+    sheen.className = 'hc-sheen';
+    sheen.setAttribute('aria-hidden', 'true');
+    stageEl.appendChild(sheen);
+    if (safeSvg) revealStage(stageEl);
+    else stageEl.classList.add('is-settled');
     const stepsWrap = el.querySelector('.hc-steps');
     const modesWrap = el.querySelector('.hc-modes');
     const detail = el.querySelector('.hc-detail');
-    detail.title = card.subtitle || '';
+    detail.title = card.why_here || card.subtitle || '';
     const controls = el.querySelector('.hc-controls');
     const items = Array.isArray(card.items) ? card.items.map((it) => ({
       label: String((it && (it.label ?? it.title ?? it.name)) || 'Step'),
@@ -1463,15 +1953,17 @@ button{cursor:pointer;border:none;background:none}
       detail.innerHTML = html;
       detail.title = plain != null ? plain : detail.textContent || '';
     }
-    function setStep(idx) {
+    function setStep(idx, opts) {
+      const fromStream = !!(opts && opts.fromStream);
       activeStep = idx;
-      stageEl.classList.toggle('is-inspecting', idx >= 0);
+      // Streaming updates caption/progress but never enters inspect mode (no 0.34 dimming mid-build).
+      stageEl.classList.toggle('is-inspecting', idx >= 0 && !fromStream);
       stageEl.querySelectorAll('[data-step]').forEach((n) => n.classList.toggle('is-active', Number(n.getAttribute('data-step')) === idx));
       stepsWrap.querySelectorAll('.hc-step-pill').forEach((b, i) => b.setAttribute('aria-pressed', i === idx ? 'true' : 'false'));
       if (idx >= 0 && items[idx]) {
         setDetailHTML(`<strong>${esc(items[idx].label)}:</strong> ${esc(items[idx].body)}`, `${items[idx].label}: ${items[idx].body}`);
       } else {
-        const sub = card.subtitle || '';
+        const sub = card.why_here || card.subtitle || '';
         detail.textContent = sub;
         detail.title = sub;
       }
@@ -1485,16 +1977,35 @@ button{cursor:pointer;border:none;background:none}
       b.title = `${idx + 1}. ${items[idx].label}`;
       b.setAttribute('aria-label', `${idx + 1}. ${items[idx].label}`);
       b.addEventListener('click', () => setStep(activeStep === idx ? -1 : idx));
+      if (isNew) b.addEventListener('animationend', () => b.classList.remove('is-new'), { once: true });
       stepsWrap.appendChild(b);
       return b;
     }
+    function pulsePill(pill) {
+      if (!pill) return;
+      pill.classList.remove('is-new');
+      void pill.offsetWidth;
+      pill.classList.add('is-new');
+    }
     items.forEach((_it, idx) => makePill(idx, false));
 
-    function setSvg(svgString) {
+    function setSvg(svgString, opts) {
       const safe = sanitizeSvg(svgString);
       if (!safe) return false;
+      if (stageEl._revealT) { clearTimeout(stageEl._revealT); stageEl._revealT = null; }
+      stageEl.classList.remove('is-reveal');
       stageEl.innerHTML = '';
       stageEl.appendChild(safe);
+      const sh = document.createElement('div');
+      sh.className = 'hc-sheen';
+      sh.setAttribute('aria-hidden', 'true');
+      stageEl.appendChild(sh);
+      if (opts && opts.quiet) {
+        // Streaming step: existing structure stays calm; only the new part animates.
+        stageEl.classList.add('is-settled');
+      } else {
+        revealStage(stageEl);
+      }
       return true;
     }
 
@@ -1514,6 +2025,7 @@ button{cursor:pointer;border:none;background:none}
           pill.textContent = `${idx + 1}`;
           pill.title = `${idx + 1}. ${items[idx].label}`;
           pill.setAttribute('aria-label', `${idx + 1}. ${items[idx].label}`);
+          pulsePill(pill);
         }
       } else {
         idx = items.length;
@@ -1521,9 +2033,20 @@ button{cursor:pointer;border:none;background:none}
         if (step.index != null) stepIndexMap.set(step.index, idx);
         makePill(idx, true);
       }
-      if (step.svg) setSvg(step.svg);
-      setStep(idx);
-      renderInkSvg();
+      if (step.svg) {
+        const wasFirst = !stageEl.querySelector('svg');
+        setSvg(step.svg, { quiet: !wasFirst });
+        if (!wasFirst && !REDUCED_MOTION) {
+          // Only the freshly arrived step animates in; the rest of the rig stays still.
+          const freshIdx = step.index != null ? step.index : idx;
+          const fresh = stageEl.querySelector(`[data-step="${freshIdx}"]`);
+          if (fresh) {
+            fresh.classList.add('is-new-part');
+            fresh.addEventListener('animationend', () => fresh.classList.remove('is-new-part'), { once: true });
+          }
+        }
+      }
+      setStep(idx, { fromStream: true });
       scheduleLayoutResolve();
     }
 
@@ -1583,30 +2106,50 @@ button{cursor:pointer;border:none;background:none}
     closeBtn.textContent = '×';
     closeBtn.title = 'Close';
     closeBtn.setAttribute('aria-label', 'Close object');
-    closeBtn.addEventListener('click', () => { el.remove(); state.cards.delete(card.card_id); renderInkSvg(); });
+    closeBtn.addEventListener('click', () => {
+      if (state.focused === rec) setFocus(null);
+      state.cards.delete(card.card_id);
+      renderInkSvg();
+      exitAndRemove(el);
+    });
     controls.appendChild(closeBtn);
 
-    // Drag inside stage directly by grabbing the floating 3D SVG sculpture (or its caption pill)
+    // Drag inside stage directly by grabbing the floating 3D SVG sculpture (or its caption pill).
+    // Leader-only ink patch per move (no full ink rebuild) + velocity settle on release.
     function attachDrag(handle) {
       let drag = null;
+      let vx = 0, vy = 0, lastX = 0, lastY = 0, lastT = 0, w = 0, h = 0;
       handle.addEventListener('pointerdown', (e) => {
         if (e.target.closest('button, [data-step]')) return;
         handle.setPointerCapture(e.pointerId);
         const sr = stage.getBoundingClientRect();
         const cr = el.getBoundingClientRect();
         drag = { dx: e.clientX - cr.left, dy: e.clientY - cr.top, sr };
+        w = el.offsetWidth; h = el.offsetHeight;
+        vx = 0; vy = 0; lastX = e.clientX; lastY = e.clientY; lastT = performance.now();
+        if (el._glideAnim) { try { el._glideAnim.cancel(); } catch (_e) {} el._glideAnim = null; }
         el.dataset.userDragged = 'true';
         el.classList.add('is-dragging');
+        if (state.focused === rec) setFocus(null);
       });
       handle.addEventListener('pointermove', (e) => {
         if (!drag) return;
-        const lx = Math.max(4, Math.min(drag.sr.width - el.offsetWidth - 4, e.clientX - drag.sr.left - drag.dx));
-        const ly = Math.max(4, Math.min(drag.sr.height - el.offsetHeight - 4, e.clientY - drag.sr.top - drag.dy));
+        const now = performance.now();
+        const dt = Math.max(1, now - lastT);
+        vx = (e.clientX - lastX) / dt; vy = (e.clientY - lastY) / dt;
+        lastX = e.clientX; lastY = e.clientY; lastT = now;
+        const lx = Math.max(4, Math.min(drag.sr.width - w - 4, e.clientX - drag.sr.left - drag.dx));
+        const ly = Math.max(4, Math.min(drag.sr.height - h - 4, e.clientY - drag.sr.top - drag.dy));
         el.style.left = `${(lx / drag.sr.width) * 100}%`;
         el.style.top = `${(ly / drag.sr.height) * 100}%`;
-        renderInkSvg();
+        updateCardLeader(rec);
       });
-      const endDrag = () => { if (!drag) return; drag = null; el.classList.remove('is-dragging'); };
+      const endDrag = () => {
+        if (!drag) return;
+        drag = null;
+        el.classList.remove('is-dragging');
+        settleAfterDrag(el, vx, vy);
+      };
       handle.addEventListener('pointerup', endDrag);
       handle.addEventListener('pointercancel', endDrag);
       handle.addEventListener('lostpointercapture', endDrag);
@@ -1646,6 +2189,9 @@ button{cursor:pointer;border:none;background:none}
       applyEnrichment(Object.assign({ card_id: card.card_id }, card.enrichment));
     }
 
+    wireFocus(rec);
+    wireTilt(el, stageEl);
+    enterVector(el, normAnchor(card));
     requestAnimationFrame(() => { el.classList.add('is-in'); resolveLayoutCollisions(); });
   }
 
@@ -1768,6 +2314,11 @@ button{cursor:pointer;border:none;background:none}
     const metric = formatMetric(d.metric ?? d.metric_chip ?? d.chip ?? d.stat ?? d.badge ?? d.metric_value);
     const anchor = normAnchor(d);
     const explain = d.quick_explain ?? d.explain ?? d.text ?? d.body ?? d.summary ?? d.description;
+    const tag = String(d.tag || '').trim();
+    // Meta commentary about the capture (not a concept) never reaches the screen.
+    // Skipped rather than rewritten; any valid quick objects in the same stream
+    // still render.
+    if (isMetaArtifact(term) || isMetaArtifact(tag) || isMetaArtifact(explain)) return;
     let rec = state.qobjs.get(id);
     if (!rec) {
       // Late quick_object update for an object that already morphed into a rig card:
@@ -1777,11 +2328,13 @@ button{cursor:pointer;border:none;background:none}
         if (explain != null && String(explain).trim()) morphed.data.subtitle = String(explain);
         return;
       }
-      rec = createQobj(id, term, themeName, color, anchor, metric);
+      rec = createQobj(id, term, themeName, color, anchor, metric, tag);
       state.qobjs.set(id, rec);
       cardsLayer.appendChild(rec.el);
       const slot = d.slot || d.position || ((num(d.x) != null && num(d.y) != null && !anchor) ? { x: num(d.x), y: num(d.y) } : null);
       placeQobj(rec, slot, anchor);
+      wireFocus(rec);
+      enterVector(rec.el, anchor);
       requestAnimationFrame(() => {
         rec.el.classList.add('is-in');
         resolveLayoutCollisions();
@@ -1795,13 +2348,14 @@ button{cursor:pointer;border:none;background:none}
     renderQobjSvg();
   }
 
-  function createQobj(id, term, themeName, color, anchor, metric) {
+  function createQobj(id, term, themeName, color, anchor, metric, tag) {
     const el = document.createElement('section');
     el.className = 'hc-qobj';
     el.dataset.qid = id;
     el.dataset.state = 'streaming';
     el.dataset.theme = themeName;
     el.style.setProperty('--qc', color);
+    el.style.setProperty('--qc-ink', chipInk(color));
     el.innerHTML = `
       <header class="hc-qobj-head">
         <span class="hc-qobj-dot" aria-hidden="true"></span>
@@ -1810,7 +2364,7 @@ button{cursor:pointer;border:none;background:none}
       </header>
       <div class="hc-qobj-explain" aria-live="polite"></div>
       <footer class="hc-qobj-foot">
-        <span class="hc-qobj-tag">QUICK EXPLAIN</span>
+        <span class="hc-qobj-tag"></span>
         <button class="hc-qobj-rig" type="button">⚡ 3D Rig</button>
         <button class="hc-icon-btn hc-qobj-x" type="button" aria-label="Dismiss quick explain">×</button>
       </footer>`;
@@ -1819,37 +2373,53 @@ button{cursor:pointer;border:none;background:none}
     titleEl.title = term;
     const chipEl = el.querySelector('.hc-qobj-chip');
     if (metric) { chipEl.textContent = metric; chipEl.hidden = false; }
+    el.querySelector('.hc-qobj-tag').textContent = (tag || '').toUpperCase();
     const explainEl = el.querySelector('.hc-qobj-explain');
     const rec = {
       id, el, term, themeName, color, anchorRect: anchor,
-      fullText: '', words: [], wordsShown: 0, wordTimer: null,
+      fullText: '', wordsShown: 0, wordTimer: null, readyTimer: null,
       explainEl, chipEl, rigRequested: false, dragged: false,
     };
 
     // Drag inside #stage; leader thread + bracket follow live.
     const head = el.querySelector('.hc-qobj-head');
     let drag = null;
+    let vx = 0, vy = 0, lastX = 0, lastY = 0, lastT = 0, w = 0, h = 0;
     head.addEventListener('pointerdown', (e) => {
       if (e.target.closest('button')) return;
       head.setPointerCapture(e.pointerId);
       const sr = stage.getBoundingClientRect();
       const cr = el.getBoundingClientRect();
       drag = { dx: e.clientX - cr.left, dy: e.clientY - cr.top, sr };
+      w = el.offsetWidth; h = el.offsetHeight;
+      vx = 0; vy = 0; lastX = e.clientX; lastY = e.clientY; lastT = performance.now();
+      if (el._glideAnim) { try { el._glideAnim.cancel(); } catch (_e) {} el._glideAnim = null; }
       rec.dragged = true;
       el.dataset.userDragged = 'true';
       el.classList.add('is-dragging');
+      if (state.focused === rec) setFocus(null);
     });
     head.addEventListener('pointermove', (e) => {
       if (!drag) return;
-      const lx = Math.max(4, Math.min(drag.sr.width - el.offsetWidth - 4, e.clientX - drag.sr.left - drag.dx));
+      const now = performance.now();
+      const dt = Math.max(1, now - lastT);
+      vx = (e.clientX - lastX) / dt; vy = (e.clientY - lastY) / dt;
+      lastX = e.clientX; lastY = e.clientY; lastT = now;
+      const lx = Math.max(4, Math.min(drag.sr.width - w - 4, e.clientX - drag.sr.left - drag.dx));
       const ly = Math.max(4, Math.min(drag.sr.height - 44, e.clientY - drag.sr.top - drag.dy));
       el.style.left = `${(lx / drag.sr.width) * 100}%`;
       el.style.top = `${(ly / drag.sr.height) * 100}%`;
       updateQobjGeometry(rec);
     });
-    const endDrag = () => { drag = null; el.classList.remove('is-dragging'); };
+    const endDrag = () => {
+      if (!drag) return;
+      drag = null;
+      el.classList.remove('is-dragging');
+      settleAfterDrag(el, vx, vy);
+    };
     head.addEventListener('pointerup', endDrag);
     head.addEventListener('pointercancel', endDrag);
+    head.addEventListener('lostpointercapture', endDrag);
 
     el.querySelector('.hc-qobj-rig').addEventListener('click', () => requestQobjRig(rec));
     el.querySelector('.hc-qobj-x').addEventListener('click', () => removeQobj(rec));
@@ -1879,61 +2449,46 @@ button{cursor:pointer;border:none;background:none}
     rec.el.style.top = `${(ly / sr.height) * 100}%`;
   }
 
+  // Chunk-based narration: each streamed delta arrives as one span with a single
+  // fade-in, instead of a 30ms per-word interval + per-tick scroll/layout reads.
   function setQobjExplain(rec, text) {
     const clean = String(text || '').replace(/\s+/g, ' ').trim();
     if (!clean || clean === rec.fullText) return;
-    if (rec.fullText && clean.startsWith(rec.fullText)) {
-      rec.fullText = clean;
-      rec.words = clean.split(' ');
-      startQobjReveal(rec);
-      return;
+    const prev = rec.fullText;
+    const isAppend = !!prev && clean.startsWith(prev);
+    if (!isAppend) {
+      rec.explainEl.textContent = '';
+      rec.wordsShown = 0;
     }
+    const rest = isAppend ? clean.slice(prev.length) : clean;
     rec.fullText = clean;
-    rec.words = clean.split(' ');
-    rec.wordsShown = 0;
-    rec.explainEl.textContent = '';
+    if (rest) {
+      const span = document.createElement('span');
+      span.className = 'hc-qword';
+      span.textContent = rest;
+      rec.explainEl.appendChild(span);
+      if (rest.trim()) rec.wordsShown += rest.trim().split(/\s+/).length;
+    }
     rec.el.dataset.state = 'streaming';
-    startQobjReveal(rec);
+    if (rec.readyTimer) clearTimeout(rec.readyTimer);
+    rec.readyTimer = setTimeout(() => {
+      rec.readyTimer = null;
+      if (!rec.el.isConnected) return;
+      rec.el.dataset.state = 'ready';
+      updateQobjGeometry(rec);
+      scheduleLayoutResolve(); // single layout pass once narration settles
+    }, REDUCED_MOTION ? 0 : 260);
   }
 
-  function startQobjReveal(rec) {
-    if (REDUCED_MOTION) {
-      rec.wordsShown = rec.words.length;
-      rec.explainEl.textContent = rec.fullText;
-      rec.el.dataset.state = 'ready';
-      scheduleLayoutResolve();
-      return;
-    }
-    if (rec.wordsShown >= rec.words.length) {
-      rec.el.dataset.state = 'ready';
-      scheduleLayoutResolve();
-      return;
-    }
-    if (rec.wordTimer) return;
-    rec.el.dataset.state = 'streaming';
-    rec.wordTimer = setInterval(() => {
-      if (!rec.el.isConnected) { clearInterval(rec.wordTimer); rec.wordTimer = null; return; }
-      if (rec.wordsShown >= rec.words.length) {
-        clearInterval(rec.wordTimer); rec.wordTimer = null;
-        rec.el.dataset.state = 'ready';
-        scheduleLayoutResolve();
-        return;
-      }
-      const w = document.createElement('span');
-      w.className = 'hc-qword';
-      w.textContent = rec.words[rec.wordsShown] + (rec.wordsShown < rec.words.length - 1 ? ' ' : '');
-      rec.explainEl.appendChild(w);
-      rec.wordsShown += 1;
-      rec.explainEl.scrollTop = rec.explainEl.scrollHeight;
-      if (rec.wordsShown % 5 === 0) { updateQobjGeometry(rec); scheduleLayoutResolve(); }
-    }, 30);
-  }
-
-  function removeQobj(rec) {
+  function removeQobj(rec, opts) {
+    if (!rec) return;
     if (rec.wordTimer) { clearInterval(rec.wordTimer); rec.wordTimer = null; }
-    rec.el.remove();
+    if (rec.readyTimer) { clearTimeout(rec.readyTimer); rec.readyTimer = null; }
+    if (state.focused === rec) setFocus(null);
     state.qobjs.delete(rec.id);
     renderQobjSvg();
+    if (opts && opts.instant) rec.el.remove();
+    else exitAndRemove(rec.el);
   }
 
   /* Glowing ink bracket + curved Bezier leader thread (dedicated SVG layer) */
@@ -1970,7 +2525,7 @@ button{cursor:pointer;border:none;background:none}
       const g = qobjGeom(rec);
       if (!g) continue;
       const col = rec.color;
-      out += `<g data-qid="${esc(rec.id)}">
+      out += `<g data-qid="${esc(rec.id)}"${state.focused === rec ? ' class="is-focus"' : ''}>
         <rect class="hc-qhalo" x="${g.ax}" y="${g.ay}" width="${g.aw}" height="${g.ah}" rx="6" fill="${col}" fill-opacity="0.10"/>
         <path class="hc-qbracket" d="${g.bracket}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" filter="url(#hcQGlow)"/>
         <path class="hc-qleader" d="${g.leader}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" filter="url(#hcQGlow)" stroke-dasharray="5 6"/>
@@ -1978,6 +2533,7 @@ button{cursor:pointer;border:none;background:none}
         <circle class="hc-qend" cx="${g.edgeX}" cy="${g.edgeY}" r="3.5" fill="${col}"/>
       </g>`;
     }
+    qobjSvg.classList.toggle('has-focus', !!state.focused);
     if (!out) { qobjSvg.innerHTML = ''; return; }
     qobjSvg.innerHTML = `<defs><filter id="hcQGlow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>` + out;
   }
@@ -2044,15 +2600,17 @@ button{cursor:pointer;border:none;background:none}
 
   function morphQobjWithCard(rec, card) {
     if (!card || typeof card !== 'object') return;
+    if (cardLooksMeta(card)) return; // capture commentary — keep the clean quick object as-is
     if (!rec.el.isConnected) {
       // Already morphed by rig_frame/rig_step — fold the diagram into that card.
       const existing = Array.from(state.cards.values()).find((r) => r.data && r.data._qobjId === rec.id);
       if (existing) {
         const foldSvg = card.object_svg_inline || card.svg_inline;
         if (foldSvg) existing.setSvg(foldSvg);
-        if (card.subtitle) {
-          existing.detail.textContent = card.subtitle;
-          existing.detail.title = card.subtitle;
+        if (card.why_here || card.subtitle) {
+          const cap = card.why_here || card.subtitle;
+          existing.detail.textContent = cap;
+          existing.detail.title = cap;
         }
         (Array.isArray(card.items) ? card.items : []).forEach((it) => existing.addRigStep({
           label: it && it.label, body: it && it.body,
@@ -2070,7 +2628,7 @@ button{cursor:pointer;border:none;background:none}
     payload.morph = true;
     payload._qobjId = rec.id;
     addCard(payload);
-    removeQobj(rec);
+    removeQobj(rec, { instant: true });
   }
 
   /* ---------------- Live Rig Frames & Steps ---------------- */
@@ -2137,19 +2695,22 @@ button{cursor:pointer;border:none;background:none}
     const key = rigKeyOf(d);
     const qrec = findQobjForRig(d);
     const cardId = String(d.card_id || (qrec ? `rig-${qrec.id}` : `rig-${key || 'hero'}`));
+    if (cardLooksMeta({ term: d.term ?? d.title ?? d.label, items: d.items })) {
+      // Screenshot-critique rig, not a concept: never mount the frame/card, and
+      // ignore any later rig_step / diagram_card that targets the same ids.
+      blockCardIds(Object.assign({ card_id: cardId }, d));
+      return;
+    }
     let rec = state.cards.get(cardId);
     if (!rec) rec = findRigCard(d);
     if (rec) {
       const svgStr = pickSvg(d);
       if (svgStr) rec.setSvg(svgStr);
-      if (d.term || d.title) rec.updateTitle(String(d.term || d.title));
-      if (d.svg_us) {
-        const us = rec.el.querySelector('.hc-us');
-        if (us) us.textContent = `${d.svg_us} µs`;
-      }
+      const newTitle = (d.term || d.title) ? String(d.term || d.title) : '';
+      if (newTitle && !isMetaArtifact(newTitle)) rec.updateTitle(newTitle);
       rec.data._rigKey = rec.data._rigKey || key;
       flushPendingRigSteps(rec, d, key, cardId);
-      if (qrec) removeQobj(qrec);
+      if (qrec) removeQobj(qrec, { instant: true });
       renderInkSvg();
       scheduleLayoutResolve();
       return;
@@ -2162,7 +2723,7 @@ button{cursor:pointer;border:none;background:none}
         .filter((v) => v != null && v !== '').map(String);
       flushPendingRigSteps(rec, d, key, cardId);
     }
-    if (qrec) removeQobj(qrec);
+    if (qrec) removeQobj(qrec, { instant: true });
   }
 
   function normalizeRigStep(d) {
@@ -2184,6 +2745,7 @@ button{cursor:pointer;border:none;background:none}
   function handleRigStep(d) {
     if (!d || typeof d !== 'object') return;
     noteTtfpo(d);
+    if (isBlockedCard(d)) return; // belongs to a blocked meta card — drop silently
     const step = normalizeRigStep(d);
     if (!step) return;
     const rec = findRigCard(d);
@@ -2212,7 +2774,7 @@ button{cursor:pointer;border:none;background:none}
   }
 
   function renderInsights(list) {
-    cardsLayer.querySelectorAll('.hc-pin, .hc-pin-pop').forEach((n) => n.remove());
+    cardsLayer.querySelectorAll('button.hc-pin, .hc-pin-pop').forEach((n) => n.remove());
     (list || []).forEach((ins) => {
       const b = document.createElement('button');
       b.className = 'hc-pin';
@@ -2242,12 +2804,21 @@ button{cursor:pointer;border:none;background:none}
     const keepUserEdits = !opts || opts.keepUserEdits !== false;
     abortRuns();
     state.captureGen += 1; // invalidate any pending local capture
-    state.cards.forEach((r) => r.el.remove());
+    state.cards.forEach((r) => { if (r.stageEl && r.stageEl._revealT) { clearTimeout(r.stageEl._revealT); r.stageEl._revealT = null; } r.el.remove(); });
     state.cards.clear();
     state.pendingEnrichments.clear();
-    state.qobjs.forEach((r) => { if (r.wordTimer) clearInterval(r.wordTimer); r.el.remove(); });
+    state.qobjs.forEach((r) => {
+      if (r.wordTimer) clearInterval(r.wordTimer);
+      if (r.readyTimer) clearTimeout(r.readyTimer);
+      r.el.remove();
+    });
     state.qobjs.clear();
     state.pendingRigSteps.clear();
+    state.inkAnimated.clear();
+    state.focused = null;
+    cardsLayer.classList.remove('has-focus');
+    inkSvg.classList.remove('has-focus');
+    qobjSvg.classList.remove('has-focus');
     state.annotations = keepUserEdits ? state.annotations.filter((a) => a && a.user) : [];
     state.regionPins = [];
     if (!keepUserEdits) state.strokes = [];
@@ -2306,7 +2877,14 @@ button{cursor:pointer;border:none;background:none}
         has_user_ink: hasUserInk,
       }, (ev, data) => {
         if (handleCommonEvent(ev, data)) return;
-        if (ev === 'region_ink') { state.regionPins = state.regionPins.concat(data.pins || []); renderInkSvg(); }
+        if (ev === 'region_ink') {
+          // Only clean concept pins reach the ink layer; capture commentary
+          // ("Model comparison", "Cropped prose…", "Tradeoff callout") is dropped.
+          const cleanPins = (data.pins || [])
+            .filter((p) => p && !isMetaArtifact(p.label) && !isMetaArtifact(p.note));
+          state.regionPins = state.regionPins.concat(cleanPins);
+          renderInkSvg();
+        }
       }, run);
     } catch (err) {
       if (run.isCurrent() && !(err && err.name === 'AbortError')) {

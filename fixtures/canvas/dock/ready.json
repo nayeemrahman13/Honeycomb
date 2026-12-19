@@ -1,0 +1,23 @@
+{
+  "status": "ready",
+  "firstUse": true,
+  "watch": { "active": false },
+  "tour": { "active": false },
+  "drawing": { "active": false, "hasInk": false },
+  "subject": null,
+  "answer": null,
+  "error": null,
+  "suggestions": { "tryExample": false, "stepThrough": false },
+  "diagnostics": {
+    "models": ["fireworks/auto", "gpt-oss-120b"],
+    "agents": [
+      { "id": "vision", "status": "ok" },
+      { "id": "diagram", "status": "running" },
+      { "id": "critic", "status": "queued" }
+    ],
+    "timings": [
+      { "label": "vision", "ms": 420 },
+      { "label": "layout", "ms": 3 }
+    ]
+  }
+}

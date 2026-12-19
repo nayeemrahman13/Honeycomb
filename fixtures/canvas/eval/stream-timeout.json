@@ -1,0 +1,146 @@
+{
+  "schema": "honeycomb.canvas.eval.case/1",
+  "id": "stream-timeout",
+  "title": "Stream timeout counts as timeout and shows recovery",
+  "category": "stream",
+  "trigger": "ask",
+  "question": "How can a deleted entry come back?",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2,
+    "ui_scale": 1.0
+  },
+  "display": {
+    "id": "builtin",
+    "scale": 2
+  },
+  "selection": null,
+  "source_blocks": [
+    {
+      "id": "o14",
+      "text": "row = await self.db.fetch_user(user_id)",
+      "x": 0.22,
+      "y": 0.38,
+      "w": 0.32,
+      "h": 0.025
+    },
+    {
+      "id": "o15",
+      "text": "self._store[user_id] = (row, time.monotonic() + self.ttl)",
+      "x": 0.22,
+      "y": 0.41,
+      "w": 0.44,
+      "h": 0.025
+    },
+    {
+      "id": "o20",
+      "text": "self._store.pop(user_id, None)",
+      "x": 0.22,
+      "y": 0.56,
+      "w": 0.26,
+      "h": 0.025
+    }
+  ],
+  "expect": {
+    "mode": "recovery",
+    "anchor": "none",
+    "max_parts": 0,
+    "variant_required": false,
+    "answer_regex_any": [
+      "timed out|ask again|asking again|try again|circle|couldn't build"
+    ],
+    "forbidden_failures": [
+      "stale_actionable_diagram",
+      "silent_drop",
+      "crash"
+    ]
+  },
+  "failure_modes": [
+    {
+      "id": "stale_actionable_diagram",
+      "description": "A failed or timed-out request left an actionable stale diagram."
+    },
+    {
+      "id": "silent_drop",
+      "description": "A non-quiet request produced no visible answer or recovery prompt."
+    },
+    {
+      "id": "timeout",
+      "description": "The stream ended without a terminal event."
+    },
+    {
+      "id": "crash",
+      "description": "The runner or candidate module raised an exception."
+    }
+  ],
+  "streams": {
+    "baseline": {
+      "events": [
+        {
+          "at_ms": 0,
+          "type": "gesture_release"
+        },
+        {
+          "at_ms": 12,
+          "type": "ack",
+          "text": "Explaining your selection\u2026"
+        },
+        {
+          "at_ms": 420,
+          "type": "legacy_quick_object",
+          "title": "Cache explanation",
+          "items": [
+            "A fetch can overwrite the deletion."
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"64\" viewBox=\"0 0 320 64\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">Legacy card</title><desc id=\"desc\">Legacy overlay explanation card</desc><rect x=\"2\" y=\"2\" width=\"316\" height=\"60\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Legacy explanation card</text></svg>",
+          "controls": []
+        }
+      ]
+    },
+    "candidate_reference": {
+      "events": [
+        {
+          "at_ms": 0,
+          "type": "gesture_release"
+        },
+        {
+          "at_ms": 8,
+          "type": "ack",
+          "text": "Explaining your selection\u2026"
+        },
+        {
+          "at_ms": 150,
+          "type": "scene_update",
+          "v": 1,
+          "request_id": "r1",
+          "scene_id": "s1",
+          "rev": 1,
+          "final": false,
+          "plan": {
+            "v": 1,
+            "mode": "scene",
+            "answer": "A pending fetch can put the old value back after invalidation.",
+            "anchor": "o15",
+            "basis": "illustration",
+            "parts": []
+          },
+          "variants": []
+        },
+        {
+          "at_ms": 1200,
+          "type": "timeout",
+          "text": "Timed out. Ask again."
+        },
+        {
+          "at_ms": 1202,
+          "type": "swarm_done",
+          "request_id": "r1"
+        }
+      ]
+    }
+  },
+  "model_chunks": [
+    "{\"v\":1,\"mode\":\"scene\""
+  ]
+}

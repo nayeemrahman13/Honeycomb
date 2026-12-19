@@ -1,0 +1,124 @@
+{
+  "name": "reject_unresolved_source",
+  "kind": "plan",
+  "sources": [
+    {
+      "id": "o14",
+      "text": "row = await self.db.fetch_user(user_id)",
+      "x": 0.22,
+      "y": 0.38,
+      "w": 0.32,
+      "h": 0.025
+    },
+    {
+      "id": "o15",
+      "text": "self._store[user_id] = (row, time.monotonic() + self.ttl)",
+      "x": 0.22,
+      "y": 0.41,
+      "w": 0.44,
+      "h": 0.025
+    },
+    {
+      "id": "o20",
+      "text": "self._store.pop(user_id, None)",
+      "x": 0.22,
+      "y": 0.56,
+      "w": 0.26,
+      "h": 0.025
+    }
+  ],
+  "input": {
+    "v": 1,
+    "mode": "scene",
+    "answer": "A pending fetch can put the old value back after invalidation.",
+    "anchor": "o99",
+    "basis": "illustration",
+    "parts": [
+      {
+        "id": "a",
+        "effect": "none",
+        "op": "lane",
+        "label": "Reader",
+        "refs": [],
+        "sources": [
+          "o14"
+        ]
+      },
+      {
+        "id": "b",
+        "effect": "none",
+        "op": "lane",
+        "label": "Invalidator",
+        "refs": [],
+        "sources": [
+          "o20"
+        ]
+      },
+      {
+        "id": "read",
+        "effect": "observe",
+        "op": "event",
+        "label": "Fetch begins",
+        "refs": [
+          "a"
+        ],
+        "sources": [
+          "o14"
+        ]
+      },
+      {
+        "id": "drop",
+        "effect": "clear",
+        "op": "event",
+        "label": "Delete entry",
+        "refs": [
+          "b"
+        ],
+        "sources": [
+          "o20"
+        ]
+      },
+      {
+        "id": "write",
+        "effect": "put_observed",
+        "op": "event",
+        "label": "Store old result",
+        "refs": [
+          "a"
+        ],
+        "sources": [
+          "o15"
+        ]
+      },
+      {
+        "id": "play",
+        "effect": "none",
+        "op": "stepper",
+        "label": "Step through",
+        "refs": [
+          "read",
+          "drop",
+          "write"
+        ],
+        "sources": []
+      },
+      {
+        "id": "order",
+        "effect": "none",
+        "op": "swap",
+        "label": "Delete after write",
+        "refs": [
+          "drop",
+          "write"
+        ],
+        "sources": []
+      }
+    ]
+  },
+  "expect": {
+    "ok": false,
+    "codes": [
+      "UNRESOLVED_SOURCE"
+    ]
+  }
+}

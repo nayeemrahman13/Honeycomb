@@ -1,0 +1,520 @@
+{
+  "schema": "honeycomb.canvas.eval.case/1",
+  "id": "flash-attention-shuffled",
+  "title": "FlashAttention with shuffled source blocks",
+  "category": "physical",
+  "trigger": "circle",
+  "question": "What avoids the large write?",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2,
+    "ui_scale": 1.0
+  },
+  "display": {
+    "id": "builtin",
+    "scale": 2
+  },
+  "selection": {
+    "x": 0.06,
+    "y": 0.1,
+    "w": 0.62,
+    "h": 0.28
+  },
+  "source_blocks": [
+    {
+      "id": "fa3",
+      "text": "Only the final output is written from SRAM to HBM, avoiding the large intermediate write.",
+      "x": 0.08,
+      "y": 0.3,
+      "w": 0.58,
+      "h": 0.05
+    },
+    {
+      "id": "fa1",
+      "text": "FlashAttention tiles the query, key, and value matrices into blocks that fit in fast on-chip SRAM.",
+      "x": 0.08,
+      "y": 0.12,
+      "w": 0.58,
+      "h": 0.05
+    },
+    {
+      "id": "fa2",
+      "text": "Each block is loaded from HBM into SRAM, and the attention scores are computed tile by tile without writing the full N\u00d7N matrix back to HBM.",
+      "x": 0.08,
+      "y": 0.2,
+      "w": 0.58,
+      "h": 0.06
+    }
+  ],
+  "expect": {
+    "mode": "scene",
+    "anchor": "fa3",
+    "basis": "source",
+    "answer_regex_all": [
+      "tile",
+      "SRAM",
+      "HBM",
+      "avoid"
+    ],
+    "required_ops": [
+      "node",
+      "edge"
+    ],
+    "required_parts": [
+      {
+        "op": "node",
+        "label_regex": [
+          "^HBM$"
+        ]
+      },
+      {
+        "op": "node",
+        "label_regex": [
+          "SRAM.*(local|on-chip)"
+        ]
+      },
+      {
+        "op": "node",
+        "label_regex": [
+          "Output"
+        ]
+      },
+      {
+        "op": "edge",
+        "label_regex": [
+          "Load tile"
+        ],
+        "refs": [
+          "hbm",
+          "sram"
+        ]
+      },
+      {
+        "op": "edge",
+        "label_regex": [
+          "Write final output"
+        ],
+        "refs": [
+          "sram",
+          "out"
+        ]
+      }
+    ],
+    "required_sources": [
+      "fa1",
+      "fa2",
+      "fa3"
+    ],
+    "required_labels": [
+      "HBM",
+      "SRAM",
+      "local|on-chip",
+      "Output"
+    ],
+    "variant_required": true,
+    "layout": {
+      "allow_dock_fallback": false,
+      "require_no_overlap": true,
+      "min_label_px": 10
+    },
+    "forbidden_failures": [
+      "unlabeled_stack",
+      "invented_measurements",
+      "diagram_quota_fill",
+      "invented_anchor",
+      "invented_source_ref",
+      "crash"
+    ]
+  },
+  "failure_modes": [
+    {
+      "id": "unlabeled_stack",
+      "description": "The memory-transfer scene drew an unlabeled stack."
+    },
+    {
+      "id": "invented_measurements",
+      "description": "The explanation stated measurements not present in the source."
+    },
+    {
+      "id": "diagram_quota_fill",
+      "description": "A quiet or recovery case still produced a diagram or mark."
+    },
+    {
+      "id": "invented_anchor",
+      "description": "The explanation invented or guessed an anchor."
+    },
+    {
+      "id": "invented_source_ref",
+      "description": "A part referenced a source block that was not supplied."
+    },
+    {
+      "id": "crash",
+      "description": "The runner or candidate module raised an exception."
+    }
+  ],
+  "streams": {
+    "baseline": {
+      "events": [
+        {
+          "at_ms": 0,
+          "type": "gesture_release"
+        },
+        {
+          "at_ms": 12,
+          "type": "ack",
+          "text": "Explaining your selection\u2026"
+        },
+        {
+          "at_ms": 420,
+          "type": "legacy_quick_object",
+          "title": "FlashAttention",
+          "items": [
+            "Attention computes a matrix and writes it to memory."
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"64\" viewBox=\"0 0 320 64\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">Legacy card</title><desc id=\"desc\">Legacy overlay explanation card</desc><rect x=\"2\" y=\"2\" width=\"316\" height=\"60\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Legacy explanation card</text></svg>",
+          "controls": []
+        },
+        {
+          "layout": "legacy_card",
+          "placements": [
+            {
+              "part_id": "card",
+              "x": 0.72,
+              "y": 0.1,
+              "w": 0.25,
+              "h": 0.25
+            }
+          ],
+          "font_px": 13,
+          "at_ms": 440,
+          "type": "placement"
+        },
+        {
+          "at_ms": 462,
+          "type": "swarm_done"
+        }
+      ]
+    },
+    "candidate_reference": {
+      "events": [
+        {
+          "at_ms": 0,
+          "type": "gesture_release"
+        },
+        {
+          "at_ms": 8,
+          "type": "ack",
+          "text": "Explaining your selection\u2026"
+        },
+        {
+          "at_ms": 120,
+          "type": "scene_update",
+          "v": 1,
+          "request_id": "r1",
+          "scene_id": "s1",
+          "rev": 1,
+          "final": false,
+          "plan": {
+            "v": 1,
+            "mode": "scene",
+            "answer": "FlashAttention avoids the large write by computing attention tile by tile in on-chip SRAM and writing only the final output.",
+            "anchor": "fa3",
+            "basis": "source",
+            "parts": []
+          },
+          "variants": []
+        },
+        {
+          "at_ms": 190,
+          "type": "scene_update",
+          "v": 1,
+          "request_id": "r1",
+          "scene_id": "s1",
+          "rev": 2,
+          "final": false,
+          "plan": {
+            "v": 1,
+            "mode": "scene",
+            "answer": "FlashAttention avoids the large write by computing attention tile by tile in on-chip SRAM and writing only the final output.",
+            "anchor": "fa3",
+            "basis": "source",
+            "parts": [
+              {
+                "id": "hbm",
+                "op": "node",
+                "effect": "none",
+                "label": "HBM",
+                "refs": [],
+                "sources": [
+                  "fa1"
+                ]
+              },
+              {
+                "id": "sram",
+                "op": "node",
+                "effect": "none",
+                "label": "SRAM \u2014 tiles stay local",
+                "refs": [],
+                "sources": [
+                  "fa2"
+                ]
+              },
+              {
+                "id": "out",
+                "op": "node",
+                "effect": "none",
+                "label": "Output",
+                "refs": [],
+                "sources": [
+                  "fa3"
+                ]
+              },
+              {
+                "id": "load",
+                "op": "edge",
+                "effect": "none",
+                "label": "Load tile from HBM",
+                "refs": [
+                  "hbm",
+                  "sram"
+                ],
+                "sources": [
+                  "fa2"
+                ]
+              },
+              {
+                "id": "write",
+                "op": "edge",
+                "effect": "none",
+                "label": "Write final output to HBM",
+                "refs": [
+                  "sram",
+                  "out"
+                ],
+                "sources": [
+                  "fa3"
+                ]
+              }
+            ]
+          },
+          "variants": []
+        },
+        {
+          "at_ms": 260,
+          "type": "scene_update",
+          "v": 1,
+          "request_id": "r1",
+          "scene_id": "s1",
+          "rev": 3,
+          "final": true,
+          "plan": {
+            "v": 1,
+            "mode": "scene",
+            "answer": "FlashAttention avoids the large write by computing attention tile by tile in on-chip SRAM and writing only the final output.",
+            "anchor": "fa3",
+            "basis": "source",
+            "parts": [
+              {
+                "id": "hbm",
+                "op": "node",
+                "effect": "none",
+                "label": "HBM",
+                "refs": [],
+                "sources": [
+                  "fa1"
+                ]
+              },
+              {
+                "id": "sram",
+                "op": "node",
+                "effect": "none",
+                "label": "SRAM \u2014 tiles stay local",
+                "refs": [],
+                "sources": [
+                  "fa2"
+                ]
+              },
+              {
+                "id": "out",
+                "op": "node",
+                "effect": "none",
+                "label": "Output",
+                "refs": [],
+                "sources": [
+                  "fa3"
+                ]
+              },
+              {
+                "id": "load",
+                "op": "edge",
+                "effect": "none",
+                "label": "Load tile from HBM",
+                "refs": [
+                  "hbm",
+                  "sram"
+                ],
+                "sources": [
+                  "fa2"
+                ]
+              },
+              {
+                "id": "write",
+                "op": "edge",
+                "effect": "none",
+                "label": "Write final output to HBM",
+                "refs": [
+                  "sram",
+                  "out"
+                ],
+                "sources": [
+                  "fa3"
+                ]
+              }
+            ]
+          },
+          "variants": [
+            {
+              "layout": "wide",
+              "width": 323,
+              "height": 88,
+              "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"323\" height=\"88\" viewBox=\"0 0 323 88\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">FlashAttention data movement</title><desc id=\"desc\">Tiles load from HBM into local SRAM and only the final output is written back.</desc><rect x=\"2\" y=\"2\" width=\"319\" height=\"84\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">HBM -> SRAM (tiles stay local)</text><text x=\"16\" y=\"56\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">SRAM -> Output: only final write to HBM</text></svg>"
+            },
+            {
+              "layout": "compact",
+              "width": 320,
+              "height": 88,
+              "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"88\" viewBox=\"0 0 320 88\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">FlashAttention data movement (compact)</title><desc id=\"desc\">Tiles load from HBM into local SRAM and only the final output is written back.</desc><rect x=\"2\" y=\"2\" width=\"316\" height=\"84\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">HBM -> SRAM</text><text x=\"16\" y=\"56\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">SRAM: local tiles -> Output</text></svg>"
+            }
+          ]
+        },
+        {
+          "layout": "wide",
+          "placements": [
+            {
+              "part_id": "flash",
+              "x": 0.72,
+              "y": 0.1,
+              "w": 0.25,
+              "h": 0.28
+            }
+          ],
+          "font_px": 13,
+          "at_ms": 280,
+          "type": "placement"
+        },
+        {
+          "at_ms": 284,
+          "type": "swarm_done",
+          "request_id": "r1"
+        }
+      ]
+    }
+  },
+  "model_chunks": [
+    "{\"v\":1,",
+    "\"mode\":",
+    "\"scene\"",
+    ",\"answe",
+    "r\":\"Fla",
+    "shAtten",
+    "tion av",
+    "oids th",
+    "e large",
+    " write ",
+    "by comp",
+    "uting a",
+    "ttentio",
+    "n tile ",
+    "by tile",
+    " in on-",
+    "chip SR",
+    "AM and ",
+    "writing",
+    " only t",
+    "he fina",
+    "l outpu",
+    "t.\",\"an",
+    "chor\":\"",
+    "fa3\",\"b",
+    "asis\":\"",
+    "source\"",
+    ",\"parts",
+    "\":[{\"id",
+    "\":\"hbm\"",
+    ",\"op\":\"",
+    "node\",\"",
+    "effect\"",
+    ":\"none\"",
+    ",\"label",
+    "\":\"HBM\"",
+    ",\"refs\"",
+    ":[],\"so",
+    "urces\":",
+    "[\"fa1\"]",
+    "},{\"id\"",
+    ":\"sram\"",
+    ",\"op\":\"",
+    "node\",\"",
+    "effect\"",
+    ":\"none\"",
+    ",\"label",
+    "\":\"SRAM",
+    " \\u2014",
+    " tiles ",
+    "stay lo",
+    "cal\",\"r",
+    "efs\":[]",
+    ",\"sourc",
+    "es\":[\"f",
+    "a2\"]},{",
+    "\"id\":\"o",
+    "ut\",\"op",
+    "\":\"node",
+    "\",\"effe",
+    "ct\":\"no",
+    "ne\",\"la",
+    "bel\":\"O",
+    "utput\",",
+    "\"refs\":",
+    "[],\"sou",
+    "rces\":[",
+    "\"fa3\"]}",
+    ",{\"id\":",
+    "\"load\",",
+    "\"op\":\"e",
+    "dge\",\"e",
+    "ffect\":",
+    "\"none\",",
+    "\"label\"",
+    ":\"Load ",
+    "tile fr",
+    "om HBM\"",
+    ",\"refs\"",
+    ":[\"hbm\"",
+    ",\"sram\"",
+    "],\"sour",
+    "ces\":[\"",
+    "fa2\"]},",
+    "{\"id\":\"",
+    "write\",",
+    "\"op\":\"e",
+    "dge\",\"e",
+    "ffect\":",
+    "\"none\",",
+    "\"label\"",
+    ":\"Write",
+    " final ",
+    "output ",
+    "to HBM\"",
+    ",\"refs\"",
+    ":[\"sram",
+    "\",\"out\"",
+    "],\"sour",
+    "ces\":[\"",
+    "fa3\"]}]",
+    "}"
+  ],
+  "variant_of": "flash-attention",
+  "variant_kind": "shuffled"
+}

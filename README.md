@@ -98,8 +98,77 @@ All model calls go from the local server (or scripts) to `api.fireworks.ai` (`/i
 | Native overlay — Swarm Screen / Circle / Ink | Screen JPEG + on-device Vision OCR text + free-zone rectangles; for Circle/Ink, the cropped region with composited ink PNG + OCR text | Capture excludes Honeycomb's own overlay. OCR runs locally first; the screenshot and OCR text are then sent to Nexus vision agents. |
 | Native overlay — Live Watch | Full-screen JPEG + OCR text/free zones, automatically whenever OCR text changes by ≥0.28 Jaccard difference (checked every 2.5 s) | **Live Watch can send screen content without a per-change keypress**; turn it off when viewing sensitive content. |
 | Native overlay — Autopilot | Screen JPEG + OCR text + goal + prior step history | If Accessibility is granted, the local `CGEvent` actuator performs clicks/scrolls; no extra data leaves the machine. |
+| Native overlay — Canvas v1 follow-ups (`HONEYCOMB_CANVAS=1`) | Bounded text-only prior context (answer, part IDs, active control values, source refs, current source block text) for the session; no fresh screenshot | Images/crops/snapshots are rejected on the follow-up branch; context expires after 10 minutes and is dropped on Clear/Dismiss. Legacy follow-ups (`/api/swarm-deepen`) accept text only. |
 | Source audit (`nexus_build_swarm.py`) | Contents of 6 listed repo source files (truncated to ~9,000 chars each, head+tail), 16 text scenarios, judge summary, plus one live macOS screen JPEG for the vision test | `swarm_eval_report.json` stores the vision test's text description (`app_context`), not the image. |
 | `benchmark.py` | Terms and excerpts from `cases.json` + `proof_cases.json` | Results saved locally to `new-results.json`. |
+
+---
+
+## Intelligent Canvas & Simple Dock (opt-in rollout)
+
+The Intelligent Canvas work (see [`docs/HONEYCOMB_INTELLIGENT_CANVAS.md`](docs/HONEYCOMB_INTELLIGENT_CANVAS.md)) ships **off by default** behind two independent server switches. With both off, the original dock, SSE event sequence, shortcuts, click-through, and movable dock behave exactly as before.
+
+| Switch | Health capability | What it enables |
+|---|---|---|
+| `HONEYCOMB_SIMPLE_DOCK=1` | `"simple_dock": true` | One compact Lens dock (Circle to explain · Ask · More) replacing the legacy dock/HUD visually. All dock, native menu, shortcut and legacy button actions route through one shared dispatcher (`select`, `submit`, `explain_screen`, `draw`, `explain_drawing`, `tour`, `watch`, `stop`, `dismiss`, `clear`). With Canvas off it still runs on the existing region/scan engine. |
+| `HONEYCOMB_CANVAS=1` | `"canvas_v1": true` | Negotiated Canvas v1 streaming path. A request opts in per request with `canvas_v: 1` and a fresh `request_id`; the server streams `scene_update` events (validated plan prefixes + compiled SVG variants, one final revision) followed by the existing `swarm_done`. |
+| `HONEYCOMB_CANVAS_OFFLINE=1` | (no capability) | Local deterministic planning with no model call (offline replay/testing). |
+
+Capabilities are advertised on `GET /api/health` **only when enabled**; the overlay fetches health at boot (1.5 s timeout) and keeps the existing controls if health is unavailable or a switch is off.
+
+### Launch with a fresh unused port
+
+The launcher reuses any healthy server already on the chosen port, which can hide flag changes. Verify the port is free and start both features together:
+
+```sh
+HONEYCOMB_PORT=8876 HONEYCOMB_SIMPLE_DOCK=1 HONEYCOMB_CANVAS=1 ./launch_overlay.sh
+```
+
+Equivalent flags: `./launch_overlay.sh --port 8876 --simple-dock --canvas` (see `./launch_overlay.sh --help`). Check capabilities:
+
+```sh
+curl -s http://127.0.0.1:8876/api/health
+# {"ok": true, ..., "simple_dock": true, "canvas_v1": true}
+```
+
+### Canvas v1 request/response contract (integration)
+
+- **Routes are unchanged**: the negotiated path rides the existing guarded `POST /api/swarm-region` (adds `ocr_blocks` for the authorized crop blocks; original fields preserved) and `POST /api/swarm-screen` (full-screen blocks resolved from the existing `/api/screen-snapshot` store). Legacy requests without `canvas_v: 1` still get the old events.
+- **Request gating**: Canvas is used only when `HONEYCOMB_CANVAS=1`, `canvas_v` is exactly `1`, and `request_id` is a non-empty string (≤128 chars) not seen before (`400 INVALID_REQUEST_ID`, `409 DUPLICATE_REQUEST_ID`). Local geometry/placement stays client-side and is never sent to the model.
+- **SSE sequence**: `scene_update {v, request_id, scene_id, rev, final, plan, variants}` with strictly increasing revs, validated prefixes, coalesced redundant frames, the first useful sentence as soon as it validates, exactly one `final: true` revision, then one `swarm_done`. Transport closes once. Errors emit one `error` event and close; invalid final drawings fall back to the validated sentence or a recovery prompt. No legacy `quick_object`/`diagram_card` is emitted for a canvas-owned explanation.
+- **Follow-ups**: after a finalized canvas answer the server keeps bounded prior context (answer, part IDs, controls, source refs, source snapshot, TTL 10 min) per `session_id`. `POST /api/swarm-screen` with `canvas_v: 1`, `followup: true`, `session_id`, `question` and optional current `blocks` / `controls` runs a separately validated **text-only** branch (images/crops/snapshots rejected with `400 INVALID_FOLLOWUP`). Missing/expired/foreign context is rejected (`CONTEXT_MISSING` / `CONTEXT_EXPIRED`). Short follow-ups ("Which line puts it back?") are answered locally with no model call; if the source moved, the answer points at the new block or drops the anchor. Legacy follow-ups use `/api/swarm-deepen` with bounded explanation text only — images and raw OCR are rejected there (`400 TEXT_ONLY`).
+- **Static assets** (exact allowlisted GET routes): `/lens_dock.js`, `/lens_dock.css`, `/canvas_contract.js`, `/canvas_layout.js`, `/canvas_runtime.js`, `/canvas.css` (404 JSON if a file is absent; correct MIME types; host/origin guards unchanged).
+
+### Modules
+
+| Module | Role |
+|---|---|
+| `canvas_contract.py` / `canvas_contract.js` | Versioned v1 contract: source blocks, teaching plans, prefixes, `scene_update` envelopes (mirrored rules in Python and JS). |
+| `canvas_planner.py` | Bounded planning context, intent/anchor selection, local deterministic planning, streaming model client (`RichNexusPlanClient`), follow-up context bounds and staleness checks (`stream_plan`). |
+| `canvas_render.py` / `canvas_shapes.py` | Trusted local SVG compilation of validated plans into compact/wide/pin/answer variants (`compile_variants`). |
+| `canvas_layout.js` | Pure deterministic placement solver (`solveLayout`) — loaded by the overlay when present; the runtime falls back to a host-provided rect. |
+| `canvas_runtime.js` / `canvas.css` | Client scene state, reconciliation by ID, step/swap/row controls, sanitizer, placement adapters (`createCanvas`). |
+| `lens_dock.js` / `lens_dock.css` | P0 simple dock presentation + `dispatch` of the ten actions (`createDock`). |
+| `swarm_engine.py` | `stream_canvas(context, emit, client=...)` — the ordered Canvas SSE stream. |
+| `overlay.html` | Boot health check, shared action dispatcher, session state, canvas adapters/highlights, native bridge routing, watch-tick request IDs and cancellation. |
+
+### Roll back
+
+1. Unset `HONEYCOMB_SIMPLE_DOCK` and/or `HONEYCOMB_CANVAS` (or restart without the flags) on the server that owns the port.
+2. Reload Lens (`⌘R` in the overlay / relaunch). `GET /api/health` should no longer list the disabled capability.
+3. With both flags off, verify the original dock, legacy SSE events, shortcuts and click-through. Clients that send no `canvas_v` never enter the new path, even with the switch on.
+
+### Test commands
+
+```sh
+python3 -m unittest discover -q
+python3 -m unittest -q test_canvas_integration
+python3 -m unittest -q test_server.ServerTest.test_screen_endpoints_privacy test_server.ServerTest.test_http_origin_and_host_enforcement
+node --test tests/canvas/*.test.mjs
+python3 canvas_eval.py --offline --compare --cases fixtures/canvas/eval
+```
+
+All Python tests are offline (stdlib only; fake/injected model clients; no key or network). The overlay inline script can be syntax-checked by extracting the `<script>` block and running `node --check`.
 
 ---
 

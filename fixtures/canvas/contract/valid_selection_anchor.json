@@ -1,0 +1,31 @@
+{
+  "name": "valid_selection_anchor",
+  "kind": "prefix",
+  "verified_crop": true,
+  "input": {
+    "v": 1,
+    "mode": "scene",
+    "answer": "The selected diagram shows the cycle.",
+    "anchor": "selection",
+    "basis": "illustration",
+    "parts": [
+      {
+        "id": "l",
+        "op": "lane",
+        "label": "Heat",
+        "refs": []
+      },
+      {
+        "id": "e",
+        "op": "event",
+        "label": "Evaporator absorbs heat",
+        "refs": [
+          "l"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "ok": true
+  }
+}

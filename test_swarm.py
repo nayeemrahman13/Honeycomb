@@ -468,6 +468,7 @@ class TestSwarmEngine(unittest.TestCase):
             crop_b64="AAAA",
             crop_rect={"x": 0.2, "y": 0.3, "w": 0.3, "h": 0.2},
             has_user_ink=True,
+            user_prompt="Compare the tradeoffs",
             emit=lambda n, p: reg_events.append((n, p)),
             client=fake,
         )
@@ -737,6 +738,7 @@ class TestObjectSvgInlineEvents(unittest.TestCase):
             crop_b64="AAAA",
             crop_rect={"x": 0.2, "y": 0.3, "w": 0.3, "h": 0.2},
             has_user_ink=True,
+            user_prompt="Compare the tradeoffs",
             emit=lambda n, p: reg_events.append((n, p)),
             client=fake,
         )
@@ -1104,6 +1106,7 @@ class TestReviewFixes(unittest.TestCase):
             crop_b64="AAAA",
             crop_rect={"x": 0.2, "y": 0.5, "w": 0.3, "h": 0.2},
             has_user_ink=False,
+            user_prompt="Compare the tradeoffs",
             emit=lambda n, p: events.append((n, p)),
             client=_FakeSwarmClient(),
         )
@@ -1225,6 +1228,519 @@ class TestReviewFixes(unittest.TestCase):
             self.assertFalse((Path(td) / "swarm_eval_report.json.tmp").exists())
             self.assertEqual(report["wave_b"]["scenarios_ok"], len(nbs.STRESS_SCENARIOS))
             self.assertFalse(report["wave_b"]["live_screen_vision"]["ok"])
+
+
+class TestRichPlanIntentFields(unittest.TestCase):
+    def _base(self, **over):
+        plan = {
+            "kind": "FLOW",
+            "theme": "general",
+            "subtitle": "Three steps",
+            "items": [
+                {"label": "A", "body": "a", "icon": "spark", "stat": "1"},
+                {"label": "B", "body": "b", "icon": "spark", "stat": "2"},
+                {"label": "C", "body": "c", "icon": "spark", "stat": "3"},
+            ],
+            "modes": [],
+            "gauges": [],
+        }
+        plan.update(over)
+        return plan
+
+    def test_schema_and_kinds_aligned_with_renderer(self):
+        import rich_nexus as rn
+        self.assertTrue({"WAVE", "CIRCUIT", "STACK", "CURVE"} <= set(rn.KINDS))
+        self.assertTrue(set(rn.KINDS) <= set(render._KIND_BADGE))
+        schema = rn.RESPONSE_FORMAT["json_schema"]["schema"]
+        self.assertFalse(schema["additionalProperties"])
+        for field in ("why_here", "hero_step"):
+            self.assertIn(field, schema["required"])
+            self.assertIn(field, schema["properties"])
+        self.assertEqual(schema["properties"]["hero_step"]["type"], "integer")
+        for kind in ("WAVE", "CIRCUIT", "STACK", "CURVE"):
+            self.assertIn(kind, schema["properties"]["kind"]["enum"])
+            out = rn.validate_rich_plan(self._base(kind=kind))
+            self.assertEqual(out["kind"], kind)
+            svg = render.svg_for_uncached(kind, "Wave", out["items"], meta=out["meta"]).decode()
+            self.assertIn(f'data-kind="{kind}"', svg)
+            self.assertEqual(lint_svg(svg), [], kind)
+
+    def test_curve_kind_plots_and_lints(self):
+        import render as r
+        items = [
+            {"label": "Read the signed area", "body": "The definite integral sums the signed area between the curve and the x-axis.", "icon": "curve", "stat": "area from a to b"},
+            {"label": "Find an antiderivative", "body": "For x² the antiderivative is x³/3.", "icon": "sigma", "stat": "F(x) = x³/3"},
+            {"label": "Apply the theorem", "body": "The integral equals F(b) − F(a).", "icon": "bolt", "stat": "F(3) − F(0)"},
+            {"label": "Evaluate x² from 0 to 3", "body": "Substituting gives 27/3 − 0 = 9.", "icon": "check", "stat": "= 9"},
+        ]
+        for term, want in (("Integrals", "area"), ("Deadweight Loss", "crossing")):
+            meta = {"theme": "general", "hero_step": 2}
+            card = r.svg_for_uncached("CURVE", term, items, meta=meta).decode()
+            pure = r.pure_object_svg("CURVE", term, items, meta=meta).decode()
+            self.assertEqual(lint_svg(card), [], term)
+            self.assertEqual(lint_svg(pure), [], term)
+            self.assertIn('class="hc-curve-line"', card)
+            self.assertIn('class="hc-area-fill"', card)
+            self.assertIn('data-rig="curve"', pure)
+            self.assertIn('data-plate="PLATE 07 · CURVE BOARD"', card)
+        self.assertEqual(r._curve_shape("Integrals", [("area", "under curve")]), "area")
+        self.assertEqual(r._curve_shape("Deadweight Loss", [("ceiling", "supply and demand")]), "crossing")
+        self.assertEqual(r._curve_readout([("Evaluate", "27/3 − 0 = 9")], ["= 9"], "area"), "∫ f(x) dx = 9")
+
+    def test_validate_why_here_and_hero_step_sanitize(self):
+        import rich_nexus as rn
+        out = rn.validate_rich_plan(self._base())
+        self.assertEqual(out["why_here"], "")
+        self.assertEqual(out["hero_step"], 0)
+        self.assertEqual(out["meta"]["why_here"], "")
+        self.assertEqual(out["meta"]["hero_step"], 0)
+
+        long = "  heat   moves through a closed loop not a flame and never a fire at all  "
+        out = rn.validate_rich_plan(self._base(why_here=long, hero_step=2))
+        self.assertLessEqual(len(out["why_here"]), 68)
+        self.assertTrue(out["why_here"].startswith("heat moves through a closed loop"))
+        self.assertNotIn("  ", out["why_here"])
+        self.assertEqual(out["hero_step"], 2)
+        self.assertEqual(out["meta"]["why_here"], out["why_here"])
+        self.assertEqual(out["meta"]["hero_step"], 2)
+
+        self.assertEqual(rn.validate_rich_plan(self._base(hero_step=99))["hero_step"], 2)
+        self.assertEqual(rn.validate_rich_plan(self._base(hero_step=-4))["hero_step"], 0)
+        for bad in ("2", None, True, [], {}, 1.5, 1.0, "abc"):
+            self.assertEqual(rn.validate_rich_plan(self._base(hero_step=bad))["hero_step"], 0, repr(bad))
+        self.assertEqual(rn.validate_rich_plan(self._base(why_here=123))["why_here"], "")
+
+    def test_plan_topic_returns_why_here_and_hero_step(self):
+        import rich_nexus as rn
+        plan = self._base(kind="CYCLE", theme="thermal", why_here="heat moves in a loop", hero_step=1)
+        client = rn.RichNexus("k")
+        captured = {}
+
+        def _post(body):
+            captured["body"] = json.loads(body)
+            return json.dumps({
+                "choices": [{"finish_reason": "stop", "message": {"content": json.dumps(plan)}}],
+                "model": "auto",
+                "usage": {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3},
+            }).encode()
+
+        client._post = _post
+        res = client.plan_topic("Heat pump", "excerpt")
+        self.assertEqual(res["why_here"], "heat moves in a loop")
+        self.assertEqual(res["hero_step"], 1)
+        self.assertEqual(res["meta"]["hero_step"], 1)
+        sent_schema = captured["body"]["response_format"]["json_schema"]["schema"]
+        self.assertIn("why_here", sent_schema["required"])
+        self.assertIn("hero_step", sent_schema["required"])
+
+
+class _WhyHeroClient(_FakeSwarmClient):
+    def chat_json(self, messages, response_format, max_tokens=450):
+        res = super().chat_json(messages, response_format, max_tokens)
+        if response_format["json_schema"]["name"] == "RichDiagramPlan":
+            res["data"]["why_here"] = "Tile in SRAM, not HBM"
+            res["data"]["hero_step"] = 1
+        return res
+
+
+class TestSwarmWhyHeroPassthrough(unittest.TestCase):
+    def test_rig_and_card_payloads_carry_why_here_and_hero_step(self):
+        events = []
+        lock = threading.Lock()
+
+        def _emit(name, payload):
+            with lock:
+                events.append((name, payload))
+
+        out = se.stream_screen_swarm(emit=_emit, client=_WhyHeroClient(), **_SCREEN_KW)
+        self.assertEqual(len(out["cards"]), 2)
+        for card in out["cards"]:
+            self.assertEqual(card["why_here"], "Tile in SRAM, not HBM")
+            self.assertEqual(card["hero_step"], 1)
+            self.assertEqual(card["meta"]["why_here"], "Tile in SRAM, not HBM")
+            self.assertEqual(card["meta"]["hero_step"], 1)
+        frames = [p for n, p in events if n == "rig_frame"]
+        self.assertTrue(frames)
+        for p in frames:
+            self.assertIn("why_here", p)
+            self.assertIn("hero_step", p)
+        steps = [p for n, p in events if n == "rig_step"]
+        self.assertTrue(steps)
+        for p in steps:
+            self.assertIn("hero_step", p)
+
+    def test_vision_why_not_overwritten_by_quick_explain(self):
+        obj = se.validate_quick_object({
+            "term": "T",
+            "why": "Vision planner rationale",
+            "quick_explain": "Quick sentence",
+        })
+        self.assertEqual(obj["why"], "Vision planner rationale")
+        self.assertEqual(obj["quick_explain"], "Quick sentence")
+
+        class _WhyQuickClient(_FakeSwarmClient):
+            def chat_json(self, messages, response_format, max_tokens=450):
+                res = super().chat_json(messages, response_format, max_tokens)
+                if response_format["json_schema"]["name"] == "QuickObjects":
+                    res["data"]["objects"][0]["why"] = "Vision planner rationale"
+                return res
+
+        events = []
+        lock = threading.Lock()
+
+        def _emit(name, payload):
+            with lock:
+                events.append((name, payload))
+
+        se.stream_screen_swarm(emit=_emit, client=_WhyQuickClient(), **_SCREEN_KW)
+        plan_ready = next(p for n, p in events if n == "plan_ready")
+        self.assertEqual(plan_ready["targets"][0]["why"], "Vision planner rationale")
+
+
+class TestMetaArtifactGuard(unittest.TestCase):
+    def test_is_meta_text_flags_meta_artifacts(self):
+        for s in [
+            "Cropped text fragment",
+            "Transformer paper excerpt (cropped)",
+            "Prose, not equation",
+            "Correct model vs Pitfall",
+            "Model comparison",
+            "Tradeoff callout",
+            "Cropped prose: Text is cut at both edges, leaving partial words.",
+            "Layered diagram: Stacked layers with numbered annotations for encoder mentions.",
+            "Correct mental model",
+            "Common pitfall",
+            "Evidence in the excerpt",
+            "Tradeoff to keep in view",
+            "Pitfalls & Tradeoffs",
+            "Dark-background prose is cut off at both edges, leaving partial words like 'connect' and 'mach'.",
+            "Transformer text excerpt",
+            "Attention is not cropping.",
+            "Selected Region",
+        ]:
+            self.assertTrue(se._is_meta_text(s), s)
+
+    def test_is_meta_text_allows_real_concepts(self):
+        for s in [
+            "Scaled Dot-Product Attention",
+            "Encoder stack",
+            "Heat pump",
+            "Eddy currents in pan",
+            "Transformer architecture",
+            "Self-attention",
+            "Multi-head attention",
+            "Layer normalization",
+            "Residual connection",
+            "FlashAttention computes exact softmax attention, not a low-rank approximation.",
+            "Dividing by sqrt(d_k) keeps softmax gradients stable.",
+            "Rescales previous output accumulator whenever a new block max is found.",
+        ]:
+            self.assertFalse(se._is_meta_text(s), s)
+
+    def test_validate_quick_object_drops_meta_objects(self):
+        self.assertIsNone(se.validate_quick_object(
+            {"term": "Cropped text fragment", "tag": "Cropped", "quick_explain": "Partial words."}
+        ))
+        self.assertIsNone(se.validate_quick_object(
+            {"term": "Transformer text excerpt", "tag": "Excerpt", "quick_explain": "Something."}
+        ))
+        self.assertIsNone(se.validate_quick_object(
+            {"term": "Attention", "tag": "Cropped text", "quick_explain": "Something."}
+        ))
+        self.assertIsNone(se.validate_quick_object(
+            {"term": "Attention", "tag": "Core",
+             "quick_explain": "Dark-background prose is cut off at both edges, leaving partial words."}
+        ))
+        ok = se.validate_quick_object({
+            "term": "Scaled Dot-Product Attention",
+            "tag": "Attention core",
+            "quick_explain": "Attention weights each value by query-key similarity.",
+        })
+        self.assertIsNotNone(ok)
+        self.assertEqual(ok["term"], "Scaled Dot-Product Attention")
+
+    def test_fuse_targets_drops_meta_targets_and_dedupes(self):
+        blocks = [{"id": "o1", "text": "Transformer", "x": 0.2, "y": 0.2, "w": 0.2, "h": 0.04}]
+        concepts = [
+            {"term": "Transformer paper excerpt (cropped)", "ocr_ids": ["o1"],
+             "excerpt": "Cropped prose", "why": "w"},
+            {"term": "Transformer architecture", "ocr_ids": ["o1"],
+             "excerpt": "Encoder-decoder with self-attention.", "why": "w"},
+        ]
+        vision = [
+            {"term": "Prose, not equation", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.05,
+             "excerpt": "x", "why": "w"},
+            {"term": "Self-Attention", "x": 0.1, "y": 0.3, "w": 0.2, "h": 0.05,
+             "excerpt": "x", "why": "w"},
+            {"term": "Self-Attention", "x": 0.1, "y": 0.4, "w": 0.2, "h": 0.05,
+             "excerpt": "x", "why": "w"},
+        ]
+        fused = se.fuse_targets(vision, concepts, blocks, max_cards=4)
+        self.assertEqual([t["term"] for t in fused], ["Transformer architecture", "Self-Attention"])
+
+    def test_validators_drop_meta_targets_insights_and_enrichment(self):
+        vmap = se.validate_vision_map({
+            "app_context": "PDF", "summary": "s", "free_zones": [],
+            "targets": [
+                {"term": "Transformer paper excerpt (cropped)", "x": 0.1, "y": 0.1,
+                 "w": 0.2, "h": 0.05, "excerpt": "x", "why": "w"},
+                {"term": "Scaled Dot-Product Attention", "x": 0.1, "y": 0.2,
+                 "w": 0.2, "h": 0.05, "excerpt": "softmax(QK^T/sqrt(d_k))V", "why": "core"},
+            ],
+        })
+        self.assertEqual([t["term"] for t in vmap["targets"]], ["Scaled Dot-Product Attention"])
+
+        insights = se.validate_pitfall_plan({"insights": [
+            {"title": "Cropped prose", "insight": "Text is cut off at both edges.",
+             "x": 0.5, "y": 0.5, "severity": "gotcha", "followups": ["a"]},
+            {"title": "Scaling matters", "insight": "Dividing by sqrt(d_k) keeps softmax gradients stable.",
+             "x": 0.5, "y": 0.5, "severity": "key", "followups": ["b"]},
+        ]})
+        self.assertEqual([i["title"] for i in insights], ["Scaling matters"])
+
+        enr = se.validate_card_enrichment({
+            "takeaway": "Cropped prose hides meaning.",
+            "misconception_check": "Attention is not cropping.",
+            "drill_prompts": ["What is attention?", "Why sqrt(d_k)?"],
+        })
+        self.assertEqual(enr["takeaway"], "")
+        self.assertEqual(enr["misconception_check"], "")
+        self.assertEqual(enr["drill_prompts"], ["What is attention?", "Why sqrt(d_k)?"])
+
+    def test_wants_companion_keywords(self):
+        for p in [
+            "Compare these", "self-attention vs RNN", "tradeoffs?", "What are the pitfalls",
+            "common mistake", "misconception about attention", "difference between encoder and decoder",
+        ]:
+            self.assertTrue(se._wants_companion(p), p)
+        for p in ["", "Explain this", "What does this mean?", "summarize the paragraph", "how does attention work"]:
+            self.assertFalse(se._wants_companion(p), p)
+
+    def test_derive_concept_term(self):
+        self.assertEqual(
+            se._derive_concept_term("Explain the Transformer architecture"),
+            "Transformer architecture",
+        )
+        self.assertEqual(
+            se._extract_concept_phrase("Scaled Dot-Product Attention computes softmax(QK^T/sqrt(d_k))V."),
+            "Scaled dot-product attention",
+        )
+        self.assertIsNone(se._derive_concept_term("", ("Cropped prose: partial words at both edges.",)))
+        self.assertEqual(
+            se._derive_concept_term("", ("Cropped text fragment. Transformer attention links encoder and decoder.",)),
+            "Transformer architecture",
+        )
+
+
+class _MetaRegionClient(_FakeSwarmClient):
+    """Reproduces the live /swarm failure: meta term, meta pins, meta enrichment."""
+
+    def __init__(self, term="Transformer paper excerpt (cropped)",
+                 extracted="Scaled Dot-Product Attention computes softmax(QK^T/sqrt(d_k))V.",
+                 seed="Attention weights each value by its query-key similarity."):
+        super().__init__()
+        self._region_vision = {
+            "term": term,
+            "extracted_content": extracted,
+            "app_context": "PDF page",
+            "explanation_seed": seed,
+            "user_ink_intent": "User circled the attention equation",
+        }
+
+    def chat_json(self, messages, response_format, max_tokens=450):
+        res = super().chat_json(messages, response_format, max_tokens)
+        name = response_format["json_schema"]["name"]
+        if name == "RegionVisionPlan":
+            res["data"] = dict(self._region_vision)
+        elif name == "RegionInkPlan":
+            res["data"] = {"pins": [
+                {"label": "Model comparison", "note": "Two options side by side", "x": 0.2, "y": 0.2, "color": "amber"},
+                {"label": "Tradeoff callout", "note": "Keep in view", "x": 0.4, "y": 0.2, "color": "amber"},
+                {"label": "Cropped prose", "note": "Text is cut at both edges, leaving partial words.",
+                 "x": 0.5, "y": 0.4, "color": "cobalt"},
+                {"label": "Layered diagram",
+                 "note": "Stacked layers with numbered annotations for encoder mentions.",
+                 "x": 0.6, "y": 0.5, "color": "cobalt"},
+                {"label": "Attention core", "note": "Scaled dot-product attention over queries and keys.",
+                 "x": 0.3, "y": 0.6, "color": "amber"},
+                {"label": "Encoder stack", "note": "Identical layers of self-attention and feed-forward.",
+                 "x": 0.4, "y": 0.7, "color": "teal"},
+                {"label": "Decoder stack", "note": "Masked self-attention over prior outputs.",
+                 "x": 0.5, "y": 0.8, "color": "teal"},
+            ]}
+        elif name == "CardEnrichment":
+            res["data"] = {
+                "takeaway": "Dark-background prose is cut off at both edges, leaving partial words.",
+                "misconception_check": "Cropped text hides meaning.",
+                "drill_prompts": ["What is attention?", "Why scale by sqrt(d_k)?"],
+            }
+        return res
+
+
+class TestRegionAndScreenSanitization(unittest.TestCase):
+    def test_region_sanitization_drops_meta_term_pins_and_enrichment(self):
+        events = []
+        out = se.stream_region_swarm(
+            crop_b64="AAAA",
+            crop_rect={"x": 0.2, "y": 0.3, "w": 0.3, "h": 0.2},
+            has_user_ink=True,
+            emit=lambda n, p: events.append((n, p)),
+            client=_MetaRegionClient(),
+        )
+        self.assertEqual(len(out["cards"]), 1)  # companion is OFF by default
+        main = out["cards"][0]
+        self.assertEqual(main["term"], "Scaled dot-product attention")
+        self.assertFalse(se._is_meta_text(main["term"]))
+        self.assertEqual(main["why"], "User circled the attention equation")
+        pins = next(p for n, p in events if n == "region_ink")["pins"]
+        self.assertEqual([p["label"] for p in pins], ["Attention core", "Encoder stack", "Decoder stack"])
+        for p in pins:
+            self.assertFalse(se._is_meta_text(p["label"]))
+            self.assertFalse(se._is_meta_text(p["note"]))
+        enr = next(p for n, p in events if n == "card_enrichment")
+        self.assertEqual(enr["takeaway"], "")
+        self.assertEqual(enr["misconception_check"], "")
+        self.assertEqual(enr["drill_prompts"], ["What is attention?", "Why scale by sqrt(d_k)?"])
+
+    def test_region_derives_term_from_prompt_when_content_is_meta(self):
+        events = []
+        out = se.stream_region_swarm(
+            crop_b64="AAAA",
+            crop_rect={"x": 0.2, "y": 0.3, "w": 0.3, "h": 0.2},
+            user_prompt="Explain the Transformer architecture",
+            emit=lambda n, p: events.append((n, p)),
+            client=_MetaRegionClient(
+                term="Transformer paper excerpt (cropped)",
+                extracted="Cropped prose: Text is cut at both edges, leaving partial words.",
+                seed="Dark-background prose is cut off at both edges.",
+            ),
+        )
+        self.assertEqual(len(out["cards"]), 1)
+        self.assertEqual(out["cards"][0]["term"], "Transformer architecture")
+        # No companion unless asked; the prompt here is not a tradeoff request.
+        self.assertFalse(any(c["card_id"].startswith("region-cmp-") for c in out["cards"]))
+
+    def test_region_emits_no_diagram_when_no_clean_concept_can_be_derived(self):
+        events = []
+        out = se.stream_region_swarm(
+            crop_b64="AAAA",
+            crop_rect={"x": 0.2, "y": 0.3, "w": 0.3, "h": 0.2},
+            emit=lambda n, p: events.append((n, p)),
+            client=_MetaRegionClient(
+                term="Transformer paper excerpt (cropped)",
+                extracted="Cropped prose: Text is cut at both edges, leaving partial words.",
+                seed="Dark-background prose is cut off at both edges, leaving partial words.",
+            ),
+        )
+        self.assertEqual(out["cards"], [])
+        self.assertFalse(any(n == "diagram_card" for n, _ in events))
+        self.assertFalse(any(n == "rig_frame" for n, _ in events))
+
+    def test_region_companion_default_off_and_on_demand(self):
+        kw = dict(
+            crop_b64="AAAA",
+            crop_rect={"x": 0.2, "y": 0.3, "w": 0.3, "h": 0.2},
+            has_user_ink=False,
+            client=_FakeSwarmClient(),
+        )
+        off_events = []
+        off = se.stream_region_swarm(emit=lambda n, p: off_events.append((n, p)), **kw)
+        self.assertEqual(len(off["cards"]), 1)
+        self.assertEqual(off["stats"]["total_agents"], 4)
+        self.assertFalse(any(
+            n == "diagram_card" and p.get("card_id", "").startswith("region-cmp-")
+            for n, p in off_events
+        ))
+
+        on_events = []
+        on = se.stream_region_swarm(
+            user_prompt="What are the tradeoffs?", emit=lambda n, p: on_events.append((n, p)), **kw
+        )
+        self.assertEqual(len(on["cards"]), 2)
+        self.assertEqual(on["stats"]["total_agents"], 5)
+        comp = next(c for c in on["cards"] if c["card_id"].startswith("region-cmp-"))
+        self.assertIn("Online Softmax Update", comp["term"])
+        self.assertFalse(se._is_meta_text(comp["term"]))
+        self.assertNotIn("Pitfalls", comp["term"])
+
+
+class _MetaQuickClient(_FakeSwarmClient):
+    def chat_json(self, messages, response_format, max_tokens=450):
+        res = super().chat_json(messages, response_format, max_tokens)
+        if response_format["json_schema"]["name"] == "QuickObjects":
+            res["data"]["objects"] = [
+                {
+                    "term": "Transformer text excerpt",
+                    "x": 0.1, "y": 0.1, "w": 0.4, "h": 0.2,
+                    "tag": "Cropped text fragment",
+                    "quick_explain": "Dark-background prose is cut off at both edges, leaving partial words.",
+                    "metric": "", "color": "amber", "style": "bracket", "hero": True,
+                    "excerpt": "Cropped prose with partial words.",
+                },
+                {
+                    "term": "Scaled Dot-Product Attention",
+                    "x": 0.1, "y": 0.4, "w": 0.4, "h": 0.1,
+                    "tag": "Attention core",
+                    "quick_explain": "Attention weights each value by query-key similarity.",
+                    "metric": "1/sqrt(d_k)", "color": "amber", "style": "bracket", "hero": True,
+                    "excerpt": "softmax(QK^T/sqrt(d_k))V",
+                },
+                {
+                    "term": "Encoder Stack",
+                    "x": 0.1, "y": 0.6, "w": 0.3, "h": 0.1,
+                    "tag": "Layers",
+                    "quick_explain": "Six identical layers refine token representations.",
+                    "metric": "N=6", "color": "cobalt", "style": "halo", "hero": False,
+                    "excerpt": "Each layer has self-attention and a feed-forward block.",
+                },
+            ]
+        return res
+
+
+class TestScreenSwarmMetaFiltering(unittest.TestCase):
+    def test_screen_swarm_drops_meta_quick_objects_and_heroes(self):
+        events = []
+        lock = threading.Lock()
+
+        def _emit(name, payload):
+            with lock:
+                events.append((name, payload))
+
+        out = se.stream_screen_swarm(emit=_emit, client=_MetaQuickClient(), **_SCREEN_KW)
+        terms = [q["term"] for q in out["quick_objects"]]
+        self.assertEqual(terms, ["Scaled Dot-Product Attention", "Encoder Stack"])
+        # Hero rig + top-up floor (2 rigs) — both built only from clean concept terms.
+        self.assertEqual(len(out["cards"]), 2)
+        self.assertEqual(
+            {c["term"] for c in out["cards"]},
+            {"Scaled Dot-Product Attention", "Encoder Stack"},
+        )
+        for c in out["cards"]:
+            self.assertFalse(se._is_meta_text(c["term"]))
+        for name, payload in events:
+            if name == "quick_object":
+                self.assertFalse(se._is_meta_text(payload["term"]))
+                self.assertFalse(se._is_meta_text(payload["tag"]))
+                self.assertFalse(se._is_meta_text(payload["quick_explain"]))
+
+
+class TestDomainRelevanceRouting(unittest.TestCase):
+    def test_software_concepts_never_use_physical_rigs(self):
+        import swarm_engine as se
+        ctx = ("The Transformer replaces recurrence with attention. An encoder maps the input sequence "
+               "into contextual representations; a decoder generates outputs one token at a time. "
+               "Multi-head attention runs several heads in parallel and each layer adds a feed-forward network.")
+        for kind in ("MECHANISM", "CYCLE", "CIRCUIT", "WAVE", "STATES"):
+            k2, t2 = se._coerce_kind_theme(kind, "mechanical", ctx)
+            self.assertIn(k2, ("FLOW", "STACK", "COMPARE"))
+            self.assertEqual(t2, "compute")
+        self.assertEqual(se._coerce_kind_theme("MECHANISM", "mechanical", ctx)[0], "STACK")
+        attn_ctx = "Attention(Q, K, V) = softmax(QK^T / sqrt(d_k)) V. Queries and keys compute similarity scores; softmax turns them into weights over values."
+        self.assertEqual(se._coerce_kind_theme("MECHANISM", "mechanical", attn_ctx), ("FLOW", "compute"))
+        # Genuine physical content keeps its rig.
+        hp = "A heat pump moves refrigerant around a closed loop with a compressor, condenser and expansion valve; it absorbs ambient heat even in winter."
+        self.assertEqual(se._coerce_kind_theme("CYCLE", "thermal", hp), ("CYCLE", "thermal"))
+        self.assertEqual(se._coerce_kind_theme("MECHANISM", "mechanical", "A garbage disposal uses a motor, blunt impellers and a shredder ring."), ("MECHANISM", "mechanical"))
 
 
 if __name__ == "__main__":

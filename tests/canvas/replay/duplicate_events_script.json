@@ -1,0 +1,132 @@
+{
+  "description": "Scene update stream with duplicate revisions and events after finalization; client must ignore them.",
+  "source_case": "stream-duplicate-revisions",
+  "events": [
+    {
+      "at_ms": 0,
+      "type": "gesture_release"
+    },
+    {
+      "at_ms": 8,
+      "type": "ack",
+      "text": "Explaining your selection\u2026"
+    },
+    {
+      "at_ms": 120,
+      "type": "scene_update",
+      "v": 1,
+      "request_id": "r1",
+      "scene_id": "s1",
+      "rev": 1,
+      "final": false,
+      "plan": {
+        "v": 1,
+        "mode": "mark",
+        "answer": "Line 20: self._store.pop(user_id, None) deletes the entry.",
+        "anchor": "o20",
+        "basis": "source",
+        "parts": []
+      },
+      "variants": []
+    },
+    {
+      "at_ms": 260,
+      "type": "scene_update",
+      "v": 1,
+      "request_id": "r1",
+      "scene_id": "s1",
+      "rev": 2,
+      "final": true,
+      "plan": {
+        "v": 1,
+        "mode": "mark",
+        "answer": "Line 20: self._store.pop(user_id, None) deletes the entry.",
+        "anchor": "o20",
+        "basis": "source",
+        "parts": []
+      },
+      "variants": [
+        {
+          "layout": "mark",
+          "width": 140,
+          "height": 44,
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"64\" viewBox=\"0 0 320 64\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">Line 20 highlight</title><desc id=\"desc\">Highlights the deletion line</desc><rect x=\"2\" y=\"2\" width=\"316\" height=\"60\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Line 20: delete entry</text></svg>"
+        }
+      ]
+    },
+    {
+      "layout": "pin",
+      "placements": [
+        {
+          "part_id": "mark",
+          "x": 0.72,
+          "y": 0.4,
+          "w": 0.08,
+          "h": 0.06
+        }
+      ],
+      "font_px": 13,
+      "at_ms": 280,
+      "type": "placement"
+    },
+    {
+      "at_ms": 284,
+      "type": "swarm_done",
+      "request_id": "r1"
+    },
+    {
+      "at_ms": 288,
+      "type": "scene_update",
+      "v": 1,
+      "request_id": "r1",
+      "scene_id": "s1",
+      "rev": 2,
+      "final": true,
+      "plan": {
+        "v": 1,
+        "mode": "mark",
+        "answer": "Line 20: self._store.pop(user_id, None) deletes the entry.",
+        "anchor": "o20",
+        "basis": "source",
+        "parts": []
+      },
+      "variants": [
+        {
+          "layout": "mark",
+          "width": 140,
+          "height": 44,
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"64\" viewBox=\"0 0 320 64\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">Line 20 highlight</title><desc id=\"desc\">Highlights the deletion line</desc><rect x=\"2\" y=\"2\" width=\"316\" height=\"60\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Line 20: delete entry</text></svg>"
+        }
+      ]
+    },
+    {
+      "at_ms": 292,
+      "type": "scene_update",
+      "v": 1,
+      "request_id": "r1",
+      "scene_id": "s1",
+      "rev": 3,
+      "final": true,
+      "plan": {
+        "v": 1,
+        "mode": "mark",
+        "answer": "Line 20: self._store.pop(user_id, None) deletes the entry.",
+        "anchor": "o20",
+        "basis": "source",
+        "parts": []
+      },
+      "variants": [
+        {
+          "layout": "mark",
+          "width": 140,
+          "height": 44,
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"64\" viewBox=\"0 0 320 64\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">Line 20 highlight</title><desc id=\"desc\">Highlights the deletion line</desc><rect x=\"2\" y=\"2\" width=\"316\" height=\"60\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Line 20: delete entry</text></svg>"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "final_revisions": 1,
+    "ignored_events_min": 2
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "status": "answered",
+  "firstUse": false,
+  "watch": { "active": false },
+  "tour": { "active": false },
+  "subject": null,
+  "answer": "The highlighted line performs the deletion.",
+  "error": null,
+  "suggestions": { "tryExample": false, "stepThrough": false }
+}

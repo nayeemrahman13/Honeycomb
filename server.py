@@ -23,6 +23,7 @@ if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 import render
+from ask import resolve_ask
 from rich_nexus import (
     KINDS,
     RESPONSE_FORMAT,
@@ -69,6 +70,210 @@ def _env_list(name):
     return frozenset(
         s.strip().rstrip("/").lower() for s in raw.split(",") if s.strip()
     )
+
+
+def _flag_enabled(name):
+    """True when an opt-in rollout switch env var is set to 1/true/yes/on."""
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+# ---------------------------------------------------------------------------
+# Intelligent Canvas v1 (negotiated per request; HONEYCOMB_CANVAS=1)
+# ---------------------------------------------------------------------------
+# The Canvas v1 path rides the existing guarded /api/swarm-screen and
+# /api/swarm-region routes when the server advertises `canvas_v1` on
+# /api/health and a request carries `canvas_v: 1` plus a fresh `request_id`.
+# /api/canvas is reserved for a future dedicated alias; legacy routes and
+# fields are preserved unchanged for old clients.
+
+CANVAS_MAX_REQUEST_ID = 128
+CANVAS_SESSION_TTL_S = 600.0
+
+
+class _RequestIdLedger:
+    """Bounded set of seen canvas request IDs (freshness guard)."""
+
+    def __init__(self, max_items=2048):
+        self._lock = threading.Lock()
+        self._seen = {}
+        self.max_items = max_items
+
+    def claim(self, rid):
+        with self._lock:
+            if rid in self._seen:
+                return False
+            self._seen[rid] = time.time()
+            while len(self._seen) > self.max_items:
+                self._seen.pop(next(iter(self._seen)))
+            return True
+
+    def clear(self):
+        with self._lock:
+            self._seen.clear()
+
+
+class _CanvasSessionStore:
+    """In-memory, bounded, TTL'd prior-explanation context per Lens session."""
+
+    def __init__(self, max_items=32, ttl_seconds=CANVAS_SESSION_TTL_S):
+        self._lock = threading.Lock()
+        self._items = {}
+        self.max_items = max_items
+        self.ttl_seconds = ttl_seconds
+
+    def put_prior(self, session_id, prior):
+        now = time.time()
+        entry = dict(prior or {})
+        expires = entry.get("expires_at")
+        if not isinstance(expires, (int, float)) or isinstance(expires, bool):
+            expires = now + float(self.ttl_seconds)
+        entry["expires_at"] = float(expires)
+        entry["session_id"] = session_id
+        with self._lock:
+            self._items.pop(session_id, None)
+            self._items[session_id] = entry
+            while len(self._items) > self.max_items:
+                self._items.pop(next(iter(self._items)))
+        return dict(entry)
+
+    def get_prior(self, session_id, now=None):
+        """Return (prior, status) with status in {'ok', 'missing', 'expired'}."""
+        now = time.time() if now is None else float(now)
+        with self._lock:
+            entry = self._items.get(session_id)
+            if entry is None:
+                return None, "missing"
+            expires = entry.get("expires_at")
+            if isinstance(expires, (int, float)) and now >= float(expires):
+                self._items.pop(session_id, None)
+                return None, "expired"
+            return dict(entry), "ok"
+
+    def drop(self, session_id):
+        with self._lock:
+            self._items.pop(session_id, None)
+
+    def clear(self):
+        with self._lock:
+            self._items.clear()
+
+
+_CANVAS_REQUESTS = _RequestIdLedger()
+_CANVAS_SESSIONS = _CanvasSessionStore()
+_CANVAS_CLIENT_OVERRIDE = None
+_CANVAS_SCENE_LOCK = threading.Lock()
+_CANVAS_SCENE_SEQ = [0]
+_CANVAS_MODS = None
+_CANVAS_MODS_LOCK = threading.Lock()
+
+
+def _canvas_flag_on():
+    return _flag_enabled("HONEYCOMB_CANVAS")
+
+
+def _canvas_negotiated(payload):
+    """True only when the server switch is on AND the request opted in."""
+    if not _flag_enabled("HONEYCOMB_CANVAS"):
+        return False
+    v = payload.get("canvas_v") if isinstance(payload, dict) else None
+    return isinstance(v, int) and not isinstance(v, bool) and v == 1
+
+
+def _canvas_request_id(payload):
+    """Validate + claim a fresh canvas request_id. Returns (rid, (status, body)|None)."""
+    rid = payload.get("request_id") if isinstance(payload, dict) else None
+    if not isinstance(rid, str) or not rid.strip() or len(rid) > CANVAS_MAX_REQUEST_ID:
+        return None, (
+            400,
+            {
+                "error": "canvas_v: 1 requires a non-empty request_id (max %d chars)" % CANVAS_MAX_REQUEST_ID,
+                "code": "INVALID_REQUEST_ID",
+            },
+        )
+    if not _CANVAS_REQUESTS.claim(rid):
+        return None, (
+            409,
+            {
+                "error": "request_id was already used; send a fresh request_id",
+                "code": "DUPLICATE_REQUEST_ID",
+            },
+        )
+    return rid, None
+
+
+def _get_canvas_modules():
+    """Lazily import the Canvas v1 contract/planner/render modules."""
+    global _CANVAS_MODS
+    with _CANVAS_MODS_LOCK:
+        if _CANVAS_MODS is None:
+            import canvas_contract
+            import canvas_planner
+            import canvas_render
+
+            _CANVAS_MODS = {
+                "contract": canvas_contract,
+                "planner": canvas_planner,
+                "render": canvas_render,
+            }
+        return _CANVAS_MODS
+
+
+def _next_scene_id():
+    with _CANVAS_SCENE_LOCK:
+        _CANVAS_SCENE_SEQ[0] += 1
+        return "s%d" % _CANVAS_SCENE_SEQ[0]
+
+
+def _get_canvas_client(payload):
+    """Return the planner client: test override, offline local planner, or Nexus."""
+    override = _CANVAS_CLIENT_OVERRIDE
+    if override is not None:
+        if hasattr(override, "stream_json"):
+            return override
+        return override(payload) if callable(override) else override
+    if _flag_enabled("HONEYCOMB_CANVAS_OFFLINE"):
+        return None  # deterministic local planning, no model/network call
+    planner = _get_canvas_modules()["planner"]
+    return planner.RichNexusPlanClient(_get_nexus())
+
+
+def _store_canvas_prior(ctx, result, payload, session_id, mods):
+    """Persist bounded follow-up context for this session after a final plan."""
+    planner = mods["planner"]
+    sid = session_id or "default"
+    plan = result.get("plan") or {}
+    blocks = ctx.get("blocks") or []
+    if not blocks and ctx.get("prior"):
+        blocks = [
+            {"id": s["id"], "text": s["text"]}
+            for s in (ctx["prior"].get("source_snapshot") or [])
+            if isinstance(s, dict) and isinstance(s.get("id"), str)
+        ]
+    sources = []
+    for p in plan.get("parts") or []:
+        if not isinstance(p, dict):
+            continue
+        for s in p.get("sources") or []:
+            if isinstance(s, str) and s not in sources:
+                sources.append(s)
+    anchor = plan.get("anchor") or ""
+    if anchor and anchor != "selection" and anchor not in sources:
+        sources.insert(0, anchor)
+    controls = payload.get("controls") if isinstance(payload.get("controls"), dict) else {}
+    basis = plan.get("basis")
+    prior = {
+        "answer": plan.get("answer") or "",
+        "parts": plan.get("parts") or [],
+        "part_ids": [p.get("id") for p in plan.get("parts") or [] if isinstance(p, dict) and p.get("id")],
+        "controls": controls,
+        "sources": sources[:16],
+        "anchor": anchor,
+        "basis": basis if basis in ("source", "inference", "illustration") else "inference",
+        "source_snapshot": planner.source_snapshot(blocks),
+        "request_id": result.get("request_id") or "",
+        "session_id": sid,
+    }
+    _CANVAS_SESSIONS.put_prior(sid, prior)
 
 
 def _split_host_port(value):
@@ -296,8 +501,31 @@ def _compile_svg(kind, term, items, meta=None, uncached=False):
     return _strip_xml_decl(full_str), round((t1 - t0) / 1000.0, 2), full_str
 
 
+def _diagram_reason(plan, term, kind=None):
+    """Short human rationale for why this diagram exists (planner why_here, else derived)."""
+    why = plan.get("why_here") if isinstance(plan, dict) else ""
+    if isinstance(why, str) and why.strip():
+        return _clip_str(why.strip(), 80)
+    k = str(kind or (plan.get("kind") if isinstance(plan, dict) else "") or "FLOW").upper()
+    t = str(term or "this idea").strip() or "this idea"
+    templates = {
+        "MECHANISM": "Shows how {t} works as a mechanism",
+        "STATES": "Compares the stages of {t} side by side",
+        "CYCLE": "Traces the repeating loop behind {t}",
+        "FLOW": "Follows {t} step by step",
+        "COMPARE": "Weighs the two sides of {t}",
+        "BRANCH": "Maps the decision path in {t}",
+        "PARTS": "Breaks {t} into its parts",
+        "WAVE": "Visualizes the wave behavior of {t}",
+        "CIRCUIT": "Traces the electrical path in {t}",
+        "STACK": "Stacks the layers of {t}",
+        "CURVE": "Plots the curve and shaded area behind {t}",
+    }
+    return _clip_str(templates.get(k, "Visual summary of {t}").format(t=t), 80)
+
+
 def _normalize_diagram(diag):
-    """Ensure a diagram dict has svg_inline (str) and svg_us."""
+    """Ensure a diagram dict has svg_inline (str), svg_us, why_here and hero_step."""
     if not isinstance(diag, dict):
         return diag
     raw_svg = diag.get("svg")
@@ -309,6 +537,21 @@ def _normalize_diagram(diag):
     elif diag.get("svg_inline") and not raw_svg:
         diag["svg_inline"] = _strip_xml_decl(diag["svg_inline"])
     diag.setdefault("svg_us", 0.0)
+    meta = diag.get("meta")
+    if isinstance(meta, dict):
+        diag.setdefault("why_here", meta.get("why_here", ""))
+        diag.setdefault("hero_step", meta.get("hero_step", 0))
+    else:
+        diag.setdefault("why_here", "")
+        diag.setdefault("hero_step", 0)
+    if not diag.get("why_here"):
+        diag["why_here"] = ""
+    hs = diag.get("hero_step")
+    items = diag.get("items")
+    if isinstance(hs, bool) or not isinstance(hs, int) or hs < 0:
+        diag["hero_step"] = 0
+    elif isinstance(items, list) and items and hs >= len(items):
+        diag["hero_step"] = len(items) - 1
     return diag
 
 
@@ -423,13 +666,15 @@ def _fallback_analyze_page(paragraphs, margin_px, max_slots):
             "paragraph_id": p.get("id", f"p-{idx}"),
             "term": term,
             "anchor_phrase": term,
-            "reason": "High visualizable mechanism/concept density",
+            "reason": _diagram_reason(plan, term, plan["kind"]),
             "top": top,
             "placement": placement,
             "score": round(score, 3),
             "kind": plan["kind"],
             "theme": plan["theme"],
             "subtitle": plan["subtitle"],
+            "why_here": plan.get("why_here", ""),
+            "hero_step": plan.get("hero_step", 0),
             "items": plan["items"],
             "modes": plan.get("modes") or [],
             "gauges": plan.get("gauges") or [],
@@ -559,9 +804,12 @@ def _fallback_voice_resolve(transcript, active_paragraph, existing_diagrams):
         "diagram": {
             "paragraph_id": active_id or "p-0",
             "term": term,
+            "reason": _diagram_reason(plan, term, plan["kind"]),
             "kind": plan["kind"],
             "theme": plan["theme"],
             "subtitle": plan["subtitle"],
+            "why_here": plan.get("why_here", ""),
+            "hero_step": plan.get("hero_step", 0),
             "items": plan["items"],
             "modes": plan.get("modes") or [],
             "gauges": plan.get("gauges") or [],
@@ -573,6 +821,18 @@ def _fallback_voice_resolve(transcript, active_paragraph, existing_diagrams):
         "latency_s": round(time.perf_counter() - t0, 3),
         "model": plan.get("model", "auto"),
     }
+
+
+def _extract_partial_hero_step(buf, max_step=3):
+    """Best-effort extraction of an integer hero_step from a partial JSON buffer."""
+    m = re.search(r'"hero_step"\s*:\s*(-?\d+)', buf)
+    if not m:
+        return 0
+    try:
+        v = int(m.group(1))
+    except ValueError:
+        return 0
+    return max(0, min(max_step, v))
 
 
 def _extract_complete_json_string(buf, key):
@@ -762,12 +1022,37 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._send(200, p.read_bytes(), "text/html; charset=utf-8")
 
+    def _serve_static(self, filename, ctype):
+        p = BASE_DIR / filename
+        if not p.is_file():
+            self._json(404, {"error": f"{filename} not found"})
+            return
+        self._send(200, p.read_bytes(), ctype)
+
     def do_GET(self):
         if not self._guard(check_origin=False):
             return
         path = self._route_path()
         if path == "/":
             self._serve_html("reader.html")
+        elif path == "/ask":
+            self._serve_html("reader.html")
+        elif path == "/ask.js":
+            self._serve_static("ask.js", "application/javascript; charset=utf-8")
+        elif path == "/ask.css":
+            self._serve_static("ask.css", "text/css; charset=utf-8")
+        elif path == "/lens_dock.js":
+            self._serve_static("lens_dock.js", "application/javascript; charset=utf-8")
+        elif path == "/lens_dock.css":
+            self._serve_static("lens_dock.css", "text/css; charset=utf-8")
+        elif path == "/canvas_contract.js":
+            self._serve_static("canvas_contract.js", "application/javascript; charset=utf-8")
+        elif path == "/canvas_layout.js":
+            self._serve_static("canvas_layout.js", "application/javascript; charset=utf-8")
+        elif path == "/canvas_runtime.js":
+            self._serve_static("canvas_runtime.js", "application/javascript; charset=utf-8")
+        elif path == "/canvas.css":
+            self._serve_static("canvas.css", "text/css; charset=utf-8")
         elif path == "/gallery":
             self._serve_html("gallery.html")
         elif path == "/overlay":
@@ -775,7 +1060,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/screen":
             self._serve_html("screen.html")
         elif path == "/api/health":
-            self._json(200, {
+            health = {
                 "ok": True,
                 "model": "auto",
                 "open_weights": True,
@@ -783,6 +1068,7 @@ class Handler(BaseHTTPRequestHandler):
                 "swarm_ready": _get_swarm() is not None,
                 "endpoints": [
                     "/",
+                    "/ask",
                     "/gallery",
                     "/overlay",
                     "/screen",
@@ -790,6 +1076,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/analyze-page",
                     "/api/stream-explain",
                     "/api/voice",
+                    "/api/ask",
                     "/api/race",
                     "/api/screen-snapshot",
                     "/api/capture-local-screen",
@@ -798,7 +1085,14 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/swarm-deepen",
                     "/api/swarm-autopilot",
                 ],
-            })
+            }
+            # Rollout switches are advertised only when enabled so old clients
+            # and the default experience stay unchanged.
+            if _flag_enabled("HONEYCOMB_SIMPLE_DOCK"):
+                health["simple_dock"] = True
+            if _flag_enabled("HONEYCOMB_CANVAS"):
+                health["canvas_v1"] = True
+            self._json(200, health)
         else:
             self._json(404, {"error": "not found", "path": path})
 
@@ -810,6 +1104,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/analyze-page": self._h_analyze_page,
             "/api/stream-explain": self._h_stream_explain,
             "/api/voice": self._h_voice,
+            "/api/ask": self._h_ask,
             "/api/race": self._h_race,
             "/api/screen-snapshot": self._h_screen_snapshot,
             "/api/capture-local-screen": self._h_capture_local_screen,
@@ -915,7 +1210,7 @@ class Handler(BaseHTTPRequestHandler):
         def elapsed_ms():
             return round((time.perf_counter() - t0) * 1000.0, 1)
 
-        def compile_partial(kind, theme, subtitle, items):
+        def compile_partial(kind, theme, subtitle, items, why_here="", hero_step=0):
             safe_kind = kind if kind in KINDS else "FLOW"
             safe_theme = theme if theme in THEMES else "general"
             padded = []
@@ -929,13 +1224,15 @@ class Handler(BaseHTTPRequestHandler):
             while len(padded) < 3:
                 padded.append({
                     "label": f"Stage {len(padded) + 1}",
-                    "body": "Streaming from Fireworks Nexus…",
+                    "body": "Assembling detail…",
                     "icon": "spark",
                     "stat": "…",
                 })
             meta = {
                 "theme": safe_theme,
                 "subtitle": subtitle or term,
+                "why_here": why_here or "",
+                "hero_step": hero_step if isinstance(hero_step, int) and 0 <= hero_step <= 3 else 0,
                 "icons": [it["icon"] for it in padded],
                 "stats": [it["stat"] for it in padded],
                 "modes": [],
@@ -991,12 +1288,16 @@ class Handler(BaseHTTPRequestHandler):
                             th = _extract_complete_json_string(buf, "theme")
                             sub = _extract_complete_json_string(buf, "subtitle")
                             if k and th and sub is not None:
-                                svg_skel, svg_us = compile_partial(k, th, sub, [])
+                                why = _extract_complete_json_string(buf, "why_here") or ""
+                                hero = _extract_partial_hero_step(buf)
+                                svg_skel, svg_us = compile_partial(k, th, sub, [], why, hero)
                                 emit("frame", {
                                     "term": term,
                                     "kind": k,
                                     "theme": th,
                                     "subtitle": sub,
+                                    "why_here": why,
+                                    "hero_step": hero,
                                     "elapsed_ms": elapsed_ms(),
                                     "svg": svg_skel,
                                     "svg_us": svg_us,
@@ -1008,12 +1309,18 @@ class Handler(BaseHTTPRequestHandler):
                             k = _extract_complete_json_string(buf, "kind") or "FLOW"
                             th = _extract_complete_json_string(buf, "theme") or "general"
                             sub = _extract_complete_json_string(buf, "subtitle") or term
+                            why = _extract_complete_json_string(buf, "why_here") or ""
+                            hero = _extract_partial_hero_step(buf)
                             for idx in range(emitted_items, len(found_items)):
-                                svg_part, svg_us = compile_partial(k, th, sub, found_items[:idx + 1])
+                                svg_part, svg_us = compile_partial(
+                                    k, th, sub, found_items[:idx + 1], why, hero
+                                )
                                 emit("item", {
                                     "index": idx,
                                     "item": found_items[idx],
                                     "items_so_far": idx + 1,
+                                    "why_here": why,
+                                    "hero_step": hero,
                                     "elapsed_ms": elapsed_ms(),
                                     "svg": svg_part,
                                     "svg_us": svg_us,
@@ -1029,9 +1336,12 @@ class Handler(BaseHTTPRequestHandler):
             )
             emit("done", {
                 "term": term,
+                "reason": _diagram_reason(plan, term, plan["kind"]),
                 "kind": plan["kind"],
                 "theme": plan["theme"],
                 "subtitle": plan["subtitle"],
+                "why_here": plan.get("why_here", ""),
+                "hero_step": plan.get("hero_step", 0),
                 "items": plan["items"],
                 "modes": plan["modes"],
                 "gauges": plan["gauges"],
@@ -1076,6 +1386,30 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, result)
             return
         result = _fallback_voice_resolve(transcript, active_paragraph, existing_diagrams)
+        self._json(200, result)
+
+    # ---------------- POST /api/ask ----------------
+
+    def _h_ask(self, payload):
+        question = str(payload.get("question") or "").strip()
+        if not question:
+            self._json(400, {"error": "empty question"})
+            return
+        if len(question) > 500:
+            question = question[:500]
+        payload = dict(payload)
+        payload["question"] = question
+        try:
+            result = resolve_ask(payload, api_key=_load_key())
+        except Exception as exc:  # noqa: BLE001
+            self._json(200, {
+                "request_id": payload.get("request_id", 0),
+                "question": question,
+                "action": "no_match",
+                "source": "local",
+                "message": f"Could not resolve that question ({type(exc).__name__}).",
+            })
+            return
         self._json(200, result)
 
     # ---------------- POST /api/race ----------------
@@ -1150,6 +1484,8 @@ class Handler(BaseHTTPRequestHandler):
                     "kind": plan["kind"],
                     "theme": plan["theme"],
                     "subtitle": plan["subtitle"],
+                    "why_here": plan.get("why_here", ""),
+                    "hero_step": plan.get("hero_step", 0),
                     "items": plan["items"],
                     "modes": plan.get("modes") or [],
                     "gauges": plan.get("gauges") or [],
@@ -1269,6 +1605,9 @@ class Handler(BaseHTTPRequestHandler):
         if sw is None:
             self._json(503, {"error": "swarm_engine unavailable"})
             return
+        if _canvas_negotiated(payload):
+            self._h_swarm_screen_canvas(sw, payload)
+            return
         snap_id = str(payload.get("snapshot_id") or "").strip()
         snap = sw.get_snapshot_store().get(snap_id) if snap_id else None
         image_b64 = (snap or {}).get("image_b64") or str(payload.get("image_b64") or "").strip()
@@ -1302,6 +1641,9 @@ class Handler(BaseHTTPRequestHandler):
         if sw is None:
             self._json(503, {"error": "swarm_engine unavailable"})
             return
+        if _canvas_negotiated(payload):
+            self._h_swarm_region_canvas(sw, payload)
+            return
         crop_b64 = str(payload.get("crop_b64") or payload.get("image_b64") or "").strip()
         if not crop_b64:
             self._json(400, {"error": "missing crop_b64"})
@@ -1328,15 +1670,229 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             finish()
 
+    # ---------------- Canvas v1 negotiated branches ----------------
+
+    def _run_canvas_stream(self, sw, ctx, payload, rid, session_id, mods):
+        """Drive one ordered Canvas SSE stream and close the transport once."""
+        scene_id = _next_scene_id()
+        emit, finish = self._begin_sse()
+        try:
+            client = _get_canvas_client(payload)
+            fn = getattr(sw, "stream_canvas", None)
+            if fn is None:
+                emit("error", {
+                    "error": "canvas streaming unavailable",
+                    "code": "CANVAS_UNAVAILABLE",
+                    "request_id": rid,
+                    "scene_id": scene_id,
+                })
+                return
+            result = fn(ctx, emit, client=client, request_id=rid, scene_id=scene_id)
+            if isinstance(result, dict) and result.get("ok"):
+                _store_canvas_prior(ctx, result, payload, session_id, mods)
+        except Exception as exc:
+            traceback.print_exc()
+            emit("error", {
+                "error": f"{type(exc).__name__}: {exc}",
+                "code": "CANVAS_ERROR",
+                "request_id": rid,
+                "scene_id": scene_id,
+            })
+        finally:
+            finish()
+
+    def _h_swarm_screen_canvas(self, sw, payload):
+        rid, err = _canvas_request_id(payload)
+        if err is not None:
+            self._json(err[0], err[1])
+            return
+        mods = _get_canvas_modules()
+        planner = mods["planner"]
+        followup = payload.get("followup") is True or payload.get("mode") == "followup"
+        if followup:
+            self._h_swarm_followup_canvas(payload, rid, mods)
+            return
+        snap_id = str(payload.get("snapshot_id") or "").strip()
+        snap = sw.get_snapshot_store().get(snap_id) if snap_id else None
+        image_b64 = (snap or {}).get("image_b64") or str(payload.get("image_b64") or "").strip()
+        # Full-screen blocks come from the existing snapshot store; payload
+        # ocr_blocks are only a fallback when the snapshot carries none.
+        raw_blocks = None
+        if snap is not None and isinstance(snap.get("ocr_blocks"), list):
+            raw_blocks = snap.get("ocr_blocks")
+        if raw_blocks is None:
+            raw_blocks = payload.get("ocr_blocks") if isinstance(payload.get("ocr_blocks"), list) else []
+        if not image_b64 and not raw_blocks:
+            self._json(400, {"error": "missing snapshot_id, image_b64, or ocr_blocks"})
+            return
+        question = _clip_str(payload.get("question"), 600) or _clip_str(payload.get("prompt"), 600)
+        session_id = _clip_str(payload.get("session_id"), 128).strip() or None
+        try:
+            ctx = planner.build_context(
+                question=question,
+                blocks=raw_blocks,
+                selection=None,
+                flags={"canvas_v": 1},
+                session_id=session_id,
+                now=time.time(),
+            )
+        except planner.PlanError as exc:
+            self._json(400, {
+                "error": exc.message or str(exc),
+                "code": exc.code,
+                "errors": exc.errors,
+            })
+            return
+        self._run_canvas_stream(sw, ctx, payload, rid, session_id, mods)
+
+    def _h_swarm_region_canvas(self, sw, payload):
+        rid, err = _canvas_request_id(payload)
+        if err is not None:
+            self._json(err[0], err[1])
+            return
+        mods = _get_canvas_modules()
+        planner = mods["planner"]
+        crop_b64 = str(payload.get("crop_b64") or payload.get("image_b64") or "").strip()
+        if not crop_b64:
+            self._json(400, {"error": "missing crop_b64"})
+            return
+        crop_rect = payload.get("crop_rect") or {"x": 0.3, "y": 0.3, "w": 0.25, "h": 0.2}
+        raw_blocks = payload.get("ocr_blocks")
+        if raw_blocks is None:
+            raw_blocks = []
+        if not isinstance(raw_blocks, list):
+            self._json(400, {
+                "error": "ocr_blocks must be a list of source blocks",
+                "code": "INVALID_CONTEXT",
+            })
+            return
+        user_prompt = _clip_str(payload.get("prompt"), 600)
+        question = _clip_str(payload.get("question"), 600) or user_prompt
+        session_id = _clip_str(payload.get("session_id"), 128).strip() or None
+        selection = {
+            "crop": crop_rect,
+            "ocr_blocks": raw_blocks,
+            "verified": True,
+            "prompt": user_prompt,
+        }
+        try:
+            ctx = planner.build_context(
+                question=question,
+                blocks=None,
+                selection=selection,
+                flags={"canvas_v": 1, "has_user_ink": bool(payload.get("has_user_ink", False))},
+                session_id=session_id,
+                now=time.time(),
+            )
+        except planner.PlanError as exc:
+            self._json(400, {
+                "error": exc.message or str(exc),
+                "code": exc.code,
+                "errors": exc.errors,
+            })
+            return
+        self._run_canvas_stream(sw, ctx, payload, rid, session_id, mods)
+
+    def _h_swarm_followup_canvas(self, payload, rid, mods):
+        """Separately validated text-only follow-up branch on the guarded screen route."""
+        planner = mods["planner"]
+        # Text-only: never accept images, crops or snapshots on this branch.
+        for key in ("image_b64", "crop_b64", "screenshot_b64", "image", "screenshot", "crop", "snapshot_id"):
+            val = payload.get(key)
+            if val not in (None, "", [], {}):
+                self._json(400, {
+                    "error": "follow-up requests are text-only; no image or snapshot is accepted",
+                    "code": "INVALID_FOLLOWUP",
+                })
+                return
+        session_id = _clip_str(payload.get("session_id"), 128).strip()
+        if not session_id:
+            self._json(400, {
+                "error": "follow-up needs an active explanation context",
+                "code": "CONTEXT_MISSING",
+            })
+            return
+        prior, status = _CANVAS_SESSIONS.get_prior(session_id)
+        if status == "expired":
+            self._json(400, {
+                "error": "explanation context has expired",
+                "code": "CONTEXT_EXPIRED",
+            })
+            return
+        if prior is None:
+            self._json(400, {
+                "error": "no active explanation context for this session",
+                "code": "CONTEXT_MISSING",
+            })
+            return
+        prior_request_id = payload.get("prior_request_id")
+        if isinstance(prior_request_id, str) and prior_request_id and prior_request_id != prior.get("request_id"):
+            self._json(400, {
+                "error": "explanation context does not match the active answer",
+                "code": "CONTEXT_MISSING",
+            })
+            return
+        question = _clip_str(payload.get("question"), 600) or _clip_str(payload.get("prompt"), 600)
+        if not question.strip():
+            self._json(400, {"error": "missing question", "code": "INVALID_CONTEXT"})
+            return
+        raw_blocks = payload.get("blocks")
+        if raw_blocks is not None and not isinstance(raw_blocks, list):
+            self._json(400, {"error": "blocks must be a list", "code": "INVALID_CONTEXT"})
+            return
+        prior_ctx = dict(prior)
+        controls = payload.get("controls")
+        if isinstance(controls, dict):
+            merged = dict(prior_ctx.get("controls") or {})
+            merged.update(controls)
+            prior_ctx["controls"] = merged
+        if not raw_blocks:
+            # Without current source blocks we cannot verify the old location,
+            # so never let a follow-up claim it is still correct.
+            prior_ctx["anchor"] = ""
+            prior_ctx["source_snapshot"] = []
+        try:
+            ctx = planner.build_context(
+                question=question,
+                blocks=raw_blocks,
+                prior=prior_ctx,
+                flags={"canvas_v": 1, "followup": True},
+                now=time.time(),
+                session_id=session_id,
+                followup=True,
+            )
+        except planner.PlanError as exc:
+            code = exc.code if exc.code in ("CONTEXT_MISSING", "CONTEXT_EXPIRED") else "INVALID_CONTEXT"
+            self._json(400, {
+                "error": exc.message or str(exc),
+                "code": code,
+                "errors": exc.errors,
+            })
+            return
+        sw = _get_swarm()
+        if sw is None:
+            self._json(503, {"error": "swarm_engine unavailable"})
+            return
+        self._run_canvas_stream(sw, ctx, payload, rid, session_id, mods)
+
     def _h_swarm_deepen(self, payload):
         sw = _get_swarm()
         if sw is None:
             self._json(503, {"error": "swarm_engine unavailable"})
             return
-        term = str(payload.get("term") or "").strip() or "Concept"
-        context = str(payload.get("context") or "")
-        prompt = str(payload.get("prompt") or "")
-        anchor_rect = payload.get("anchor_rect")
+        # Legacy follow-ups are text-only: never forward screen images or raw OCR.
+        for key in ("image_b64", "crop_b64", "screenshot_b64", "image", "screenshot", "crop", "ocr_blocks", "ocr_text"):
+            val = payload.get(key)
+            if val not in (None, "", [], {}):
+                self._json(400, {
+                    "error": "deepen accepts text only; screen images and raw OCR are not allowed",
+                    "code": "TEXT_ONLY",
+                })
+                return
+        term = _clip_str(payload.get("term"), 80).strip() or "Concept"
+        context = _clip_str(payload.get("context"), 2000)
+        prompt = _clip_str(payload.get("prompt"), 2000)
+        anchor_rect = _safe_rect(payload.get("anchor_rect"))
         emit, finish = self._begin_sse()
         try:
             sw.stream_deepen_swarm(

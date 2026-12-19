@@ -1,0 +1,32 @@
+{
+  "name": "reject_forward_ref",
+  "kind": "plan",
+  "input": {
+    "v": 1,
+    "mode": "scene",
+    "answer": "x",
+    "anchor": "o15",
+    "basis": "illustration",
+    "parts": [
+      {
+        "id": "e",
+        "op": "event",
+        "label": "Fetch begins",
+        "refs": [
+          "l"
+        ]
+      },
+      {
+        "id": "l",
+        "op": "lane",
+        "label": "Reader"
+      }
+    ]
+  },
+  "expect": {
+    "ok": false,
+    "codes": [
+      "FORWARD_REF"
+    ]
+  }
+}

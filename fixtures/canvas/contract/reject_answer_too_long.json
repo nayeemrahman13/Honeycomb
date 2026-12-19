@@ -1,0 +1,18 @@
+{
+  "name": "reject_answer_too_long",
+  "kind": "plan",
+  "input": {
+    "v": 1,
+    "mode": "answer",
+    "answer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "anchor": "",
+    "basis": "source",
+    "parts": []
+  },
+  "expect": {
+    "ok": false,
+    "codes": [
+      "ANSWER_TOO_LONG"
+    ]
+  }
+}

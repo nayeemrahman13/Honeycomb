@@ -1,0 +1,15 @@
+{
+  "name": "valid_answer",
+  "kind": "plan",
+  "input": {
+    "v": 1,
+    "mode": "answer",
+    "answer": "A pending fetch can write its old result after invalidation.",
+    "anchor": "",
+    "basis": "inference",
+    "parts": []
+  },
+  "expect": {
+    "ok": true
+  }
+}

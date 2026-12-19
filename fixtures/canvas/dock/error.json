@@ -1,0 +1,12 @@
+{
+  "status": "answered",
+  "firstUse": false,
+  "watch": { "active": false },
+  "tour": { "active": false },
+  "subject": { "id": "cache-race", "label": "Cache invalidation" },
+  "answer": null,
+  "error": {
+    "message": "That selection is no longer on screen.",
+    "recovery": ["selection", "screen"]
+  }
+}

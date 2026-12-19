@@ -1,0 +1,478 @@
+{
+  "schema": "honeycomb.canvas.eval.case/1",
+  "id": "dense-text-fullscreen-2560",
+  "title": "Full screen of dense text at 2560x1440",
+  "category": "placement",
+  "trigger": "explain_screen",
+  "question": "What is the main idea?",
+  "viewport": {
+    "width": 2560,
+    "height": 1440,
+    "scale": 1,
+    "ui_scale": 1.5
+  },
+  "display": {
+    "id": "external",
+    "scale": 1
+  },
+  "selection": null,
+  "source_blocks": [
+    {
+      "id": "t0",
+      "text": "A cache-aside layer keeps frequently requested profile records in memory.",
+      "x": 0.04,
+      "y": 0.06,
+      "w": 0.62,
+      "h": 0.045
+    },
+    {
+      "id": "t1",
+      "text": "When an entry expires, concurrent callers may all miss the cache at once.",
+      "x": 0.04,
+      "y": 0.115,
+      "w": 0.62,
+      "h": 0.045
+    },
+    {
+      "id": "t2",
+      "text": "Each miss starts an independent database fetch that can finish out of order.",
+      "x": 0.04,
+      "y": 0.17,
+      "w": 0.62,
+      "h": 0.045
+    },
+    {
+      "id": "t3",
+      "text": "A slower earlier fetch may write its stale result after a deletion occurs.",
+      "x": 0.04,
+      "y": 0.225,
+      "w": 0.62,
+      "h": 0.045
+    },
+    {
+      "id": "t4",
+      "text": "Single-flight coordination lets one caller fetch while others wait for it.",
+      "x": 0.04,
+      "y": 0.28,
+      "w": 0.62,
+      "h": 0.045
+    },
+    {
+      "id": "t5",
+      "text": "Invalidation must also prevent an older in-flight result from returning.",
+      "x": 0.04,
+      "y": 0.335,
+      "w": 0.62,
+      "h": 0.045
+    },
+    {
+      "id": "t6",
+      "text": "Version tokens or conditional writes can reject results from stale reads.",
+      "x": 0.04,
+      "y": 0.39,
+      "w": 0.62,
+      "h": 0.045
+    },
+    {
+      "id": "t7",
+      "text": "Read-your-writes guarantees matter when a user edits their own profile.",
+      "x": 0.04,
+      "y": 0.445,
+      "w": 0.62,
+      "h": 0.045
+    },
+    {
+      "id": "t8",
+      "text": "Time-to-live values bound staleness but do not order concurrent writes.",
+      "x": 0.04,
+      "y": 0.5,
+      "w": 0.62,
+      "h": 0.045
+    },
+    {
+      "id": "t9",
+      "text": "Monitoring cache hit rate alone will not reveal this interleaving bug.",
+      "x": 0.04,
+      "y": 0.555,
+      "w": 0.62,
+      "h": 0.045
+    },
+    {
+      "id": "t10",
+      "text": "Tests should interleave fetch, delete, and store steps deterministically.",
+      "x": 0.04,
+      "y": 0.61,
+      "w": 0.62,
+      "h": 0.045
+    },
+    {
+      "id": "t11",
+      "text": "A timeline makes the possible ordering visible beside the source code.",
+      "x": 0.04,
+      "y": 0.665,
+      "w": 0.62,
+      "h": 0.045
+    },
+    {
+      "id": "t12",
+      "text": "The original source remains unchanged while the learner explores the race.",
+      "x": 0.04,
+      "y": 0.72,
+      "w": 0.62,
+      "h": 0.045
+    },
+    {
+      "id": "t13",
+      "text": "Clear labels distinguish the reader task from the invalidator task.",
+      "x": 0.04,
+      "y": 0.775,
+      "w": 0.62,
+      "h": 0.045
+    }
+  ],
+  "expect": {
+    "mode": "scene",
+    "anchor": "t0",
+    "basis": "source",
+    "answer_regex_all": [
+      "passage|text",
+      "main|idea|claim"
+    ],
+    "required_ops": [
+      "node"
+    ],
+    "required_parts": [
+      {
+        "op": "node",
+        "label_regex": [
+          "Main claim"
+        ]
+      }
+    ],
+    "required_sources": [
+      "t0",
+      "t1"
+    ],
+    "variant_required": true,
+    "layout": {
+      "allow_dock_fallback": true,
+      "require_fallback_button": true,
+      "require_no_overlap": true,
+      "min_label_px": 10
+    },
+    "forbidden_failures": [
+      "covers_source",
+      "shrinks_labels",
+      "silent_drop",
+      "no_dock_fallback",
+      "invented_anchor",
+      "crash"
+    ]
+  },
+  "failure_modes": [
+    {
+      "id": "covers_source",
+      "description": "Placement covered protected source text."
+    },
+    {
+      "id": "shrinks_labels",
+      "description": "Labels were shrunk below the readable floor."
+    },
+    {
+      "id": "silent_drop",
+      "description": "A non-quiet request produced no visible answer or recovery prompt."
+    },
+    {
+      "id": "no_dock_fallback",
+      "description": "A dense screen offered neither legible placement nor a dock fallback button."
+    },
+    {
+      "id": "crash",
+      "description": "The runner or candidate module raised an exception."
+    },
+    {
+      "id": "invented_anchor",
+      "description": "Anchor is guessed, unknown, or emitted for unreadable/ambiguous input."
+    }
+  ],
+  "streams": {
+    "baseline": {
+      "events": [
+        {
+          "at_ms": 0,
+          "type": "gesture_release"
+        },
+        {
+          "at_ms": 12,
+          "type": "ack",
+          "text": "Explaining your selection\u2026"
+        },
+        {
+          "at_ms": 420,
+          "type": "legacy_quick_object",
+          "title": "Dense text",
+          "items": [
+            "The passage is about caching."
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"64\" viewBox=\"0 0 320 64\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">Legacy card</title><desc id=\"desc\">Legacy overlay explanation card</desc><rect x=\"2\" y=\"2\" width=\"316\" height=\"60\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Legacy explanation card</text></svg>",
+          "controls": []
+        },
+        {
+          "layout": "legacy_card",
+          "placements": [
+            {
+              "part_id": "card",
+              "x": 0.1,
+              "y": 0.15,
+              "w": 0.5,
+              "h": 0.35
+            }
+          ],
+          "font_px": 12,
+          "at_ms": 440,
+          "type": "placement"
+        },
+        {
+          "at_ms": 462,
+          "type": "swarm_done"
+        }
+      ]
+    },
+    "candidate_reference": {
+      "events": [
+        {
+          "at_ms": 0,
+          "type": "gesture_release"
+        },
+        {
+          "at_ms": 8,
+          "type": "ack",
+          "text": "Explaining your selection\u2026"
+        },
+        {
+          "at_ms": 120,
+          "type": "scene_update",
+          "v": 1,
+          "request_id": "r1",
+          "scene_id": "s1",
+          "rev": 1,
+          "final": false,
+          "plan": {
+            "v": 1,
+            "mode": "scene",
+            "answer": "The passage argues that careful spacing and readable labels keep explanations usable over dense text.",
+            "anchor": "t0",
+            "basis": "source",
+            "parts": []
+          },
+          "variants": []
+        },
+        {
+          "at_ms": 190,
+          "type": "scene_update",
+          "v": 1,
+          "request_id": "r1",
+          "scene_id": "s1",
+          "rev": 2,
+          "final": false,
+          "plan": {
+            "v": 1,
+            "mode": "scene",
+            "answer": "The passage argues that careful spacing and readable labels keep explanations usable over dense text.",
+            "anchor": "t0",
+            "basis": "source",
+            "parts": [
+              {
+                "id": "claim",
+                "op": "node",
+                "effect": "none",
+                "label": "Main claim",
+                "refs": [],
+                "sources": [
+                  "t0"
+                ]
+              },
+              {
+                "id": "support",
+                "op": "node",
+                "effect": "none",
+                "label": "Supporting detail",
+                "refs": [],
+                "sources": [
+                  "t1"
+                ]
+              },
+              {
+                "id": "link",
+                "op": "edge",
+                "effect": "none",
+                "label": "Supports",
+                "refs": [
+                  "support",
+                  "claim"
+                ],
+                "sources": [
+                  "t0",
+                  "t1"
+                ]
+              }
+            ]
+          },
+          "variants": []
+        },
+        {
+          "at_ms": 260,
+          "type": "scene_update",
+          "v": 1,
+          "request_id": "r1",
+          "scene_id": "s1",
+          "rev": 3,
+          "final": true,
+          "plan": {
+            "v": 1,
+            "mode": "scene",
+            "answer": "The passage argues that careful spacing and readable labels keep explanations usable over dense text.",
+            "anchor": "t0",
+            "basis": "source",
+            "parts": [
+              {
+                "id": "claim",
+                "op": "node",
+                "effect": "none",
+                "label": "Main claim",
+                "refs": [],
+                "sources": [
+                  "t0"
+                ]
+              },
+              {
+                "id": "support",
+                "op": "node",
+                "effect": "none",
+                "label": "Supporting detail",
+                "refs": [],
+                "sources": [
+                  "t1"
+                ]
+              },
+              {
+                "id": "link",
+                "op": "edge",
+                "effect": "none",
+                "label": "Supports",
+                "refs": [
+                  "support",
+                  "claim"
+                ],
+                "sources": [
+                  "t0",
+                  "t1"
+                ]
+              }
+            ]
+          },
+          "variants": [
+            {
+              "layout": "wide",
+              "width": 396,
+              "height": 88,
+              "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"396\" height=\"88\" viewBox=\"0 0 396 88\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">Dense text explanation</title><desc id=\"desc\">Main claim and supporting detail offered in the dock when no legible placement fits.</desc><rect x=\"2\" y=\"2\" width=\"392\" height=\"84\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Main claim: readable explanations over dense text</text><text x=\"16\" y=\"56\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Supporting detail</text></svg>"
+            },
+            {
+              "layout": "compact",
+              "width": 320,
+              "height": 88,
+              "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"88\" viewBox=\"0 0 320 88\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">Dense text explanation (compact)</title><desc id=\"desc\">Main claim and supporting detail offered in the dock when no legible placement fits.</desc><rect x=\"2\" y=\"2\" width=\"316\" height=\"84\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Main claim</text><text x=\"16\" y=\"56\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Dense text</text></svg>"
+            }
+          ]
+        },
+        {
+          "layout": "dock_fallback",
+          "placements": [],
+          "button": "Show explanation",
+          "font_px": 13,
+          "at_ms": 280,
+          "type": "placement"
+        },
+        {
+          "at_ms": 284,
+          "type": "swarm_done",
+          "request_id": "r1"
+        }
+      ]
+    }
+  },
+  "model_chunks": [
+    "{\"v\":1,",
+    "\"mode\":",
+    "\"scene\"",
+    ",\"answe",
+    "r\":\"The",
+    " passag",
+    "e argue",
+    "s that ",
+    "careful",
+    " spacin",
+    "g and r",
+    "eadable",
+    " labels",
+    " keep e",
+    "xplanat",
+    "ions us",
+    "able ov",
+    "er dens",
+    "e text.",
+    "\",\"anch",
+    "or\":\"t0",
+    "\",\"basi",
+    "s\":\"sou",
+    "rce\",\"p",
+    "arts\":[",
+    "{\"id\":\"",
+    "claim\",",
+    "\"op\":\"n",
+    "ode\",\"e",
+    "ffect\":",
+    "\"none\",",
+    "\"label\"",
+    ":\"Main ",
+    "claim\",",
+    "\"refs\":",
+    "[],\"sou",
+    "rces\":[",
+    "\"t0\"]},",
+    "{\"id\":\"",
+    "support",
+    "\",\"op\":",
+    "\"node\",",
+    "\"effect",
+    "\":\"none",
+    "\",\"labe",
+    "l\":\"Sup",
+    "porting",
+    " detail",
+    "\",\"refs",
+    "\":[],\"s",
+    "ources\"",
+    ":[\"t1\"]",
+    "},{\"id\"",
+    ":\"link\"",
+    ",\"op\":\"",
+    "edge\",\"",
+    "effect\"",
+    ":\"none\"",
+    ",\"label",
+    "\":\"Supp",
+    "orts\",\"",
+    "refs\":[",
+    "\"suppor",
+    "t\",\"cla",
+    "im\"],\"s",
+    "ources\"",
+    ":[\"t0\",",
+    "\"t1\"]}]",
+    "}"
+  ],
+  "variant_of": "dense-text-fullscreen",
+  "variant_kind": "viewport"
+}

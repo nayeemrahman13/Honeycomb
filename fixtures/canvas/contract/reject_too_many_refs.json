@@ -1,0 +1,138 @@
+{
+  "name": "reject_too_many_refs",
+  "kind": "plan",
+  "sources": [
+    {
+      "id": "o14",
+      "text": "row = await self.db.fetch_user(user_id)",
+      "x": 0.22,
+      "y": 0.38,
+      "w": 0.32,
+      "h": 0.025
+    },
+    {
+      "id": "o15",
+      "text": "self._store[user_id] = (row, time.monotonic() + self.ttl)",
+      "x": 0.22,
+      "y": 0.41,
+      "w": 0.44,
+      "h": 0.025
+    },
+    {
+      "id": "o20",
+      "text": "self._store.pop(user_id, None)",
+      "x": 0.22,
+      "y": 0.56,
+      "w": 0.26,
+      "h": 0.025
+    }
+  ],
+  "input": {
+    "v": 1,
+    "mode": "scene",
+    "answer": "Short answer.",
+    "anchor": "o15",
+    "basis": "illustration",
+    "parts": [
+      {
+        "id": "l",
+        "op": "lane",
+        "label": "Reader"
+      },
+      {
+        "id": "e0",
+        "op": "event",
+        "label": "E0",
+        "refs": [
+          "l"
+        ]
+      },
+      {
+        "id": "e1",
+        "op": "event",
+        "label": "E1",
+        "refs": [
+          "l"
+        ]
+      },
+      {
+        "id": "e2",
+        "op": "event",
+        "label": "E2",
+        "refs": [
+          "l"
+        ]
+      },
+      {
+        "id": "e3",
+        "op": "event",
+        "label": "E3",
+        "refs": [
+          "l"
+        ]
+      },
+      {
+        "id": "e4",
+        "op": "event",
+        "label": "E4",
+        "refs": [
+          "l"
+        ]
+      },
+      {
+        "id": "e5",
+        "op": "event",
+        "label": "E5",
+        "refs": [
+          "l"
+        ]
+      },
+      {
+        "id": "e6",
+        "op": "event",
+        "label": "E6",
+        "refs": [
+          "l"
+        ]
+      },
+      {
+        "id": "e7",
+        "op": "event",
+        "label": "E7",
+        "refs": [
+          "l"
+        ]
+      },
+      {
+        "id": "e8",
+        "op": "event",
+        "label": "E8",
+        "refs": [
+          "l"
+        ]
+      },
+      {
+        "id": "play",
+        "op": "stepper",
+        "label": "Step",
+        "refs": [
+          "e0",
+          "e1",
+          "e2",
+          "e3",
+          "e4",
+          "e5",
+          "e6",
+          "e7",
+          "e8"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "ok": false,
+    "codes": [
+      "TOO_MANY_REFS"
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "description": "Truncated model JSON that ends mid-string; must be accepted as fixture data and never crash.",
+  "raw_text": "{\"v\":1,\"mode\":\"mark\",\"answer\":\"Line 20: self._store.pop(user_id, None)"
+}

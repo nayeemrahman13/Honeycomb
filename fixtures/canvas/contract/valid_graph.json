@@ -1,0 +1,96 @@
+{
+  "name": "valid_graph",
+  "kind": "plan",
+  "sources": [
+    {
+      "id": "o14",
+      "text": "row = await self.db.fetch_user(user_id)",
+      "x": 0.22,
+      "y": 0.38,
+      "w": 0.32,
+      "h": 0.025
+    },
+    {
+      "id": "o15",
+      "text": "self._store[user_id] = (row, time.monotonic() + self.ttl)",
+      "x": 0.22,
+      "y": 0.41,
+      "w": 0.44,
+      "h": 0.025
+    },
+    {
+      "id": "o20",
+      "text": "self._store.pop(user_id, None)",
+      "x": 0.22,
+      "y": 0.56,
+      "w": 0.26,
+      "h": 0.025
+    }
+  ],
+  "input": {
+    "v": 1,
+    "mode": "scene",
+    "answer": "Token 3 cannot see token 4.",
+    "anchor": "o15",
+    "basis": "illustration",
+    "parts": [
+      {
+        "id": "n1",
+        "op": "node",
+        "label": "Token 1"
+      },
+      {
+        "id": "n2",
+        "op": "node",
+        "label": "Token 2"
+      },
+      {
+        "id": "n3",
+        "op": "node",
+        "label": "Token 3"
+      },
+      {
+        "id": "e12",
+        "op": "edge",
+        "label": "attends",
+        "refs": [
+          "n1",
+          "n2"
+        ]
+      },
+      {
+        "id": "m",
+        "op": "matrix",
+        "label": "Scores",
+        "refs": [
+          "n1",
+          "n2",
+          "n3"
+        ]
+      },
+      {
+        "id": "k",
+        "op": "mask",
+        "label": "Causal mask",
+        "refs": [
+          "n1",
+          "n2",
+          "n3"
+        ]
+      },
+      {
+        "id": "s",
+        "op": "select",
+        "label": "Row",
+        "refs": [
+          "n1",
+          "n2",
+          "n3"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "ok": true
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "description": "Partial scene update followed by a timeout event and no final revision; outcome must count as timeout.",
+  "source_case": "stream-timeout",
+  "events": [
+    {
+      "at_ms": 0,
+      "type": "gesture_release"
+    },
+    {
+      "at_ms": 8,
+      "type": "ack",
+      "text": "Explaining your selection\u2026"
+    },
+    {
+      "at_ms": 150,
+      "type": "scene_update",
+      "v": 1,
+      "request_id": "r1",
+      "scene_id": "s1",
+      "rev": 1,
+      "final": false,
+      "plan": {
+        "v": 1,
+        "mode": "scene",
+        "answer": "A pending fetch can put the old value back after invalidation.",
+        "anchor": "o15",
+        "basis": "illustration",
+        "parts": []
+      },
+      "variants": []
+    },
+    {
+      "at_ms": 1200,
+      "type": "timeout",
+      "text": "Timed out. Ask again."
+    },
+    {
+      "at_ms": 1202,
+      "type": "swarm_done",
+      "request_id": "r1"
+    }
+  ],
+  "expected": {
+    "outcome": "timeout",
+    "mode": "recovery"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "valid_quiet",
+  "kind": "plan",
+  "input": {
+    "v": 1,
+    "mode": "quiet",
+    "answer": "",
+    "anchor": "",
+    "basis": "inference",
+    "parts": []
+  },
+  "expect": {
+    "ok": true
+  }
+}

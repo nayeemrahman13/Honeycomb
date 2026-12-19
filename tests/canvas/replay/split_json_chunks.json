@@ -1,0 +1,43 @@
+{
+  "description": "Valid cache mark plan split into 5-character chunks including split escape sequences.",
+  "source_case": "cache-where-deletion",
+  "model_chunks": [
+    "{\"v\":",
+    "1,\"mo",
+    "de\":\"",
+    "mark\"",
+    ",\"ans",
+    "wer\":",
+    "\"Line",
+    " 20: ",
+    "self.",
+    "_stor",
+    "e.pop",
+    "(user",
+    "_id, ",
+    "None)",
+    " dele",
+    "tes t",
+    "he ca",
+    "ched ",
+    "entry",
+    ".\",\"a",
+    "nchor",
+    "\":\"o2",
+    "0\",\"b",
+    "asis\"",
+    ":\"sou",
+    "rce\",",
+    "\"part",
+    "s\":[]",
+    "}"
+  ],
+  "reassembled_plan": {
+    "v": 1,
+    "mode": "mark",
+    "answer": "Line 20: self._store.pop(user_id, None) deletes the cached entry.",
+    "anchor": "o20",
+    "basis": "source",
+    "parts": []
+  }
+}

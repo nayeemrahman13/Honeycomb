@@ -1,0 +1,10 @@
+{
+  "status": "working",
+  "firstUse": false,
+  "watch": { "active": false },
+  "tour": { "active": false },
+  "subject": null,
+  "answer": null,
+  "waitingMessage": "Explaining your selection…",
+  "error": null
+}

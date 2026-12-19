@@ -1,0 +1,9 @@
+{
+  "status": "ready",
+  "firstUse": false,
+  "watch": { "active": false },
+  "tour": { "active": false },
+  "subject": null,
+  "error": null,
+  "retryHint": "That circle was too small to explain. Draw around the part you want explained."
+}

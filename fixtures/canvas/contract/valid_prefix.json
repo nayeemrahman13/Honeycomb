@@ -1,0 +1,86 @@
+{
+  "name": "valid_prefix",
+  "kind": "prefix",
+  "sources": [
+    {
+      "id": "o14",
+      "text": "row = await self.db.fetch_user(user_id)",
+      "x": 0.22,
+      "y": 0.38,
+      "w": 0.32,
+      "h": 0.025
+    },
+    {
+      "id": "o15",
+      "text": "self._store[user_id] = (row, time.monotonic() + self.ttl)",
+      "x": 0.22,
+      "y": 0.41,
+      "w": 0.44,
+      "h": 0.025
+    },
+    {
+      "id": "o20",
+      "text": "self._store.pop(user_id, None)",
+      "x": 0.22,
+      "y": 0.56,
+      "w": 0.26,
+      "h": 0.025
+    }
+  ],
+  "input": {
+    "v": 1,
+    "mode": "scene",
+    "answer": "A pending fetch can put the old value back after invalidation.",
+    "anchor": "o15",
+    "parts": [
+      {
+        "id": "a",
+        "op": "lane",
+        "label": "Reader",
+        "sources": [
+          "o14"
+        ]
+      },
+      {
+        "id": "b",
+        "op": "lane",
+        "label": "Invalidator",
+        "sources": [
+          "o20"
+        ]
+      },
+      {
+        "id": "read",
+        "op": "event",
+        "effect": "observe",
+        "label": "Fetch begins",
+        "refs": [
+          "a"
+        ],
+        "sources": [
+          "o14"
+        ]
+      },
+      {
+        "id": "play",
+        "op": "stepper",
+        "label": "Step through",
+        "refs": [
+          "read",
+          "drop"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "ok": true,
+    "complete": false,
+    "pending_refs": [
+      {
+        "part": "play",
+        "index": 3,
+        "ref": "drop"
+      }
+    ]
+  }
+}

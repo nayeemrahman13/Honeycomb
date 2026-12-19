@@ -1,0 +1,15 @@
+{
+  "name": "invalid_prefix",
+  "kind": "prefix",
+  "input": {
+    "v": 1,
+    "mode": "mark",
+    "anchor": ""
+  },
+  "expect": {
+    "ok": false,
+    "codes": [
+      "ANCHOR_REQUIRED"
+    ]
+  }
+}

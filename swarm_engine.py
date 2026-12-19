@@ -473,6 +473,193 @@ def _trim(text: str, limit: int) -> str:
     return (cut if len(cut) >= limit // 2 else clean[: limit - 1]).rstrip(" ,;:") + "…"
 
 
+# ---------------------------------------------------------------------------
+# Meta-Artifact Guard (never explain screenshots / cropping / overlay UI)
+# ---------------------------------------------------------------------------
+
+_META_TEXT_RE = re.compile(
+    r"""
+    \b(?:excerpts?|cropped|cropping|crops?|fragments?|screenshots?|screen[- ]?shots?|ocr|readability|unreadable|illegible|blurry|low[- ]resolution)\b
+    | \bprose\b
+    | \bpartial\s+(?:words?|text|prose|sentences?|lines?|content|letters?)\b
+    | \b(?:cut[- ]?off|truncated|clipped)\b
+    | \b(?:dark|light|black|white|navy)[- ]?(?:background|theme|mode|page|pdf)\b
+    | \boverlays?\b
+    | \bannotations?\b | \bannotated\b
+    | \bcallouts?\b
+    | \b(?:dashed|leader)\s+lines?\b
+    | \bfloating\s+(?:cards?|labels?|badges?|pins?)\b
+    | \bmentions?\b | \bmentioned\b | \bmentioning\b
+    | \bvisible\s+(?:content|text|words?|region|area|portion|part|page|screen|here|on[- ]screen)\b
+    | \bon[- ]screen\b
+    | \bside[- ]by[- ]side\b
+    | \bdiagrams?\b
+    | \blayered\b
+    | \bstacked\s+layers?\b
+    | \bpitfalls?\b
+    | \bkeep\s+in\s+view\b
+    | \bmental\s+models?\b
+    | \b(?:model|concept|quick)\s+comparisons?\b
+    | \btrade[- ]?offs?\s+(?:callout|card|comparison|to\s+keep|view)\b
+    | \b(?:correct|right|proper)\s+(?:model|approach)\s+vs\.?\b
+    | \bvs\.?\s+(?:pitfall|common\s+mistake|trade[- ]?off)\b
+    | \bcommon\s+(?:pitfall|mistake|error)\b
+    | \bnot\s+(?:an?\s+)?equation\b
+    | \b(?:text|paper|image|content)\s+(?:fragment|excerpt|snippet|crop)\b
+    | \b(?:cropped|partial|cut)\s+(?:text|prose|sentences?|lines?)\b
+    | \b(?:at|both)\s+edges?\b
+    | \b(?:selected|circled)\s+(?:region|concept|area|content)\b
+    | \bpainted\s+ink\s+selection\b
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+
+# Term-level forbidden framing words (a concept name never needs these).
+_META_TERM_RE = re.compile(
+    r"\b(?:excerpts?|cropped|cropping|crops?|fragments?|screenshots?|screen[- ]?shots?|regions?|texts?|papers?|prose"
+    r"|images?|ocr|partial|visible|overlays?|annotations?|mentions?|diagrams?|layered|pitfalls?|trade[- ]?offs?)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_meta_text(s) -> bool:
+    """True if text talks about the screenshot/cropping/OCR/readability/overlay instead of a concept."""
+    if not s:
+        return False
+    return bool(_META_TEXT_RE.search(str(s)))
+
+
+def _is_meta_term(term) -> bool:
+    """True if a candidate concept term is empty or uses meta-artifact framing words."""
+    if term is None:
+        return True
+    t = str(term).strip()
+    if not t:
+        return True
+    return _is_meta_text(t) or bool(_META_TERM_RE.search(t))
+
+
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+def _strip_meta_sentences(text) -> str:
+    """Drop sentences/lines that are meta-commentary about the image; keep the rest."""
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    parts = [p.strip() for p in _SENTENCE_SPLIT_RE.split(raw) if p.strip()]
+    kept = [" ".join(p.split()) for p in parts if not _is_meta_text(p)]
+    return " ".join(kept)
+
+
+_PROMPT_LEAD_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:explain|describe|summari[sz]e|define|tell\s+me\s+about"
+    r"|what(?:'s|\s+is|\s+are)|how\s+(?:does|do|is)|why\s+(?:does|do|is)|show\s+me)\s+",
+    re.IGNORECASE,
+)
+_PROMPT_GENERIC = {
+    "this", "that", "it", "these", "those", "here", "help", "explain", "more",
+    "details", "this concept", "the concept", "this part", "the circled part",
+}
+
+
+def _clean_prompt_term(prompt, max_len: int = 44) -> str | None:
+    """Turn a user question like 'Explain scaled dot-product attention' into a clean concept term."""
+    p = " ".join(str(prompt or "").split())
+    p = _PROMPT_LEAD_RE.sub("", p).strip(" ?.!:;,")
+    p = re.sub(r"^(?:the|a|an)\s+", "", p, flags=re.IGNORECASE).strip()
+    if not p or p.lower() in _PROMPT_GENERIC:
+        return None
+    if _is_meta_term(p):
+        return None
+    if len(p) > max_len or len(p.split()) > 6:
+        return None
+    if _wants_companion(p) and len(p.split()) <= 2:
+        return None
+    return p[:max_len].strip()
+
+
+_CONCEPT_HINTS = (
+    ("Scaled dot-product attention", r"scaled\s+dot[- ]product|dot[- ]product\s+attention"),
+    ("Transformer architecture", r"\btransformers?\b[^.]*\b(?:architecture|encoder|decoder|attention|model)\b"),
+    ("Multi-head attention", r"multi[- ]head"),
+    ("Self-attention", r"self[- ]attention"),
+    ("Encoder-decoder architecture", r"encoder[- ]decoder"),
+    ("Attention mechanism", r"\battention\b"),
+    ("Transformer", r"\btransformers?\b"),
+    ("Positional encoding", r"positional\s+encod"),
+    ("Layer normalization", r"layer\s+norm"),
+    ("Residual connection", r"residual\s+connect"),
+    ("Feed-forward network", r"feed[- ]forward"),
+    ("Gradient descent", r"gradient\s+descent"),
+    ("Softmax", r"\bsoftmax\b"),
+)
+
+_TITLE_PHRASE_RE = re.compile(
+    r"\b([A-Z][A-Za-z0-9]*(?:[-'][A-Za-z0-9]+)*"
+    r"(?:\s+(?:[A-Z][A-Za-z0-9]*(?:[-'][A-Za-z0-9]+)*|of|for|in|and|with)){0,3})\b"
+)
+_TITLE_STOP = {
+    "the", "a", "an", "this", "that", "these", "those", "in", "on", "at", "for", "to", "of",
+    "and", "or", "but", "if", "when", "then", "figure", "table", "section", "equation", "eq",
+    "chapter", "page", "note", "notes", "example", "user", "here", "we", "it", "as", "by", "is",
+    "are", "was", "were", "be", "can", "may", "will", "should", "must", "from", "into", "over",
+    "under", "between", "where", "which", "while", "also", "not", "no", "yes", "there", "their",
+    "they", "our", "your", "its", "has", "have", "had", "do", "does", "did", "so", "such", "more",
+    "most", "less", "than", "each", "every", "all", "some", "any", "one", "two", "three",
+}
+
+
+def _extract_concept_phrase(text, max_len: int = 44) -> str | None:
+    """Extract a clean concept name (e.g. 'Scaled dot-product attention') from extracted/OCR text."""
+    clean = _strip_meta_sentences(text)
+    if not clean:
+        return None
+    for phrase, pat in _CONCEPT_HINTS:
+        if len(phrase) <= max_len and re.search(pat, clean, re.IGNORECASE):
+            return phrase
+    for m in _TITLE_PHRASE_RE.finditer(clean):
+        words = m.group(1).split()
+        while words and words[0].lower() in _TITLE_STOP:
+            words = words[1:]
+        phrase = " ".join(words).strip(" .,;:")
+        if not phrase or _is_meta_term(phrase) or len(phrase) > max_len:
+            continue
+        if len(words) == 1 and len(phrase) < 4:
+            continue
+        return phrase
+    for m in re.finditer(r"\b([A-Z][A-Za-z0-9-]{2,})\b", clean):
+        w = m.group(1)
+        if w.lower() in _TITLE_STOP or _is_meta_term(w):
+            continue
+        return w[:max_len]
+    return None
+
+
+def _derive_concept_term(prompt: str = "", texts=(), max_len: int = 44) -> str | None:
+    """Derive a clean concept term from the user prompt and/or extracted/OCR text."""
+    if prompt:
+        cand = _clean_prompt_term(prompt, max_len=max_len)
+        if cand:
+            return cand
+    for text in texts or ():
+        cand = _extract_concept_phrase(text, max_len=max_len)
+        if cand:
+            return cand
+    return None
+
+
+_COMPANION_RE = re.compile(
+    r"\b(?:pitfalls?|trade[- ]?offs?|compare|comparison|contrast|vs\.?|versus|mistakes?|misconceptions?|differences?)\b",
+    re.IGNORECASE,
+)
+
+
+def _wants_companion(user_prompt: str) -> bool:
+    """True only when the user explicitly asks for pitfalls/tradeoffs/compare/vs/mistake/misconception/difference."""
+    return bool(_COMPANION_RE.search(str(user_prompt or "")))
+
+
 def _strip_xml_decl(svg_data) -> str:
     if not svg_data:
         return ""
@@ -521,16 +708,27 @@ def _ws_join(text) -> str:
     return " ".join(str(text or "").split())
 
 
-def _compile_partial(kind: str, term: str, items: list, theme: str = "general", subtitle: str = "") -> tuple[str, float]:
+def _compile_partial(
+    kind: str,
+    term: str,
+    items: list,
+    theme: str = "general",
+    subtitle: str = "",
+    why_here: str = "",
+    hero_step: int = 0,
+) -> tuple[str, float]:
     """Compile a partial (skeleton / step-by-step) 4-tone SVG while a rig plan is still streaming.
 
     Never raises: falls back to FLOW, then to an empty string.
     """
     safe_kind = kind if kind in KINDS else "FLOW"
     clean_items = [it for it in items if isinstance(it, dict)]
+    safe_hero = hero_step if isinstance(hero_step, int) and not isinstance(hero_step, bool) and 0 <= hero_step <= 3 else 0
     meta = {
         "theme": theme if theme in RICH_THEMES else "general",
         "subtitle": subtitle or "",
+        "why_here": why_here or "",
+        "hero_step": safe_hero,
         "icons": [it.get("icon", "") for it in clean_items],
         "stats": [it.get("stat", "") for it in clean_items],
         "modes": [],
@@ -615,6 +813,18 @@ def _find_top_level_value(buf: str, key: str) -> int:
             pos = i + 1
 
 
+def _extract_partial_hero_step(buf: str, max_step: int = 3) -> int:
+    """Best-effort extraction of an integer hero_step from a partial JSON buffer."""
+    m = re.search(r'"hero_step"\s*:\s*(-?\d+)', buf or "")
+    if not m:
+        return 0
+    try:
+        v = int(m.group(1))
+    except ValueError:
+        return 0
+    return max(0, min(max_step, v))
+
+
 def _extract_complete_json_string(buf: str, key: str) -> str | None:
     """Return the decoded top-level string value for `key` once its closing quote has streamed."""
     if not buf:
@@ -694,13 +904,16 @@ def validate_vision_map(raw: dict) -> dict:
         if not isinstance(t, dict):
             continue
         term = _trim(t.get("term") or "", 48)
-        if not term:
+        if not term or _is_meta_term(term):
+            continue
+        excerpt = _trim(t.get("excerpt") or t.get("why") or term, 360)
+        if _is_meta_text(excerpt):
             continue
         r = _norm_rect(t, 0.2, 0.08)
         targets.append({
             "term": term,
             **r,
-            "excerpt": _trim(t.get("excerpt") or t.get("why") or term, 360),
+            "excerpt": excerpt,
             "why": _trim(t.get("why") or "Key visual concept on screen", 110),
             "source": "vision",
         })
@@ -747,6 +960,8 @@ def validate_pitfall_plan(raw: dict) -> list[dict]:
         body = _trim(ins.get("insight") or "", 180)
         if not title or not body:
             continue
+        if _is_meta_text(title) or _is_meta_text(body):
+            continue
         sev = str(ins.get("severity") or "key").strip().lower()
         if sev not in valid_sev:
             sev = "key"
@@ -774,7 +989,7 @@ def validate_quick_object(raw: dict, idx: int = 0) -> dict | None:
     if not isinstance(raw, dict):
         return None
     term = _trim(raw.get("term") or "", 38)
-    if not term:
+    if not term or _is_meta_text(term):
         return None
     color = str(raw.get("color") or "amber").strip().lower()
     if color not in _QUICK_COLORS:
@@ -784,16 +999,25 @@ def validate_quick_object(raw: dict, idx: int = 0) -> dict | None:
         style = "bracket"
     hero_raw = raw.get("hero")
     quick = _trim(raw.get("quick_explain") or "", 130)
+    tag = _trim(raw.get("tag") or term, 24)
+    if _is_meta_text(tag) or _is_meta_text(quick):
+        return None
+    # Preserve an explicit rationale (e.g. from the vision planner) rather than losing it to quick_explain.
+    why = _trim(raw.get("why") or "", 110)
+    excerpt = _trim(raw.get("excerpt") or quick or term, 260)
+    if _is_meta_text(excerpt):
+        excerpt = _strip_meta_sentences(excerpt) or quick or term
     return {
         "index": idx,
         "term": term,
-        "tag": _trim(raw.get("tag") or term, 24),
+        "tag": tag,
         "quick_explain": quick,
+        "why": why,
         "metric": _trim(raw.get("metric") or "", 18),
         "color": color,
         "style": style,
         "hero": hero_raw is True or str(hero_raw).strip().lower() == "true",
-        "excerpt": _trim(raw.get("excerpt") or quick or term, 260),
+        "excerpt": excerpt,
         "anchor_rect": _norm_rect(raw, 0.18, 0.05),
     }
 
@@ -801,6 +1025,11 @@ def validate_quick_object(raw: dict, idx: int = 0) -> dict | None:
 def validate_card_enrichment(raw: dict) -> dict:
     takeaway = _trim(raw.get("takeaway") or "", 140)
     check = _trim(raw.get("misconception_check") or "", 140)
+    # Never surface meta-commentary about cropping/OCR/overlay as an insight about the concept.
+    if _is_meta_text(takeaway):
+        takeaway = ""
+    if _is_meta_text(check):
+        check = ""
     prompts = [_trim(p, 56) for p in (raw.get("drill_prompts") or []) if str(p).strip()][:2]
     while len(prompts) < 2:
         prompts.append("Show edge cases" if len(prompts) == 0 else "Compare alternatives")
@@ -845,7 +1074,10 @@ def fuse_targets(
         if not isinstance(c, dict):
             continue
         term = _trim(c.get("term") or "", 48)
-        if not term:
+        if not term or _is_meta_term(term):
+            continue
+        raw_excerpt = _trim(c.get("excerpt") or "", 420)
+        if raw_excerpt and _is_meta_text(raw_excerpt):
             continue
         ids = [str(i) for i in (c.get("ocr_ids") or []) if str(i) in ocr_by_id]
         if not ids:
@@ -862,7 +1094,9 @@ def fuse_targets(
         else:
             rect = _norm_rect({"x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0})
         ocr_text = " ".join(str(ocr_by_id[i].get("text") or "") for i in ids)
-        excerpt = _trim(c.get("excerpt") or ocr_text or term, 420)
+        excerpt = _trim(raw_excerpt or ocr_text or term, 420)
+        if _is_meta_text(excerpt):
+            continue
         if not any(_terms_overlap(term, m["term"]) for m in merged):
             merged.append({
                 "term": term,
@@ -877,14 +1111,17 @@ def fuse_targets(
         if not isinstance(vt, dict):
             continue
         term = _trim(vt.get("term") or "", 48)
-        if not term:
+        if not term or _is_meta_term(term):
             continue
-        if any(_terms_overlap(term, m["term"]) for m in merged):
+        excerpt = _trim(vt.get("excerpt") or vt.get("why") or term, 420)
+        if _is_meta_text(excerpt):
+            continue
+        if any(_terms_overlap(term, m["term"]) or term.lower() == m["term"].lower() for m in merged):
             continue
         merged.append({
             "term": term,
             **_norm_rect(vt, 0.2, 0.08),
-            "excerpt": _trim(vt.get("excerpt") or vt.get("why") or term, 420),
+            "excerpt": excerpt,
             "why": _trim(vt.get("why") or "Visual target on screen", 110),
             "source": "vision",
         })
@@ -1796,10 +2033,19 @@ def _stream_rig_plan(
     ids = dict(ids or {})
     base_t = t0 if t0 is not None else time.perf_counter()
     lock = threading.Lock()
-    st = {"frame": False, "kind": "", "theme": "", "subtitle": "", "items": []}
+    st = {"frame": False, "kind": "", "theme": "", "subtitle": "", "why_here": "", "hero_step": 0, "items": []}
+    ctx_text = " ".join(str(m.get("content") or "") for m in (messages or []) if isinstance(m, dict))
 
     def _ms() -> float:
         return round((time.perf_counter() - base_t) * 1000.0, 1)
+
+    def _meta_now() -> dict:
+        return {
+            "theme": st["theme"],
+            "subtitle": st["subtitle"],
+            "why_here": st["why_here"],
+            "hero_step": st["hero_step"],
+        }
 
     def _on_chunk(buf: str, delta: str) -> None:
         with lock:
@@ -1812,12 +2058,19 @@ def _stream_rig_plan(
                     return
                 st["kind"] = kind if kind in KINDS else "FLOW"
                 st["theme"] = theme if theme in RICH_THEMES else "general"
+                st["kind"], st["theme"] = _coerce_kind_theme(st["kind"], st["theme"], ctx_text)
                 st["subtitle"] = _trim(subtitle, 75)
                 st["frame"] = True
                 just_framed = True
-                svg, us = _compile_partial(st["kind"], term, [], st["theme"], st["subtitle"])
+                why = _extract_complete_json_string(buf, "why_here")
+                if why is not None:
+                    st["why_here"] = _trim(why, 60)
+                st["hero_step"] = _extract_partial_hero_step(buf)
+                svg, us = _compile_partial(
+                    st["kind"], term, [], st["theme"], st["subtitle"], st["why_here"], st["hero_step"]
+                )
                 stats.add_svg_us(us)
-                obj_svg = _compile_object(st["kind"], term, [], {"theme": st["theme"], "subtitle": st["subtitle"]})
+                obj_svg = _compile_object(st["kind"], term, [], _meta_now())
                 emit_fn("rig_frame", {
                     **ids,
                     "agent_id": agent_id,
@@ -1825,28 +2078,39 @@ def _stream_rig_plan(
                     "kind": st["kind"],
                     "theme": st["theme"],
                     "subtitle": st["subtitle"],
+                    "why_here": st["why_here"],
+                    "hero_step": st["hero_step"],
                     "svg_inline": svg,
                     "object_svg_inline": obj_svg,
                     "svg_us": us,
                     "elapsed_ms": _ms(),
                 })
+            else:
+                if not st["why_here"]:
+                    why = _extract_complete_json_string(buf, "why_here")
+                    if why is not None:
+                        st["why_here"] = _trim(why, 60)
+                st["hero_step"] = _extract_partial_hero_step(buf)
             if not (just_framed or "}" in delta):
                 return
             raw_items = _extract_completed_array_objects(buf, "items")
             while len(st["items"]) < min(4, len(raw_items)):
                 item = _clean_rig_item(raw_items[len(st["items"])])
                 st["items"].append(item)
-                svg, us = _compile_partial(st["kind"], term, list(st["items"]), st["theme"], st["subtitle"])
-                stats.add_svg_us(us)
-                obj_svg = _compile_object(
-                    st["kind"], term, list(st["items"]), {"theme": st["theme"], "subtitle": st["subtitle"]}
+                svg, us = _compile_partial(
+                    st["kind"], term, list(st["items"]), st["theme"], st["subtitle"],
+                    st["why_here"], st["hero_step"],
                 )
+                stats.add_svg_us(us)
+                obj_svg = _compile_object(st["kind"], term, list(st["items"]), _meta_now())
                 emit_fn("rig_step", {
                     **ids,
                     "agent_id": agent_id,
                     "step_index": len(st["items"]) - 1,
                     "item": item,
                     "items_so_far": len(st["items"]),
+                    "why_here": st["why_here"],
+                    "hero_step": st["hero_step"],
                     "svg_inline": svg,
                     "object_svg_inline": obj_svg,
                     "svg_us": us,
@@ -1869,7 +2133,7 @@ def _stream_rig_plan(
         return res
 
     def _finalize(res: dict):
-        plan, svg_inline, svg_us, violations = _rich_finalize(res, term)
+        plan, svg_inline, svg_us, violations = _rich_finalize(res, term, ctx_text)
         built = build(res, plan, svg_inline, svg_us, violations) if build is not None else None
         return plan, svg_inline, svg_us, violations, built
 
@@ -1881,9 +2145,48 @@ def _stream_rig_plan(
     return res, plan, svg_inline, svg_us, violations, built
 
 
-def _rich_finalize(res: dict, term: str):
+_PHYSICAL_KINDS = ("MECHANISM", "CYCLE", "CIRCUIT", "WAVE", "STATES")
+_ABSTRACT_WORDS_RE = re.compile(
+    r"\b(transformer|attention|encoder|decoder|token|embedding|neural|model|layer|softmax|query|key|value|"
+    r"gradient|loss|training|inference|cache|memory|algorithm|function|variable|equation|matrix|vector|"
+    r"probability|statistic|regression|integral|derivative|theorem|supply|demand|surplus|price|market|"
+    r"econom|graph|node|pipeline|api|code|class|thread|lock|database|sql|http|json|software|compiler|"
+    r"distributed|microservice|architecture|self-attention|multi-head)\b", re.I)
+_PHYSICAL_WORDS_RE = re.compile(
+    r"\b(pump|compressor|refrigerant|evaporat|condens|valve|coil|motor|rotor|impeller|shredder|disposal|"
+    r"turbine|engine|piston|circuit|voltage|current|resistor|capacitor|transistor|induct|magnetic|flux|"
+    r"wave|frequency|phase|amplitude|oscillat|interference|acoustic|sound|pressure|temperature|thermal|"
+    r"heat|boil|freeze|hibernat|torpor|heart rate|metabolism|cell|muscle|protein|enzyme|battery|antenna|"
+    r"photon|lens|optics|chemical|reaction|molecule|atom)\b", re.I)
+
+
+def _is_abstract_context(text: str) -> bool:
+    t = str(text or "")
+    abstract = len(_ABSTRACT_WORDS_RE.findall(t))
+    physical = len(_PHYSICAL_WORDS_RE.findall(t))
+    return abstract >= 2 and abstract > physical
+
+
+def _coerce_kind_theme(kind: str, theme: str, context: str) -> tuple[str, str]:
+    """Keep diagram metaphors relevant: software/ML/math concepts never use physical benchtop rigs."""
+    if kind in _PHYSICAL_KINDS and _is_abstract_context(context):
+        low = str(context or "").lower()
+        if any(w in low for w in ("layer", "stack", "encoder", "decoder", "architecture", "pipeline", "hierarchy")):
+            return "STACK", "compute"
+        return "FLOW", "compute"
+    return kind, theme
+
+
+def _rich_finalize(res: dict, term: str, context: str = ""):
     """Validate a RichDiagramPlan response and compile/lint it. Raises on any malformed plan."""
-    plan = validate_rich_plan(res["data"])
+    data = res.get("data")
+    if isinstance(data, dict) and context:
+        k2, t2 = _coerce_kind_theme(str(data.get("kind") or "").upper(), str(data.get("theme") or "general"), context)
+        if k2 != str(data.get("kind") or "").upper() or t2 != str(data.get("theme") or "general"):
+            data = dict(data)
+            data["kind"] = k2
+            data["theme"] = t2
+    plan = validate_rich_plan(data)
     svg_inline, svg_us, violations = _compile_and_lint(plan["kind"], term, plan["items"], meta=plan.get("meta"))
     return plan, svg_inline, svg_us, violations
 
@@ -1957,7 +2260,10 @@ def stream_screen_swarm(
             "Analyze this live desktop screen. Coordinates are normalized 0..1 with top-left origin (0,0). "
             "1) Identify app_context and a crisp 1-line summary. "
             "2) Find 1-3 empty negative-space free_zones (margins/whitespace where floating 24%-wide cards fit without covering text/code). "
-            "3) Identify 2-4 visual or conceptual targets (mechanisms, equations, algorithms, architecture blocks, charts, bugs, key concepts) worth illustrating with exact normalized boxes and rich factual excerpts."
+            "3) Identify 2-4 visual or conceptual targets (mechanisms, equations, algorithms, architecture blocks, charts, bugs, key concepts) worth illustrating with exact normalized boxes and rich factual excerpts. "
+            "Explain real technical concepts, mechanisms, or code constructs. term must be the concept name (<=38 chars, e.g. 'Transformer architecture', 'Scaled dot-product attention'). "
+            "NEVER produce targets whose term or excerpt is about the screenshot, cropping, OCR, partial words, dark/light background, readability, or Honeycomb annotations; skip unreadable regions. "
+            "Ignore Honeycomb overlay UI (floating cards, pins, dashed leader lines, circled badges)."
             + focus_note
         )
         content = [{"type": "text", "text": prompt}]
@@ -1974,6 +2280,8 @@ def stream_screen_swarm(
             prompt = (
                 "You are a spatial reading curator. Given OCR text blocks with normalized coordinates (top-left origin), "
                 "select 2-4 highest-leverage technical/scientific/engineering concepts, mechanisms, or code constructs worth illustrating. "
+                "term must be the concept name (<=38 chars, e.g. 'Transformer architecture', 'Scaled dot-product attention'). "
+                "Explain real technical concepts only: NEVER return concepts whose term or excerpt is about the screenshot, cropping, OCR, partial words, readability, background, or Honeycomb annotations; skip unreadable fragments. "
                 "Reference the exact ocr_ids for each concept and provide a self-contained excerpt."
                 + focus_note
                 + f"\nOCR blocks:\n{ocr_json}"
@@ -1986,7 +2294,10 @@ def stream_screen_swarm(
         # Fallback multimodal detail scout when no OCR blocks were provided (e.g. pure browser canvas)
         prompt = (
             "Inspect the fine details of this screen (formulas, code lines, labels, technical terms). "
-            "Return 2-3 specific, high-value technical targets with exact normalized bounding boxes (top-left origin 0..1) and detailed excerpts."
+            "Return 2-3 specific, high-value technical targets with exact normalized bounding boxes (top-left origin 0..1) and detailed excerpts. "
+            "Explain real technical concepts, mechanisms, or code constructs; term must be the concept name (<=38 chars). "
+            "NEVER produce targets whose term or excerpt is about the screenshot, cropping, OCR, partial words, readability, background, or Honeycomb annotations; skip unreadable regions. "
+            "Ignore Honeycomb overlay UI (floating cards, pins, dashed leader lines, circled badges)."
             + focus_note
         )
         content = [{"type": "text", "text": prompt}]
@@ -2003,7 +2314,8 @@ def stream_screen_swarm(
             "You are an architectural technical illustrator painting crisp ink markup directly onto a live screen. "
             "Choose 3-5 exact regions on screen (normalized 0..1, top-left origin) to mark with a bracket, underline, halo, or arrow_callout. "
             "Keep each tag <= 26 chars (punchy label like 'Key bottleneck', 'Reversing valve', 'Race condition') and note <= 80 chars. "
-            "Vary colors thoughtfully (amber for key concepts, cobalt for structure/flow, vermilion for warnings/bugs, teal for metrics)."
+            "Vary colors thoughtfully (amber for key concepts, cobalt for structure/flow, vermilion for warnings/bugs, teal for metrics). "
+            "Labels and notes must name real concepts or sub-parts of the content; NEVER annotate cropping, partial words, readability, background, OCR, or Honeycomb overlay UI (floating cards, pins, dashed leader lines, badges)."
             + focus_note
         )
         if ocr_lines:
@@ -2020,7 +2332,8 @@ def stream_screen_swarm(
     def _pitfall_critic():
         prompt = (
             "You are a sharp technical reviewer looking at this live screen. "
-            "Spot 2-3 subtle gotchas, hidden assumptions, edge cases, or 'Wait—notice this!' insights grounded strictly in what is visible. "
+            "Spot 2-3 subtle gotchas, hidden assumptions, edge cases, or 'Wait—notice this!' insights grounded strictly in the visible concept's content. "
+            "Insights must explain a real technical point — NEVER about cropping, OCR, partial words, readability, background, or Honeycomb annotations. Ignore Honeycomb overlay UI. "
             "Anchor each insight to a normalized (x, y) coordinate (0..1, top-left origin) and include 1-2 short follow-up questions."
             + focus_note
         )
@@ -2041,8 +2354,11 @@ def stream_screen_swarm(
             "Coordinates are normalized 0..1 with top-left origin (0,0). "
             "Return app_context (<=60 chars) and 3-5 objects worth explaining (mechanisms, equations, algorithms, "
             "code constructs, charts, architecture blocks, key terms), most important first. "
+            "Explain real concepts, mechanisms, and code constructs only: term must be the concept name (<=38 chars, e.g. 'Transformer architecture', 'Scaled dot-product attention'). "
+            "NEVER produce objects whose term, tag, or explanation is about the screenshot, cropping, OCR, partial words, dark/light background, readability, or Honeycomb annotations; skip unreadable regions. "
+            "Ignore Honeycomb overlay UI (floating cards, pins, dashed leader lines, circled badges). "
             "For each object give an exact bounding box (x, y, w, h), term (<=38 chars), tag (<=24 chars, punchy), "
-            "quick_explain (1-2 crisp COMPLETE sentences, 60-130 chars, never cut off mid-thought), "
+            "quick_explain (1-2 crisp COMPLETE sentences, 60-130 chars, never cut off mid-thought; state a fact about the concept: what it is, how it works, or why it matters), "
             "metric (a concrete number/stat <=18 chars, e.g. '120V AC', 'up to 200°C', '3-4x COP', or ''), "
             "color (amber=key concept, cobalt=structure/flow, vermilion=warning/bug, teal=metric), "
             "style (bracket/underline/halo), hero=true for the 1-3 objects that most deserve a full 3D diagram "
@@ -2105,7 +2421,7 @@ def stream_screen_swarm(
             "term": obj["term"],
             **obj["anchor_rect"],
             "excerpt": obj["excerpt"],
-            "why": obj["quick_explain"] or obj["tag"],
+            "why": obj.get("why") or obj["quick_explain"] or obj["tag"],
             "source": str(raw.get("source") or "quick"),
         }
         targets.append(tgt)
@@ -2148,7 +2464,9 @@ def stream_screen_swarm(
         with lock:
             if st["app_context"] or not ctx:
                 return
-            st["app_context"] = _trim(ctx, 120)
+            raw_ctx = _trim(ctx, 120)
+            cleaned = _strip_meta_sentences(raw_ctx) or "Desktop screen"
+            st["app_context"] = _trim(cleaned, 120)
             emit_fn("scan_context", {"app_context": st["app_context"], "elapsed_ms": _ms()})
 
     def _on_quick_chunk(buf: str, delta: str) -> None:
@@ -2201,7 +2519,8 @@ def stream_screen_swarm(
     def _rig_task(rec: dict):
         idx = rec["index"]
         tgt = rec["target"]
-        excerpt = f"Screen context: {st['app_context']}. {tgt['excerpt']}"
+        clean_ctx = _strip_meta_sentences(st["app_context"])
+        excerpt = f"Screen context: {clean_ctx}. {tgt['excerpt']}" if clean_ctx else tgt["excerpt"]
         if user_prompt.strip():
             excerpt += f"\nUser focus: {user_prompt.strip()}"
         messages = [
@@ -2220,6 +2539,8 @@ def stream_screen_swarm(
                 "kind": plan["kind"],
                 "theme": plan["theme"],
                 "subtitle": plan["subtitle"],
+                "why_here": plan.get("why_here", ""),
+                "hero_step": plan.get("hero_step", 0),
                 "items": plan["items"],
                 "modes": plan["modes"],
                 "gauges": plan["gauges"],
@@ -2267,8 +2588,9 @@ def stream_screen_swarm(
         idx = rec["index"]
         tgt = rec["target"]
         prompt = (
-            f"Concept: {rec['term']}\nContext: {st['app_context']}\n"
+            f"Concept: {rec['term']}\nContext: {_strip_meta_sentences(st['app_context'])}\n"
             f"Excerpt: {tgt['excerpt'][:900]}\n"
+            "Everything must be about the technical concept itself — never about cropping, OCR, partial words, readability, or Honeycomb annotations. "
             "Return JSON with: 1) a crisp 1-sentence takeaway (<=120 chars), "
             "2) a misconception_check (<=120 chars) warning against a common mistake, "
             "and 3) exactly 2 short drill_prompts (<=44 chars each) to explore deeper."
@@ -2374,26 +2696,31 @@ def stream_screen_swarm(
             combined_vision_targets = list(vision_map.get("targets") or []) + extra_vision_targets
             fused = fuse_targets(combined_vision_targets, ocr_concepts, ocr_blocks, max_cards=max_cards)
             if not fused and user_prompt.strip():
-                fused = [{
-                    "term": _trim(user_prompt, 44),
-                    "x": 0.35,
-                    "y": 0.3,
-                    "w": 0.25,
-                    "h": 0.08,
-                    "excerpt": f"{vision_map.get('summary', '')}\n{user_prompt}".strip(),
-                    "why": "User request",
-                    "source": "prompt",
-                }]
+                pterm = _clean_prompt_term(user_prompt, max_len=44)
+                if pterm and not _is_meta_term(pterm):
+                    fused = [{
+                        "term": pterm,
+                        "x": 0.35,
+                        "y": 0.3,
+                        "w": 0.25,
+                        "h": 0.08,
+                        "excerpt": _strip_meta_sentences(f"{vision_map.get('summary', '')} {user_prompt}").strip() or pterm,
+                        "why": "User request",
+                        "source": "prompt",
+                    }]
             _set_context(vision_map.get("app_context"))
             with lock:
                 st["summary"] = vision_map.get("summary", "")
                 zones.extend(vision_map.get("free_zones") or [])
                 for t in fused:
+                    why = t.get("why", "")
+                    explain = why if not _is_meta_text(why) else t.get("excerpt", "")
                     rec = _add_object({
                         "term": t["term"],
                         "x": t["x"], "y": t["y"], "w": t["w"], "h": t["h"],
                         "tag": t["term"],
-                        "quick_explain": t.get("why", ""),
+                        "quick_explain": explain,
+                        "why": why,
                         "metric": "",
                         "color": "amber",
                         "style": "bracket",
@@ -2467,16 +2794,21 @@ def stream_region_swarm(
         else ""
     )
     prompt_note = f"\nUser question: {user_prompt.strip()}" if user_prompt.strip() else ""
-    ocr_note = f"\nLocal OCR inside crop: {ocr_text[:700]}" if ocr_text.strip() else ""
+    ocr_note = f"\nLocal OCR text: {ocr_text[:700]}" if ocr_text.strip() else ""
 
     # ---- Wave 1: 3 concurrent region agents ----
     def _region_vision():
         txt = (
-            "Examine this cropped screen region carefully."
+            "Examine this screen region and identify the technical concept it shows. "
+            "term MUST be the underlying concept name a reader would ask about (<=44 chars, e.g. 'Transformer architecture', 'Scaled dot-product attention'), never a description of the image. "
+            "Forbidden words in term: excerpt, cropped, crop, fragment, screenshot, region, text, paper, prose, image, OCR, partial, visible, overlay, annotation, mention. "
+            "explanation_seed must explain the concept itself (what it is, how it works, why it matters), not image quality, cropping, or readability. "
+            "Ignore any Honeycomb overlay annotations (floating cards, pins, dashed leader lines, circled-region badges) and base answers only on the readable underlying content; "
+            "if text is partial, infer the concept from the readable words instead of commenting on missing words."
             + ink_note
             + prompt_note
             + ocr_note
-            + "\nReturn JSON with: term (short title <=44 chars), extracted_content (exact equation/code/text/visuals seen), "
+            + "\nReturn JSON with: term, extracted_content (the equation/code/text/visuals that define the concept), "
             "app_context, explanation_seed (clear factual explanation <=320 chars), and user_ink_intent (what the user highlighted/sketched, or 'Circled region')."
         )
         return nx.chat_json(
@@ -2487,8 +2819,12 @@ def stream_region_swarm(
 
     def _region_ink():
         txt = (
-            "Pinpoint 2-4 exact sub-parts INSIDE this cropped region (normalized coords 0..1 relative to this crop, top-left origin) "
-            "worth calling out with crisp labels (<=22 chars) and short notes (<=75 chars)."
+            "Pinpoint 2-4 exact sub-parts INSIDE this screen region (normalized coords 0..1 relative to this crop, top-left origin) "
+            "worth calling out with crisp labels (<=22 chars) and short notes (<=75 chars). "
+            "Labels and notes MUST name real sub-parts, mechanisms, or quantities of the technical content itself (e.g. 'Query matrix', 'Softmax denominator', 'Residual stream'). "
+            "NEVER write labels or notes about cropping, partial/cut-off words, readability, dark background, OCR, or Honeycomb annotations/overlays; "
+            "do NOT use generic labels like 'Model comparison', 'Tradeoff callout', or 'Layered diagram' unless that is literally the content. "
+            "Ignore overlay UI (floating cards, pins, dashed leader lines, circled badges)."
             + ink_note
             + prompt_note
         )
@@ -2500,10 +2836,11 @@ def stream_region_swarm(
 
     def _region_intuition():
         txt = (
-            "Look at this cropped screen region and give: "
-            "1) takeaway: one concrete intuition or worked check (<=130 chars), "
-            "2) misconception_check: one subtle pitfall or edge case (<=130 chars), "
-            "3) drill_prompts: exactly 2 short follow-up prompts (<=44 chars each)."
+            "Look at the technical concept shown in this screen region and give: "
+            "1) takeaway: one concrete intuition or worked check about the concept (<=130 chars), "
+            "2) misconception_check: one subtle technical pitfall or edge case about the concept (<=130 chars), "
+            "3) drill_prompts: exactly 2 short follow-up prompts (<=44 chars each). "
+            "Everything must be about the underlying concept (what it is, how it works, why it matters) — never about cropping, OCR, partial words, readability, background color, or Honeycomb overlay annotations. Ignore overlay UI."
             + ink_note
             + prompt_note
         )
@@ -2514,10 +2851,10 @@ def stream_region_swarm(
         )
 
     region_info = {
-        "term": _trim(user_prompt or "Circled Region", 44),
-        "extracted_content": ocr_text[:300],
+        "term": _trim(_clean_prompt_term(user_prompt, 44) or "Selected concept", 44),
+        "extracted_content": _strip_meta_sentences(ocr_text)[:300],
         "app_context": "Screen region",
-        "explanation_seed": ocr_text[:300] or "Visual region selected by user.",
+        "explanation_seed": _strip_meta_sentences(ocr_text)[:300],
         "user_ink_intent": "Painted ink selection" if has_user_ink else "Circled region",
     }
     enrichment = None
@@ -2525,11 +2862,20 @@ def stream_region_swarm(
 
     def _finalize_region_vision(res: dict) -> dict:
         d = res["data"]
+        raw_term = _trim(d.get("term") or "", 46)
+        extracted = _strip_meta_sentences(_trim(d.get("extracted_content") or "", 600)).strip()
+        seed = _strip_meta_sentences(_trim(d.get("explanation_seed") or "", 320)).strip()
+        if not extracted:
+            extracted = _strip_meta_sentences(ocr_text)[:600]
+        if _is_meta_term(raw_term):
+            term = _derive_concept_term(user_prompt, (extracted, ocr_text, seed), max_len=46) or "Selected concept"
+        else:
+            term = raw_term
         return {
-            "term": _trim(d.get("term") or "Selected Region", 46),
-            "extracted_content": _trim(d.get("extracted_content") or "", 600),
+            "term": term,
+            "extracted_content": _trim(extracted, 600),
             "app_context": _trim(d.get("app_context") or "Screen region", 80),
-            "explanation_seed": _trim(d.get("explanation_seed") or "", 320),
+            "explanation_seed": _trim(seed, 320),
             "user_ink_intent": _trim(d.get("user_ink_intent") or "", 120),
         }
 
@@ -2543,6 +2889,10 @@ def stream_region_swarm(
         for p in raw_pins:
             if not isinstance(p, dict):
                 continue
+            label = _trim(p.get("label") or "", 24)
+            note = _trim(p.get("note") or "", 85)
+            if not label or _is_meta_text(label) or _is_meta_text(note):
+                continue
             # Project crop-local coords back to full-screen normalized coords
             px = _clamp(anchor["x"] + _clamp(p.get("x", 0.5)) * anchor["w"])
             py = _clamp(anchor["y"] + _clamp(p.get("y", 0.5)) * anchor["h"])
@@ -2550,12 +2900,14 @@ def stream_region_swarm(
             if color not in ("amber", "cobalt", "vermilion", "teal"):
                 color = "amber"
             pins.append({
-                "label": _trim(p.get("label") or "Part", 24),
-                "note": _trim(p.get("note") or "", 85),
+                "label": label,
+                "note": note,
                 "x": round(px, 4),
                 "y": round(py, 4),
                 "color": color,
             })
+            if len(pins) >= 3:
+                break
         return pins
 
     with ThreadPoolExecutor(max_workers=6) as pool:
@@ -2621,31 +2973,50 @@ def stream_region_swarm(
             "side": slot_main["side"],
         }
 
-        term = _trim(region_info.get("term") or "Selected Region", 46)
-        rich_excerpt = (
-            f"App: {region_info.get('app_context', '')}. "
-            f"Visible content: {region_info.get('extracted_content', '')}. "
-            f"Summary: {region_info.get('explanation_seed', '')}."
-        )
-        if has_user_ink and region_info.get("user_ink_intent"):
-            rich_excerpt += f" User ink intent: {region_info['user_ink_intent']}."
+        term = _trim(region_info.get("term") or "", 46)
+        extracted_content = _strip_meta_sentences(region_info.get("extracted_content") or "").strip()
+        explanation_seed = _strip_meta_sentences(region_info.get("explanation_seed") or "").strip()
+        if _is_meta_term(term):
+            term = _derive_concept_term(
+                user_prompt,
+                (extracted_content, ocr_text, explanation_seed),
+                max_len=46,
+            ) or ""
+        # Build the rig context from the concept itself — never "cropped/excerpt/region" framing.
+        excerpt_parts = []
+        if term:
+            excerpt_parts.append(f"Topic: {term}.")
+        if extracted_content:
+            excerpt_parts.append(f"Visible concept: {extracted_content}.")
+        if explanation_seed:
+            excerpt_parts.append(f"Explanation: {explanation_seed}.")
+        ink_intent = _strip_meta_sentences(region_info.get("user_ink_intent") or "")
+        if has_user_ink and ink_intent:
+            excerpt_parts.append(f"User ink intent: {ink_intent}.")
         if user_prompt.strip():
-            rich_excerpt += f" User question: {user_prompt.strip()}."
+            excerpt_parts.append(f"User question: {user_prompt.strip()}.")
+        rich_excerpt = " ".join(excerpt_parts)
 
         main_card_id = f"region-{uuid.uuid4().hex[:6]}"
         comp_card_id = f"region-cmp-{uuid.uuid4().hex[:6]}"
 
         def _build_main_rig():
+            ink_why = _trim(region_info.get("user_ink_intent") or "", 80)
+            if not ink_why or _is_meta_text(ink_why):
+                ink_why = "Key concept highlighted"
+
             def _build_card(res, plan, svg_inline, svg_us, violations):
                 return {
                     "card_id": main_card_id,
                     "term": term,
-                    "why": _trim(region_info.get("user_ink_intent") or "Circled region", 80),
+                    "why": ink_why,
                     "anchor_rect": anchor,
                     "slot": slot_main,
                     "kind": plan["kind"],
                     "theme": plan["theme"],
                     "subtitle": plan["subtitle"],
+                    "why_here": plan.get("why_here", ""),
+                    "hero_step": plan.get("hero_step", 0),
                     "items": plan["items"],
                     "modes": plan["modes"],
                     "gauges": plan["gauges"],
@@ -2685,9 +3056,14 @@ def stream_region_swarm(
             return card
 
         def _build_companion():
-            comp_term = _trim(f"{term}: Pitfalls & Tradeoffs", 48)
+            comp_term = f"{term}: design tradeoffs"
+            if len(comp_term) > 48:
+                comp_term = _trim(term, 40) + ": tradeoffs"
+            comp_term = _trim(comp_term, 48)
             comp_excerpt = (
-                f"Create a concise COMPARE or BRANCH diagram contrasting the correct mental model vs common pitfall/tradeoff for: {term}.\n"
+                f"Create a concise COMPARE or BRANCH diagram contrasting two genuine alternative designs or approaches for: {term}.\n"
+                f"Contrast two real technical options (e.g. two architectures, algorithms, or design choices) with their tradeoffs; "
+                f"do NOT use a 'correct mental model vs pitfall' framing.\n"
                 f"Context: {rich_excerpt[:1200]}"
             )
 
@@ -2702,16 +3078,18 @@ def stream_region_swarm(
                 )
 
             def _finalize(res: dict):
-                plan, svg_inline, svg_us, violations = _rich_finalize(res, comp_term)
+                plan, svg_inline, svg_us, violations = _rich_finalize(res, comp_term, comp_excerpt)
                 card = {
                     "card_id": comp_card_id,
                     "term": comp_term,
-                    "why": "Companion pitfall & tradeoff check",
+                    "why": "Design alternatives compared",
                     "anchor_rect": anchor,
                     "slot": slot_comp,
                     "kind": plan["kind"],
                     "theme": plan["theme"],
                     "subtitle": plan["subtitle"],
+                    "why_here": plan.get("why_here", ""),
+                    "hero_step": plan.get("hero_step", 0),
                     "items": plan["items"],
                     "modes": plan["modes"],
                     "gauges": plan["gauges"],
@@ -2734,16 +3112,21 @@ def stream_region_swarm(
             emit_fn("diagram_card", card)
             return card
 
-        f_m = pool.submit(_build_main_rig)
-        f_c = pool.submit(_build_companion)
-        try:
-            main_card = f_m.result()
-        except Exception:
-            main_card = None
-        try:
-            comp_card = f_c.result()
-        except Exception:
-            comp_card = None
+        # No clean concept could be derived → emit no meta-titled diagram at all.
+        main_card = None
+        comp_card = None
+        f_m = pool.submit(_build_main_rig) if term else None
+        f_c = pool.submit(_build_companion) if (term and _wants_companion(user_prompt)) else None
+        if f_m is not None:
+            try:
+                main_card = f_m.result()
+            except Exception:
+                main_card = None
+        if f_c is not None:
+            try:
+                comp_card = f_c.result()
+            except Exception:
+                comp_card = None
 
     summary = stats.summary()
     emit_fn("swarm_done", summary)
@@ -2799,7 +3182,7 @@ def stream_deepen_swarm(
                 )
 
             def _finalize(res: dict):
-                plan, svg_inline, svg_us, violations = _rich_finalize(res, title)
+                plan, svg_inline, svg_us, violations = _rich_finalize(res, title, excerpt)
                 return {
                     "card_id": f"deep-{uuid.uuid4().hex[:6]}",
                     "term": title,
@@ -2809,6 +3192,8 @@ def stream_deepen_swarm(
                     "kind": plan["kind"],
                     "theme": plan["theme"],
                     "subtitle": plan["subtitle"],
+                    "why_here": plan.get("why_here", ""),
+                    "hero_step": plan.get("hero_step", 0),
                     "items": plan["items"],
                     "modes": plan["modes"],
                     "gauges": plan["gauges"],
@@ -3005,7 +3390,7 @@ def stream_autopilot_step(
                 )
 
             def _finalize_cu_rig(res: dict):
-                plan, svg_inline, svg_us, violations = _rich_finalize(res, term)
+                plan, svg_inline, svg_us, violations = _rich_finalize(res, term, f"{action_plan.get('narration', '')} {action_plan.get('excerpt', '')}")
                 return {
                     "card_id": f"cu-card-{step_index + 1}-{uuid.uuid4().hex[:4]}",
                     "term": term,
@@ -3015,6 +3400,8 @@ def stream_autopilot_step(
                     "kind": plan["kind"],
                     "theme": plan["theme"],
                     "subtitle": plan["subtitle"],
+                    "why_here": plan.get("why_here", ""),
+                    "hero_step": plan.get("hero_step", 0),
                     "items": plan["items"],
                     "modes": plan["modes"],
                     "gauges": plan["gauges"],
@@ -3039,3 +3426,351 @@ def stream_autopilot_step(
     summary = stats.summary()
     emit_fn("swarm_done", summary)
     return {"action": action_plan, "annotations": annotations, "card": card_out, "stats": summary}
+
+
+# ---------------------------------------------------------------------------
+# Pipeline 5: Intelligent Canvas negotiated streaming path (v1)
+# ---------------------------------------------------------------------------
+
+def _canvas_sig(obj) -> str:
+    """Canonical signature used to coalesce redundant scene_update frames."""
+    return json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
+def _canvas_source_ids(ctx: dict) -> list[str]:
+    blocks = ctx.get("blocks") or []
+    if not blocks and ctx.get("prior"):
+        blocks = [
+            {"id": s["id"], "text": s["text"]}
+            for s in (ctx["prior"].get("source_snapshot") or [])
+            if isinstance(s, dict) and isinstance(s.get("id"), str)
+        ]
+    return [b["id"] for b in blocks if isinstance(b, dict) and isinstance(b.get("id"), str)]
+
+
+def stream_canvas(context, emit=None, *, client=None, request_id=None, scene_id=None) -> dict:
+    """Stream one validated teaching plan as self-contained ``scene_update`` events.
+
+    Entry point for the negotiated Canvas v1 path (``HONEYCOMB_CANVAS=1`` +
+    per-request ``canvas_v: 1`` + fresh ``request_id``).  The server assigns
+    ``request_id`` / ``scene_id`` and revision numbers; the model only sees the
+    bounded planning context built by :mod:`canvas_planner` (source IDs and
+    text, never local placement data).
+
+    SSE sequence for a successful request:
+        scene_update (rev 1..N-1, final=false, validated prefixes)
+        scene_update (rev N, final=true, compiled variants)
+        swarm_done   (existing summary shape + canvas fields)
+
+    Redundant frames are coalesced, the first useful sentence is emitted as
+    soon as it validates, and exactly one final revision precedes
+    ``swarm_done``.  Failures emit one ``error`` event and stop (no final, no
+    ``swarm_done``).  Returns a summary dict (``ok`` True/False) so the caller
+    can persist follow-up context and close the transport once.
+    """
+    import canvas_contract
+    import canvas_planner
+    from canvas_render import compile_variants
+
+    emit_fn = emit or (lambda _ev, _d: None)
+    t0 = time.perf_counter()
+
+    def _clip_id(value, limit):
+        if not isinstance(value, str):
+            return ""
+        value = value.strip()
+        return value[:limit] if value else ""
+
+    rid = _clip_id(request_id, canvas_contract.LIMITS["max_request_id"]) or (
+        "r-" + uuid.uuid4().hex[:12]
+    )
+    sid = _clip_id(scene_id, canvas_contract.LIMITS["max_scene_id"]) or (
+        "s-" + uuid.uuid4().hex[:10]
+    )
+
+    try:
+        ctx = canvas_planner.normalize_context(context)
+    except Exception as exc:
+        code = getattr(exc, "code", "INVALID_CONTEXT")
+        message = getattr(exc, "message", None) or f"{type(exc).__name__}: {exc}"
+        emit_fn("error", {"error": message, "code": code, "request_id": rid, "scene_id": sid})
+        return {"ok": False, "error": message, "code": code, "request_id": rid, "scene_id": sid, "rev": 0}
+
+    source_ids = _canvas_source_ids(ctx)
+    verified_crop = bool(ctx.get("verified_crop"))
+
+    rev = 0
+    final_sent = False
+    done_sent = False
+    emitted_any = False
+    first_update_ms = None
+    last_emitted_sig = None
+    variants_cache: dict[str, list] = {}
+    svg_us_total = 0.0
+    final_plan = None
+    final_variants: list = []
+
+    def _compile(plan):
+        nonlocal svg_us_total
+        key = _canvas_sig(plan)
+        if key in variants_cache:
+            return variants_cache[key]
+        try:
+            chk = canvas_contract.validate_plan(
+                plan, source_ids=source_ids, verified_crop=verified_crop
+            )
+            if not chk["ok"]:
+                variants_cache[key] = []
+                return []
+            t_c = time.perf_counter()
+            variants = compile_variants(chk["plan"], sid, source_ids=source_ids)
+            svg_us_total += (time.perf_counter() - t_c) * 1e6
+            clean = []
+            for v in variants or []:
+                if isinstance(v, dict):
+                    clean.append({
+                        "layout": str(v.get("layout") or ""),
+                        "width": v.get("width"),
+                        "height": v.get("height"),
+                        "svg": v.get("svg"),
+                    })
+            variants_cache[key] = clean
+            return clean
+        except Exception:
+            # Lint/validation failure on a drawing: callers fall back to the sentence.
+            variants_cache[key] = []
+            return []
+
+    def _fallback_final(plan):
+        """Retain only the validated sentence or return a recovery prompt."""
+        answer = plan.get("answer") if isinstance(plan, dict) else ""
+        basis = plan.get("basis") if isinstance(plan, dict) else None
+        if basis not in canvas_contract.BASES:
+            basis = "inference"
+        fb = None
+        if isinstance(answer, str) and answer.strip():
+            cand = {
+                "v": 1,
+                "mode": "answer",
+                "answer": answer.strip()[: canvas_contract.LIMITS["max_answer"]],
+                "anchor": "",
+                "basis": basis,
+                "parts": [],
+            }
+            chk = canvas_contract.validate_plan(
+                cand, source_ids=source_ids, verified_crop=verified_crop
+            )
+            if chk["ok"]:
+                fb = chk["plan"]
+        if fb is None:
+            try:
+                fb = canvas_planner.recovery_plan(
+                    "error", blocks=ctx.get("blocks") or [], verified_crop=verified_crop
+                )
+            except Exception:
+                fb = {
+                    "v": 1,
+                    "mode": "answer",
+                    "answer": "I couldn't build that explanation. Try circling the part or asking again.",
+                    "anchor": "",
+                    "basis": "inference",
+                    "parts": [],
+                }
+        return fb, _compile(fb)
+
+    def _emit_update(plan, variants, final):
+        nonlocal rev, final_sent, emitted_any, first_update_ms, last_emitted_sig
+        nonlocal final_plan, final_variants
+        if done_sent or final_sent:
+            return False
+        rev += 1
+        update = {
+            "v": 1,
+            "request_id": rid,
+            "scene_id": sid,
+            "rev": rev,
+            "final": bool(final),
+            "plan": plan,
+            "variants": variants,
+        }
+        chk = canvas_contract.validate_scene_update(
+            update, source_ids=source_ids, verified_crop=verified_crop
+        )
+        if not chk["ok"]:
+            if not final:
+                rev -= 1
+                return False
+            # Never emit an invalid final: keep the sentence or a recovery prompt.
+            fb_plan, fb_variants = _fallback_final(plan)
+            update = {
+                "v": 1,
+                "request_id": rid,
+                "scene_id": sid,
+                "rev": rev,
+                "final": True,
+                "plan": fb_plan,
+                "variants": fb_variants,
+            }
+            chk = canvas_contract.validate_scene_update(
+                update, source_ids=source_ids, verified_crop=verified_crop
+            )
+            if not chk["ok"]:
+                rev -= 1
+                return False
+        norm = chk["update"]
+        emit_fn("scene_update", norm)
+        if first_update_ms is None:
+            first_update_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        emitted_any = True
+        last_emitted_sig = _canvas_sig(norm["plan"])
+        if final:
+            final_sent = True
+            final_plan = norm["plan"]
+            final_variants = norm["variants"]
+        return True
+
+    def on_prefix(plan):
+        if final_sent or done_sent or not isinstance(plan, dict):
+            return
+        chk = canvas_contract.validate_prefix(
+            plan, source_ids=source_ids, verified_crop=verified_crop
+        )
+        if not chk["ok"]:
+            return  # discard invalid partial updates
+        norm = chk["plan"]
+        # Only emit a frame once it carries something useful to show: the first
+        # answer sentence or at least one validated part (header-only frames
+        # would just flicker the waiting message).
+        has_answer = isinstance(norm.get("answer"), str) and bool(norm["answer"].strip())
+        has_parts = isinstance(norm.get("parts"), list) and len(norm["parts"]) > 0
+        if not has_answer and not has_parts:
+            return
+        sig = _canvas_sig(norm)
+        if sig == last_emitted_sig:
+            return  # coalesce redundant frame
+        variants = []
+        if chk.get("complete"):
+            full = canvas_contract.validate_plan(
+                norm, source_ids=source_ids, verified_crop=verified_crop
+            )
+            if full["ok"]:
+                variants = _compile(full["plan"])
+        _emit_update(norm, variants, False)
+
+    def _error(code, message):
+        if not final_sent and not done_sent:
+            emit_fn("error", {
+                "error": message,
+                "code": code,
+                "request_id": rid,
+                "scene_id": sid,
+            })
+
+    usage = {}
+    try:
+        plan = canvas_planner.stream_plan(client, ctx, on_prefix, usage=usage)
+    except Exception as exc:  # PlanError (context/model) or unexpected
+        code = getattr(exc, "code", None) or "CANVAS_ERROR"
+        message = getattr(exc, "message", None) or f"{type(exc).__name__}: {exc}"
+        _error(code, message)
+        return {
+            "ok": False,
+            "error": message,
+            "code": code,
+            "request_id": rid,
+            "scene_id": sid,
+            "rev": rev,
+            "emitted": emitted_any,
+        }
+
+    # Finalize: validate, compile, and fall back to the sentence if the drawing fails.
+    try:
+        chk = canvas_contract.validate_plan(
+            plan, source_ids=source_ids, verified_crop=verified_crop
+        )
+        if chk["ok"]:
+            f_plan = chk["plan"]
+            f_variants = _compile(f_plan)
+            if f_plan.get("mode") in ("scene", "mark") and not f_variants:
+                f_plan, f_variants = _fallback_final(f_plan)
+        else:
+            f_plan, f_variants = _fallback_final(plan)
+    except Exception as exc:
+        _error("CANVAS_ERROR", f"{type(exc).__name__}: {exc}")
+        return {
+            "ok": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "code": "CANVAS_ERROR",
+            "request_id": rid,
+            "scene_id": sid,
+            "rev": rev,
+            "emitted": emitted_any,
+        }
+
+    if not final_sent:
+        ok = _emit_update(f_plan, f_variants, True)
+        if not ok:
+            fb_plan, fb_variants = _fallback_final(f_plan)
+            ok = _emit_update(fb_plan, fb_variants, True)
+        if not ok:
+            _error("CANVAS_ERROR", "could not emit a valid final scene update")
+            return {
+                "ok": False,
+                "error": "could not emit a valid final scene update",
+                "code": "CANVAS_ERROR",
+                "request_id": rid,
+                "scene_id": sid,
+                "rev": rev,
+                "emitted": emitted_any,
+            }
+
+    wall_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+    plan_out = final_plan if final_plan is not None else f_plan
+    variants_out = final_variants if final_plan is not None else f_variants
+    requests = usage["model_requests"]
+    missing = None if requests else 0
+    prompt = usage.get("prompt_tokens", missing)
+    completion = usage.get("completion_tokens", missing)
+    total = usage.get("total_tokens", missing)
+    if total is None and prompt is not None and completion is not None:
+        total = prompt + completion
+    summary = {
+        "wall_ms": wall_ms,
+        "model_requests": requests,
+        "total_agents": 1,
+        "requested_agents": 1,
+        "succeeded_agents": 1,
+        "failed_agents": 0,
+        "wave1_agents": 1,
+        "wave2_agents": 0,
+        "total_prompt_tokens": prompt,
+        "total_completion_tokens": completion,
+        "total_tokens": total,
+        "aggregate_tok_per_s": round(completion * 1000 / wall_ms, 1) if completion is not None and wall_ms else None,
+        "total_svg_us": round(svg_us_total, 2),
+        "estimated_sequential_ms": wall_ms,
+        "parallel_speedup": 1.0,
+        "models_used": [usage.get("model", "auto")] if requests else [],
+        "model_requested": "auto" if requests else None,
+        "mode": "canvas",
+        "ok": True,
+        "request_id": rid,
+        "scene_id": sid,
+        "rev": rev,
+        "plan_mode": plan_out.get("mode"),
+        "variant_count": len(variants_out),
+        "ttfpo_ms": first_update_ms,
+        "elapsed_ms": wall_ms,
+    }
+    emit_fn("swarm_done", summary)
+    done_sent = True
+    return {
+        "ok": True,
+        "request_id": rid,
+        "scene_id": sid,
+        "rev": rev,
+        "plan": plan_out,
+        "variants": variants_out,
+        "first_update_ms": first_update_ms,
+        "elapsed_ms": wall_ms,
+    }

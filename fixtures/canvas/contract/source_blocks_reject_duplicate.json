@@ -1,0 +1,28 @@
+{
+  "name": "source_blocks_reject_duplicate",
+  "kind": "source_blocks",
+  "input": [
+    {
+      "id": "o1",
+      "text": "one",
+      "x": 0.1,
+      "y": 0.1,
+      "w": 0.2,
+      "h": 0.1
+    },
+    {
+      "id": "o1",
+      "text": "two",
+      "x": 0.4,
+      "y": 0.4,
+      "w": 0.2,
+      "h": 0.1
+    }
+  ],
+  "expect": {
+    "ok": false,
+    "codes": [
+      "DUPLICATE_ID"
+    ]
+  }
+}

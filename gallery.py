@@ -82,13 +82,38 @@ def build_gallery(results_path, out_path):
                 body = str(r.get('error', ''))
             visual = f'<div class="text-card"><div class="text-term">{html.escape(term)}</div><p>{html.escape(body)}</p></div>'
         svg_meta = f' · SVG {svg_us_num:.1f} µs' if svg_us_num is not None else ''
+        meta = str(r.get('meta') or {})
+        cue = ''
+        if isinstance(r.get('why_here'), str) and r['why_here'].strip():
+            cue = r['why_here'].strip()[:60]
+        elif isinstance(r.get('subtitle'), str) and r['subtitle'].strip():
+            cue = r['subtitle'].strip()
+        else:
+            items = r.get('items')
+            if isinstance(items, (list, tuple)):
+                for it in items:
+                    if isinstance(it, (list, tuple)) and len(it) >= 2 and str(it[1]).strip():
+                        cue = str(it[1]).strip()
+                        break
+                    if isinstance(it, dict) and str(it.get('body', '')).strip():
+                        cue = str(it['body']).strip()
+                        break
+        if not cue:
+            cue = check or str(r.get('error', ''))
+        if len(cue) > 96:
+            cue = cue[:93].rstrip() + '…'
+        cue_html = f'<p class="cue">{html.escape(cue)}</p>' if cue else ''
         cards.append(
             f'<article class="card" data-kind="{html.escape(kind)}">'
-            f'<header><span class="idx">#{i+1:02d}</span> '
-            f'<span class="pill {badge_cls}">{html.escape(kind)} (want {html.escape(want)})</span>'
-            f'<span class="meta">{secs:.3f}s · repeat {rep:.4f}ms{svg_meta} · {html.escape(model)}</span></header>'
+            f'<header><span class="idx">FIG. {i+1:02d}</span> '
+            f'<span class="pill {badge_cls}">{html.escape(kind)}</span>'
+            f'<span class="meta">{html.escape(term)}</span></header>'
+            f'{cue_html}'
             f'{visual}'
-            f'<footer><strong>Check:</strong> {html.escape(check)}</footer>'
+            f'<details class="bench-data"><summary>Benchmark data</summary>'
+            f'<div class="bench-data-body"><strong>Check:</strong> {html.escape(check)}'
+            f'<span class="timings">{secs:.3f}s · repeat {rep:.4f}ms{svg_meta} · {html.escape(model)}</span>'
+            f'<span class="match {badge_cls}">{"Layout match" if match else "Layout differs"}</span></div></details>'
             f'</article>'
         )
 
@@ -98,27 +123,36 @@ def build_gallery(results_path, out_path):
 <meta charset="utf-8" />
 <title>Honeycomb SVG Gallery ({diagram_count} Diagrams / {len(rows)} Cases)</title>
 <style>
-  body {{ font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 28px; }}
-  h1 {{ margin: 0 0 6px; font-size: 24px; }}
-  .sub {{ color: #94a3b8; margin-bottom: 24px; font-size: 14px; }}
+  :root {{ color-scheme: light; }}
+  body {{ font-family: system-ui, -apple-system, sans-serif; background: #F6F4EF; color: #14130F; margin: 0; padding: 28px; }}
+  h1 {{ margin: 0 0 6px; font-size: 24px; letter-spacing: -0.02em; }}
+  .sub {{ color: #4A473F; margin-bottom: 24px; font-size: 14px; }}
   .grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(456px, 1fr)); gap: 20px; }}
-  .card {{ background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }}
+  .card {{ background: #FBF9F4; border: 1px solid #DDD9CF; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 1px 2px rgba(20,19,15,.06), 0 6px 16px -6px rgba(20,19,15,.12); }}
   .card header {{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }}
-  .idx {{ color: #94a3b8; font-weight: 700; }}
-  .pill {{ padding: 2px 8px; border-radius: 999px; font-weight: 600; }}
-  .pill.ok {{ background: #064e3b; color: #6ee7b7; }}
-  .pill.warn {{ background: #78350f; color: #fde68a; }}
-  .meta {{ color: #94a3b8; margin-left: auto; font-family: ui-monospace, monospace; font-size: 11px; }}
-  .svg-wrap {{ background: #f8fafc; border-radius: 10px; padding: 6px; display: flex; justify-content: center; }}
+  .idx {{ color: #6B6A64; font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: .08em; }}
+  .pill {{ padding: 2px 8px; border-radius: 999px; font-weight: 600; font-size: 11px; }}
+  .pill.ok {{ background: #EDF7F2; color: #104E34; }}
+  .pill.warn {{ background: #FDF5E9; color: #854D09; }}
+  .meta {{ color: #4A473F; margin-left: auto; font-size: 12px; }}
+  .cue {{ margin: -4px 0 0; font-size: 13px; color: #4A473F; line-height: 1.45; }}
+  .svg-wrap {{ background: #F6F4EF; border-radius: 8px; padding: 6px; display: flex; justify-content: center; }}
   .svg-wrap svg {{ max-width: 100%; height: auto; display: block; }}
-  .text-card {{ background: #f8fafc; color: #0f172a; border-radius: 10px; padding: 16px; }}
+  .text-card {{ background: #F6F4EF; color: #14130F; border-radius: 8px; padding: 16px; }}
   .text-term {{ font-weight: 700; font-size: 16px; margin-bottom: 6px; text-transform: capitalize; }}
-  .text-card p {{ margin: 0; font-size: 14px; line-height: 1.45; color: #334155; }}
-  .card footer {{ font-size: 12px; color: #cbd5e1; border-top: 1px solid #334155; padding-top: 8px; }}
+  .text-card p {{ margin: 0; font-size: 14px; line-height: 1.45; color: #4A473F; }}
+  .bench-data {{ border-top: 1px solid #E2DED4; padding-top: 8px; font-size: 12px; color: #4A473F; }}
+  .bench-data summary {{ cursor: pointer; font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #6B6A64; }}
+  .bench-data-body {{ display: flex; flex-direction: column; gap: 4px; padding-top: 8px; }}
+  .bench-data strong {{ color: #14130F; }}
+  .timings {{ font-family: ui-monospace, monospace; font-size: 11px; color: #6B6A64; }}
+  .match {{ align-self: flex-start; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }}
+  .match.ok {{ background: #EDF7F2; color: #104E34; }}
+  .match.warn {{ background: #FDF5E9; color: #854D09; }}
 </style>
 </head>
 <body>
-<h1>Honeycomb — Fireworks Nexus (<code>model="auto"</code>) SVG Gallery</h1>
+<h1>Honeycomb — Fireworks Nexus SVG Gallery</h1>
 <div class="sub">{len(rows)} cases · {diagram_count} rich diagrams · {matches}/{len(rows)} layout matches</div>
 <div class="grid">
 {''.join(cards)}

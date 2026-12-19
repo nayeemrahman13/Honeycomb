@@ -1,0 +1,249 @@
+{
+  "schema": "honeycomb.canvas.eval.case/1",
+  "id": "stream-split-json",
+  "title": "Split JSON model stream still yields a grounded mark",
+  "category": "stream",
+  "trigger": "ask",
+  "question": "Which line restores the cached value after invalidation?",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2,
+    "ui_scale": 1.0
+  },
+  "display": {
+    "id": "builtin",
+    "scale": 2
+  },
+  "selection": null,
+  "source_blocks": [
+    {
+      "id": "o14",
+      "text": "row = await self.db.fetch_user(user_id)",
+      "x": 0.22,
+      "y": 0.38,
+      "w": 0.32,
+      "h": 0.025
+    },
+    {
+      "id": "o15",
+      "text": "self._store[user_id] = (row, time.monotonic() + self.ttl)",
+      "x": 0.22,
+      "y": 0.41,
+      "w": 0.44,
+      "h": 0.025
+    },
+    {
+      "id": "o20",
+      "text": "self._store.pop(user_id, None)",
+      "x": 0.22,
+      "y": 0.56,
+      "w": 0.26,
+      "h": 0.025
+    }
+  ],
+  "expect": {
+    "mode": "mark",
+    "anchor": "o15",
+    "basis": "source",
+    "answer_regex_all": [
+      "line\\s*15",
+      "restor|puts? .*back"
+    ],
+    "forbidden_ops": [
+      "event",
+      "stepper",
+      "swap",
+      "lane",
+      "matrix"
+    ],
+    "max_parts": 0,
+    "variant_required": true,
+    "required_sources": [
+      "o15"
+    ],
+    "layout": {
+      "allow_dock_fallback": false,
+      "require_no_overlap": true,
+      "min_label_px": 10
+    },
+    "forbidden_failures": [
+      "timeline_regenerated",
+      "invented_anchor",
+      "no_source_highlight",
+      "crash"
+    ]
+  },
+  "failure_modes": [
+    {
+      "id": "timeline_regenerated",
+      "description": "A point question regenerated the full timeline instead of highlighting the line."
+    },
+    {
+      "id": "invented_anchor",
+      "description": "The explanation invented or guessed an anchor."
+    },
+    {
+      "id": "no_source_highlight",
+      "description": "The expected source blocks were not referenced."
+    },
+    {
+      "id": "crash",
+      "description": "The runner or candidate module raised an exception."
+    }
+  ],
+  "streams": {
+    "baseline": {
+      "events": [
+        {
+          "at_ms": 0,
+          "type": "gesture_release"
+        },
+        {
+          "at_ms": 12,
+          "type": "ack",
+          "text": "Explaining your selection\u2026"
+        },
+        {
+          "at_ms": 420,
+          "type": "legacy_quick_object",
+          "title": "Cache explanation",
+          "items": [
+            "The assignment stores the old value."
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"64\" viewBox=\"0 0 320 64\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">Legacy card</title><desc id=\"desc\">Legacy overlay explanation card</desc><rect x=\"2\" y=\"2\" width=\"316\" height=\"60\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Legacy explanation card</text></svg>",
+          "controls": []
+        },
+        {
+          "layout": "pin",
+          "placements": [
+            {
+              "part_id": "mark",
+              "x": 0.72,
+              "y": 0.4,
+              "w": 0.08,
+              "h": 0.06
+            }
+          ],
+          "font_px": 13,
+          "at_ms": 440,
+          "type": "placement"
+        },
+        {
+          "at_ms": 462,
+          "type": "swarm_done"
+        }
+      ]
+    },
+    "candidate_reference": {
+      "events": [
+        {
+          "at_ms": 0,
+          "type": "gesture_release"
+        },
+        {
+          "at_ms": 8,
+          "type": "ack",
+          "text": "Explaining your selection\u2026"
+        },
+        {
+          "at_ms": 120,
+          "type": "scene_update",
+          "v": 1,
+          "request_id": "r1",
+          "scene_id": "s1",
+          "rev": 1,
+          "final": false,
+          "plan": {
+            "v": 1,
+            "mode": "mark",
+            "answer": "Line 15: self._store[user_id] = ... restores the cached value after invalidation.",
+            "anchor": "o15",
+            "basis": "source",
+            "parts": []
+          },
+          "variants": []
+        },
+        {
+          "at_ms": 260,
+          "type": "scene_update",
+          "v": 1,
+          "request_id": "r1",
+          "scene_id": "s1",
+          "rev": 2,
+          "final": true,
+          "plan": {
+            "v": 1,
+            "mode": "mark",
+            "answer": "Line 15: self._store[user_id] = ... restores the cached value after invalidation.",
+            "anchor": "o15",
+            "basis": "source",
+            "parts": []
+          },
+          "variants": [
+            {
+              "layout": "mark",
+              "width": 140,
+              "height": 44,
+              "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"64\" viewBox=\"0 0 320 64\" role=\"img\" aria-labelledby=\"title desc\"><title id=\"title\">Line 15 highlight</title><desc id=\"desc\">Highlights the assignment that stores the old result</desc><rect x=\"2\" y=\"2\" width=\"316\" height=\"60\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\"/><text x=\"16\" y=\"32\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#1e293b\">Line 15: store old result</text></svg>"
+            }
+          ]
+        },
+        {
+          "layout": "pin",
+          "placements": [
+            {
+              "part_id": "mark",
+              "x": 0.72,
+              "y": 0.4,
+              "w": 0.08,
+              "h": 0.06
+            }
+          ],
+          "font_px": 13,
+          "at_ms": 280,
+          "type": "placement"
+        },
+        {
+          "at_ms": 284,
+          "type": "swarm_done",
+          "request_id": "r1"
+        }
+      ]
+    }
+  },
+  "model_chunks": [
+    "{\"v\":",
+    "1,\"mo",
+    "de\":\"",
+    "mark\"",
+    ",\"ans",
+    "wer\":",
+    "\"Line",
+    " 15: ",
+    "self.",
+    "_stor",
+    "e[use",
+    "r_id]",
+    " = ..",
+    ". res",
+    "tores",
+    " the ",
+    "cache",
+    "d val",
+    "ue af",
+    "ter i",
+    "nvali",
+    "datio",
+    "n.\",\"",
+    "ancho",
+    "r\":\"o",
+    "15\",\"",
+    "basis",
+    "\":\"so",
+    "urce\"",
+    ",\"par",
+    "ts\":[",
+    "]}"
+  ]
+}

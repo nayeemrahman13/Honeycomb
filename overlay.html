@@ -18,13 +18,22 @@
   --cobalt:#2E63F1;
   --vermilion:#D94F34;
   --teal:#0F8C8C;
-  --emerald:#059669;
+  --emerald:#047857;
   --ease-out:cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out:cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-snap:cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-glide:cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-ink:420ms; --t-frame:360ms; --t-struct:520ms; --t-pin:340ms;
+  --t-stagger:28ms; --t-flow:640ms;
   --sans:system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --mono:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --shadow-card:0 2px 6px rgba(20,19,15,0.08), 0 18px 42px -12px rgba(20,19,15,0.22);
-  --shadow-dock:0 4px 12px rgba(20,19,15,0.10), 0 22px 48px -12px rgba(20,19,15,0.28);
+  --elev-1:0 1px 2px rgba(20,19,15,0.06), 0 6px 16px -6px rgba(20,19,15,0.12);
+  --elev-2:0 2px 6px rgba(20,19,15,0.08), 0 18px 42px -12px rgba(20,19,15,0.22);
+  --elev-3:0 4px 12px rgba(20,19,15,0.10), 0 24px 56px -14px rgba(20,19,15,0.28);
+  --obj-shadow:drop-shadow(0 4px 6px rgba(20,16,10,0.22)) drop-shadow(0 16px 26px rgba(20,16,10,0.36));
+  --obj-shadow-lift:drop-shadow(0 6px 8px rgba(20,16,10,0.24)) drop-shadow(0 22px 32px rgba(20,16,10,0.40));
+  --shadow-card:var(--elev-2);
+  --shadow-dock:var(--elev-3);
   --ui-scale:1;
 }
 *{box-sizing:border-box}
@@ -52,15 +61,13 @@ button{cursor:pointer;border:none;background:none}
 }
 .hc-ink-draw{
   stroke-dasharray:1200;
-  stroke-dashoffset:1200;
-  animation:hcDrawIn 420ms var(--ease-out) forwards;
+  animation:hcDrawIn var(--t-ink,420ms) var(--ease-out) backwards;
 }
-@keyframes hcDrawIn{to{stroke-dashoffset:0}}
+@keyframes hcDrawIn{from{stroke-dashoffset:1200}to{stroke-dashoffset:0}}
 .hc-ink-fade{
-  opacity:0;
-  animation:hcFadeIn 220ms var(--ease-out) forwards;
+  animation:hcFadeIn 220ms var(--ease-out) backwards;
 }
-@keyframes hcFadeIn{to{opacity:1}}
+@keyframes hcFadeIn{from{opacity:0}to{opacity:1}}
 .hc-pulse-ring{
   transform-box:fill-box;
   transform-origin:center;
@@ -86,8 +93,24 @@ body[data-mode="paint"] #paintCanvas{
   pointer-events:auto;
   cursor:crosshair;
 }
+.hc-perm-note{
+  display:none;
+  align-items:center;justify-content:center;
+  padding:8px 14px;
+  border-radius:999px;
+  background:rgba(180,83,9,0.94);
+  backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,0.22);
+  color:#fff;
+  font-size:12px;font-weight:600;
+  box-shadow:var(--shadow-dock);
+  pointer-events:auto;
+  max-width:min(760px, calc(100vw - 28px));
+  text-align:center;
+}
+.hc-perm-note.is-show{display:inline-flex}
 .mode-banner{
-  position:fixed;top:16px;left:50%;transform:translateX(-50%) translateY(-8px);
+  position:fixed;top:44px;left:50%;transform:translateX(-50%) translateY(-8px);
   z-index:90;
   display:flex;align-items:center;gap:10px;
   padding:8px 14px;border-radius:999px;
@@ -129,15 +152,22 @@ body[data-mode="paint"] #paintCanvas{
   overflow:hidden;
 }
 .hc-card.is-in{opacity:1;transform:translateY(0) scale(1)}
-.hc-card.is-morph{animation:hcMorphIn 420ms var(--ease-out) both}
-@keyframes hcMorphIn{
-  0%{opacity:0;transform:translateY(8px) scale(0.9);filter:blur(5px)}
-  60%{opacity:1;filter:blur(0)}
-  100%{opacity:1;transform:none;filter:blur(0)}
+/* INK -> FRAME -> PARTS -> PINS -> BREATHE: entrance from the anchor direction.
+   `backwards` (NOT `both`) so nothing stays pinned after the animation ends. */
+@keyframes hcCardIn{
+  from{opacity:0;transform:translate3d(var(--ex,0px), var(--ey,10px), 0) scale(0.94)}
+  to{opacity:1;transform:none}
+}
+.hc-card.is-in[data-enter]{animation:hcCardIn var(--t-frame,360ms) var(--ease-out) backwards}
+.hc-card.is-out{
+  opacity:0 !important;
+  transform:translate3d(var(--ex,0px), var(--ey,8px), 0) scale(0.96) !important;
+  transition:opacity 150ms var(--ease-out), transform 150ms var(--ease-out) !important;
+  pointer-events:none !important;
 }
 .hc-card.is-dragging{
   transition:none !important;
-  box-shadow:0 12px 36px rgba(20,19,15,0.28);
+  box-shadow:var(--elev-3);
   z-index:60 !important;
 }
 .hc-card.is-collapsed .hc-card-body{display:none}
@@ -192,6 +222,54 @@ body[data-mode="paint"] #paintCanvas{
 .hc-svg-stage.is-inspecting [data-step]{opacity:0.34}
 .hc-svg-stage.is-inspecting [data-step].is-active{opacity:1}
 
+/* --- INK -> FRAME -> PARTS -> PINS -> BREATHE ---
+   Hidden-from state is scoped to .is-reveal (removed once settled), and the
+   reduced-motion block clears it, so a missed class can never hide a diagram. */
+@keyframes hcPartIn{
+  from{opacity:0;translate:0 6px;scale:0.985}
+  to{opacity:1;translate:0 0;scale:1}
+}
+@keyframes hcPinIn{
+  0%{opacity:0;scale:0.6}
+  60%{opacity:1;scale:1.08}
+  100%{opacity:1;scale:1}
+}
+@keyframes hcTrace{to{stroke-dashoffset:0}}
+.hc-svg-stage.is-reveal svg > g > :not([data-step]){
+  transform-box:fill-box;transform-origin:center;
+  opacity:0;
+  animation:hcPartIn var(--t-struct,520ms) var(--ease-out) both;
+  animation-delay:calc(160ms + var(--i,0) * var(--t-stagger,28ms));
+}
+.hc-svg-stage.is-reveal [data-step]{
+  transform-box:fill-box;transform-origin:center;
+  opacity:0;
+  animation:hcPinIn var(--t-pin,340ms) var(--ease-snap) both;
+  animation-delay:calc(360ms + var(--i,0) * 40ms);
+}
+@keyframes hcCurveDraw{to{stroke-dashoffset:0}}
+@keyframes hcAreaIn{from{opacity:0}to{opacity:1}}
+.hc-svg-stage.is-reveal .hc-curve-line{stroke-dasharray:1;stroke-dashoffset:1;animation:hcCurveDraw 640ms var(--ease-out) forwards;animation-delay:260ms}
+.hc-svg-stage.is-reveal .hc-area-fill{opacity:0;animation:hcAreaIn 520ms var(--ease-out) forwards;animation-delay:480ms}
+.hc-svg-stage.is-reveal [data-step] line{
+  stroke-dasharray:1;stroke-dashoffset:1;
+  animation:hcTrace 300ms var(--ease-out) forwards;
+  animation-delay:calc(360ms + var(--i,0) * 40ms);
+}
+/* streaming: only the freshly arrived part animates, never the whole rig */
+.hc-svg-stage .is-new-part{transform-box:fill-box;transform-origin:center;animation:hcPinIn 360ms var(--ease-snap) backwards}
+.hc-svg-stage .is-new-part > *{transform-box:fill-box;transform-origin:center;animation:hcPartIn 320ms var(--ease-out) backwards}
+/* hold ambient motion until the diagram has assembled */
+.hc-svg-stage:not(.is-settled) .hc-flow-line,
+.hc-svg-stage:not(.is-settled) .hc-spin{animation-play-state:paused}
+
+/* Focus hierarchy: dim siblings + their leader ink while one object is attended */
+#cardsLayer.has-focus .hc-card:not(.is-focus),
+#cardsLayer.has-focus .hc-qobj:not(.is-focus){opacity:0.6}
+#inkSvg [data-cleader],#inkSvg [data-qleader]{transition:opacity 180ms var(--ease-out)}
+#inkSvg.has-focus [data-cleader]:not(.is-focus),
+#inkSvg.has-focus [data-qleader]:not(.is-focus){opacity:0.35}
+
 /* Honeycomb SVG Interactive Rig Primitives */
 .hc-svg-stage .hc-spin{transform-origin:0 0}
 .hc-svg-stage[data-sim="on"] .hc-spin{animation:hcSpin 1.05s linear infinite}
@@ -204,13 +282,13 @@ body[data-mode="paint"] #paintCanvas{
 .hc-svg-stage[data-mode="1"] .hc-flow-line{animation-direction:reverse}
 .hc-svg-stage .hc-flow-arrow{
   transform-box:fill-box;transform-origin:center;
-  transition:transform 220ms var(--ease-in-out);
+  transition:transform 220ms var(--ease-out);
 }
 .hc-svg-stage[data-mode="1"] .hc-flow-arrow{transform:rotate(180deg)}
 .hc-svg-stage[data-mode="1"] [data-role="coil-cold"]{stroke:#EA580C !important;fill:#FFF7ED !important}
 .hc-svg-stage[data-mode="1"] [data-role="coil-hot"]{stroke:#0284C7 !important;fill:#F0F9FF !important}
 @keyframes hcSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-@keyframes hcFlow{from{stroke-dashoffset:0}to{stroke-dashoffset:-22}}
+@keyframes hcFlow{from{stroke-dashoffset:22}to{stroke-dashoffset:0}}
 
 .hc-steps{display:flex;flex-wrap:wrap;gap:4px;padding:4px 10px 6px}
 .hc-step-pill{
@@ -297,7 +375,7 @@ body[data-mode="paint"] #paintCanvas{
 .hc-phase-wrap input[type="range"]{width:68px;accent-color:var(--cobalt)}
 
 /* ---------- Insight / Pitfall Pins ---------- */
-.hc-pin{
+button.hc-pin{
   position:fixed;
   z-index:35;
   pointer-events:auto;
@@ -317,16 +395,16 @@ body[data-mode="paint"] #paintCanvas{
   transform:scale(0.94);opacity:0;
   transition:opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
 }
-.hc-pin.is-in{opacity:1;transform:scale(1)}
-.hc-pin:active{transform:scale(0.96)}
+button.hc-pin.is-in{opacity:1;transform:scale(1)}
+button.hc-pin:active{transform:scale(0.96)}
 .hc-pin-num{
   font-family:var(--mono);font-size:9.5px;
   width:18px;height:18px;border-radius:50%;flex:0 0 auto;
   display:inline-flex;align-items:center;justify-content:center;
-  background:var(--amber);color:#fff;
+  background:var(--amber);color:#181816;
 }
-.hc-pin[data-sev="gotcha"] .hc-pin-num{background:var(--vermilion)}
-.hc-pin[data-sev="tip"] .hc-pin-num{background:var(--teal)}
+button.hc-pin[data-sev="gotcha"] .hc-pin-num{background:#B23A22;color:#fff}
+button.hc-pin[data-sev="tip"] .hc-pin-num{background:#0A6F6F;color:#fff}
 .hc-pin-pop{
   position:fixed;z-index:55;
   width:270px;
@@ -349,6 +427,7 @@ body[data-mode="paint"] #paintCanvas{
   z-index:80;
   display:flex;flex-direction:column;align-items:center;gap:8px;
   pointer-events:none;
+  width:max-content;
   max-width:calc(100vw - 24px);
 }
 .hc-swarm-hud{
@@ -418,6 +497,23 @@ body[data-mode="paint"] #paintCanvas{
   box-shadow:var(--shadow-dock);
   pointer-events:auto;
 }
+.hc-dock-grip{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:20px;height:28px;padding:0;flex:none;
+  border-radius:999px;
+  color:#A8A29E;
+  cursor:grab;
+  touch-action:none;
+  user-select:none;-webkit-user-select:none;
+  transition:color 140ms ease, background-color 140ms ease;
+}
+.hc-dock-grip:hover{color:var(--ink);background:#F5F4F1}
+.hc-dock-grip:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.hc-dock-grip:active,
+.hc-dock-wrap.is-dragging .hc-dock-grip{cursor:grabbing;color:var(--ink)}
+.hc-dock-wrap.is-dragging .hc-dock{box-shadow:var(--shadow-dock), 0 0 0 2px rgba(217,119,6,0.35)}
+body.hc-dock-dragging,
+body.hc-dock-dragging *{cursor:grabbing !important;user-select:none !important;-webkit-user-select:none !important}
 .hc-dock-brand{
   display:inline-flex;align-items:center;gap:6px;
   padding:4px 8px 4px 6px;
@@ -432,12 +528,12 @@ body[data-mode="paint"] #paintCanvas{
 }
 .hc-dock-btn:active{transform:scale(0.96)}
 .hc-dock-btn.is-primary{background:var(--ink);border-color:var(--ink);color:#fff}
-.hc-dock-btn.is-active{background:var(--amber);border-color:var(--amber);color:#fff}
+.hc-dock-btn.is-active{background:var(--amber);border-color:var(--amber);color:#181816}
 .hc-dock-btn.is-watch{background:var(--emerald);border-color:var(--emerald);color:#fff}
 @media (hover:hover){
   .hc-dock-btn:hover{background:#F5F4F1}
   .hc-dock-btn.is-primary:hover{background:#292524}
-  .hc-dock-btn.is-active:hover{background:#B45309}
+  .hc-dock-btn.is-active:hover{background:#F59E0B}
 }
 .hc-ask-input{
   width:170px;
@@ -530,6 +626,13 @@ body[data-mode="paint"] #paintCanvas{
   transition:opacity 220ms var(--ease-out), transform 260ms var(--ease-out);
 }
 .hc-qobj.is-in{opacity:1;transform:none}
+.hc-qobj.is-in[data-enter]{animation:hcCardIn var(--t-frame,360ms) var(--ease-out) backwards}
+.hc-qobj.is-out{
+  opacity:0 !important;
+  transform:translate3d(var(--ex,0px), var(--ey,8px), 0) scale(0.96) !important;
+  transition:opacity 150ms var(--ease-out), transform 150ms var(--ease-out) !important;
+  pointer-events:none !important;
+}
 .hc-qobj.is-dragging{transition:none !important;z-index:58 !important}
 .hc-qobj-head{display:flex;align-items:center;gap:calc(8px * var(--ui-scale));padding:calc(10px * var(--ui-scale)) calc(13px * var(--ui-scale)) calc(4px * var(--ui-scale));cursor:grab;touch-action:none}
 .hc-qobj.is-dragging .hc-qobj-head{cursor:grabbing}
@@ -546,7 +649,7 @@ body[data-mode="paint"] #paintCanvas{
 .hc-qobj-chip{
   font-family:var(--mono);font-size:clamp(10px, calc(7.4px * var(--ui-scale)), 13.5px);font-weight:700;
   padding:calc(2px * var(--ui-scale)) calc(8px * var(--ui-scale));border-radius:999px;
-  background:var(--qc);color:#fff;white-space:nowrap;
+  background:var(--qc);color:var(--qc-ink,#fff);white-space:nowrap;
   max-width:none;flex-shrink:0;
   flex:0 0 auto;box-shadow:0 0 12px -2px var(--qc);
 }
@@ -580,6 +683,7 @@ body[data-mode="paint"] #paintCanvas{
   font-family:var(--mono);font-size:clamp(9px, calc(6.6px * var(--ui-scale)), 12px);letter-spacing:0.08em;color:rgba(250,249,246,0.56);
   flex:1 1 auto;text-transform:uppercase;white-space:normal;overflow-wrap:break-word;line-height:1.44;
 }
+.hc-qobj-tag:empty{display:none}
 .hc-qobj-rig{
   font-size:clamp(10.5px, calc(7.6px * var(--ui-scale)), 14px);font-weight:700;
   padding:calc(4px * var(--ui-scale)) calc(9px * var(--ui-scale));border-radius:999px;
@@ -611,6 +715,7 @@ body[data-mode="paint"] #paintCanvas{
 /* ---------- Adaptive 4K Resolution Scaling (--ui-scale) ---------- */
 .hc-dock-wrap{bottom:calc(16px * var(--ui-scale));gap:calc(8px * var(--ui-scale));max-width:calc(100vw - calc(24px * var(--ui-scale)))}
 .hc-dock{gap:calc(6px * var(--ui-scale));padding:calc(6px * var(--ui-scale)) calc(8px * var(--ui-scale))}
+.hc-dock-grip{width:calc(20px * var(--ui-scale));height:calc(28px * var(--ui-scale))}
 .hc-dock-brand{
   gap:calc(6px * var(--ui-scale));
   padding:calc(4px * var(--ui-scale)) calc(8px * var(--ui-scale)) calc(4px * var(--ui-scale)) calc(6px * var(--ui-scale));
@@ -635,7 +740,7 @@ body[data-mode="paint"] #paintCanvas{
 .hc-paint-bar{gap:calc(7px * var(--ui-scale));padding:calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale))}
 .hc-swatch{width:calc(20px * var(--ui-scale));height:calc(20px * var(--ui-scale))}
 .mode-banner{padding:calc(8px * var(--ui-scale)) calc(14px * var(--ui-scale));font-size:calc(12px * var(--ui-scale));gap:calc(10px * var(--ui-scale))}
-.hc-pin{
+button.hc-pin{
   padding:calc(4px * var(--ui-scale)) calc(8px * var(--ui-scale)) calc(4px * var(--ui-scale)) calc(6px * var(--ui-scale));
   font-size:calc(11px * var(--ui-scale));gap:calc(5px * var(--ui-scale));
 }
@@ -663,22 +768,31 @@ body[data-mode="paint"] #paintCanvas{
 .hc-card.is-pure-obj[data-theme="wave"]{--dot:#7B4FD1}
 .hc-card.is-pure-obj[data-theme="general"]{--dot:#2E63F1}
 .hc-card.is-pure-obj .hc-svg-stage{
+  position:relative;
+  perspective:900px;
   padding:0;
   cursor:grab;
   touch-action:none;
   overflow:visible;
-  filter:drop-shadow(0 18px 28px rgba(15,15,12,0.40));
-  transition:transform 220ms var(--ease-out), filter 220ms var(--ease-out);
+  /* Static warm stage shadow: never transitioned (no per-hover re-rasterisation). */
+  filter:var(--obj-shadow);
 }
-.hc-card.is-pure-obj:hover .hc-svg-stage{
-  transform:translateY(calc(-2px * var(--ui-scale)));
-  filter:drop-shadow(0 24px 34px rgba(15,15,12,0.46));
-}
-.hc-card.is-pure-obj.is-dragging .hc-svg-stage{cursor:grabbing;transition:none}
+.hc-card.is-pure-obj.is-dragging .hc-svg-stage{cursor:grabbing;transition:none;filter:var(--obj-shadow-lift)}
 .hc-card.is-pure-obj .hc-svg-stage svg{
   width:100%;height:auto;max-height:none;display:block;overflow:visible;
+  transform:rotateX(calc(var(--py,0) * -7deg)) rotateY(calc(var(--px,0) * 9deg)) translate3d(0, calc(var(--hover,0) * -3px), 0);
+  transition:transform 220ms var(--ease-out);
+}
+.hc-card.is-pure-obj.is-tilting .hc-svg-stage svg{transition:transform 40ms linear}
+.hc-sheen{
+  position:absolute;inset:0;pointer-events:none;border-radius:18px;
+  background:radial-gradient(220px circle at calc(50% + var(--px,0) * 100%) calc(42% + var(--py,0) * 100%),
+             rgba(255,255,255,0.22), transparent 62%);
+  opacity:var(--hover,0);transition:opacity 180ms var(--ease-out);mix-blend-mode:soft-light;
 }
 .hc-card.is-pure-obj .hc-caption{
+  transition:transform 220ms var(--ease-out);
+  transform:translate3d(0, calc(var(--hover,0) * -3px), 0);
   display:flex;flex-direction:column;gap:calc(3px * var(--ui-scale));
   padding:calc(10px * var(--ui-scale)) calc(13px * var(--ui-scale));
   background:rgba(18,17,15,0.88);
@@ -809,10 +923,49 @@ body[data-mode="paint"] #paintCanvas{
 
 @media (prefers-reduced-motion: reduce){
   .hc-ink-draw,.hc-ink-fade,.hc-pulse-ring,.hc-agent-dot{animation:none !important;opacity:1;stroke-dashoffset:0}
-  .hc-card,.hc-pin,.hc-qobj,.hc-micro,.hc-qobj-foot{transition:none !important}
+  .hc-card,button.hc-pin,.hc-qobj,.hc-micro,.hc-qobj-foot,.hc-card.is-pure-obj .hc-svg-stage,.hc-card.is-pure-obj .hc-caption,.hc-card.is-pure-obj .hc-svg-stage svg{transition:none !important}
   #scanBeam.is-scanning{animation:none !important;opacity:0}
-  .hc-qleader,.hc-qobj[data-state="streaming"] .hc-qobj-dot,.hc-qword,.hc-step-pill.is-new,.hc-card.is-morph{animation:none !important}
+  .hc-qleader,.hc-qobj[data-state="streaming"] .hc-qobj-dot,.hc-qword,.hc-step-pill.is-new{animation:none !important}
+  /* reveal + streaming-part choreography resolves to the final frame instantly */
+  .hc-svg-stage.is-reveal svg > g > *,
+  .hc-svg-stage.is-reveal [data-step],
+  .hc-svg-stage.is-reveal .hc-curve-line{animation:none !important;stroke-dashoffset:0 !important;stroke-dasharray:none !important}
+  .hc-svg-stage.is-reveal .hc-area-fill{animation:none !important;opacity:1 !important}
+  .hc-svg-stage.is-reveal [data-step] line,
+  .hc-svg-stage .is-new-part,
+  .hc-svg-stage .is-new-part > *,
+  .hc-card.is-in[data-enter],.hc-qobj.is-in[data-enter]{animation:none !important;opacity:1 !important;stroke-dashoffset:0 !important;translate:none !important;scale:none !important}
+  /* rig motion (spin / flow / needle / arrow) is fully disabled */
+  .hc-svg-stage[data-sim="on"] .hc-spin,
+  .hc-svg-stage[data-sim="on"] .hc-flow-line,
+  .hc-svg-stage[data-theme="thermal"] .hc-flow-line,
+  .hc-svg-stage .hc-needle,
+  .hc-svg-stage .hc-flow-arrow{animation:none !important;transition:none !important}
+  .hc-svg-stage .hc-flow-line{transition:none !important}
+  .hc-svg-stage:not(.is-settled) .hc-flow-line,
+  .hc-svg-stage:not(.is-settled) .hc-spin{animation-play-state:running}
+  /* no hover tilt / lift / sheen */
+  .hc-card.is-pure-obj .hc-svg-stage svg,
+  .hc-card.is-pure-obj:hover .hc-svg-stage svg{transform:none !important}
+  .hc-card.is-pure-obj .hc-caption{transform:none !important}
+  .hc-sheen{display:none !important}
+  .hc-card.is-out,.hc-qobj.is-out{transition:none !important}
 }
+</style>
+<!-- Intelligent Canvas + simple dock styles (inert unless the features are enabled) -->
+<link rel="stylesheet" href="/lens_dock.css">
+<link rel="stylesheet" href="/canvas.css">
+<style>
+  /* Rollout: when the simple dock is enabled, hide the legacy dock/HUD chrome
+     (its DOM and handlers stay available for existing code paths). */
+  body.hc-simple-dock-on #mainDock,
+  body.hc-simple-dock-on #swarmHud{display:none !important}
+  body.hc-simple-dock-on .hc-paint-bar{display:none !important}
+  body.hc-simple-dock-on[data-mode="paint"] .hc-paint-bar{display:inline-flex !important}
+  body.hc-simple-dock-on .hc-paint-bar #btnAskInk{display:none !important}
+  #simpleDockHost{pointer-events:auto}
+  /* Canvas source highlight is also conveyed by a dashed outline + text tag. */
+  #inkSvg .hc-canvas-hl-outline{stroke-dasharray:7 4}
 </style>
 </head>
 <body data-mode="idle">
@@ -838,13 +991,13 @@ body[data-mode="paint"] #paintCanvas{
 <div class="hc-dock-wrap">
   <div class="hc-swarm-hud" id="swarmHud">
     <div class="hc-swarm-top">
-      <span>FIREWORKS NEXUS <b id="hudModel">model="auto"</b></span>
+      <span>HONEYCOMB <b id="hudModel">auto</b></span>
       <span id="hudCounts">0 agents</span>
-      <span id="hudSpeed"></span>
-      <span class="hc-ok" id="hudSvgUs"></span>
-      <span class="hc-ok" id="hudTtfpo"></span>
+      <span id="hudSpeed" hidden></span>
+      <span class="hc-ok" id="hudSvgUs" hidden></span>
+      <span class="hc-ok" id="hudTtfpo" hidden></span>
       <span class="hc-err" id="hudError"></span>
-      <button class="hc-icon-btn" id="btnHideHud" style="margin-left:auto;color:#A8A29E" title="Hide telemetry">×</button>
+      <button class="hc-icon-btn" id="btnHideHud" style="margin-left:auto;color:#A8A29E" title="Hide status">×</button>
     </div>
     <div class="hc-agents" id="agentChips"></div>
     <button class="hc-hud-pill" id="hudPill" type="button" title="Expand telemetry">
@@ -863,6 +1016,17 @@ body[data-mode="paint"] #paintCanvas{
   </div>
 
   <div class="hc-dock" id="mainDock">
+    <button class="hc-dock-grip" id="dockGrip" type="button"
+            aria-label="Move command bar. Drag, or use arrow keys; Home resets position."
+            title="Drag to move · double-click to reset">
+      <svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true">
+        <g fill="currentColor">
+          <circle cx="2.5" cy="2.5" r="1.5"/><circle cx="7.5" cy="2.5" r="1.5"/>
+          <circle cx="2.5" cy="8" r="1.5"/><circle cx="7.5" cy="8" r="1.5"/>
+          <circle cx="2.5" cy="13.5" r="1.5"/><circle cx="7.5" cy="13.5" r="1.5"/>
+        </g>
+      </svg>
+    </button>
     <span class="hc-dock-brand">
       <svg width="18" height="18" viewBox="0 0 26 26" aria-hidden="true">
         <path d="M13 1.6l9.4 5.4v10.8L13 23.2 3.6 17.8V7L13 1.6z" fill="none" stroke="#181816" stroke-width="1.8"/>
@@ -881,6 +1045,11 @@ body[data-mode="paint"] #paintCanvas{
   </div>
 </div>
 
+<!-- Intelligent Canvas modules (loaded first; inert unless /api/health enables them) -->
+<script src="/canvas_contract.js"></script>
+<script src="/canvas_layout.js"></script>
+<script src="/canvas_runtime.js"></script>
+<script src="/lens_dock.js"></script>
 <script>
 (function () {
   'use strict';
@@ -903,6 +1072,7 @@ body[data-mode="paint"] #paintCanvas{
     pendingEnrichments: new Map(), // cardId -> card_enrichment event received before its diagram_card
     qobjs: new Map(), // object_id -> live Quick-Explain Object record
     pendingRigSteps: new Map(), // rig key -> rig_step events received before rig_frame
+    blockedCards: new Set(), // card/rig ids whose payload was capture meta-commentary — never mount or stream into them
     requestT0: null,
     ttfpoMs: null,
     hudCompactTimer: null,
@@ -931,6 +1101,57 @@ body[data-mode="paint"] #paintCanvas{
     streamSeq: 0,
     activeStream: null,
     autopilotTimer: null,
+    inkAnimated: new Set(), // annotation keys whose draw-in has already played
+    focused: null, // card/qobj record currently attended (focus dimming)
+    // Rollout / integration session fields
+    pendingAuto: false,
+    pendingKind: null,
+    canvasDragging: false,
+    suppressLegacyForActiveStream: false,
+    lastDispatch: { action: null, t: 0, source: null },
+  };
+
+  // Capabilities advertised by /api/health. Both default off; if health is
+  // unavailable the legacy controls stay in place (rollout safety).
+  const CAPS = { loaded: false, simpleDock: false, canvasV1: false };
+
+  // Single session state rendered by the simple dock (owned by the host).
+  const session = {
+    status: 'ready', // 'ready' | 'selecting' | 'working' | 'answered' | 'drawing'
+    firstUse: true,
+    origin: null, // 'manual' | 'automatic' | null
+    subject: null, // { id, label }
+    answer: null,
+    error: null, // { message, recovery: [] }
+    waitingMessage: '',
+    retryHint: null,
+    suggestions: { tryExample: false, stepThrough: false },
+    diagnostics: { models: [], agents: 0, timings: [] },
+    watch: { active: false },
+    tour: { active: false },
+    drawing: { active: false, hasInk: false },
+    hasContent: false,
+  };
+
+  // Intelligent Canvas runtime + geometry (local only; never sent to the model).
+  let dock = null;
+  let dockPanels = null;
+  let canvasRuntime = null;
+  const canvasState = {
+    usable: false,
+    sessionId: null,
+    requestId: null,
+    requestKind: null, // 'manual' | 'automatic'
+    localInteractions: 0,
+    verifiedCrop: false,
+    geometry: null,
+    sourceBlocks: [],
+    displayId: null,
+    generation: null,
+    highlight: null, // { ids, label, kind, partId }
+    current: null, // { request_id, scene_id, plan, blocks, answer }
+    streaming: false,
+    firstUpdateAt: null,
   };
 
   const inkSvg = document.getElementById('inkSvg');
@@ -949,6 +1170,7 @@ body[data-mode="paint"] #paintCanvas{
   const hudPill = document.getElementById('hudPill');
   const hudPillText = document.getElementById('hudPillText');
   const REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const FINE_POINTER = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
   const paintBar = document.getElementById('paintBar');
   const modeBanner = document.getElementById('modeBanner');
   const modeBannerText = document.getElementById('modeBannerText');
@@ -980,12 +1202,172 @@ body[data-mode="paint"] #paintCanvas{
     paintCanvas.height = Math.round(window.innerHeight * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     redrawPaintCanvas();
+    if (window.__hcReapplyDock) window.__hcReapplyDock();
     renderInkSvg();
     scheduleHitReport();
     scheduleLayoutResolve();
+    if (typeof scheduleCanvasGeometry === 'function') scheduleCanvasGeometry();
   }
   window.addEventListener('resize', resizeCanvas);
   resizeCanvas();
+
+  /* ---------------- Motion & Focus Choreography Helpers ---------------- */
+  // INK -> FRAME -> PARTS -> PINS -> BREATHE. Scoped to .is-reveal, which is
+  // removed once settled, so a missed timer can never leave a diagram hidden.
+  function revealStage(stageEl) {
+    if (!stageEl) return;
+    if (stageEl._revealT) { clearTimeout(stageEl._revealT); stageEl._revealT = null; }
+    stageEl.classList.remove('is-reveal', 'is-settled');
+    if (REDUCED_MOTION) { stageEl.classList.add('is-settled'); return; }
+    const root = stageEl.querySelector('svg > g');
+    if (!root) { stageEl.classList.add('is-settled'); return; }
+    let i = 0, pinI = 0;
+    for (const el of root.children) {
+      const isPin = el.matches && el.matches('[data-step]');
+      if (el.style && el.style.setProperty) {
+        el.style.setProperty('--i', String(Math.min(isPin ? pinI : i, 12)));
+      }
+      if (isPin) {
+        pinI += 1;
+        if (el.querySelectorAll) el.querySelectorAll('line, path').forEach((n) => n.setAttribute('pathLength', '1'));
+      }
+      i += 1;
+    }
+    void stageEl.offsetWidth; // restart
+    stageEl.classList.add('is-reveal');
+    const settleAt = Math.max(
+      640,
+      160 + Math.min(i, 12) * 28 + 520 + 40,
+      360 + Math.min(pinI, 12) * 40 + 340 + 40
+    );
+    stageEl._revealT = setTimeout(() => {
+      stageEl._revealT = null;
+      stageEl.classList.remove('is-reveal');
+      stageEl.classList.add('is-settled');
+    }, settleAt);
+  }
+
+  // Dim siblings + their leader ink while one object is attended.
+  function setFocus(rec) {
+    const next = rec || null;
+    if (state.focused === next) return;
+    state.focused = next;
+    const any = !!next;
+    cardsLayer.classList.toggle('has-focus', any);
+    inkSvg.classList.toggle('has-focus', any);
+    for (const r of state.cards.values()) r.el.classList.toggle('is-focus', any && r === next);
+    for (const q of state.qobjs.values()) q.el.classList.toggle('is-focus', any && q === next);
+    inkSvg.querySelectorAll('[data-cleader]').forEach((g) => {
+      g.classList.toggle('is-focus', any && next.el && g.getAttribute('data-cleader') === String(next.el.dataset.cardId));
+    });
+    inkSvg.querySelectorAll('[data-qleader]').forEach((g) => {
+      g.classList.toggle('is-focus', any && next.id != null && g.getAttribute('data-qleader') === String(next.id));
+    });
+  }
+  function wireFocus(rec) {
+    const el = rec.el;
+    el.addEventListener('pointerenter', () => {
+      if (!el.classList.contains('is-dragging')) setFocus(rec);
+    });
+    el.addEventListener('pointerleave', () => { if (state.focused === rec) setFocus(null); });
+    el.addEventListener('focusin', () => setFocus(rec));
+    el.addEventListener('focusout', (e) => {
+      if (!el.contains(e.relatedTarget) && state.focused === rec) setFocus(null);
+    });
+  }
+
+  // Entrance vector: start the frame toward the anchor, so motion has a cause.
+  function enterVector(el, anchor) {
+    let ex = 0, ey = 10;
+    if (anchor) {
+      const W = window.innerWidth, H = window.innerHeight;
+      const ax = (anchor.x + anchor.w / 2) * W;
+      const ay = (anchor.y + anchor.h / 2) * H;
+      const cx = (parseFloat(el.style.left) || el.offsetLeft || 0) + (el.offsetWidth || 0) / 2;
+      const cy = (parseFloat(el.style.top) || el.offsetTop || 0) + (el.offsetHeight || 0) / 2;
+      const dx = ax - cx, dy = ay - cy;
+      const d = Math.hypot(dx, dy);
+      if (d > 1) {
+        const k = Math.min(28, d) / d;
+        ex = dx * k; ey = dy * k;
+      }
+    }
+    el.style.setProperty('--ex', `${ex.toFixed(1)}px`);
+    el.style.setProperty('--ey', `${ey.toFixed(1)}px`);
+    el.dataset.enter = '';
+  }
+
+  // Exit: reverse of entrance, toward the anchor, then remove.
+  function exitAndRemove(el, done) {
+    if (!el) { if (done) done(); return; }
+    if (!el.isConnected) { if (done) done(); return; }
+    if (REDUCED_MOTION || !el.animate) { el.remove(); if (done) done(); return; }
+    el.classList.remove('is-in');
+    el.classList.add('is-out');
+    el.style.pointerEvents = 'none';
+    setTimeout(() => { el.remove(); if (done) done(); }, 165);
+  }
+
+  // Pointer tilt + light-follow on pure-object stages (static shadow; no filter anim).
+  function wireTilt(card, stageEl) {
+    if (!card || !stageEl || !FINE_POINTER || REDUCED_MOTION) return;
+    let r = null, raf = 0, mx = 0, my = 0;
+    card.addEventListener('pointerenter', () => {
+      if (card.classList.contains('is-dragging')) return;
+      r = stageEl.getBoundingClientRect();
+      card.style.setProperty('--hover', '1');
+      card.classList.add('is-tilting');
+    });
+    card.addEventListener('pointermove', (e) => {
+      if (!r || raf || card.classList.contains('is-dragging')) return;
+      mx = e.clientX; my = e.clientY;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (!r) return;
+        const px = Math.max(-0.5, Math.min(0.5, (mx - r.left) / r.width - 0.5));
+        const py = Math.max(-0.5, Math.min(0.5, (my - r.top) / r.height - 0.5));
+        card.style.setProperty('--px', px.toFixed(3));
+        card.style.setProperty('--py', py.toFixed(3));
+      });
+    });
+    const reset = () => {
+      r = null;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      card.style.setProperty('--hover', '0');
+      card.style.setProperty('--px', '0');
+      card.style.setProperty('--py', '0');
+      card.classList.remove('is-tilting');
+    };
+    card.addEventListener('pointerleave', reset);
+    card.addEventListener('pointercancel', reset);
+  }
+
+  // Pick the higher-contrast text colour (white vs warm ink) for an accent fill.
+  function chipInk(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+    if (!m) return '#fff';
+    const n = parseInt(m[1], 16);
+    const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+    const onWhite = 1.05 / (L + 0.05);
+    const onInk = (L + 0.05) / 0.0556;
+    return onInk > onWhite ? '#111110' : '#fff';
+  }
+
+  // Velocity settle on drag release (WAAPI; never pins a CSS transform).
+  function settleAfterDrag(el, vx, vy) {
+    if (REDUCED_MOTION || !el.animate) return;
+    const sx = Math.max(-36, Math.min(36, vx * 110));
+    const sy = Math.max(-36, Math.min(36, vy * 110));
+    if (Math.abs(sx) < 1 && Math.abs(sy) < 1) return;
+    try {
+      el._glideAnim = el.animate(
+        [{ transform: `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)` }, { transform: 'none' }],
+        { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+      );
+      el._glideAnim.addEventListener('finish', () => { el._glideAnim = null; });
+    } catch (_e) {}
+  }
 
   /* ---------------- Native Swift Bridge ---------------- */
   function postNative(msg) {
@@ -1031,10 +1413,10 @@ body[data-mode="paint"] #paintCanvas{
 
   function reportHitRegions() {
     if (!IS_NATIVE) return;
-    const captureAll = state.mode === 'lasso' || state.mode === 'paint' || state.draggingCard;
+    const captureAll = state.mode === 'lasso' || state.mode === 'paint' || state.draggingCard || state.dockDragging || state.canvasDragging;
     const rects = [];
     const interactive = document.querySelectorAll(
-      '#mainDock, .hc-dock, #swarmHud.is-open, .hc-swarm-hud.is-open, #paintBar.is-open, .mode-banner.is-show, .hc-card, .hc-qobj, .hc-pin, .hc-pin-pop'
+      '#mainDock, .hc-dock, #simpleDockHost, .hc-simple-dock, .hc-simple-dock-menu, .hc-simple-dock-diag, #hcPermNote, #swarmHud.is-open, .hc-swarm-hud.is-open, #paintBar.is-open, .mode-banner.is-show, .hc-card, .hc-qobj, button.hc-pin, .hc-pin-pop, .hc-canvas-card'
     );
     for (const el of interactive) {
       const r = el.getBoundingClientRect();
@@ -1075,29 +1457,58 @@ body[data-mode="paint"] #paintCanvas{
     const gap = Math.round(18 * uiScale);
     const dockWrap = document.querySelector('.hc-dock-wrap');
     const dockRect = dockWrap ? dockWrap.getBoundingClientRect() : null;
+    const dockMoved = !!(dockWrap && dockWrap.classList.contains('is-moved'));
     const dockClearance = dockRect && dockRect.height > 0
       ? Math.max(16, Math.round(H - dockRect.top + 12))
       : Math.round(96 * uiScale);
     const minTop = 44;
     const minLeft = 16;
     const maxRight = W - 16;
-    const maxBottom = H - dockClearance;
+    const maxBottom = dockMoved ? H - 16 : H - dockClearance;
+    // A moved dock is avoided as a rect obstacle (push a card to the nearest free side);
+    // the default centered dock reserves the whole bottom band.
+    const dockObstacle = dockMoved && dockRect && dockRect.width > 0 && dockRect.height > 0
+      ? { l: dockRect.left - 12, t: dockRect.top - 12, r: dockRect.right + 12, b: dockRect.bottom + 12 }
+      : null;
 
     const els = Array.from(document.querySelectorAll('.hc-card, .hc-qobj')).filter(
       (el) => el.isConnected && el.dataset.userDragged !== 'true'
     );
     if (!els.length) { renderInkSvg(); scheduleHitReport(); return; }
 
+    // offset* reflects layout position (not in-flight transforms), so measuring
+    // during the entrance animation is accurate and avoids forced reflow per item.
     const items = els.map((el) => {
-      const r = el.getBoundingClientRect();
-      return { el, left: r.left, top: r.top, width: r.width, height: r.height };
+      if (el._glideAnim) { try { el._glideAnim.cancel(); } catch (_e) {} el._glideAnim = null; }
+      return { el, left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
     }).filter((it) => it.width > 1 && it.height > 1);
 
+    const avoidDock = (it) => {
+      if (!dockObstacle) return;
+      const hitX = it.left < dockObstacle.r && it.left + it.width > dockObstacle.l;
+      const hitY = it.top < dockObstacle.b && it.top + it.height > dockObstacle.t;
+      if (!(hitX && hitY)) return;
+      const cands = [
+        { left: it.left, top: dockObstacle.t - it.height },
+        { left: it.left, top: dockObstacle.b },
+        { left: dockObstacle.l - it.width, top: it.top },
+        { left: dockObstacle.r, top: it.top },
+      ].filter((c) => c.left >= minLeft && c.left + it.width <= maxRight && c.top >= minTop && c.top + it.height <= maxBottom);
+      if (!cands.length) return;
+      let best = cands[0];
+      let bestD = Infinity;
+      for (const c of cands) {
+        const d = Math.abs(c.left - it.left) + Math.abs(c.top - it.top);
+        if (d < bestD) { bestD = d; best = c; }
+      }
+      it.left = best.left;
+      it.top = best.top;
+    };
     const clampItem = (it) => {
       it.left = Math.min(Math.max(it.left, minLeft), Math.max(minLeft, maxRight - it.width));
       it.top = Math.min(Math.max(it.top, minTop), Math.max(minTop, maxBottom - it.height));
     };
-    items.forEach(clampItem);
+    items.forEach((it) => { clampItem(it); avoidDock(it); });
 
     items.sort((a, b) => a.top - b.top || a.left - b.left);
 
@@ -1126,6 +1537,8 @@ body[data-mode="paint"] #paintCanvas{
           }
           clampItem(a);
           clampItem(b);
+          avoidDock(a);
+          avoidDock(b);
           moved = true;
         }
       }
@@ -1133,15 +1546,194 @@ body[data-mode="paint"] #paintCanvas{
       items.sort((x, y) => x.top - y.top || x.left - y.left);
     }
 
+    // FLIP glide: commit the final position, then animate the visual delta back to zero.
     for (const it of items) {
-      const r = it.el.getBoundingClientRect();
-      if (Math.abs(r.left - it.left) > 0.5 || Math.abs(r.top - it.top) > 0.5) {
-        it.el.style.left = `${Math.round(it.left)}px`;
-        it.el.style.top = `${Math.round(it.top)}px`;
+      const dx = it.left - it.el.offsetLeft;
+      const dy = it.top - it.el.offsetTop;
+      if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) continue;
+      it.el.style.left = `${Math.round(it.left)}px`;
+      it.el.style.top = `${Math.round(it.top)}px`;
+      if (!REDUCED_MOTION && !it.el.classList.contains('is-dragging') && !it.el.classList.contains('is-out') && it.el.animate) {
+        try {
+          it.el._glideAnim = it.el.animate(
+            [{ transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)` }, { transform: 'none' }],
+            { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+          );
+          it.el._glideAnim.addEventListener('finish', () => { it.el._glideAnim = null; });
+        } catch (_e) {}
       }
     }
     renderInkSvg();
     scheduleHitReport();
+  }
+
+  /* ---------------- Movable Command Dock ---------------- */
+  // The dock is anchored by its bottom-center so the HUD / paint bar can grow
+  // upward without shifting the main bar. Position persists across launches.
+  const DOCK_POS_KEY = 'honeycomb.dockPos.v1';
+  const DOCK_MARGIN = 8;
+  // Keep the dock below the macOS menu bar (~24-38pt depending on display).
+  const DOCK_MENU_BAR = 44;
+  let dockPos = null; // { cx, bottom } in viewport px, or null = default centered bottom
+  let dockDrag = null;
+
+  function loadDockPos() {
+    try {
+      const raw = localStorage.getItem(DOCK_POS_KEY);
+      if (!raw) return null;
+      const p = JSON.parse(raw);
+      if (p && Number.isFinite(p.cx) && Number.isFinite(p.bottom)) return { cx: p.cx, bottom: p.bottom };
+    } catch (_e) {}
+    return null;
+  }
+  function saveDockPos() {
+    try {
+      if (dockPos) localStorage.setItem(DOCK_POS_KEY, JSON.stringify(dockPos));
+      else localStorage.removeItem(DOCK_POS_KEY);
+    } catch (_e) {}
+  }
+
+  function applyDockPos(pos) {
+    if (!dockWrap) return;
+    if (!pos) {
+      dockWrap.style.left = '';
+      dockWrap.style.top = '';
+      dockWrap.style.bottom = '';
+      dockWrap.style.transform = '';
+      dockWrap.style.right = '';
+      dockWrap.classList.remove('is-moved');
+      return;
+    }
+    const w = dockWrap.offsetWidth || 0;
+    const h = dockWrap.offsetHeight || 0;
+    const halfW = w / 2;
+    const minCx = DOCK_MARGIN + halfW;
+    const maxCx = Math.max(minCx, window.innerWidth - DOCK_MARGIN - halfW);
+    // Top edge of the wrap must stay below the macOS menu bar; this also
+    // rescues any previously saved position that slid underneath it.
+    const minBottom = DOCK_MENU_BAR + h;
+    const maxBottom = Math.max(minBottom, window.innerHeight - DOCK_MARGIN);
+    const cx = Math.min(Math.max(pos.cx, minCx), maxCx);
+    const bottom = Math.min(Math.max(pos.bottom, minBottom), maxBottom);
+    dockWrap.style.left = `${Math.round(cx - halfW)}px`;
+    dockWrap.style.top = `${Math.round(bottom - h)}px`;
+    dockWrap.style.bottom = 'auto';
+    dockWrap.style.right = 'auto';
+    dockWrap.style.transform = 'none';
+    dockWrap.classList.add('is-moved');
+    return { cx, bottom };
+  }
+
+  function setDockPos(pos, persist) {
+    dockPos = pos ? applyDockPos(pos) : null;
+    if (!dockPos) applyDockPos(null);
+    if (persist !== false) saveDockPos();
+    scheduleHitReport();
+    scheduleLayoutResolve();
+  }
+  function resetDockPos() {
+    dockPos = null;
+    applyDockPos(null);
+    saveDockPos();
+    scheduleHitReport();
+    scheduleLayoutResolve();
+  }
+
+  const dockWrap = document.querySelector('.hc-dock-wrap');
+  const dockGrip = document.getElementById('dockGrip');
+
+  window.__hcReapplyDock = function () {
+    if (dockPos) applyDockPos(dockPos);
+  };
+
+  if (dockWrap && dockGrip) {
+    dockPos = loadDockPos();
+    if (dockPos) dockPos = applyDockPos(dockPos) || null;
+
+    // Keep the dock on-screen when the HUD / paint bar opens and changes its size.
+    if (window.ResizeObserver) {
+      try {
+        new ResizeObserver(() => { if (dockPos && !dockDrag) applyDockPos(dockPos); }).observe(dockWrap);
+      } catch (_e) {}
+    }
+
+    dockGrip.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      const rect = dockWrap.getBoundingClientRect();
+      dockDrag = {
+        id: e.pointerId,
+        dx: e.clientX - rect.left,
+        dy: e.clientY - rect.top,
+        startX: e.clientX,
+        startY: e.clientY,
+        moved: false,
+      };
+      state.dockDragging = true;
+      try { dockGrip.setPointerCapture(e.pointerId); } catch (_e) {}
+      dockWrap.classList.add('is-dragging');
+      document.body.classList.add('hc-dock-dragging');
+      scheduleHitReport();
+    });
+
+    dockGrip.addEventListener('pointermove', (e) => {
+      if (!dockDrag || e.pointerId !== dockDrag.id) return;
+      e.preventDefault();
+      if (!dockDrag.moved && Math.abs(e.clientX - dockDrag.startX) + Math.abs(e.clientY - dockDrag.startY) < 3) return;
+      dockDrag.moved = true;
+      const w = dockWrap.offsetWidth || 0;
+      const h = dockWrap.offsetHeight || 0;
+      dockPos = applyDockPos({
+        cx: e.clientX - dockDrag.dx + w / 2,
+        bottom: e.clientY - dockDrag.dy + h,
+      });
+      scheduleHitReport();
+      scheduleLayoutResolve();
+    });
+
+    const endDockDrag = (e) => {
+      if (!dockDrag) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== dockDrag.id) return;
+      const moved = dockDrag.moved;
+      const id = dockDrag.id;
+      dockDrag = null;
+      state.dockDragging = false;
+      try { dockGrip.releasePointerCapture(id); } catch (_e) {}
+      dockWrap.classList.remove('is-dragging');
+      document.body.classList.remove('hc-dock-dragging');
+      if (moved) {
+        saveDockPos();
+        scheduleHitReport();
+        scheduleLayoutResolve();
+      }
+    };
+    dockGrip.addEventListener('pointerup', endDockDrag);
+    dockGrip.addEventListener('pointercancel', endDockDrag);
+    dockGrip.addEventListener('lostpointercapture', endDockDrag);
+
+    dockGrip.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      resetDockPos();
+    });
+
+    dockGrip.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 48 : 16;
+      if (e.key === 'Home' || e.key === '0') {
+        e.preventDefault();
+        resetDockPos();
+        return;
+      }
+      const rect = dockWrap.getBoundingClientRect();
+      let cx = rect.left + rect.width / 2;
+      let bottom = rect.bottom;
+      if (e.key === 'ArrowLeft') cx -= step;
+      else if (e.key === 'ArrowRight') cx += step;
+      else if (e.key === 'ArrowUp') bottom -= step;
+      else if (e.key === 'ArrowDown') bottom += step;
+      else return;
+      e.preventDefault();
+      setDockPos({ cx, bottom });
+    });
   }
 
   /* ---------------- Mode Switching ---------------- */
@@ -1168,11 +1760,15 @@ body[data-mode="paint"] #paintCanvas{
       modeBanner.classList.remove('is-show');
     }
     scheduleHitReport();
+    if (typeof onModeChanged === 'function') onModeChanged(nextMode);
   }
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && state.mode !== 'idle') {
-      setMode('idle');
+      // Innermost-out: the dock handles Escape first when the simple dock is
+      // active and stops propagation; this fallback routes through the same
+      // dispatcher so click-through is always restored.
+      dispatchAction('stop', { target: state.mode === 'paint' ? 'drawing' : 'selection' }, { source: 'escape' });
     }
   });
 
@@ -1190,7 +1786,8 @@ body[data-mode="paint"] #paintCanvas{
   function setTtfpo(ms) {
     if (typeof ms !== 'number' || !isFinite(ms) || ms < 0) return;
     state.ttfpoMs = ms;
-    hudTtfpo.textContent = `1st object ${Math.round(ms)}ms`;
+    // Telemetry stays in the title/tooltip, not in the visible chrome.
+    hudTtfpo.textContent = '';
     hudTtfpo.title = `${Math.round(ms)} ms to first object`;
   }
 
@@ -1238,9 +1835,11 @@ body[data-mode="paint"] #paintCanvas{
     hudTtfpo.removeAttribute('title');
     hudError.textContent = '';
     hudPillText.textContent = '⚡ Honeycomb';
-    hudCounts.textContent = label || 'Launching Fireworks Nexus swarm…';
+    hudCounts.textContent = label || 'Launching Honeycomb swarm…';
     hudSpeed.textContent = '';
+    hudSpeed.removeAttribute('title');
     hudSvgUs.textContent = '';
+    hudSvgUs.removeAttribute('title');
     swarmHud.classList.add('is-open');
     scheduleHitReport();
   }
@@ -1273,13 +1872,16 @@ body[data-mode="paint"] #paintCanvas{
     const wallS = (summary.wall_ms / 1000).toFixed(2);
     const seqS = (summary.estimated_sequential_ms / 1000).toFixed(1);
     if (typeof summary.ttfpo_ms === 'number') setTtfpo(summary.ttfpo_ms);
-    hudCounts.textContent = `${summary.total_agents} agents · ${wallS}s wall`;
-    hudSpeed.textContent = `${summary.parallel_speedup}× vs ${seqS}s seq · ${summary.aggregate_tok_per_s} tok/s`;
-    hudSvgUs.textContent = summary.total_svg_us ? `SVG ${summary.total_svg_us.toFixed(1)} µs` : '';
+    hudCounts.textContent = `${summary.total_agents} agents · ${wallS}s`;
+    // Benchmark numbers live in tooltips only; the live HUD stays one quiet line.
+    hudSpeed.textContent = '';
+    hudSpeed.title = `${summary.parallel_speedup}× vs ${seqS}s seq · ${summary.aggregate_tok_per_s} tok/s`;
+    hudSvgUs.textContent = '';
+    if (summary.total_svg_us) hudSvgUs.title = `SVG ${summary.total_svg_us.toFixed(1)} µs`;
     if (summary.models_used && summary.models_used[0]) {
-      hudModel.textContent = `auto → ${summary.models_used[0]}`;
+      hudModel.textContent = summary.models_used[0];
     }
-    hudPillText.textContent = `⚡ ${summary.total_agents} agents · ${wallS}s${state.ttfpoMs != null ? ` · 1st ${Math.round(state.ttfpoMs)}ms` : ''}`;
+    hudPillText.textContent = `⚡ ${summary.total_agents} agents · ${wallS}s`;
     // Auto-compact the HUD into a slim clickable pill 3.5s after swarm_done.
     if (state.hudCompactTimer) clearTimeout(state.hudCompactTimer);
     state.hudCompactTimer = setTimeout(() => {
@@ -1301,7 +1903,13 @@ body[data-mode="paint"] #paintCanvas{
       signal,
     });
     if (!resp.ok || !resp.body) {
-      throw new Error(`HTTP ${resp.status}`);
+      let detail = null;
+      try { detail = await resp.json(); } catch (_e) { detail = null; }
+      const err = new Error((detail && detail.error) || `HTTP ${resp.status}`);
+      err.status = resp.status;
+      err.code = detail && detail.code;
+      err.body = detail;
+      throw err;
     }
     const reader = resp.body.getReader();
     const decoder = new TextDecoder();
@@ -1339,6 +1947,51 @@ body[data-mode="paint"] #paintCanvas{
   /* ---------------- Architectural SVG Ink Layer ---------------- */
   function esc(s) {
     return String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  /* ---------------- Meta-Artifact Guard (defense-in-depth) ----------------
+     Client-side backstop: even if a model slips capture/overlay commentary past
+     the server validators ("Cropped text fragment", "dark-background prose is
+     cut off", "Model comparison", "Tradeoff callout", …), it never reaches the
+     screen as a concept. Word-boundary matching keeps real concept names —
+     "Scaled Dot-Product Attention", "Encoder stack", "Heat pump", "Eddy currents
+     in pan", "KV cache", "Self-attention", "Softmax weights" — unflagged. */
+  const META_ARTIFACT_RE = /\b(?:excerpt|cropped?|fragments?|screenshots?|partial words?|cut(?:\s|-)?off|dark[-\s]background|readability|overlay|annotations?|prose|mentions?|visible content|ocr|correct model|correct mental model|common pitfalls?|pitfalls?\s*(?:&|and)\s*trade-?offs?|trade-?offs?\s+to\s+keep\s+in\s+view|evidence\s+in\s+the\s+(?:excerpt|screenshot|cropped?|fragments?)|layered diagram|models?\s+comparisons?|trade-?off\s+callouts?)\b/i;
+
+  function isMetaArtifact(text) {
+    if (text == null) return false;
+    const s = String(text);
+    if (!s.trim()) return false;
+    return META_ARTIFACT_RE.test(s);
+  }
+
+  // A diagram/rig payload is capture commentary if its term is meta, or if at
+  // least two of its item labels are (e.g. a companion card labeled
+  // "Pitfalls & Tradeoffs" / "Correct mental model").
+  function cardLooksMeta(card) {
+    if (!card || typeof card !== 'object') return false;
+    if (isMetaArtifact(card.term ?? card.title ?? card.label)) return true;
+    const labels = (Array.isArray(card.items) ? card.items : [])
+      .map((it) => it && (it.label ?? it.title ?? it.name))
+      .filter((v) => v != null && String(v).trim());
+    return labels.filter((v) => isMetaArtifact(v)).length >= 2;
+  }
+
+  function idsOf(d) {
+    return [d && d.card_id, d && d.object_id, d && d.qobj_id, d && d.rig_id, d && d.id]
+      .filter((v) => v != null && v !== '').map(String);
+  }
+
+  function isBlockedCard(d) {
+    const key = d ? rigKeyOf(d) : null;
+    if (key && state.blockedCards.has(String(key))) return true;
+    return idsOf(d).some((v) => state.blockedCards.has(v));
+  }
+
+  function blockCardIds(d) {
+    idsOf(d).forEach((v) => state.blockedCards.add(v));
+    const key = d ? rigKeyOf(d) : null;
+    if (key) state.blockedCards.add(String(key));
   }
 
   /* ---------------- SVG Sanitizer ---------------- */
@@ -1381,6 +2034,46 @@ body[data-mode="paint"] #paintCanvas{
     return document.importNode(root, true);
   }
 
+  function cardLeaderGeom(rec) {
+    const a = rec.anchorRect;
+    if (!a || !rec.el.isConnected) return null;
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const cr = rec.el.getBoundingClientRect();
+    if (cr.width < 10) return null;
+    const ax = (a.x + a.w * 0.5) * W;
+    const ay = (a.y + a.h * 0.5) * H;
+    const cardOnRight = cr.left + cr.width * 0.5 >= ax;
+    const sx = cardOnRight ? cr.left : cr.right;
+    const sy = cr.top + Math.min(34, cr.height * 0.25);
+    const tx = cardOnRight ? (a.x + a.w) * W : a.x * W;
+    const ty = ay;
+    const dx = Math.max(40, Math.abs(sx - tx) * 0.45);
+    const c1x = cardOnRight ? sx - dx : sx + dx;
+    const c2x = cardOnRight ? tx + dx : tx - dx;
+    const theme = rec.data && rec.data.theme;
+    const col = COLOR_MAP[theme === 'thermal' ? 'vermilion' : theme === 'bio' ? 'teal' : theme === 'mechanical' ? 'amber' : 'cobalt'] || '#2E63F1';
+    return { sx, sy, tx, ty, c1x, c2x, col, d: `M ${sx} ${sy} C ${c1x} ${sy}, ${c2x} ${ty}, ${tx} ${ty}` };
+  }
+
+  function updateCardLeader(rec) {
+    if (!rec || !rec.el || !rec.el.isConnected) return;
+    const g = cardLeaderGeom(rec);
+    if (!g) return;
+    const cid = String(rec.el.dataset.cardId || '');
+    let group = null;
+    for (const node of inkSvg.querySelectorAll('[data-cleader]')) {
+      if (node.getAttribute('data-cleader') === cid) { group = node; break; }
+    }
+    if (!group) return; // not rendered yet — next renderInkSvg will place it
+    const p = group.querySelector('[data-cleader-path]');
+    if (p) p.setAttribute('d', g.d);
+    const a = group.querySelector('[data-cleader-s]');
+    if (a) { a.setAttribute('cx', g.sx); a.setAttribute('cy', g.sy); }
+    const t = group.querySelector('[data-cleader-t]');
+    if (t) { t.setAttribute('cx', g.tx); t.setAttribute('cy', g.ty); }
+  }
+
   function renderInkSvg() {
     const W = window.innerWidth;
     const H = window.innerHeight;
@@ -1390,8 +2083,16 @@ body[data-mode="paint"] #paintCanvas{
       </filter>
     </defs>`;
 
+    // Draw-in plays once per annotation; subsequent rebuilds render it static
+    // (no flicker / re-draw during drag, streaming or layout solves).
+    const inkCls = (key, cls) => {
+      if (state.inkAnimated.has(key)) return '';
+      state.inkAnimated.add(key);
+      return cls;
+    };
+
     // 1. On-screen architectural ink annotations
-    for (const a of state.annotations) {
+    state.annotations.forEach((a, ai) => {
       const col = COLOR_MAP[a.color]
         || (/^#[0-9a-f]{3,6}$/i.test(String(a.color || '')) ? a.color : COLOR_MAP.amber);
       const isQ = !!(a.qobjId || a.glow);
@@ -1400,64 +2101,60 @@ body[data-mode="paint"] #paintCanvas{
       const y = a.y * H;
       const w = Math.max(24, a.w * W);
       const h = Math.max(18, a.h * H);
+      const key = a.id != null ? `ann:${a.id}` : `ann:${ai}:${a.style}:${a.x}:${a.y}:${a.w}:${a.h}`;
+      const drawCls = inkCls(key + ':d', ' class="hc-ink-draw"');
+      const fadeCls = inkCls(key + ':f', ' class="hc-ink-fade"');
       if (a.style === 'underline') {
         const uy = y + h + 2;
-        out += `<path class="hc-ink-draw" d="M ${x} ${uy} Q ${x + w * 0.5} ${uy + 4} ${x + w} ${uy}" fill="none" stroke="${col}" stroke-width="${isQ ? 3 : 2.6}" stroke-linecap="round"${glowAttr}/>`;
+        out += `<path${drawCls} d="M ${x} ${uy} Q ${x + w * 0.5} ${uy + 4} ${x + w} ${uy}" fill="none" stroke="${col}" stroke-width="${isQ ? 3 : 2.6}" stroke-linecap="round"${glowAttr}/>`;
       } else if (a.style === 'halo') {
-        out += `<rect class="hc-ink-draw" x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="10" fill="${col}" fill-opacity="${isQ ? 0.11 : 0.08}" stroke="${col}" stroke-width="${isQ ? 2.4 : 2}" stroke-dasharray="6 4"${glowAttr}/>`;
+        out += `<rect${drawCls} x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="10" fill="${col}" fill-opacity="${isQ ? 0.11 : 0.08}" stroke="${col}" stroke-width="${isQ ? 2.4 : 2}" stroke-dasharray="6 4"${glowAttr}/>`;
       } else {
         // Corner architectural brackets
         const arm = Math.min(14, w * 0.25, h * 0.35);
         const d = `M ${x} ${y + arm} V ${y} H ${x + arm} M ${x + w - arm} ${y} H ${x + w} V ${y + arm} M ${x} ${y + h - arm} V ${y + h} H ${x + arm} M ${x + w - arm} ${y + h} H ${x + w} V ${y + h - arm}`;
-        out += `<rect class="hc-ink-fade" x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${col}" fill-opacity="${isQ ? 0.10 : 0.06}"/>`;
-        out += `<path class="hc-ink-draw" d="${d}" fill="none" stroke="${col}" stroke-width="${isQ ? 2.8 : 2.2}" stroke-linecap="square"${glowAttr}/>`;
+        out += `<rect${fadeCls} x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${col}" fill-opacity="${isQ ? 0.10 : 0.06}"/>`;
+        out += `<path${drawCls} d="${d}" fill="none" stroke="${col}" stroke-width="${isQ ? 2.8 : 2.2}" stroke-linecap="square"${glowAttr}/>`;
       }
       if (a.tag) {
         const tx = Math.max(8, Math.min(W - 180, x));
         const ty = Math.max(18, y - 8);
         const tw = Math.min(176, a.tag.length * 6.5 + 16);
-        out += `<g class="hc-ink-fade" filter="url(#hcGlow)">
+        out += `<g${inkCls(key + ':t', ' class="hc-ink-fade"')} filter="url(#hcGlow)">
           <rect x="${tx}" y="${ty - 14}" width="${tw}" height="18" rx="9" fill="${col}"/>
           <text x="${tx + 8}" y="${ty - 2}" fill="#fff" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10" font-weight="700">${esc(a.tag)}</text>
         </g>`;
       }
-    }
+    });
 
     // 2. Region sub-pins
-    for (const p of state.regionPins) {
+    state.regionPins.forEach((p, pi) => {
+      if (isMetaArtifact(p.label) || isMetaArtifact(p.note)) return; // belt-and-braces re-check
       const col = COLOR_MAP[p.color] || COLOR_MAP.amber;
       const px = p.x * W;
       const py = p.y * H;
       const tw = Math.min(150, p.label.length * 6.4 + 16);
-      out += `<g class="hc-ink-fade" filter="url(#hcGlow)">
+      const pinCls = inkCls(`pin:${pi}:${p.label}:${p.x}:${p.y}`, ' class="hc-ink-fade"');
+      out += `<g${pinCls} filter="url(#hcGlow)">
         <circle class="hc-pulse-ring" cx="${px}" cy="${py}" r="8" fill="${col}" fill-opacity="0.22" stroke="${col}" stroke-width="1.6"/>
         <circle cx="${px}" cy="${py}" r="3.5" fill="${col}"/>
         <rect x="${px + 10}" y="${py - 10}" width="${tw}" height="19" rx="9.5" fill="rgba(24,24,22,0.88)"/>
         <text x="${px + 18}" y="${py + 3}" fill="#FAF9F6" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10" font-weight="600">${esc(p.label)}</text>
       </g>`;
-    }
+    });
 
     // 3. Curved Bezier leader arrows from every live diagram card to its anchor rect on screen
     for (const rec of state.cards.values()) {
-      const a = rec.anchorRect;
-      if (!a || !rec.el.isConnected) continue;
-      const cr = rec.el.getBoundingClientRect();
-      if (cr.width < 10) continue;
-      const ax = (a.x + a.w * 0.5) * W;
-      const ay = (a.y + a.h * 0.5) * H;
-      const cardOnRight = cr.left + cr.width * 0.5 >= ax;
-      const sx = cardOnRight ? cr.left : cr.right;
-      const sy = cr.top + Math.min(34, cr.height * 0.25);
-      const tx = cardOnRight ? (a.x + a.w) * W : a.x * W;
-      const ty = ay;
-      const dx = Math.max(40, Math.abs(sx - tx) * 0.45);
-      const c1x = cardOnRight ? sx - dx : sx + dx;
-      const c2x = cardOnRight ? tx + dx : tx - dx;
-      const col = COLOR_MAP[rec.data.theme === 'thermal' ? 'vermilion' : rec.data.theme === 'bio' ? 'teal' : rec.data.theme === 'mechanical' ? 'amber' : 'cobalt'] || '#2E63F1';
-      out += `<g>
-        <path d="M ${sx} ${sy} C ${c1x} ${sy}, ${c2x} ${ty}, ${tx} ${ty}" fill="none" stroke="${col}" stroke-width="1.8" stroke-opacity="0.78" stroke-dasharray="4 3"/>
-        <circle cx="${sx}" cy="${sy}" r="3.5" fill="${col}"/>
-        <circle cx="${tx}" cy="${ty}" r="4.5" fill="#fff" stroke="${col}" stroke-width="2"/>
+      const g = cardLeaderGeom(rec);
+      if (!g) continue;
+      const cid = String(rec.el.dataset.cardId || '');
+      const fresh = !state.inkAnimated.has('cleader:' + cid);
+      if (fresh) state.inkAnimated.add('cleader:' + cid);
+      const cls = [state.focused === rec ? 'is-focus' : '', fresh ? 'hc-ink-fade' : ''].filter(Boolean).join(' ');
+      out += `<g data-cleader="${esc(cid)}"${cls ? ` class="${cls}"` : ''}>
+        <path data-cleader-path d="${g.d}" fill="none" stroke="${g.col}" stroke-width="1.8" stroke-opacity="0.78" stroke-dasharray="4 3"/>
+        <circle data-cleader-s cx="${g.sx}" cy="${g.sy}" r="3.5" fill="${g.col}"/>
+        <circle data-cleader-t cx="${g.tx}" cy="${g.ty}" r="4.5" fill="#fff" stroke="${g.col}" stroke-width="2"/>
       </g>`;
     }
 
@@ -1466,14 +2163,48 @@ body[data-mode="paint"] #paintCanvas{
       const g = qobjGeom(rec);
       if (!g) continue;
       const qcol = rec.color;
-      out += `<g data-qleader="${esc(rec.id)}">
+      out += `<g data-qleader="${esc(rec.id)}"${state.focused === rec ? ' class="is-focus"' : ''}>
         <path data-qleader-path class="hc-qleader" d="${g.leader}" fill="none" stroke="${qcol}" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="5 6" filter="url(#hcGlow)"/>
         <circle data-qleader-tip cx="${g.tx}" cy="${g.ty}" r="4.5" fill="#fff" stroke="${qcol}" stroke-width="2.5"/>
         <circle data-qleader-end cx="${g.edgeX}" cy="${g.edgeY}" r="3.5" fill="${qcol}"/>
       </g>`;
     }
 
+    // 5. Canvas v1 source highlights: the affected source block lights up with
+    //    a dashed outline, corner brackets and a text tag (never color alone).
+    const chl = canvasState.highlight;
+    if (chl && chl.ids && chl.ids.length) {
+      chl.ids.forEach((sid) => {
+        const r = canvasAnchorCssRect(sid);
+        if (!r || r.w < 4 || r.h < 4) return;
+        const x = r.x;
+        const y = r.y;
+        const w = r.w;
+        const h = r.h;
+        const arm = Math.min(12, w * 0.25, h * 0.4);
+        const d = `M ${x} ${y + arm} V ${y} H ${x + arm} M ${x + w - arm} ${y} H ${x + w} V ${y + arm} M ${x} ${y + h - arm} V ${y + h} H ${x + arm} M ${x + w - arm} ${y + h} H ${x + w} V ${y + h - arm}`;
+        const tag = String(chl.label || sid || 'Source');
+        const tagText = `▸ ${tag}`;
+        const tw = Math.min(260, tagText.length * 6.6 + 18);
+        const tx = Math.max(8, Math.min(W - tw - 8, x));
+        const ty = y >= 28 ? y - 8 : Math.min(H - 20, y + h + 20);
+        out += `<g data-canvas-highlight="${esc(sid)}" filter="url(#hcGlow)">
+          <rect x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="6" fill="#2E63F1" fill-opacity="0.10"/>
+          <rect class="hc-canvas-hl-outline" x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="6" fill="none" stroke="#2E63F1" stroke-width="2.4"/>
+          <path d="${d}" fill="none" stroke="#181816" stroke-width="2.4" stroke-linecap="square"/>
+          <rect x="${tx}" y="${ty - 15}" width="${tw}" height="19" rx="9.5" fill="#181816"/>
+          <text x="${tx + 9}" y="${ty - 2}" fill="#FAF9F6" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10" font-weight="700">${esc(tagText)}</text>
+        </g>`;
+      });
+    }
+
     inkSvg.innerHTML = out;
+    inkSvg.classList.toggle('has-focus', !!state.focused);
+    // Release draw/fade classes once their one-shot animation ends so they never
+    // pin opacity/dasharray (keeps focus dimming + dashed halos correct).
+    inkSvg.querySelectorAll('.hc-ink-draw, .hc-ink-fade').forEach((n) => {
+      n.addEventListener('animationend', () => n.classList.remove('hc-ink-draw', 'hc-ink-fade'), { once: true });
+    });
   }
 
   /* ---------------- Freehand Paint & Lasso Canvas ---------------- */
@@ -1552,34 +2283,45 @@ body[data-mode="paint"] #paintCanvas{
   });
 
   paintCanvas.addEventListener('pointerup', () => {
-    if (state.mode === 'lasso' && state.lassoPoints.length > 3) {
-      const xs = state.lassoPoints.map((p) => p.x);
-      const ys = state.lassoPoints.map((p) => p.y);
-      const x1 = Math.max(0, Math.min(...xs) - 10);
-      const y1 = Math.max(0, Math.min(...ys) - 10);
-      const x2 = Math.min(window.innerWidth, Math.max(...xs) + 10);
-      const y2 = Math.min(window.innerHeight, Math.max(...ys) + 10);
-      state.lassoPoints = [];
-      redrawPaintCanvas();
-      setMode('idle');
-      if (x2 - x1 >= 36 && y2 - y1 >= 36) {
-        const cropRect = {
-          x: +(x1 / window.innerWidth).toFixed(4),
-          y: +(y1 / window.innerHeight).toFixed(4),
-          w: +((x2 - x1) / window.innerWidth).toFixed(4),
-          h: +((y2 - y1) / window.innerHeight).toFixed(4),
-        };
-        state.annotations.push({
-          id: 'lasso-' + Date.now(),
-          user: true,
-          style: 'halo',
-          color: 'amber',
-          ...cropRect,
-          tag: 'Circled Region',
-          note: '',
-        });
-        renderInkSvg();
-        triggerRegionCapture(cropRect, null, false);
+    if (state.mode === 'lasso') {
+      if (state.lassoPoints.length > 3) {
+        const xs = state.lassoPoints.map((p) => p.x);
+        const ys = state.lassoPoints.map((p) => p.y);
+        const x1 = Math.max(0, Math.min(...xs) - 10);
+        const y1 = Math.max(0, Math.min(...ys) - 10);
+        const x2 = Math.min(window.innerWidth, Math.max(...xs) + 10);
+        const y2 = Math.min(window.innerHeight, Math.max(...ys) + 10);
+        state.lassoPoints = [];
+        redrawPaintCanvas();
+        setMode('idle');
+        if (x2 - x1 >= 36 && y2 - y1 >= 36) {
+          const cropRect = {
+            x: +(x1 / window.innerWidth).toFixed(4),
+            y: +(y1 / window.innerHeight).toFixed(4),
+            w: +((x2 - x1) / window.innerWidth).toFixed(4),
+            h: +((y2 - y1) / window.innerHeight).toFixed(4),
+          };
+          state.annotations.push({
+            id: 'lasso-' + Date.now(),
+            user: true,
+            style: 'halo',
+            color: 'amber',
+            ...cropRect,
+            tag: 'Circled Region',
+            note: '',
+          });
+          renderInkSvg();
+          triggerRegionCapture(cropRect, null, false);
+        } else {
+          // Tiny loop: never widen to a full-screen scan; restore click-through + hint.
+          handleEmptySelection('tiny');
+        }
+      } else {
+        // A click is not a selection: no capture, restore click-through + hint.
+        state.lassoPoints = [];
+        redrawPaintCanvas();
+        setMode('idle');
+        handleEmptySelection('click');
       }
     } else if (state.mode === 'paint' && state.currentStroke) {
       if (state.currentStroke.points.length > 1) {
@@ -1587,6 +2329,20 @@ body[data-mode="paint"] #paintCanvas{
       }
       state.currentStroke = null;
       redrawPaintCanvas();
+      syncSessionDrawing();
+    }
+  });
+
+  paintCanvas.addEventListener('pointercancel', () => {
+    if (state.mode === 'lasso') {
+      state.lassoPoints = [];
+      redrawPaintCanvas();
+      setMode('idle');
+      handleEmptySelection('cancel');
+    } else if (state.mode === 'paint') {
+      state.currentStroke = null;
+      redrawPaintCanvas();
+      syncSessionDrawing();
     }
   });
 
@@ -1594,6 +2350,9 @@ body[data-mode="paint"] #paintCanvas{
   function addDiagramCard(cardData) {
     if (!cardData || typeof cardData !== 'object') return;
     if (cardData.card_id == null) cardData = Object.assign({}, cardData, { card_id: `card-${Date.now()}` });
+    // Capture meta-commentary cards (e.g. "Transformer paper excerpt (cropped):
+    // Pitfalls & Tradeoffs") are dropped silently; clean cards still mount.
+    if (cardLooksMeta(cardData)) { blockCardIds(cardData); return; }
     const existing = state.cards.get(cardData.card_id);
     if (existing) {
       if (existing.walkthroughTimer) {
@@ -1619,7 +2378,7 @@ body[data-mode="paint"] #paintCanvas{
     const top = Math.max(12, Math.min(maxTop, Math.round(rawTop)));
 
     const el = document.createElement('section');
-    el.className = 'hc-card is-pure-obj' + (cardData.morph ? ' is-morph' : '');
+    el.className = 'hc-card is-pure-obj';
     el.dataset.cardId = cardData.card_id;
     el.dataset.theme = cardData.theme || 'general';
     el.style.left = `${left}px`;
@@ -1631,7 +2390,6 @@ body[data-mode="paint"] #paintCanvas{
         <div class="hc-caption-top">
           <span class="hc-dot"></span>
           <span class="hc-title" title="${esc(cardData.term)}">${esc(cardData.term)}</span>
-          <span class="hc-us">${cardData.svg_us ? `${esc(cardData.svg_us)} µs` : ''}</span>
         </div>
         <div class="hc-detail"></div>
       </div>
@@ -1649,6 +2407,12 @@ body[data-mode="paint"] #paintCanvas{
     const stage = el.querySelector('.hc-svg-stage');
     const safeSvg = sanitizeSvg(cardData.object_svg_inline || cardData.svg_inline);
     if (safeSvg) stage.appendChild(safeSvg);
+    const sheen = document.createElement('div');
+    sheen.className = 'hc-sheen';
+    sheen.setAttribute('aria-hidden', 'true');
+    stage.appendChild(sheen);
+    if (safeSvg) revealStage(stage);
+    else stage.classList.add('is-settled');
 
     const items = Array.isArray(cardData.items) ? cardData.items.map((it) => ({
       label: String((it && (it.label ?? it.title ?? it.name)) || 'Step'),
@@ -1665,9 +2429,12 @@ body[data-mode="paint"] #paintCanvas{
       detail.innerHTML = html;
       detail.title = plain != null ? plain : detail.textContent || '';
     }
-    function setStep(idx) {
+    function setStep(idx, opts) {
+      const fromStream = !!(opts && opts.fromStream);
       activeStep = idx;
-      stage.classList.toggle('is-inspecting', idx >= 0);
+      // Streaming updates the caption/progress but never enters inspect mode
+      // (which would dim every other step to 0.34 while the rig is still building).
+      stage.classList.toggle('is-inspecting', idx >= 0 && !fromStream);
       stage.querySelectorAll('[data-step]').forEach((node) => {
         const s = Number(node.getAttribute('data-step'));
         node.classList.toggle('is-active', s === idx);
@@ -1679,7 +2446,7 @@ body[data-mode="paint"] #paintCanvas{
         const it = items[idx];
         setDetailHTML(`<strong>${esc(it.label)}:</strong> ${esc(it.body)}`, `${it.label}: ${it.body}`);
       } else {
-        const sub = cardData.subtitle || '';
+        const sub = cardData.why_here || cardData.subtitle || '';
         detail.textContent = sub;
         detail.title = sub;
       }
@@ -1718,11 +2485,23 @@ body[data-mode="paint"] #paintCanvas{
     }
     items.forEach((_it, idx) => makePill(idx, false));
 
-    function setSvg(svgString) {
+    function setSvg(svgString, opts) {
       const safe = sanitizeSvg(svgString);
       if (!safe) return false;
+      if (stage._revealT) { clearTimeout(stage._revealT); stage._revealT = null; }
+      stage.classList.remove('is-reveal');
       stage.innerHTML = '';
       stage.appendChild(safe);
+      const sh = document.createElement('div');
+      sh.className = 'hc-sheen';
+      sh.setAttribute('aria-hidden', 'true');
+      stage.appendChild(sh);
+      if (opts && opts.quiet) {
+        // Streaming step: existing structure stays calm; only the new part animates.
+        stage.classList.add('is-settled');
+      } else {
+        revealStage(stage);
+      }
       return true;
     }
 
@@ -1750,9 +2529,20 @@ body[data-mode="paint"] #paintCanvas{
         if (step.index != null) stepIndexMap.set(step.index, idx);
         makePill(idx, true);
       }
-      if (step.svg) setSvg(step.svg);
-      setStep(idx);
-      renderInkSvg();
+      if (step.svg) {
+        const wasFirst = !stage.querySelector('svg');
+        setSvg(step.svg, { quiet: !wasFirst });
+        if (!wasFirst && !REDUCED_MOTION) {
+          // Only the freshly arrived step animates in; the rest of the rig stays still.
+          const freshIdx = step.index != null ? step.index : idx;
+          const fresh = stage.querySelector(`[data-step="${freshIdx}"]`);
+          if (fresh) {
+            fresh.classList.add('is-new-part');
+            fresh.addEventListener('animationend', () => fresh.classList.remove('is-new-part'), { once: true });
+          }
+        }
+      }
+      setStep(idx, { fromStream: true });
       scheduleHitReport();
       scheduleLayoutResolve();
     }
@@ -1861,35 +2651,45 @@ body[data-mode="paint"] #paintCanvas{
     closeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (rec.walkthroughTimer) clearInterval(rec.walkthroughTimer);
-      el.remove();
+      if (state.focused === rec) setFocus(null);
       state.cards.delete(cardData.card_id);
       renderInkSvg();
       scheduleHitReport();
+      exitAndRemove(el);
     });
     controls.appendChild(closeBtn);
 
     // Dragging directly by grabbing the floating 3D SVG sculpture (or its caption pill)
-    // with 60fps leader arrow updates.
+    // with 60fps leader-only ink updates (no full ink rebuild) and velocity settle.
     function attachDrag(handle) {
       let dragStart = null;
+      let vx = 0, vy = 0, lastX = 0, lastY = 0, lastT = 0, w = 0, h = 0;
       handle.addEventListener('pointerdown', (e) => {
         if (e.target.closest('button, [data-step]')) return;
         handle.setPointerCapture(e.pointerId);
         const r = el.getBoundingClientRect();
         dragStart = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+        w = el.offsetWidth; h = el.offsetHeight;
+        vx = 0; vy = 0; lastX = e.clientX; lastY = e.clientY; lastT = performance.now();
+        if (el._glideAnim) { try { el._glideAnim.cancel(); } catch (_e) {} el._glideAnim = null; }
         el.dataset.userDragged = 'true';
         el.classList.add('is-dragging');
+        if (state.focused === rec) setFocus(null);
         // Capture all mouse input natively so fast drags never escape the hit rects.
         state.draggingCard = true;
         reportHitRegions();
       });
       handle.addEventListener('pointermove', (e) => {
         if (!dragStart) return;
-        const nx = Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, e.clientX - dragStart.dx));
-        const ny = Math.max(8, Math.min(window.innerHeight - el.offsetHeight - 8, e.clientY - dragStart.dy));
+        const now = performance.now();
+        const dt = Math.max(1, now - lastT);
+        vx = (e.clientX - lastX) / dt; vy = (e.clientY - lastY) / dt;
+        lastX = e.clientX; lastY = e.clientY; lastT = now;
+        const nx = Math.max(8, Math.min(window.innerWidth - w - 8, e.clientX - dragStart.dx));
+        const ny = Math.max(8, Math.min(window.innerHeight - h - 8, e.clientY - dragStart.dy));
         el.style.left = `${nx}px`;
         el.style.top = `${ny}px`;
-        renderInkSvg();
+        updateCardLeader(rec);
       });
       const endDrag = () => {
         if (!dragStart) return;
@@ -1897,6 +2697,7 @@ body[data-mode="paint"] #paintCanvas{
         el.classList.remove('is-dragging');
         state.draggingCard = false;
         reportHitRegions();
+        settleAfterDrag(el, vx, vy);
       };
       handle.addEventListener('pointerup', endDrag);
       handle.addEventListener('pointercancel', endDrag);
@@ -1907,6 +2708,8 @@ body[data-mode="paint"] #paintCanvas{
 
     cardsLayer.appendChild(el);
     state.cards.set(cardData.card_id, rec);
+    wireFocus(rec);
+    wireTilt(el, stage);
 
     // Apply any enrichment that arrived before this card mounted (or rode in on the card payload).
     const pendingKeys = [cardData.card_id, cardData._qobjId, cardData.object_id, cardData.qobj_id]
@@ -1922,6 +2725,7 @@ body[data-mode="paint"] #paintCanvas{
       applyCardEnrichment(Object.assign({ card_id: cardData.card_id }, cardData.enrichment));
     }
 
+    enterVector(el, normAnchor(cardData));
     requestAnimationFrame(() => {
       el.classList.add('is-in');
       resolveLayoutCollisions();
@@ -2105,6 +2909,10 @@ body[data-mode="paint"] #paintCanvas{
     const styleRaw = String(d.style || 'bracket').trim().toLowerCase();
     const style = (styleRaw === 'underline' || styleRaw === 'halo') ? styleRaw : 'bracket';
     const tag = String(d.tag || '').trim();
+    // Meta commentary about the capture (not a concept) never reaches the screen.
+    // Skipped rather than rewritten; any valid quick objects in the same stream
+    // still render.
+    if (isMetaArtifact(term) || isMetaArtifact(tag) || isMetaArtifact(explain)) return;
     let rec = state.qobjs.get(id);
     if (!rec) {
       // Late quick_object update for an object that already morphed into a rig card:
@@ -2125,6 +2933,8 @@ body[data-mode="paint"] #paintCanvas{
       placeQobj(rec, slot, anchor);
       const ann = qobjAnnotationFor(rec);
       if (ann) state.annotations.push(ann);
+      wireFocus(rec);
+      enterVector(rec.el, anchor);
       requestAnimationFrame(() => {
         rec.el.classList.add('is-in');
         resolveLayoutCollisions();
@@ -2152,6 +2962,7 @@ body[data-mode="paint"] #paintCanvas{
     el.dataset.state = 'streaming';
     el.dataset.theme = themeName;
     el.style.setProperty('--qc', color);
+    el.style.setProperty('--qc-ink', chipInk(color));
     el.innerHTML = `
       <header class="hc-qobj-head">
         <span class="hc-qobj-dot" aria-hidden="true"></span>
@@ -2169,32 +2980,41 @@ body[data-mode="paint"] #paintCanvas{
     titleEl.title = term;
     const chipEl = el.querySelector('.hc-qobj-chip');
     if (metric) { chipEl.textContent = metric; chipEl.hidden = false; }
-    el.querySelector('.hc-qobj-tag').textContent = (tag || 'QUICK EXPLAIN').toUpperCase();
+    el.querySelector('.hc-qobj-tag').textContent = (tag || '').toUpperCase();
     const explainEl = el.querySelector('.hc-qobj-explain');
     const rec = {
       id, el, term, themeName, color, colorKey, style, tag, anchorRect: anchor,
-      fullText: '', words: [], wordsShown: 0, wordTimer: null,
+      fullText: '', wordsShown: 0, wordTimer: null, readyTimer: null,
       explainEl, chipEl, rigRequested: false, dragged: false,
     };
 
     // Drag by header; curved Bezier leader thread follows live, captureAll stays on.
     const head = el.querySelector('.hc-qobj-head');
     let drag = null;
+    let vx = 0, vy = 0, lastX = 0, lastY = 0, lastT = 0, w = 0, h = 0;
     head.addEventListener('pointerdown', (e) => {
       if (e.target.closest('button')) return;
       head.setPointerCapture(e.pointerId);
       const cr = el.getBoundingClientRect();
       drag = { dx: e.clientX - cr.left, dy: e.clientY - cr.top };
+      w = el.offsetWidth; h = el.offsetHeight;
+      vx = 0; vy = 0; lastX = e.clientX; lastY = e.clientY; lastT = performance.now();
+      if (el._glideAnim) { try { el._glideAnim.cancel(); } catch (_e) {} el._glideAnim = null; }
       rec.dragged = true;
       el.dataset.userDragged = 'true';
       el.classList.add('is-dragging');
+      if (state.focused === rec) setFocus(null);
       state.draggingCard = true;
       reportHitRegions();
     });
     head.addEventListener('pointermove', (e) => {
       if (!drag) return;
-      const nx = Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, e.clientX - drag.dx));
-      const ny = Math.max(8, Math.min(window.innerHeight - el.offsetHeight - 8, e.clientY - drag.dy));
+      const now = performance.now();
+      const dt = Math.max(1, now - lastT);
+      vx = (e.clientX - lastX) / dt; vy = (e.clientY - lastY) / dt;
+      lastX = e.clientX; lastY = e.clientY; lastT = now;
+      const nx = Math.max(8, Math.min(window.innerWidth - w - 8, e.clientX - drag.dx));
+      const ny = Math.max(8, Math.min(window.innerHeight - h - 8, e.clientY - drag.dy));
       el.style.left = `${nx}px`;
       el.style.top = `${ny}px`;
       updateQobjLeader(rec);
@@ -2205,6 +3025,7 @@ body[data-mode="paint"] #paintCanvas{
       el.classList.remove('is-dragging');
       state.draggingCard = false;
       reportHitRegions();
+      settleAfterDrag(el, vx, vy);
     };
     head.addEventListener('pointerup', endDrag);
     head.addEventListener('pointercancel', endDrag);
@@ -2243,64 +3064,48 @@ body[data-mode="paint"] #paintCanvas{
     rec.el.style.top = `${Math.round(ly)}px`;
   }
 
+  // Chunk-based narration: each streamed delta arrives as one span with a single
+  // fade-in, instead of a 30ms per-word interval + per-tick scroll/layout reads.
   function setQobjExplain(rec, text) {
     const clean = String(text || '').replace(/\s+/g, ' ').trim();
     if (!clean || clean === rec.fullText) return;
-    if (rec.fullText && clean.startsWith(rec.fullText)) {
-      rec.fullText = clean;
-      rec.words = clean.split(' ');
-      startQobjReveal(rec);
-      return;
+    const prev = rec.fullText;
+    const isAppend = !!prev && clean.startsWith(prev);
+    if (!isAppend) {
+      rec.explainEl.textContent = '';
+      rec.wordsShown = 0;
     }
+    const rest = isAppend ? clean.slice(prev.length) : clean;
     rec.fullText = clean;
-    rec.words = clean.split(' ');
-    rec.wordsShown = 0;
-    rec.explainEl.textContent = '';
+    if (rest) {
+      const span = document.createElement('span');
+      span.className = 'hc-qword';
+      span.textContent = rest;
+      rec.explainEl.appendChild(span);
+      if (rest.trim()) rec.wordsShown += rest.trim().split(/\s+/).length;
+    }
     rec.el.dataset.state = 'streaming';
-    startQobjReveal(rec);
+    if (rec.readyTimer) clearTimeout(rec.readyTimer);
+    rec.readyTimer = setTimeout(() => {
+      rec.readyTimer = null;
+      if (!rec.el.isConnected) return;
+      rec.el.dataset.state = 'ready';
+      updateQobjLeader(rec);
+      scheduleLayoutResolve(); // single layout pass once narration settles
+    }, REDUCED_MOTION ? 0 : 260);
   }
 
-  function startQobjReveal(rec) {
-    if (REDUCED_MOTION) {
-      rec.wordsShown = rec.words.length;
-      rec.explainEl.textContent = rec.fullText;
-      rec.el.dataset.state = 'ready';
-      scheduleLayoutResolve();
-      return;
-    }
-    if (rec.wordsShown >= rec.words.length) {
-      rec.el.dataset.state = 'ready';
-      scheduleLayoutResolve();
-      return;
-    }
-    if (rec.wordTimer) return;
-    rec.el.dataset.state = 'streaming';
-    rec.wordTimer = setInterval(() => {
-      if (!rec.el.isConnected) { clearInterval(rec.wordTimer); rec.wordTimer = null; return; }
-      if (rec.wordsShown >= rec.words.length) {
-        clearInterval(rec.wordTimer); rec.wordTimer = null;
-        rec.el.dataset.state = 'ready';
-        scheduleLayoutResolve();
-        return;
-      }
-      const w = document.createElement('span');
-      w.className = 'hc-qword';
-      w.textContent = rec.words[rec.wordsShown] + (rec.wordsShown < rec.words.length - 1 ? ' ' : '');
-      rec.explainEl.appendChild(w);
-      rec.wordsShown += 1;
-      rec.explainEl.scrollTop = rec.explainEl.scrollHeight;
-      if (rec.wordsShown % 5 === 0) { updateQobjLeader(rec); scheduleLayoutResolve(); }
-    }, 30);
-  }
-
-  function removeQobj(rec) {
+  function removeQobj(rec, opts) {
     if (!rec) return;
     if (rec.wordTimer) { clearInterval(rec.wordTimer); rec.wordTimer = null; }
-    rec.el.remove();
+    if (rec.readyTimer) { clearTimeout(rec.readyTimer); rec.readyTimer = null; }
+    if (state.focused === rec) setFocus(null);
     state.qobjs.delete(rec.id);
     state.annotations = state.annotations.filter((a) => a.qobjId !== rec.id);
     renderInkSvg();
     scheduleHitReport();
+    if (opts && opts.instant) rec.el.remove();
+    else exitAndRemove(rec.el);
   }
 
   /* Curved Bezier leader thread geometry (window pixel coordinates) */
@@ -2385,20 +3190,17 @@ body[data-mode="paint"] #paintCanvas{
     if (!existing || !card) return;
     const svgStr = pickSvg(card);
     if (svgStr && existing.setSvg) existing.setSvg(svgStr);
-    if ((card.term || card.title) && existing.updateTitle) existing.updateTitle(String(card.term || card.title));
-    if (card.subtitle && existing.detail) {
-      existing.detail.textContent = String(card.subtitle);
-      existing.detail.title = String(card.subtitle);
+    if ((card.term || card.title) && !isMetaArtifact(card.term || card.title) && existing.updateTitle) existing.updateTitle(String(card.term || card.title));
+    if ((card.why_here || card.subtitle) && existing.detail) {
+      const cap = String(card.why_here || card.subtitle);
+      existing.detail.textContent = cap;
+      existing.detail.title = cap;
     }
     if (Array.isArray(card.items) && existing.addRigStep) {
       card.items.forEach((it) => existing.addRigStep({
         label: it && (it.label ?? it.title ?? it.name),
         body: it && (it.body ?? it.detail ?? it.text ?? it.description),
       }));
-    }
-    if (card.svg_us) {
-      const us = existing.el.querySelector('.hc-us');
-      if (us) us.textContent = `${card.svg_us} µs`;
     }
     renderInkSvg();
     scheduleHitReport();
@@ -2407,6 +3209,7 @@ body[data-mode="paint"] #paintCanvas{
 
   function morphQobjWithCard(rec, card) {
     if (!card || typeof card !== 'object') return;
+    if (cardLooksMeta(card)) return; // capture commentary — keep the clean quick object as-is
     if (!rec.el.isConnected) {
       // Already morphed by rig_frame/rig_step — fold the diagram into that card.
       const existing = state.cards.get(`rig-${rec.id}`)
@@ -2428,7 +3231,7 @@ body[data-mode="paint"] #paintCanvas{
       newRec.data._rigIds = [rec.id, card.card_id, card.object_id, card.qobj_id, card.rig_id, card.id]
         .filter((v) => v != null && v !== '').map(String);
     }
-    removeQobj(rec);
+    removeQobj(rec, { instant: true });
   }
 
   /* ---------------- Live Rig Frames & Steps ---------------- */
@@ -2509,18 +3312,21 @@ body[data-mode="paint"] #paintCanvas{
     const key = rigKeyOf(d);
     const qrec = findQobjForRig(d);
     const cardId = String(d.card_id || (qrec ? `rig-${qrec.id}` : `rig-${key || 'hero'}`));
+    if (cardLooksMeta({ term: d.term ?? d.title ?? d.label, items: d.items })) {
+      // Screenshot-critique rig, not a concept: never mount the frame/card, and
+      // ignore any later rig_step / diagram_card that targets the same ids.
+      blockCardIds(Object.assign({ card_id: cardId }, d));
+      return;
+    }
     let rec = state.cards.get(cardId) || findRigCard(d);
     if (rec) {
       const svgStr = pickSvg(d);
       if (svgStr && rec.setSvg) rec.setSvg(svgStr);
-      if ((d.term || d.title) && rec.updateTitle) rec.updateTitle(String(d.term || d.title));
-      if (d.svg_us) {
-        const us = rec.el.querySelector('.hc-us');
-        if (us) us.textContent = `${d.svg_us} µs`;
-      }
+      const newTitle = (d.term || d.title) ? String(d.term || d.title) : '';
+      if (newTitle && !isMetaArtifact(newTitle) && rec.updateTitle) rec.updateTitle(newTitle);
       rec.data._rigKey = rec.data._rigKey || key;
       flushPendingRigSteps(rec, d, key, cardId);
-      if (qrec) removeQobj(qrec);
+      if (qrec) removeQobj(qrec, { instant: true });
       renderInkSvg();
       scheduleHitReport();
       scheduleLayoutResolve();
@@ -2534,7 +3340,7 @@ body[data-mode="paint"] #paintCanvas{
         .filter((v) => v != null && v !== '').map(String);
       flushPendingRigSteps(rec, d, key, cardId);
     }
-    if (qrec) removeQobj(qrec);
+    if (qrec) removeQobj(qrec, { instant: true });
     renderInkSvg();
     scheduleHitReport();
     scheduleLayoutResolve();
@@ -2559,6 +3365,7 @@ body[data-mode="paint"] #paintCanvas{
   function handleRigStep(d) {
     if (!d || typeof d !== 'object') return;
     noteTtfpo(d);
+    if (isBlockedCard(d)) return; // belongs to a blocked meta card — drop silently
     const step = normalizeRigStep(d);
     if (!step) return;
     const rec = findRigCard(d);
@@ -2573,6 +3380,8 @@ body[data-mode="paint"] #paintCanvas{
   function handleDiagramCard(data) {
     if (!data || typeof data !== 'object') return;
     noteTtfpo(data);
+    if (isBlockedCard(data)) return;
+    if (cardLooksMeta(data)) { blockCardIds(data); return; }
     const ids = [data.object_id, data.qobj_id, data.rig_id, data.id, data.card_id]
       .filter((v) => v != null && v !== '').map(String);
     let qrec = null;
@@ -2595,6 +3404,14 @@ body[data-mode="paint"] #paintCanvas{
   }
 
   function handleCommonEvent(ev, data) {
+    // Host-level dedupe: while a Canvas-owned request is streaming, legacy
+    // visual events for the same explanation are dropped (scene_update owns it).
+    if (state.suppressLegacyForActiveStream) {
+      const legacyVisual = ev === 'quick_object' || ev === 'rig_frame' || ev === 'rig_step' ||
+        ev === 'diagram_card' || ev === 'card_enrichment' || ev === 'ink_layer' ||
+        ev === 'insights' || ev === 'region_ink';
+      if (legacyVisual) return true;
+    }
     switch (ev) {
       case 'scan_pulse': triggerScanPulse(); return true;
       case 'quick_object': handleQuickObject(data); return true;
@@ -2605,15 +3422,16 @@ body[data-mode="paint"] #paintCanvas{
       case 'diagram_card': handleDiagramCard(data); return true;
       case 'card_enrichment': applyCardEnrichment(data); return true;
       case 'ink_layer': mergeServerInk(data && data.annotations); return true;
-      case 'swarm_done': finishSwarmHud(data); return true;
-      case 'error': showSwarmError(data); return true;
+      case 'scene_update': handleSceneUpdate(data); return true;
+      case 'swarm_done': finishSwarmHud(data); onSwarmDoneEvent(data); return true;
+      case 'error': showSwarmError(data); onSwarmErrorEvent(data); return true;
     }
     return false;
   }
 
   /* ---------------- Insight Pins ---------------- */
   function renderInsights(list) {
-    document.querySelectorAll('.hc-pin, .hc-pin-pop').forEach((n) => n.remove());
+    document.querySelectorAll('button.hc-pin, .hc-pin-pop').forEach((n) => n.remove());
     state.insights = list || [];
     const W = window.innerWidth;
     const H = window.innerHeight;
@@ -2665,6 +3483,8 @@ body[data-mode="paint"] #paintCanvas{
     abortStreams();
     if (state.autopilotTimer) { clearTimeout(state.autopilotTimer); state.autopilotTimer = null; }
     state.pendingRequestId = null;
+    state.pendingAuto = false;
+    state.pendingKind = null;
     state.busy = false;
     btnScan.disabled = false;
     state.watching = false;
@@ -2685,10 +3505,15 @@ body[data-mode="paint"] #paintCanvas{
     state.pendingEnrichments.clear();
     for (const q of state.qobjs.values()) {
       if (q.wordTimer) clearInterval(q.wordTimer);
+      if (q.readyTimer) clearTimeout(q.readyTimer);
       q.el.remove();
     }
     state.qobjs.clear();
     state.pendingRigSteps.clear();
+    state.inkAnimated.clear();
+    state.focused = null;
+    cardsLayer.classList.remove('has-focus');
+    inkSvg.classList.remove('has-focus');
     state.annotations = [];
     state.regionPins = [];
     state.insights = [];
@@ -2697,7 +3522,7 @@ body[data-mode="paint"] #paintCanvas{
     state.lassoPoints = [];
     state.agents.clear();
     agentChips.innerHTML = '';
-    document.querySelectorAll('.hc-pin, .hc-pin-pop').forEach((n) => n.remove());
+    document.querySelectorAll('button.hc-pin, .hc-pin-pop').forEach((n) => n.remove());
     redrawPaintCanvas();
     renderInkSvg();
     if (state.hudCompactTimer) { clearTimeout(state.hudCompactTimer); state.hudCompactTimer = null; }
@@ -2708,6 +3533,10 @@ body[data-mode="paint"] #paintCanvas{
     hudError.textContent = '';
     hudCounts.textContent = '';
     setMode('idle');
+    // Clear Canvas v1 state and hit regions; rotate the session so no old
+    // follow-up context can be reused after Clear.
+    resetCanvasState(true);
+    resetSessionAfterClear();
     scheduleHitReport();
   }
 
@@ -2732,10 +3561,12 @@ body[data-mode="paint"] #paintCanvas{
     state.pendingRequestId = null;
     btnAutopilot.classList.remove('is-active');
     swarmCursor.classList.remove('is-show');
+    session.tour.active = false;
     if (wasActive) {
       postNative({ type: 'autopilotState', active: false });
       postNative({ type: 'cancelPending' });
     }
+    renderDock();
     scheduleHitReport();
   }
 
@@ -2765,6 +3596,8 @@ body[data-mode="paint"] #paintCanvas{
       showSwarmError({ error: `Autopilot error: ${err.message}` });
       state.autopilotActive = false;
       btnAutopilot.classList.remove('is-active');
+      session.tour.active = false;
+      renderDock();
     } finally {
       if (state.activeStream && state.activeStream.id === token.id) {
         state.activeStream = null;
@@ -2776,7 +3609,9 @@ body[data-mode="paint"] #paintCanvas{
       if (state.autopilotActive) {
         state.autopilotActive = false;
         btnAutopilot.classList.remove('is-active');
+        session.tour.active = false;
         postNative({ type: 'autopilotState', active: false });
+        renderDock();
       }
       return;
     }
@@ -2829,13 +3664,30 @@ body[data-mode="paint"] #paintCanvas{
     state.autopilotHistory = [];
     state.autopilotGoal = (goalText || askInput.value || 'Walk me through the most important technical concepts on this screen').trim();
     btnAutopilot.classList.add('is-active');
+    session.tour.active = true;
     postNative({ type: 'autopilotState', active: true });
+    renderDock();
     requestAutopilotCapture();
   }
 
-  async function runScreenSwarm(payload) {
-    if (state.busy) return;
-    const token = beginStream('screen');
+  async function runScreenSwarm(payload, opts) {
+    opts = opts || {};
+    if (opts.canvasPayload) {
+      return runCanvasRequest(`${API_BASE}/api/swarm-screen`, opts.canvasPayload, {
+        automatic: !!opts.automatic,
+        question: opts.question || payload.prompt || '',
+        blocks: opts.blocks || [],
+        verifiedCrop: false,
+      });
+    }
+    const automatic = !!opts.automatic;
+    if (automatic && (isManualAnswerActive() || state.busy)) return;
+    if (state.busy) {
+      if (automatic) return;
+      abortStreams();
+      state.busy = false;
+    }
+    const token = beginStream(automatic ? 'auto' : 'screen');
     state.busy = true;
     btnScan.disabled = true;
     resetSwarmHud('Wave 1: 4 Fireworks Nexus agents reading screen…');
@@ -2843,12 +3695,18 @@ body[data-mode="paint"] #paintCanvas{
     try {
       await consumeSSE(`${API_BASE}/api/swarm-screen`, payload, (ev, data) => {
         if (!streamStillCurrent(token)) return;
+        if (automatic && isManualAnswerActive()) return;
+        if (ev === 'quick_object') noteLegacyAnswerFromQuickObject(data);
+        else if (ev === 'diagram_card') noteLegacyAnswerFromCard(data);
         if (handleCommonEvent(ev, data)) return;
         if (ev === 'insights') renderInsights(data.insights || []);
         else if (ev === 'plan_ready') state.lastContext = `${data.app_context || ''} — ${data.summary || ''}`;
       }, token.controller.signal);
     } catch (err) {
-      if (!isAbortError(err) && streamStillCurrent(token)) showSwarmError({ error: `Swarm error: ${err.message}` });
+      if (!isAbortError(err) && streamStillCurrent(token)) {
+        showSwarmError({ error: `Swarm error: ${err.message}` });
+        onManualError(`Swarm error: ${err.message}`, automatic);
+      }
     } finally {
       if (state.activeStream && state.activeStream.id === token.id) {
         state.activeStream = null;
@@ -2859,23 +3717,48 @@ body[data-mode="paint"] #paintCanvas{
     }
   }
 
-  async function runRegionSwarm(payload) {
-    if (state.busy) return;
-    const token = beginStream('region');
+  async function runRegionSwarm(payload, opts) {
+    opts = opts || {};
+    if (opts.canvasPayload) {
+      return runCanvasRequest(`${API_BASE}/api/swarm-region`, opts.canvasPayload, {
+        automatic: !!opts.automatic,
+        question: opts.question || payload.prompt || '',
+        blocks: opts.blocks || [],
+        verifiedCrop: true,
+      });
+    }
+    const automatic = !!opts.automatic;
+    if (automatic && (isManualAnswerActive() || state.busy)) return;
+    if (state.busy) {
+      if (automatic) return;
+      abortStreams();
+      state.busy = false;
+    }
+    const token = beginStream(automatic ? 'auto' : 'region');
     state.busy = true;
     resetSwarmHud('5-agent Fireworks Nexus Vision swarm on circled region…');
     triggerScanPulse();
     try {
       await consumeSSE(`${API_BASE}/api/swarm-region`, payload, (ev, data) => {
         if (!streamStillCurrent(token)) return;
+        if (automatic && isManualAnswerActive()) return;
+        if (ev === 'quick_object') noteLegacyAnswerFromQuickObject(data);
+        else if (ev === 'diagram_card') noteLegacyAnswerFromCard(data);
         if (handleCommonEvent(ev, data)) return;
         if (ev === 'region_ink') {
-          state.regionPins = state.regionPins.concat(data.pins || []);
+          // Only clean concept pins reach the ink layer; capture commentary
+          // ("Model comparison", "Cropped prose…", "Tradeoff callout") is dropped.
+          const cleanPins = (data.pins || [])
+            .filter((p) => p && !isMetaArtifact(p.label) && !isMetaArtifact(p.note));
+          state.regionPins = state.regionPins.concat(cleanPins);
           renderInkSvg();
         }
       }, token.controller.signal);
     } catch (err) {
-      if (!isAbortError(err) && streamStillCurrent(token)) showSwarmError({ error: `Region swarm error: ${err.message}` });
+      if (!isAbortError(err) && streamStillCurrent(token)) {
+        showSwarmError({ error: `Region swarm error: ${err.message}` });
+        onManualError(`Region swarm error: ${err.message}`, automatic);
+      }
     } finally {
       if (state.activeStream && state.activeStream.id === token.id) {
         state.activeStream = null;
@@ -2885,8 +3768,12 @@ body[data-mode="paint"] #paintCanvas{
     }
   }
 
-  async function runDeepenSwarm(term, context, prompt, anchorRect) {
-    if (state.busy) return;
+  async function runDeepenSwarm(term, context, prompt, anchorRect, opts) {
+    opts = opts || {};
+    if (state.busy) {
+      abortStreams();
+      state.busy = false;
+    }
     const token = beginStream('deepen');
     state.busy = true;
     resetSwarmHud(`3-agent Swarm Deeper on "${term}"…`);
@@ -2899,10 +3786,14 @@ body[data-mode="paint"] #paintCanvas{
         anchor_rect: anchorRect,
       }, (ev, data) => {
         if (!streamStillCurrent(token)) return;
+        if (ev === 'diagram_card') noteLegacyAnswerFromCard(data);
         handleCommonEvent(ev, data);
       }, token.controller.signal);
     } catch (err) {
-      if (!isAbortError(err) && streamStillCurrent(token)) showSwarmError({ error: `Deepen error: ${err.message}` });
+      if (!isAbortError(err) && streamStillCurrent(token)) {
+        showSwarmError({ error: `Deepen error: ${err.message}` });
+        onManualError(`Deepen error: ${err.message}`, false);
+      }
     } finally {
       if (state.activeStream && state.activeStream.id === token.id) {
         state.activeStream = null;
@@ -2912,13 +3803,20 @@ body[data-mode="paint"] #paintCanvas{
     }
   }
 
-  function triggerFullScan(promptText) {
-    const prompt = (promptText || askInput.value || '').trim();
+  function triggerFullScan(promptText, opts) {
+    opts = opts || {};
+    const automatic = !!opts.automatic;
+    const prompt = String(promptText != null ? promptText : (askInput.value || '')).trim();
     triggerScanPulse();
+    if (!automatic) beginManualWorking(prompt ? 'Explaining this screen…' : 'Explaining this screen…');
     if (IS_NATIVE) {
       resetSwarmHud('Capturing screen + Apple Vision OCR…');
-      state.pendingRequestId = nextRequestId('scan');
-      postNative({ type: 'captureScreen', prompt, purpose: 'scan', request_id: state.pendingRequestId });
+      const rid = opts.requestId || nextRequestId(automatic ? 'watch' : 'scan');
+      state.pendingRequestId = rid;
+      state.pendingAuto = automatic;
+      state.pendingKind = automatic ? 'automatic' : 'manual';
+      state.pendingQuestion = prompt;
+      postNative({ type: 'captureScreen', prompt, purpose: 'scan', request_id: rid });
     } else {
       // Browser fallback
       resetSwarmHud('Capturing local Mac screen…');
@@ -2929,37 +3827,1239 @@ body[data-mode="paint"] #paintCanvas{
         body: '{}',
       })
         .then((r) => r.json())
-        .then((snap) => { if (state.clientEpoch === epoch) runScreenSwarm({ snapshot_id: snap.snapshot_id, prompt, max_cards: 4 }); })
-        .catch((err) => { if (state.clientEpoch === epoch) hudCounts.textContent = `Capture failed: ${err.message}`; });
+        .then((snap) => {
+          if (state.clientEpoch === epoch) {
+            runScreenSwarm({ snapshot_id: snap.snapshot_id, prompt, max_cards: 4 }, { automatic, requestId: opts.requestId });
+          }
+        })
+        .catch((err) => {
+          if (state.clientEpoch === epoch) {
+            hudCounts.textContent = `Capture failed: ${err.message}`;
+            if (!automatic) onManualError(`Capture failed: ${err.message}`);
+          }
+        });
     }
   }
 
-  function triggerRegionCapture(cropRect, inkDataURL, hasUserInk) {
-    const prompt = (askInput.value || '').trim();
+  function triggerRegionCapture(cropRect, inkDataURL, hasUserInk, opts) {
+    opts = opts || {};
+    const prompt = String(opts.question != null ? opts.question : (askInput.value || '')).trim();
     triggerScanPulse();
+    if (!opts.automatic) {
+      beginManualWorking(hasUserInk ? 'Explaining your drawing…' : 'Explaining your selection…');
+    }
     if (IS_NATIVE) {
       resetSwarmHud(hasUserInk ? 'Compositing your ink + screen for Nexus Vision…' : 'Capturing circled region + OCR…');
-      state.pendingRequestId = nextRequestId('region');
+      const rid = nextRequestId('region');
+      state.pendingRequestId = rid;
+      state.pendingAuto = false;
+      state.pendingKind = 'manual';
+      state.pendingQuestion = prompt;
+      state.pendingRegionCrop = cropRect;
       postNative({
         type: 'captureRegion',
         crop: cropRect,
         inkDataURL: inkDataURL || '',
         hasUserInk: !!hasUserInk,
         prompt,
-        request_id: state.pendingRequestId,
+        request_id: rid,
       });
     } else {
       hudCounts.textContent = 'Use /screen studio in browser or launch native macOS overlay';
       swarmHud.classList.add('is-open');
+      onManualError('Screen capture needs the macOS overlay (or use the web studio at /screen).');
     }
   }
 
-  /* ---------------- Dock & Paint Bar Events ---------------- */
-  btnScan.addEventListener('click', () => triggerFullScan());
-  btnAutopilot.addEventListener('click', () => toggleAutopilot());
-  btnLasso.addEventListener('click', () => setMode(state.mode === 'lasso' ? 'idle' : 'lasso'));
-  btnPaint.addEventListener('click', () => setMode(state.mode === 'paint' ? 'idle' : 'paint'));
-  btnClear.addEventListener('click', clearAll);
+  /* ---------------- Shared Action Dispatcher (dock, native menu, shortcuts, legacy buttons) ---------------- */
+  function newCanvasSessionId() {
+    return 'lens-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  }
+
+  function isManualAnswerActive() {
+    return session.origin === 'manual' && !!session.answer &&
+      (session.status === 'answered' || session.status === 'working');
+  }
+
+  function canvasHasScene() {
+    try {
+      const st = canvasRuntime && canvasRuntime.getState();
+      return !!(st && st.activeRequestId && st.scenes && Object.keys(st.scenes).length > 0);
+    } catch (_e) { return false; }
+  }
+
+  function renderDock() {
+    session.watch = { active: !!state.watching };
+    session.tour = { active: !!state.autopilotActive };
+    session.drawing = { active: state.mode === 'paint', hasInk: state.strokes.length > 0 };
+    session.hasContent = state.cards.size > 0 || state.qobjs.size > 0 || state.strokes.length > 0 ||
+      state.annotations.length > 0 || !!canvasState.current || canvasHasScene();
+    if (dock) {
+      try { dock.render(session); } catch (_e) {}
+    }
+    scheduleHitReport();
+  }
+
+  function setSession(patch) {
+    Object.assign(session, patch || {});
+    renderDock();
+  }
+
+  function syncSessionDrawing() {
+    session.drawing.active = state.mode === 'paint';
+    session.drawing.hasInk = state.strokes.length > 0;
+    renderDock();
+  }
+
+  function onModeChanged(nextMode) {
+    if (nextMode !== 'paint' && session.drawing.active) {
+      session.drawing.active = false;
+      session.drawing.hasInk = state.strokes.length > 0;
+      if (session.status === 'drawing') session.status = session.answer ? 'answered' : 'ready';
+    }
+    renderDock();
+    scheduleCanvasGeometry();
+  }
+
+  function resetSessionAfterClear() {
+    session.diagnostics = {};
+    session.status = 'ready';
+    session.firstUse = false;
+    session.origin = null;
+    session.subject = null;
+    session.answer = null;
+    session.error = null;
+    session.waitingMessage = '';
+    session.retryHint = null;
+    session.suggestions = { tryExample: false, stepThrough: false };
+    session.watch = { active: false };
+    session.tour = { active: false };
+    session.drawing = { active: false, hasInk: false };
+    session.hasContent = false;
+    renderDock();
+  }
+
+  function beginManualWorking(message) {
+    session.diagnostics = {};
+    session.status = 'working';
+    session.origin = 'manual';
+    session.waitingMessage = message || 'Explaining…';
+    session.answer = null;
+    session.subject = null;
+    session.error = null;
+    session.retryHint = null;
+    session.suggestions = { tryExample: false, stepThrough: false };
+    state.suppressLegacyForActiveStream = false;
+    renderDock();
+  }
+
+  function stopWatch() {
+    const wasActive = state.watching || session.watch.active;
+    state.watching = false;
+    btnWatch.classList.remove('is-watch');
+    session.watch.active = false;
+    if (state.pendingAuto) {
+      state.pendingRequestId = null;
+      state.pendingAuto = false;
+      state.pendingKind = null;
+    }
+    if (state.activeStream && (state.activeStream.kind === 'auto' || state.activeStream.kind === 'auto-canvas')) {
+      abortStreams(state.activeStream.kind);
+      state.busy = false;
+      state.suppressLegacyForActiveStream = false;
+    }
+    if (wasActive) postNative({ type: 'setWatch', enabled: false });
+    renderDock();
+  }
+
+  function stopTour() {
+    if (state.autopilotActive) stopAutopilot();
+    session.tour.active = false;
+    renderDock();
+  }
+
+  function stopAutomaticActivities() {
+    if (state.watching) stopWatch();
+    if (state.autopilotActive || session.tour.active) stopTour();
+  }
+
+  function handleEmptySelection(kind) {
+    // A click, tiny loop, pointer cancellation or Escape never triggers a scan.
+    session.status = session.answer ? 'answered' : 'ready';
+    session.retryHint = kind === 'cancel'
+      ? 'Selection cancelled. Circle again and draw around what you want explained.'
+      : 'That circle was too small to explain. Draw around the part you want explained.';
+    session.error = null;
+    renderDock();
+    scheduleHitReport();
+  }
+
+  function onManualError(message, automatic) {
+    if (automatic) return;
+    if (canvasState.usable && canvasState.streaming) {
+      try { if (canvasRuntime) canvasRuntime.clear(); } catch (_e) {}
+      canvasState.streaming = false;
+      canvasState.highlight = null;
+      renderInkSvg();
+    }
+    session.error = { message: message || 'Something went wrong. Try again.', recovery: ['retry', 'selection', 'screen'] };
+    session.status = session.answer ? 'answered' : 'ready';
+    session.waitingMessage = '';
+    renderDock();
+  }
+
+  function noteLegacyAnswerFromQuickObject(d) {
+    if (!d || typeof d !== 'object') return;
+    if (isMetaArtifact(d.term) || isMetaArtifact(d.quick_explain)) return;
+    const explain = d.quick_explain ?? d.explain ?? d.text ?? d.body ?? d.summary ?? d.description;
+    const term = String(d.term ?? d.title ?? d.label ?? '').trim();
+    if (term && !session.subject) session.subject = { id: String(d.object_id || d.qobj_id || d.id || term), label: term.slice(0, 40) };
+    if (explain != null && String(explain).trim()) {
+      session.answer = String(explain).slice(0, 480);
+      if (session.status === 'working') renderDock();
+    }
+  }
+
+  function noteLegacyAnswerFromCard(d) {
+    if (!d || typeof d !== 'object') return;
+    if (cardLooksMeta(d)) return;
+    const term = String(d.term ?? d.title ?? '').trim();
+    const text = String(d.subtitle ?? d.why_here ?? d.why ?? '').trim();
+    if (term && !session.subject) session.subject = { id: String(d.card_id || d.id || term), label: term.slice(0, 40) };
+    if (text && session.status === 'working') {
+      session.answer = text.slice(0, 480);
+      renderDock();
+    }
+  }
+
+  function onSwarmErrorEvent(data) {
+    const cur = state.activeStream;
+    const canvasStream = !!(cur && (cur.kind === 'canvas' || cur.kind === 'auto-canvas'));
+    if (canvasStream || canvasState.streaming) {
+      onCanvasErrorEvent(data);
+      return;
+    }
+    if (cur && ['screen', 'region', 'deepen', 'auto'].includes(cur.kind) && session.status === 'working') {
+      session.error = {
+        message: (data && (data.error || data.message)) || 'The explanation could not be completed.',
+        recovery: ['retry', 'selection', 'screen'],
+      };
+      session.status = session.answer ? 'answered' : 'ready';
+      session.waitingMessage = '';
+      renderDock();
+    }
+  }
+
+  function onSwarmDoneEvent(data) {
+    if (!data || typeof data !== 'object') return;
+    if (data.mode === 'canvas') {
+      if (data.request_id !== canvasState.requestId) return;
+      if (typeof data.wall_ms === 'number') {
+        session.diagnostics = {
+          models: data.models_used || ['auto'],
+          modelRequests: data.model_requests,
+          inputTokens: data.total_prompt_tokens,
+          outputTokens: data.total_completion_tokens,
+          totalTokens: data.total_tokens,
+          localInteractions: canvasState.localInteractions,
+          timings: [{ label: 'server', ms: data.wall_ms }],
+        };
+        renderDock();
+      }
+      return;
+    }
+    const cur = state.activeStream;
+    if (!cur || !['screen', 'region', 'deepen', 'auto'].includes(cur.kind)) return;
+    if (typeof data.wall_ms === 'number' || data.total_agents) {
+      session.diagnostics = {
+        models: data.models_used || ['auto'],
+        agents: data.total_agents || 0,
+        timings: [{ label: 'total', ms: data.wall_ms || 0 }],
+      };
+    }
+    if (session.status === 'working') {
+      if (session.answer) {
+        session.status = 'answered';
+        session.subject = session.subject || { id: cur.id + '-answer', label: 'Explanation' };
+        session.origin = cur.kind === 'auto' ? 'automatic' : 'manual';
+      } else if (cur.kind === 'auto') {
+        session.status = 'ready';
+        session.error = { message: 'Nothing on screen needed explaining.', recovery: ['selection', 'screen'] };
+        session.origin = 'automatic';
+      } else {
+        session.error = {
+          message: 'Nothing here needed explaining. Try circling the part or asking again.',
+          recovery: ['retry', 'selection', 'screen'],
+        };
+        session.status = 'ready';
+      }
+      session.waitingMessage = '';
+      renderDock();
+    } else if (cur.kind === 'auto' && session.answer && !isManualAnswerActive()) {
+      session.status = 'answered';
+      session.origin = 'automatic';
+      session.subject = session.subject || { id: cur.id + '-answer', label: 'Explanation' };
+      session.waitingMessage = '';
+      renderDock();
+    }
+  }
+
+  function deriveCanvasSubject(plan) {
+    const blocks = canvasState.sourceBlocks || [];
+    let label = '';
+    if (plan && plan.anchor && plan.anchor !== 'selection') {
+      const b = blocks.find((x) => x && x.id === plan.anchor);
+      if (b && b.text) label = String(b.text);
+    }
+    if (!label && plan && Array.isArray(plan.parts)) {
+      const ev = plan.parts.find((p) => p && p.op === 'event' && p.label);
+      if (ev) label = String(ev.label);
+    }
+    if (!label && state.pendingQuestion) label = String(state.pendingQuestion);
+    label = label.replace(/\s+/g, ' ').trim();
+    if (label.length > 40) label = label.slice(0, 37) + '…';
+    return label || 'Explanation';
+  }
+
+  function focusCanvasScene() {
+    const card = cardsLayer.querySelector('.hc-canvas-card');
+    if (card && typeof card.focus === 'function') {
+      try { card.focus(); } catch (_e) {}
+    }
+  }
+
+  function currentBlocksForFollowup() {
+    const blocks = canvasState.sourceBlocks || [];
+    if (!blocks.length) return [];
+    const cur = canvasState.current;
+    if (cur && cur.displayId != null && canvasState.displayId != null && cur.displayId !== canvasState.displayId) return [];
+    return blocks.slice(0, 512).map((b) => ({
+      id: b.id, text: b.text, x: b.x, y: b.y, w: b.w, h: b.h,
+    }));
+  }
+
+  function currentCanvasControls() {
+    try {
+      const st = canvasRuntime && canvasRuntime.getState();
+      if (!st || !st.activeSceneId) return {};
+      const scene = st.scenes && st.scenes[st.activeSceneId];
+      if (!scene) return {};
+      const out = {};
+      if (Number.isFinite(scene.selectedStep)) out.step = scene.selectedStep;
+      if (Array.isArray(scene.eventOrder) && scene.eventOrder.length) out.order = scene.eventOrder.join(',').slice(0, 64);
+      if (scene.selectedRow) out.row = String(scene.selectedRow).slice(0, 32);
+      if (scene.selectedVariant) out.variant = String(scene.selectedVariant).slice(0, 32);
+      return out;
+    } catch (_e) { return {}; }
+  }
+
+  function startCanvasFollowup(question) {
+    const rid = nextRequestId('canvas-follow');
+    const blocks = currentBlocksForFollowup();
+    const controls = currentCanvasControls();
+    const payload = {
+      canvas_v: 1,
+      request_id: rid,
+      followup: true,
+      session_id: canvasState.sessionId,
+      question,
+      blocks,
+      controls,
+    };
+    if (canvasState.current && canvasState.current.request_id) payload.prior_request_id = canvasState.current.request_id;
+    beginManualWorking('Answering your follow-up…');
+    runCanvasRequest(`${API_BASE}/api/swarm-screen`, payload, {
+      automatic: false,
+      question,
+      blocks,
+      verifiedCrop: false,
+      followup: true,
+    });
+  }
+
+  function strokesCropRect() {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const st of state.strokes) {
+      for (const p of st.points) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+    }
+    const pad = 64;
+    const x1 = Math.max(0, minX - pad);
+    const y1 = Math.max(0, minY - pad);
+    const x2 = Math.min(window.innerWidth, maxX + pad);
+    const y2 = Math.min(window.innerHeight, maxY + pad);
+    return {
+      x: +(x1 / window.innerWidth).toFixed(4),
+      y: +(y1 / window.innerHeight).toFixed(4),
+      w: +(Math.max(120, x2 - x1) / window.innerWidth).toFixed(4),
+      h: +(Math.max(100, y2 - y1) / window.innerHeight).toFixed(4),
+    };
+  }
+
+  function actionSelect(payload) {
+    stopAutomaticActivities();
+    session.firstUse = false;
+    session.origin = null;
+    session.error = null;
+    session.retryHint = null;
+    session.status = 'selecting';
+    state.lassoPoints = [];
+    state.currentStroke = null;
+    setMode('lasso');
+    redrawPaintCanvas();
+    renderDock();
+    if (dock) { try { dock.focus(); } catch (_e) {} }
+  }
+
+  function actionSubmit(payload) {
+    const question = String(payload.question || '').trim();
+    if (!question) return;
+    stopAutomaticActivities();
+    session.firstUse = false;
+    session.error = null;
+    session.retryHint = null;
+    if (payload.suggestion === 'step_through' || payload.suggestion === 'try_example') {
+      focusCanvasScene();
+      return;
+    }
+    const scope = payload.scope === 'answer' ? 'answer' : 'screen';
+    if (scope === 'answer') {
+      if (canvasState.usable) {
+        if (canvasState.current && canvasState.current.request_id) {
+          startCanvasFollowup(question);
+        } else {
+          setSession({
+            status: session.answer ? 'answered' : 'ready',
+            error: {
+              message: 'That answer is no longer available. Circle the part again or ask about this screen.',
+              recovery: ['selection', 'screen'],
+            },
+          });
+        }
+        return;
+      }
+      // Legacy follow-up: bounded explanation text + user question only (no image/OCR).
+      const term = (session.subject && session.subject.label ? session.subject.label : 'Answer').slice(0, 60);
+      const answerText = String(session.answer || '').slice(0, 600);
+      const contextText = answerText
+        ? 'Previous explanation: ' + answerText
+        : 'Follow-up about the current explanation.';
+      beginManualWorking('Answering your follow-up…');
+      runDeepenSwarm(term, contextText, question, null);
+      return;
+    }
+    // Manual question about the screen: fresh capture, never starts watch/tour.
+    triggerFullScan(question);
+  }
+
+  function actionExplainScreen(payload) {
+    stopAutomaticActivities();
+    session.firstUse = false;
+    session.error = null;
+    session.retryHint = null;
+    const q = String(payload.question != null ? payload.question : (askInput.value || '')).trim();
+    triggerFullScan(q);
+  }
+
+  function actionDraw() {
+    stopAutomaticActivities();
+    session.firstUse = false;
+    session.error = null;
+    session.retryHint = null;
+    session.status = 'drawing';
+    session.drawing.active = true;
+    session.drawing.hasInk = state.strokes.length > 0;
+    setMode('paint');
+    renderDock();
+    if (dock) { try { dock.focus(); } catch (_e) {} }
+  }
+
+  function actionExplainDrawing(payload) {
+    stopAutomaticActivities();
+    session.firstUse = false;
+    session.error = null;
+    session.retryHint = null;
+    const q = String(payload.question || '').trim();
+    if (!state.strokes.length) {
+      // Empty ink sends no request.
+      session.status = 'drawing';
+      session.retryHint = 'Draw something first, then choose Explain drawing.';
+      renderDock();
+      return;
+    }
+    const cropRect = strokesCropRect();
+    const inkDataURL = paintCanvas.toDataURL('image/png');
+    setMode('idle');
+    session.drawing.active = false;
+    triggerRegionCapture(cropRect, inkDataURL, true, { question: q });
+  }
+
+  function actionTour(payload) {
+    if (state.autopilotActive) {
+      stopAutopilot();
+      session.tour.active = false;
+      renderDock();
+      return;
+    }
+    if (state.watching) stopWatch();
+    toggleAutopilot(payload.goal || '');
+    session.tour.active = !!state.autopilotActive;
+    renderDock();
+  }
+
+  function actionWatch() {
+    if (state.watching) {
+      stopWatch();
+      return;
+    }
+    if (state.autopilotActive) stopAutopilot();
+    state.watching = true;
+    btnWatch.classList.add('is-watch');
+    session.watch.active = true;
+    postNative({ type: 'setWatch', enabled: true });
+    renderDock();
+  }
+
+  function actionStop(payload) {
+    const target = payload.target || 'working';
+    if (target === 'watch') { stopWatch(); return; }
+    if (target === 'tour') { stopTour(); return; }
+    if (target === 'drawing') {
+      setMode('idle');
+      session.drawing.active = false;
+      session.drawing.hasInk = state.strokes.length > 0;
+      session.status = session.answer ? 'answered' : 'ready';
+      renderDock();
+      return;
+    }
+    if (target === 'selection') {
+      state.lassoPoints = [];
+      state.currentStroke = null;
+      redrawPaintCanvas();
+      setMode('idle');
+      // Cancel preserves the previous explanation and unsent draft.
+      session.status = session.answer ? 'answered' : 'ready';
+      session.retryHint = null;
+      renderDock();
+      scheduleHitReport();
+      return;
+    }
+    // Working: Stop aborts in-flight streams and drops pending native captures.
+    abortStreams();
+    state.busy = false;
+    state.pendingRequestId = null;
+    state.pendingAuto = false;
+    state.pendingKind = null;
+    state.suppressLegacyForActiveStream = false;
+    btnScan.disabled = false;
+    if (canvasState.usable) {
+      if (canvasRuntime) { try { canvasRuntime.clear(); } catch (_e) {} }
+      canvasState.streaming = false;
+      canvasState.requestId = null;
+      canvasState.highlight = null;
+      canvasState.current = null;
+      renderInkSvg();
+    }
+    // Never leave a spinner or an actionable stale diagram.
+    session.status = 'ready';
+    session.answer = null;
+    session.subject = null;
+    session.origin = null;
+    session.waitingMessage = '';
+    session.error = null;
+    renderDock();
+    scheduleHitReport();
+    // The dock restores its own last stable status right after sending stop;
+    // re-render on the next microtask so the dock reflects the host's ready state.
+    if (typeof queueMicrotask === 'function') queueMicrotask(() => renderDock());
+  }
+
+  function actionDismiss(payload) {
+    const target = payload.target === 'subject' ? 'subject' : 'answer';
+    if (target === 'subject') {
+      // Removing the subject returns to "This screen" without submitting.
+      session.subject = null;
+      canvasState.current = null;
+      renderDock();
+      return;
+    }
+    if (canvasRuntime) { try { canvasRuntime.clear(); } catch (_e) {} }
+    canvasState.streaming = false;
+    canvasState.requestId = null;
+    canvasState.highlight = null;
+    canvasState.current = null;
+    // Close legacy answer cards/quick objects; keep user drawings and ink.
+    for (const rec of state.cards.values()) {
+      if (rec.walkthroughTimer) clearInterval(rec.walkthroughTimer);
+      rec.el.remove();
+    }
+    state.cards.clear();
+    state.pendingEnrichments.clear();
+    for (const q of state.qobjs.values()) {
+      if (q.wordTimer) clearInterval(q.wordTimer);
+      if (q.readyTimer) clearTimeout(q.readyTimer);
+      q.el.remove();
+    }
+    state.qobjs.clear();
+    state.pendingRigSteps.clear();
+    state.regionPins = [];
+    state.focused = null;
+    state.annotations = state.annotations.filter((a) => a && a.user);
+    state.inkAnimated.clear();
+    renderInkSvg();
+    session.status = 'ready';
+    session.answer = null;
+    session.subject = null;
+    session.error = null;
+    session.origin = null;
+    session.waitingMessage = '';
+    session.suggestions = { tryExample: false, stepThrough: false };
+    renderDock();
+    scheduleHitReport();
+  }
+
+  function actionClear(payload, opts) {
+    clearAll();
+    if (opts && opts.source === 'native') remountDock();
+  }
+
+  function dispatchAction(action, payload, opts) {
+    payload = payload || {};
+    opts = opts || {};
+    const source = opts.source || 'ui';
+    const now = performance.now();
+    const last = state.lastDispatch || { action: null, t: 0, source: null, target: null };
+    const dedupeSame = { select: 1, explain_screen: 1, draw: 1, clear: 1, tour: 1, watch: 1 };
+    if (dedupeSame[action] && last.action === action && last.source !== source && (now - last.t) < 220) return;
+    // A dock shortcut and the native menu can fire for the same key press.
+    const target = payload.target || null;
+    if ((action === 'tour' || action === 'watch') && last.action === 'stop' && last.target === action && last.source !== source && (now - last.t) < 220) return;
+    if (action === 'stop' && (target === 'tour' || target === 'watch') && last.action === target && last.source !== source && (now - last.t) < 220) return;
+    state.lastDispatch = { action, t: now, source, target };
+    switch (action) {
+      case 'select': return actionSelect(payload);
+      case 'submit': return actionSubmit(payload);
+      case 'explain_screen': return actionExplainScreen(payload);
+      case 'draw': return actionDraw(payload);
+      case 'explain_drawing': return actionExplainDrawing(payload);
+      case 'tour': return actionTour(payload);
+      case 'watch': return actionWatch(payload);
+      case 'stop': return actionStop(payload);
+      case 'dismiss': return actionDismiss(payload);
+      case 'clear': return actionClear(payload, opts);
+    }
+  }
+
+  /* ---------------- Intelligent Canvas v1 Integration ---------------- */
+  function normRectToCss(r) {
+    if (!r || typeof r !== 'object') return null;
+    const x = Number(r.x), y = Number(r.y), w = Number(r.w), h = Number(r.h);
+    if (![x, y, w, h].every((v) => Number.isFinite(v))) return null;
+    return { x: x * window.innerWidth, y: y * window.innerHeight, w: w * window.innerWidth, h: h * window.innerHeight };
+  }
+
+  function canvasAnchorCssRect(anchorId) {
+    if (!anchorId) return null;
+    let r = null;
+    const geo = canvasState.geometry;
+    if (geo && geo.blocks && typeof geo.blocks === 'object' && geo.blocks[anchorId]) r = geo.blocks[anchorId];
+    if (!r) {
+      const b = (canvasState.sourceBlocks || []).find((x) => x && x.id === anchorId);
+      if (b) r = { x: b.x, y: b.y, w: b.w, h: b.h };
+    }
+    if (!r) return null;
+    return normRectToCss(r);
+  }
+
+  function canvasSanitizeSvg(svg) {
+    const rt = window.HoneycombCanvasRuntime;
+    if (!rt || typeof rt.sanitizeSvg !== 'function') {
+      return { ok: false, svg: null, errors: [{ code: 'UNSAFE_SVG', message: 'sanitizer unavailable' }] };
+    }
+    const res = rt.sanitizeSvg(svg);
+    if (!res || !res.ok) return res || { ok: false, svg: null, errors: [{ code: 'UNSAFE_SVG', message: 'unsafe SVG' }] };
+    let node = null;
+    try { node = sanitizeSvg(res.svg); } catch (_e) { node = null; }
+    if (!node) return { ok: false, svg: null, errors: [{ code: 'UNSAFE_SVG', message: 'SVG failed DOM sanitization' }] };
+    return { ok: true, svg: res.svg, errors: [] };
+  }
+
+  function canvasObstacles() {
+    const out = [];
+    const addEl = (el, pad, kind) => {
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return;
+      out.push({ x: r.left - pad, y: r.top - pad, w: r.width + pad * 2, h: r.height + pad * 2, kind: kind || 'control' });
+    };
+    addEl(document.querySelector('.hc-dock-wrap'), 6, 'dock');
+    addEl(document.getElementById('simpleDockHost'), 6, 'dock');
+    addEl(modeBanner.classList.contains('is-show') ? modeBanner : null, 4, 'control');
+    addEl(paintBar.classList.contains('is-open') ? paintBar : null, 4, 'control');
+    addEl(swarmHud.classList.contains('is-open') ? swarmHud : null, 4, 'control');
+    document.querySelectorAll('.hc-card, .hc-qobj, button.hc-pin, .hc-pin-pop').forEach((el) => addEl(el, 4, 'control'));
+    const geo = canvasState.geometry;
+    if (geo) {
+      const blocks = geo.blocks && typeof geo.blocks === 'object' ? geo.blocks : {};
+      Object.keys(blocks).forEach((k) => {
+        const r = normRectToCss(blocks[k]);
+        if (r) out.push({ x: r.x - 2, y: r.y - 2, w: r.w + 4, h: r.h + 4, kind: 'source' });
+      });
+      if (Array.isArray(geo.occupancy)) {
+        geo.occupancy.forEach((r) => { const c = normRectToCss(r); if (c) out.push(Object.assign({ kind: 'source' }, c)); });
+      }
+      if (geo.pointer && Number.isFinite(Number(geo.pointer.x))) {
+        out.push({
+          x: Number(geo.pointer.x) * window.innerWidth - 24,
+          y: Number(geo.pointer.y) * window.innerHeight - 24,
+          w: 48, h: 48, kind: 'pointer',
+        });
+      }
+    }
+    if (state.pendingRegionCrop) {
+      const r = normRectToCss(state.pendingRegionCrop);
+      if (r) out.push({ x: r.x - 4, y: r.y - 4, w: r.w + 8, h: r.h + 8, kind: 'selection' });
+    }
+    return out;
+  }
+
+  function canvasFallbackRect(scene) {
+    const W = window.innerWidth, H = window.innerHeight;
+    const w = Math.min(Math.max(280, (scene && scene.width) || 320), Math.max(240, W - 32));
+    const h = Math.min(Math.max(160, (scene && scene.height) || 220), Math.max(140, H - 32));
+    const dockEl = document.getElementById('simpleDockHost') || document.querySelector('.hc-dock-wrap');
+    let bottomLimit = H - 16;
+    if (dockEl) {
+      const dr = dockEl.getBoundingClientRect();
+      if (dr.height > 2) bottomLimit = Math.max(120, dr.top - 12);
+    }
+    const anchor = scene && scene.anchor && scene.anchor !== 'selection' ? canvasAnchorCssRect(scene.anchor) : null;
+    let x = W - w - 20;
+    let y = 64;
+    if (anchor) {
+      const gap = 18;
+      if (anchor.x + anchor.w + gap + w <= W - 12) { x = anchor.x + anchor.w + gap; y = anchor.y; }
+      else if (anchor.x - gap - w >= 12) { x = anchor.x - gap - w; y = anchor.y; }
+      else if (anchor.y + anchor.h + gap + h <= bottomLimit) { x = anchor.x; y = anchor.y + anchor.h + gap; }
+      else { x = anchor.x; y = Math.max(52, anchor.y - gap - h); }
+    }
+    x = Math.max(12, Math.min(Math.max(12, W - w - 12), Math.round(x)));
+    y = Math.max(52, Math.min(Math.max(52, bottomLimit - h), Math.round(y)));
+    return { x, y, w: Math.round(w), h: Math.round(h) };
+  }
+
+  let canvasGeomRaf = 0;
+  function scheduleCanvasGeometry() {
+    if (!canvasRuntime || canvasGeomRaf) return;
+    canvasGeomRaf = requestAnimationFrame(() => {
+      canvasGeomRaf = 0;
+      if (!canvasRuntime) return;
+      try { canvasRuntime.updateGeometry(); } catch (_e) {}
+    });
+  }
+
+  function createCanvasIntegration() {
+    const rt = window.HoneycombCanvasRuntime;
+    if (!rt || typeof rt.createCanvas !== 'function' || !window.HoneycombContract) return null;
+    if (canvasRuntime) return canvasRuntime;
+    canvasRuntime = rt.createCanvas(cardsLayer, {
+      solveLayout: function (viewport, obstacles, scenes) {
+        const layout = window.HoneycombCanvasLayout;
+        if (layout && typeof layout.solveLayout === 'function') {
+          // Runtime passes the anchor as a block id; give the solver the CSS rect too.
+          const enriched = (scenes || []).map((s) => {
+            let anchorRect = null;
+            if (s && s.anchor === 'selection') {
+              if (state.pendingRegionCrop) anchorRect = normRectToCss(state.pendingRegionCrop);
+            } else if (s && s.anchor) {
+              anchorRect = canvasAnchorCssRect(s.anchor);
+            }
+            return Object.assign({}, s, { anchorRect });
+          });
+          return layout.solveLayout(viewport, obstacles, enriched);
+        }
+        return null; // defensive: runtime falls back to getFallbackRect
+      },
+      getViewport: function () {
+        return { width: window.innerWidth || 0, height: window.innerHeight || 0 };
+      },
+      getObstacles: function () { return canvasObstacles(); },
+      getFallbackRect: function (scene) { return canvasFallbackRect(scene); },
+      getAnchorRect: function (anchor, scene) {
+        if (anchor === 'selection') {
+          if (state.pendingRegionCrop) return normRectToCss(state.pendingRegionCrop);
+          return null;
+        }
+        return canvasAnchorCssRect(anchor);
+      },
+      getSourceIds: function (event) {
+        return (canvasState.sourceBlocks || []).map((b) => b && b.id).filter((id) => typeof id === 'string');
+      },
+      isVerifiedCrop: function (event) { return !!canvasState.verifiedCrop; },
+      sanitizeSvg: function (svg) { return canvasSanitizeSvg(svg); },
+      prefersReducedMotion: function () {
+        return !!(REDUCED_MOTION || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches));
+      },
+      onSourceHighlight: function (sourceIds, partId, meta) {
+        const ids = Array.isArray(sourceIds) ? sourceIds.filter((s) => typeof s === 'string') : [];
+        if (!ids.length) {
+          canvasState.highlight = null;
+        } else {
+          const label = (meta && meta.label) ? String(meta.label).slice(0, 36) : (partId || 'source');
+          const kind = (meta && meta.kind) || 'step';
+          const prefix = kind === 'mark' ? 'Marked' : (kind === 'row' ? 'Row' : 'Step');
+          const text = label && label !== 'mark' ? prefix + ': ' + label : prefix;
+          canvasState.highlight = { ids: ids.slice(0, 8), partId: partId || null, kind, label: text };
+        }
+        renderInkSvg();
+        scheduleHitReport();
+      },
+      onGeometryChanged: function (geometry) {
+        scheduleHitReport();
+      },
+      onSceneOwned: function (info) {
+        // Canvas owns this explanation: suppress duplicate legacy output.
+        state.canvasOwnedRequestId = info && info.request_id;
+      },
+      onRejected: function (info) {
+        // Invalid partial updates are discarded; the runtime recovers invalid finals.
+      },
+      onLocalInteraction: function (info) {
+        if (info.request_id !== canvasState.requestId) return;
+        session.diagnostics.localInteractions = ++canvasState.localInteractions;
+        renderDock();
+      },
+      onOutcomeChange: function (info) {},
+      onStatusChange: function (info) {},
+    });
+    // Track canvas card dragging so native captureAll keeps pointer events flowing.
+    cardsLayer.addEventListener('pointerdown', (e) => {
+      const t = e.target;
+      if (t && t.closest && t.closest('.hc-canvas-card [data-hc-drag]')) {
+        state.canvasDragging = true;
+        scheduleHitReport();
+      }
+    }, true);
+    const endCanvasDrag = () => {
+      if (!state.canvasDragging) return;
+      state.canvasDragging = false;
+      scheduleHitReport();
+    };
+    window.addEventListener('pointerup', endCanvasDrag, true);
+    window.addEventListener('pointercancel', endCanvasDrag, true);
+    return canvasRuntime;
+  }
+
+  function resetCanvasState(rotateSession) {
+    if (canvasRuntime) { try { canvasRuntime.clear(); } catch (_e) {} }
+    canvasState.streaming = false;
+    canvasState.requestId = null;
+    canvasState.requestKind = null;
+    canvasState.highlight = null;
+    canvasState.current = null;
+    canvasState.geometry = null;
+    canvasState.sourceBlocks = [];
+    canvasState.verifiedCrop = false;
+    canvasState.displayId = null;
+    canvasState.generation = null;
+    canvasState.firstUpdateAt = null;
+    state.suppressLegacyForActiveStream = false;
+    state.pendingRegionCrop = null;
+    if (rotateSession) canvasState.sessionId = newCanvasSessionId();
+    renderInkSvg();
+    scheduleHitReport();
+  }
+
+  function onCanvasErrorEvent(data) {
+    const rid = data && data.request_id;
+    if (rid && canvasState.requestId && rid !== canvasState.requestId) return;
+    if (canvasRuntime && canvasState.streaming) { try { canvasRuntime.clear(); } catch (_e) {} }
+    canvasState.streaming = false;
+    canvasState.highlight = null;
+    const wasAutomatic = canvasState.requestKind === 'automatic';
+    canvasState.requestId = null;
+    renderInkSvg();
+    session.error = {
+      message: (data && (data.error || data.message)) || 'The explanation could not be completed.',
+      recovery: ['retry', 'selection', 'screen'],
+    };
+    if (wasAutomatic && !isManualAnswerActive()) {
+      session.answer = null;
+      session.subject = null;
+      session.origin = 'automatic';
+      session.status = 'ready';
+    } else {
+      session.status = session.answer ? 'answered' : 'ready';
+    }
+    session.waitingMessage = '';
+    renderDock();
+    scheduleHitReport();
+  }
+
+  function handleSceneUpdate(data) {
+    if (!data || typeof data !== 'object') return;
+    if (!canvasRuntime || !canvasState.usable) return;
+    if (data.request_id !== canvasState.requestId) return; // superseded / stale
+    // A late automatic result must never replace a user's answer.
+    if (canvasState.requestKind === 'automatic' && isManualAnswerActive()) return;
+    const res = canvasRuntime.accept(data);
+    if (!res || !res.accepted) return; // discard invalid partial updates
+    canvasState.streaming = !res.final;
+    if (!canvasState.firstUpdateAt) canvasState.firstUpdateAt = performance.now();
+    let scene = null;
+    try {
+      const st = canvasRuntime.getState();
+      scene = st && st.scenes ? st.scenes[data.scene_id] || null : null;
+    } catch (_e) { scene = null; }
+    if (!res.final) {
+      if (canvasState.requestKind !== 'automatic') {
+        if (scene && scene.answer) session.answer = scene.answer;
+        if (session.status !== 'working') session.status = 'working';
+        session.waitingMessage = session.waitingMessage || 'Explaining…';
+        session.origin = 'manual';
+      }
+      renderDock();
+      return;
+    }
+    const finalPlan = scene
+      ? { mode: scene.mode, answer: scene.answer, anchor: scene.anchor, basis: scene.basis, parts: scene.parts }
+      : (data.plan || {});
+    canvasState.streaming = false;
+    if (res.recovered) {
+      // Runtime kept only the validated sentence or a recovery prompt.
+      if (res.status === 'sentence_only' && finalPlan.answer) {
+        session.answer = finalPlan.answer;
+        session.status = 'answered';
+        session.origin = canvasState.requestKind === 'automatic' ? 'automatic' : 'manual';
+        session.subject = session.subject || { id: data.request_id, label: deriveCanvasSubject(finalPlan) };
+        session.error = {
+          message: 'The diagram could not be verified, so only the answer is shown.',
+          recovery: ['retry', 'selection', 'screen'],
+        };
+      } else {
+        session.status = 'ready';
+        session.answer = null;
+        session.subject = null;
+        session.origin = canvasState.requestKind === 'automatic' ? 'automatic' : 'manual';
+        session.error = {
+          message: finalPlan.answer || "I couldn't verify that explanation. Circle the part you want explained again, or ask a specific question.",
+          recovery: ['selection', 'screen'],
+        };
+      }
+      session.waitingMessage = '';
+      renderDock();
+      return;
+    }
+    if (finalPlan.mode === 'quiet') {
+      canvasState.current = null;
+      session.status = 'ready';
+      session.error = {
+        message: 'Nothing on screen needed explaining.',
+        recovery: ['selection', 'screen'],
+      };
+      session.origin = canvasState.requestKind === 'automatic' ? 'automatic' : 'manual';
+      session.waitingMessage = '';
+      renderDock();
+      return;
+    }
+    session.answer = finalPlan.answer || '';
+    session.status = 'answered';
+    session.origin = canvasState.requestKind === 'automatic' ? 'automatic' : 'manual';
+    session.subject = { id: data.request_id + ':' + data.scene_id, label: deriveCanvasSubject(finalPlan) };
+    session.error = null;
+    session.waitingMessage = '';
+    session.suggestions = {
+      tryExample: false,
+      stepThrough: !!(finalPlan.mode === 'scene' && (finalPlan.parts || []).some((p) => p && p.op === 'stepper')),
+    };
+    canvasState.current = {
+      request_id: data.request_id,
+      scene_id: data.scene_id,
+      plan: finalPlan,
+      blocks: canvasState.sourceBlocks.slice(),
+      displayId: canvasState.displayId,
+      generation: canvasState.generation,
+      answer: session.answer,
+    };
+    renderDock();
+    scheduleCanvasGeometry();
+    scheduleHitReport();
+  }
+
+  async function runCanvasRequest(url, payload, opts) {
+    opts = opts || {};
+    const automatic = !!opts.automatic;
+    if (automatic && (isManualAnswerActive() || state.busy)) return;
+    if (state.busy) {
+      if (automatic) return;
+      abortStreams();
+      state.busy = false;
+    }
+    const token = beginStream(automatic ? 'auto-canvas' : 'canvas');
+    state.busy = true;
+    state.suppressLegacyForActiveStream = true;
+    canvasState.requestId = payload.request_id;
+    canvasState.localInteractions = 0;
+    session.diagnostics = {};
+    canvasState.requestKind = automatic ? 'automatic' : 'manual';
+    canvasState.verifiedCrop = !!opts.verifiedCrop;
+    canvasState.streaming = false;
+    canvasState.firstUpdateAt = null;
+    state.pendingQuestion = opts.question || payload.question || payload.prompt || '';
+    resetSwarmHud(automatic ? 'Watching for changes…' : 'Explaining…');
+    triggerScanPulse();
+    let gotFinal = false;
+    try {
+      await consumeSSE(url, payload, (ev, data) => {
+        if (!streamStillCurrent(token)) return;
+        if (automatic && isManualAnswerActive()) return;
+        if (ev === 'scene_update') {
+          handleCommonEvent(ev, data);
+          if (data && data.request_id === canvasState.requestId && data.final === true) gotFinal = true;
+          return;
+        }
+        if (ev === 'swarm_done') {
+          if (data && data.mode === 'canvas') { onSwarmDoneEvent(data); return; }
+          handleCommonEvent(ev, data);
+          return;
+        }
+        if (ev === 'error') {
+          handleCommonEvent('error', data);
+          return;
+        }
+        // Host-level dedupe: legacy visual events are ignored on a canvas-owned request.
+      }, token.controller.signal);
+    } catch (err) {
+      if (!isAbortError(err) && streamStillCurrent(token)) {
+        const code = err && err.code;
+        if (code === 'CONTEXT_MISSING' || code === 'CONTEXT_EXPIRED') {
+          onCanvasErrorEvent({
+            error: 'The earlier explanation is no longer available. Circle the part again or ask about this screen.',
+            code,
+          });
+        } else {
+          showSwarmError({ error: `Canvas error: ${err.message}` });
+          onCanvasErrorEvent({ error: `Canvas error: ${err.message}` });
+        }
+      }
+    } finally {
+      if (state.activeStream && state.activeStream.id === token.id) {
+        state.activeStream = null;
+        state.busy = false;
+        state.suppressLegacyForActiveStream = false;
+        btnScan.disabled = false;
+      }
+      if (canvasState.requestId === payload.request_id) canvasState.streaming = false;
+      if (!gotFinal && canvasState.requestId === payload.request_id && !token.controller.signal.aborted && session.status === 'working') {
+        // Stream ended without a final revision: never leave a spinner or stale diagram.
+        onCanvasErrorEvent({ error: 'The explanation stream ended before it finished.', code: 'INCOMPLETE' });
+      }
+      renderDock();
+      scheduleHitReport();
+    }
+  }
+
+  function acceptCaptureGeometry(msg, displayId, generation, rawBlocks) {
+    const geo = msg.geometry && typeof msg.geometry === 'object' ? msg.geometry : null;
+    const blocks = Array.isArray(rawBlocks) ? rawBlocks : [];
+    const disp = displayId != null ? displayId : null;
+    const gen = generation != null ? generation : null;
+    if (disp != null && canvasState.displayId != null && disp !== canvasState.displayId) {
+      // Display switch: discard stale results/highlights for the old display.
+      resetCanvasState(false);
+      canvasState.displayId = disp;
+      canvasState.generation = gen;
+      if (session.status === 'answered' || session.status === 'working') {
+        session.status = 'ready';
+        session.answer = null;
+        session.subject = null;
+        session.origin = null;
+        renderDock();
+      }
+    }
+    if (disp != null && canvasState.displayId == null) canvasState.displayId = disp;
+    if (gen != null && canvasState.generation != null && disp === canvasState.displayId && gen < canvasState.generation) {
+      return false; // stale generation for this display
+    }
+    if (gen != null) canvasState.generation = gen;
+    canvasState.geometry = geo;
+    canvasState.sourceBlocks = blocks.filter((b) => b && typeof b === 'object').map((b) => ({
+      id: b.id, text: b.text, x: b.x, y: b.y, w: b.w, h: b.h,
+    }));
+    return true;
+  }
+
+  function handleNativeSnapshotReady(msg, reqId) {
+    const isWatchTick = !reqId;
+    let automatic = false;
+    if (isWatchTick) {
+      // Watch tick: unique request_id per accepted tick; reject after Stop or
+      // whenever it could replace a manual answer.
+      if (!state.watching || state.autopilotActive) return;
+      if (state.pendingRequestId) return;
+      if (isManualAnswerActive()) return;
+      reqId = nextRequestId('watch');
+      automatic = true;
+      state.pendingAuto = false;
+      state.pendingKind = 'automatic';
+    } else {
+      if (reqId !== state.pendingRequestId) return;
+      automatic = !!state.pendingAuto;
+      state.pendingRequestId = null;
+      state.pendingAuto = false;
+      state.pendingKind = null;
+    }
+    if (msg.purpose === 'autopilot') {
+      if (!state.autopilotActive) return;
+      runAutopilotStep(msg.snapshot_id);
+      return;
+    }
+    const displayId = msg.display_id != null ? msg.display_id : (msg.geometry && msg.geometry.display_id);
+    const generation = msg.generation != null ? msg.generation : (msg.geometry && msg.geometry.generation);
+    if (!acceptCaptureGeometry(msg, displayId, generation, msg.ocr_blocks)) return;
+    state.pendingRegionCrop = null;
+    const question = String(msg.prompt || state.pendingQuestion || '').trim();
+    if (canvasState.usable) {
+      const rid = reqId || nextRequestId('canvas');
+      const payload = {
+        canvas_v: 1,
+        request_id: rid,
+        snapshot_id: msg.snapshot_id,
+        prompt: question,
+        max_cards: 4,
+        session_id: canvasState.sessionId,
+      };
+      const blocks = Array.isArray(msg.ocr_blocks) ? msg.ocr_blocks : [];
+      runScreenSwarm({ snapshot_id: msg.snapshot_id, prompt: question, max_cards: 4 }, {
+        automatic,
+        requestId: rid,
+        question,
+        blocks,
+        canvasPayload: payload,
+      });
+    } else {
+      if (automatic) {
+        session.origin = 'automatic';
+        session.waitingMessage = 'Watching for changes…';
+      }
+      runScreenSwarm({ snapshot_id: msg.snapshot_id, prompt: question, max_cards: 4 }, { automatic, question });
+    }
+  }
+
+  function handleNativeRegionReady(msg, reqId) {
+    if (reqId) {
+      if (reqId !== state.pendingRequestId) return;
+      state.pendingRequestId = null;
+    }
+    const automatic = !!state.pendingAuto;
+    state.pendingAuto = false;
+    state.pendingKind = null;
+    const displayId = msg.display_id != null ? msg.display_id : (msg.geometry && msg.geometry.display_id);
+    const generation = msg.generation != null ? msg.generation : (msg.geometry && msg.geometry.generation);
+    if (!acceptCaptureGeometry(msg, displayId, generation, msg.ocr_blocks)) return;
+    state.pendingRegionCrop = msg.crop_rect || null;
+    const question = String(msg.prompt || state.pendingQuestion || '').trim();
+    const legacyPayload = {
+      crop_b64: msg.crop_b64,
+      mime: 'image/jpeg',
+      crop_rect: msg.crop_rect,
+      ocr_text: msg.ocr_text || '',
+      prompt: question,
+      has_user_ink: !!msg.has_user_ink,
+    };
+    if (canvasState.usable) {
+      const rid = nextRequestId('canvas');
+      const blocks = Array.isArray(msg.ocr_blocks) ? msg.ocr_blocks : [];
+      const canvasPayload = Object.assign({}, legacyPayload, {
+        canvas_v: 1,
+        request_id: rid,
+        ocr_blocks: blocks,
+        session_id: canvasState.sessionId,
+      });
+      runRegionSwarm(legacyPayload, { automatic, requestId: rid, question, blocks, canvasPayload });
+    } else {
+      runRegionSwarm(legacyPayload, { automatic, question });
+    }
+  }
+
+  function mountDock() {
+    if (dock || !window.HoneycombLensDock || typeof window.HoneycombLensDock.createDock !== 'function') return;
+    if (!dockWrap) return;
+    let host = document.getElementById('simpleDockHost');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'simpleDockHost';
+      dockWrap.appendChild(host);
+    }
+    document.body.classList.add('hc-simple-dock-on');
+    dock = window.HoneycombLensDock.createDock(host, function (action, payload) {
+      dispatchAction(action, payload, { source: 'dock' });
+    });
+    // The menu and diagnostics extend outside the dock's native hit rectangle.
+    if (typeof ResizeObserver === 'function') {
+      dockPanels = new ResizeObserver(scheduleHitReport);
+      host.querySelectorAll('.hc-simple-dock-menu, .hc-simple-dock-diag').forEach(el => dockPanels.observe(el));
+    }
+    renderDock();
+  }
+
+  function remountDock() {
+    if (!CAPS.simpleDock || !window.HoneycombLensDock) return;
+    if (dockPanels) { dockPanels.disconnect(); dockPanels = null; }
+    if (dock) { try { dock.dispose(); } catch (_e) {} dock = null; }
+    const old = document.getElementById('simpleDockHost');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    mountDock();
+  }
+
+  async function bootCapabilities() {
+    let health = null;
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => { try { ctrl.abort(); } catch (_e) {} }, 1500);
+      try {
+        const resp = await fetch(`${API_BASE}/api/health`, { signal: ctrl.signal, cache: 'no-store' });
+        if (resp.ok) health = await resp.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (_e) { health = null; }
+    CAPS.loaded = true;
+    if (!health || typeof health !== 'object') {
+      // Health unavailable: retain the existing controls (rollout safety).
+      return;
+    }
+    CAPS.simpleDock = health.simple_dock === true;
+    CAPS.canvasV1 = health.canvas_v1 === true;
+    canvasState.usable = !!(CAPS.canvasV1 && window.HoneycombCanvasRuntime && window.HoneycombContract);
+    if (canvasState.usable) {
+      try { createCanvasIntegration(); } catch (_e) { canvasRuntime = null; canvasState.usable = false; }
+    }
+    if (CAPS.simpleDock) {
+      try { mountDock(); } catch (_e) {
+        dock = null;
+        document.body.classList.remove('hc-simple-dock-on');
+      }
+    }
+    scheduleHitReport();
+  }
+
+  /* ---------------- Dock & Paint Bar Events (all routed through the dispatcher) ---------------- */
+  btnScan.addEventListener('click', () => dispatchAction('explain_screen', { scope: 'screen' }, { source: 'ui' }));
+  btnAutopilot.addEventListener('click', () => dispatchAction('tour', {}, { source: 'ui' }));
+  btnLasso.addEventListener('click', () => {
+    if (state.mode === 'lasso') dispatchAction('stop', { target: 'selection' }, { source: 'ui' });
+    else dispatchAction('select', {}, { source: 'ui' });
+  });
+  btnPaint.addEventListener('click', () => {
+    if (state.mode === 'paint') dispatchAction('stop', { target: 'drawing' }, { source: 'ui' });
+    else dispatchAction('draw', {}, { source: 'ui' });
+  });
+  btnClear.addEventListener('click', () => dispatchAction('clear', {}, { source: 'ui' }));
   document.getElementById('btnHideHud').addEventListener('click', () => {
     if (state.hudCompactTimer) { clearTimeout(state.hudCompactTimer); state.hudCompactTimer = null; }
     swarmHud.classList.remove('is-open');
@@ -2973,18 +5073,17 @@ body[data-mode="paint"] #paintCanvas{
   });
 
   btnWatch.addEventListener('click', () => {
-    state.watching = !state.watching;
-    btnWatch.classList.toggle('is-watch', state.watching);
-    postNative({ type: 'setWatch', enabled: state.watching });
+    if (state.watching) dispatchAction('stop', { target: 'watch' }, { source: 'ui' });
+    else dispatchAction('watch', {}, { source: 'ui' });
   });
 
   askInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && askInput.value.trim()) {
       const q = askInput.value.trim();
       if (/^clear$/i.test(q)) {
-        clearAll();
+        dispatchAction('clear', {}, { source: 'ui' });
       } else {
-        triggerFullScan(q);
+        dispatchAction('submit', { question: q, scope: 'screen' }, { source: 'ui' });
       }
       askInput.value = '';
     }
@@ -3004,90 +5103,84 @@ body[data-mode="paint"] #paintCanvas{
   document.getElementById('btnUndoInk').addEventListener('click', () => {
     state.strokes.pop();
     redrawPaintCanvas();
+    syncSessionDrawing();
   });
   document.getElementById('btnClearInk').addEventListener('click', () => {
     state.strokes = [];
     redrawPaintCanvas();
+    syncSessionDrawing();
   });
   document.getElementById('btnAskInk').addEventListener('click', () => {
+    if (CAPS.simpleDock) {
+      dispatchAction('explain_drawing', { question: askInput.value.trim() }, { source: 'ui' });
+      return;
+    }
     if (!state.strokes.length) {
       triggerFullScan(askInput.value.trim());
       setMode('idle');
       return;
     }
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const st of state.strokes) {
-      for (const p of st.points) {
-        if (p.x < minX) minX = p.x;
-        if (p.y < minY) minY = p.y;
-        if (p.x > maxX) maxX = p.x;
-        if (p.y > maxY) maxY = p.y;
-      }
-    }
-    const pad = 64;
-    const x1 = Math.max(0, minX - pad);
-    const y1 = Math.max(0, minY - pad);
-    const x2 = Math.min(window.innerWidth, maxX + pad);
-    const y2 = Math.min(window.innerHeight, maxY + pad);
-    const cropRect = {
-      x: +(x1 / window.innerWidth).toFixed(4),
-      y: +(y1 / window.innerHeight).toFixed(4),
-      w: +(Math.max(120, x2 - x1) / window.innerWidth).toFixed(4),
-      h: +(Math.max(100, y2 - y1) / window.innerHeight).toFixed(4),
-    };
+    const cropRect = strokesCropRect();
     const inkDataURL = paintCanvas.toDataURL('image/png');
     setMode('idle');
-    triggerRegionCapture(cropRect, inkDataURL, true);
+    triggerRegionCapture(cropRect, inkDataURL, true, { question: askInput.value.trim() });
   });
 
   /* ---------------- Incoming Events from Native macOS Swift App ---------------- */
+  /* ---------------- macOS Permission Notice ---------------- */
+  function renderPermissionNote(status) {
+    if (!dockWrap) return;
+    const missing = [];
+    if (status && status.screen_recording === false) missing.push('Screen Recording');
+    if (status && status.ax_accessibility === false && status.post_event_access === false) {
+      missing.push('Accessibility + Input Monitoring (Autopilot)');
+    } else if (status && status.post_event_access === false) {
+      missing.push('Input Monitoring (Autopilot)');
+    }
+    const note = document.getElementById('hcPermNote');
+    if (!missing.length) {
+      if (note) note.remove();
+      scheduleHitReport();
+      return;
+    }
+    let el = note;
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'hcPermNote';
+      el.className = 'hc-perm-note';
+      el.setAttribute('role', 'alert');
+      dockWrap.insertBefore(el, dockWrap.firstChild);
+    }
+    el.textContent = '⚠ Grant in System Settings → Privacy & Security: ' + missing.join(' · ') + ' — then relaunch Lens.';
+    el.classList.add('is-show');
+    scheduleHitReport();
+  }
+
   window.__hcNativeEvent = function (msg) {
     if (!msg || typeof msg.type !== 'string') return;
     // Drop responses produced before our last clear/stop (native echoes client_epoch).
     if (typeof msg.client_epoch === 'number' && msg.client_epoch !== state.clientEpoch) return;
     const reqId = typeof msg.request_id === 'string' ? msg.request_id : '';
     if (msg.type === 'scan') {
-      triggerFullScan(msg.prompt || '');
+      dispatchAction('explain_screen', { scope: 'screen', question: msg.prompt || '' }, { source: 'native' });
     } else if (msg.type === 'autopilot') {
-      toggleAutopilot(msg.prompt || '');
+      dispatchAction('tour', { goal: msg.prompt || '' }, { source: 'native' });
     } else if (msg.type === 'native_status') {
       state.axTrusted = !!msg.ax_trusted;
+      renderPermissionNote(msg);
     } else if (msg.type === 'lasso') {
-      setMode('lasso');
+      dispatchAction('select', { question: '' }, { source: 'native' });
     } else if (msg.type === 'paint') {
-      setMode('paint');
+      dispatchAction('draw', {}, { source: 'native' });
     } else if (msg.type === 'clear') {
-      clearAll();
+      dispatchAction('clear', {}, { source: 'native' });
     } else if (msg.type === 'watch_toggle') {
-      btnWatch.click();
+      if (state.watching) dispatchAction('stop', { target: 'watch' }, { source: 'native' });
+      else dispatchAction('watch', {}, { source: 'native' });
     } else if (msg.type === 'snapshot_ready') {
-      if (reqId) {
-        if (reqId !== state.pendingRequestId) return;
-        state.pendingRequestId = null;
-      }
-      if (msg.purpose === 'autopilot') {
-        if (!state.autopilotActive) return;
-        runAutopilotStep(msg.snapshot_id);
-      } else {
-        runScreenSwarm({
-          snapshot_id: msg.snapshot_id,
-          prompt: msg.prompt || '',
-          max_cards: 4,
-        });
-      }
+      handleNativeSnapshotReady(msg, reqId);
     } else if (msg.type === 'region_ready') {
-      if (reqId) {
-        if (reqId !== state.pendingRequestId) return;
-        state.pendingRequestId = null;
-      }
-      runRegionSwarm({
-        crop_b64: msg.crop_b64,
-        mime: 'image/jpeg',
-        crop_rect: msg.crop_rect,
-        ocr_text: msg.ocr_text || '',
-        prompt: msg.prompt || '',
-        has_user_ink: !!msg.has_user_ink,
-      });
+      handleNativeRegionReady(msg, reqId);
     } else if (msg.type === 'action_result') {
       if (!msg.ok) {
         if (msg.reason === 'permission denied') {
@@ -3101,13 +5194,19 @@ body[data-mode="paint"] #paintCanvas{
     } else if (msg.type === 'screen_resized') {
       updateUiScale();
       renderInkSvg();
+      scheduleCanvasGeometry();
     } else if (msg.type === 'error') {
       if (reqId && reqId !== state.pendingRequestId) return;
-      if (reqId) state.pendingRequestId = null;
+      const wasAuto = state.pendingAuto;
+      if (reqId) { state.pendingRequestId = null; state.pendingAuto = false; }
       showSwarmError({ message: msg.message || 'Native capture error' });
+      onManualError(msg.message || 'Native capture error', wasAuto);
     }
     scheduleHitReport();
   };
+
+  canvasState.sessionId = newCanvasSessionId();
+  bootCapabilities();
 
   // Report initial dock hit rect
   setTimeout(reportHitRegions, 120);

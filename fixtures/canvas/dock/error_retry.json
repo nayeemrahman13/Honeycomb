@@ -1,0 +1,11 @@
+{
+  "status": "ready",
+  "firstUse": false,
+  "watch": { "active": false },
+  "tour": { "active": false },
+  "subject": null,
+  "error": {
+    "message": "The model did not answer. Check your connection.",
+    "recovery": ["retry"]
+  }
+}

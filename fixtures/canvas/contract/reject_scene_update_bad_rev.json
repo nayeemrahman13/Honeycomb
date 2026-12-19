@@ -1,0 +1,52 @@
+{
+  "name": "reject_scene_update_bad_rev",
+  "kind": "scene_update",
+  "sources": [
+    {
+      "id": "o14",
+      "text": "row = await self.db.fetch_user(user_id)",
+      "x": 0.22,
+      "y": 0.38,
+      "w": 0.32,
+      "h": 0.025
+    },
+    {
+      "id": "o15",
+      "text": "self._store[user_id] = (row, time.monotonic() + self.ttl)",
+      "x": 0.22,
+      "y": 0.41,
+      "w": 0.44,
+      "h": 0.025
+    },
+    {
+      "id": "o20",
+      "text": "self._store.pop(user_id, None)",
+      "x": 0.22,
+      "y": 0.56,
+      "w": 0.26,
+      "h": 0.025
+    }
+  ],
+  "input": {
+    "v": 1,
+    "request_id": "r1",
+    "scene_id": "s1",
+    "rev": 0,
+    "final": false,
+    "plan": {
+      "v": 1,
+      "mode": "scene",
+      "answer": "A pending fetch can put the old value back after invalidation.",
+      "anchor": "o15",
+      "basis": "illustration",
+      "parts": []
+    },
+    "variants": []
+  },
+  "expect": {
+    "ok": false,
+    "codes": [
+      "INVALID_VALUE"
+    ]
+  }
+}

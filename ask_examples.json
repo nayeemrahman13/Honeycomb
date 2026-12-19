@@ -1,0 +1,843 @@
+{
+ "version": 1,
+ "ink_keywords": [
+  "where does it say",
+  "where is that",
+  "where does the text",
+  "show me where",
+  "point to",
+  "in the text",
+  "highlight the",
+  "underline the",
+  "which sentence",
+  "where does this say"
+ ],
+ "topics": [
+  {
+   "id": "heatpump",
+   "term": "Heat pump",
+   "aliases": [
+    "heat pump",
+    "heatpump",
+    "refrigerant",
+    "reversing valve",
+    "four-way",
+    "evaporator",
+    "condenser",
+    "compressor",
+    "outdoor coil",
+    "indoor coil",
+    "cooling mode",
+    "heating mode",
+    "furnace"
+   ],
+   "paragraph_keywords": [
+    "heat pump",
+    "refrigerant",
+    "reversing valve",
+    "evaporates",
+    "compressor",
+    "condenses",
+    "condenses"
+   ],
+   "suggestions": [
+    "How can a heat pump pull heat out of freezing air?",
+    "What does the compressor actually do?",
+    "What does the reversing valve do?"
+   ],
+   "default_intent": "winter",
+   "intents": [
+    {
+     "id": "winter",
+     "match": [
+      "freezing",
+      "freeze",
+      "winter",
+      "cold air",
+      "outdoor coil",
+      "evaporat",
+      "absorb",
+      "pull heat",
+      "heat out of",
+      "below outdoor",
+      "cold weather",
+      "how can"
+     ],
+     "type": "diagram",
+     "anchor_quote": "absorbing ambient heat even in winter",
+     "answer": "Cold outdoor air still holds heat. The refrigerant is colder than the air, so it boils in the outdoor coil and absorbs ambient heat even in winter.",
+     "plan": {
+      "kind": "CYCLE",
+      "theme": "thermal",
+      "subtitle": "How a heat pump pulls heat out of freezing air",
+      "why_here": "heat moves through a closed loop, not a flame",
+      "hero_step": 0,
+      "items": [
+       {
+        "label": "Evaporator",
+        "body": "Low-pressure refrigerant absorbs heat from outdoor air in winter (or indoor air in summer) and boils into a gas.",
+        "icon": "cold",
+        "stat": "Absorbs ambient heat"
+       },
+       {
+        "label": "Compressor",
+        "body": "Compresses the vapor, raising its temperature and pressure so it is hotter than the space to be heated.",
+        "icon": "motor",
+        "stat": "Raises T and pressure"
+       },
+       {
+        "label": "Condenser",
+        "body": "Hot gas releases heat to the indoor air in winter (or outdoor air in summer) and condenses back to liquid.",
+        "icon": "heat",
+        "stat": "Rejects heat"
+       },
+       {
+        "label": "Expansion Valve",
+        "body": "Throttles the liquid to low pressure, dropping its temperature so it can absorb heat again and close the loop.",
+        "icon": "gear",
+        "stat": "Pressure drop"
+       }
+      ],
+      "modes": [
+       {
+        "name": "Heating",
+        "summary": "Reversing valve sends hot condenser coil indoors; evaporator pulls heat from outdoor air."
+       },
+       {
+        "name": "Cooling",
+        "summary": "Reversing valve swaps coil roles: evaporator indoors absorbs heat, condenser rejects it outside."
+       }
+      ],
+      "gauges": []
+     }
+    },
+    {
+     "id": "compressor",
+     "match": [
+      "compressor",
+      "compress",
+      "pressure",
+      "temperature",
+      "raise"
+     ],
+     "type": "quick",
+     "anchor_quote": "A compressor raises the vapor",
+     "answer": "The compressor squeezes the cold vapor, raising its pressure and temperature so it is hotter than the room. That is what lets heat flow into the house."
+    },
+    {
+     "id": "valve",
+     "match": [
+      "reversing valve",
+      "four-way",
+      "four way",
+      "valve",
+      "reverse",
+      "switch direction"
+     ],
+     "type": "quick",
+     "anchor_quote": "A four-way reversing valve chooses the direction of refrigerant flow",
+     "answer": "The four-way valve swaps which coil is the evaporator and which is the condenser. That single switch reverses refrigerant flow, turning heating into cooling."
+    },
+    {
+     "id": "cooling",
+     "match": [
+      "cooling mode",
+      "cooling",
+      "summer",
+      "air conditioning",
+      "air conditioner",
+      "ac mode"
+     ],
+     "type": "diagram",
+     "anchor_quote": "Flip the valve to cooling mode in summer and the loop reverses",
+     "answer": "In cooling mode the loop reverses: the indoor coil becomes the evaporator and pulls heat out of the room, while the outdoor coil rejects it outside.",
+     "plan": {
+      "kind": "CYCLE",
+      "theme": "thermal",
+      "subtitle": "Cooling mode runs the same loop in reverse",
+      "why_here": "one loop, reversed: the coils swap roles",
+      "hero_step": 2,
+      "items": [
+       {
+        "label": "Evaporator",
+        "body": "Low-pressure refrigerant absorbs heat from outdoor air in winter (or indoor air in summer) and boils into a gas.",
+        "icon": "cold",
+        "stat": "Absorbs ambient heat"
+       },
+       {
+        "label": "Compressor",
+        "body": "Compresses the vapor, raising its temperature and pressure so it is hotter than the space to be heated.",
+        "icon": "motor",
+        "stat": "Raises T and pressure"
+       },
+       {
+        "label": "Condenser",
+        "body": "Hot gas releases heat to the indoor air in winter (or outdoor air in summer) and condenses back to liquid.",
+        "icon": "heat",
+        "stat": "Rejects heat"
+       },
+       {
+        "label": "Expansion Valve",
+        "body": "Throttles the liquid to low pressure, dropping its temperature so it can absorb heat again and close the loop.",
+        "icon": "gear",
+        "stat": "Pressure drop"
+       }
+      ],
+      "modes": [
+       {
+        "name": "Heating",
+        "summary": "Reversing valve sends hot condenser coil indoors; evaporator pulls heat from outdoor air."
+       },
+       {
+        "name": "Cooling",
+        "summary": "Reversing valve swaps coil roles: evaporator indoors absorbs heat, condenser rejects it outside."
+       }
+      ],
+      "gauges": []
+     }
+    },
+    {
+     "id": "overview",
+     "match": [
+      "heat pump",
+      "how does it work",
+      "explain",
+      "overview",
+      "loop"
+     ],
+     "type": "diagram",
+     "anchor_quote": "A heat pump is a reversible thermal loop rather than a furnace",
+     "answer": "A heat pump does not make heat. It moves heat around a closed refrigerant loop, using a compressor and a reversing valve to choose which way it flows.",
+     "plan": {
+      "kind": "CYCLE",
+      "theme": "thermal",
+      "subtitle": "Moves heat instead of making it — one loop, two directions",
+      "why_here": "heat moves through a closed loop, not a flame",
+      "hero_step": 0,
+      "items": [
+       {
+        "label": "Evaporator",
+        "body": "Low-pressure refrigerant absorbs heat from outdoor air in winter (or indoor air in summer) and boils into a gas.",
+        "icon": "cold",
+        "stat": "Absorbs ambient heat"
+       },
+       {
+        "label": "Compressor",
+        "body": "Compresses the vapor, raising its temperature and pressure so it is hotter than the space to be heated.",
+        "icon": "motor",
+        "stat": "Raises T and pressure"
+       },
+       {
+        "label": "Condenser",
+        "body": "Hot gas releases heat to the indoor air in winter (or outdoor air in summer) and condenses back to liquid.",
+        "icon": "heat",
+        "stat": "Rejects heat"
+       },
+       {
+        "label": "Expansion Valve",
+        "body": "Throttles the liquid to low pressure, dropping its temperature so it can absorb heat again and close the loop.",
+        "icon": "gear",
+        "stat": "Pressure drop"
+       }
+      ],
+      "modes": [
+       {
+        "name": "Heating",
+        "summary": "Reversing valve sends hot condenser coil indoors; evaporator pulls heat from outdoor air."
+       },
+       {
+        "name": "Cooling",
+        "summary": "Reversing valve swaps coil roles: evaporator indoors absorbs heat, condenser rejects it outside."
+       }
+      ],
+      "gauges": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "induction",
+   "term": "Induction cooktop",
+   "aliases": [
+    "induction",
+    "cooktop",
+    "eddy",
+    "copper coil",
+    "glass-ceramic",
+    "ferromagnetic",
+    "pan",
+    "stove"
+   ],
+   "paragraph_keywords": [
+    "induction",
+    "eddy currents",
+    "copper coil",
+    "glass-ceramic",
+    "ferromagnetic"
+   ],
+   "suggestions": [
+    "Why does an induction stove heat the pan instead of the glass?",
+    "What are eddy currents?"
+   ],
+   "default_intent": "pan",
+   "intents": [
+    {
+     "id": "pan",
+     "match": [
+      "pan",
+      "glass",
+      "eddy",
+      "eddy",
+      "instead of the glass",
+      "why does",
+      "heat the pan",
+      "how does",
+      "work"
+     ],
+     "type": "diagram",
+     "anchor_quote": "induces circular eddy currents directly inside ferromagnetic steel or cast-iron cookware",
+     "answer": "The coil’s magnetic field passes straight through the glass. It induces circular eddy currents inside the steel pan, and the pan’s own electrical resistance turns those currents into heat.",
+     "plan": {
+      "kind": "CIRCUIT",
+      "theme": "electro",
+      "subtitle": "Eddy currents heat the pan, not the glass",
+      "why_here": "eddy currents in the pan, not the glass, make the heat",
+      "hero_step": 2,
+      "items": [
+       {
+        "label": "AC in copper coil",
+        "body": "A high-frequency alternating current (typically 20–40 kHz) flows through a copper coil beneath the ceramic glass, creating a rapidly oscillating magnetic field.",
+        "icon": "bolt",
+        "stat": "20–40 kHz AC"
+       },
+       {
+        "label": "Oscillating field",
+        "body": "The coil's magnetic field passes through the non-magnetic ceramic glass with little absorption, so the glass itself stays relatively cool.",
+        "icon": "wave",
+        "stat": "Glass stays cool"
+       },
+       {
+        "label": "Eddy currents in pan",
+        "body": "The field induces swirling eddy currents in the ferromagnetic iron or steel pan base; electrical resistance converts them to heat directly in the metal.",
+        "icon": "heat",
+        "stat": "Heats pan directly"
+       },
+       {
+        "label": "Water boils fast",
+        "body": "Because heat is generated in the pan itself rather than transferred through the glass, water heats and boils rapidly with little wasted energy.",
+        "icon": "drop",
+        "stat": "~85–90% efficient"
+       }
+      ],
+      "modes": [],
+      "gauges": []
+     }
+    },
+    {
+     "id": "eddy",
+     "match": [
+      "eddy",
+      "current",
+      "what are eddy"
+     ],
+     "type": "quick",
+     "anchor_quote": "induces circular eddy currents directly inside ferromagnetic steel or cast-iron cookware",
+     "answer": "Eddy currents are swirling loops of electric current induced inside a conductor by a changing magnetic field. In a steel pan they meet electrical resistance and become heat."
+    }
+   ]
+  },
+  {
+   "id": "disposal",
+   "term": "Garbage disposal",
+   "aliases": [
+    "garbage disposal",
+    "disposal",
+    "blades",
+    "impeller",
+    "shredder",
+    "sink",
+    "grind",
+    "scraps"
+   ],
+   "paragraph_keywords": [
+    "garbage disposal",
+    "blunt swivel impellers",
+    "shredder ring",
+    "no sharp blades"
+   ],
+   "suggestions": [
+    "No sharp blades? How does a garbage disposal grind scraps?",
+    "What is the shredder ring?"
+   ],
+   "default_intent": "grind",
+   "intents": [
+    {
+     "id": "grind",
+     "match": [
+      "sharp blades",
+      "blades",
+      "how does",
+      "grind",
+      "impeller",
+      "centrifugal",
+      "shredder",
+      "work",
+      "scraps"
+     ],
+     "type": "diagram",
+     "anchor_quote": "Centrifugal force flings food scraps outward against a stationary slotted shredder ring",
+     "answer": "There are no blades. A motor spins a turntable with two blunt swivel impellers; centrifugal force flings scraps against a stationary shredder ring until they break into fine particles.",
+     "plan": {
+      "kind": "MECHANISM",
+      "theme": "mechanical",
+      "subtitle": "Blunt impellers and a toothed ring shred waste — no sharp blades needed",
+      "why_here": "centrifugal force and a fixed ring grind waste, not blades",
+      "hero_step": 1,
+      "items": [
+       {
+        "label": "Splash guard entry",
+        "body": "Food scraps drop through the rubber splash guard into the grinding chamber, which keeps debris and water contained while the motor is off.",
+        "icon": "shield",
+        "stat": "Rubber flap seal"
+       },
+       {
+        "label": "Spinning flywheel",
+        "body": "A high-speed motor turns a flat flywheel fitted with blunt swivel impellers—no sharp blades or knives anywhere in the chamber.",
+        "icon": "motor",
+        "stat": "No sharp blades"
+       },
+       {
+        "label": "Centrifugal fling",
+        "body": "Centrifugal force throws scraps outward against a stationary toothed shredder ring, where repeated impacts shear them into fine particles.",
+        "icon": "gear",
+        "stat": "~1,500–2,000 rpm"
+       },
+       {
+        "label": "Cold water flush",
+        "body": "Running cold water carries the shredded particles out through the drain trap, keeping the chamber cool and clearing residue.",
+        "icon": "drop",
+        "stat": "Cold water flush"
+       }
+      ],
+      "modes": [
+       {
+        "name": "Motor On",
+        "summary": "Flywheel spins, impellers fling waste into the shredder ring while water flushes particles away."
+       },
+       {
+        "name": "Cutaway View",
+        "summary": "Reveals the blunt swivel impellers, stationary toothed ring, and splash guard inside the chamber."
+       }
+      ],
+      "gauges": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "noise",
+   "term": "Noise cancellation",
+   "aliases": [
+    "noise",
+    "noise-cancelling",
+    "noise cancelling",
+    "headphones",
+    "anti-noise",
+    "phase-inverted",
+    "180 degrees",
+    "180°",
+    "cancel",
+    "range hood",
+    "wave interference"
+   ],
+   "paragraph_keywords": [
+    "noise-cancelling",
+    "anti-noise",
+    "phase-inverted",
+    "180 degrees",
+    "cancel destructively",
+    "wave interference"
+   ],
+   "suggestions": [
+    "How do noise-cancelling headphones cancel sound?",
+    "What does a 180° phase shift do?"
+   ],
+   "default_intent": "cancel",
+   "intents": [
+    {
+     "id": "cancel",
+     "match": [
+      "cancel",
+      "how do",
+      "how does",
+      "phase",
+      "180",
+      "wave",
+      "interference",
+      "headphones",
+      "work"
+     ],
+     "type": "diagram",
+     "anchor_quote": "their peaks and troughs cancel destructively",
+     "answer": "A microphone samples the incoming hum and a DSP synthesizes an inverted wave shifted 180°. When the two waves overlap, peaks meet troughs and cancel destructively.",
+     "plan": {
+      "kind": "MECHANISM",
+      "theme": "wave",
+      "subtitle": "Anti-noise waves cancel steady hum by destructive interference",
+      "why_here": "two opposite-phase waves superpose so peaks meet troughs",
+      "hero_step": 3,
+      "items": [
+       {
+        "label": "Ambient sampling",
+        "body": "External microphones capture the incoming sound wave, measuring its amplitude and phase in real time.",
+        "icon": "wave",
+        "stat": "Mic picks up hum"
+       },
+       {
+        "label": "DSP inversion",
+        "body": "A DSP chip processes the sampled signal and generates an anti-noise wave shifted 180° in phase.",
+        "icon": "chip",
+        "stat": "180° phase shift"
+       },
+       {
+        "label": "Speaker output",
+        "body": "Headphone speakers play the anti-noise alongside the noise, so the two waves overlap in the ear.",
+        "icon": "wave",
+        "stat": "Waves combine"
+       },
+       {
+        "label": "Destructive interference",
+        "body": "Opposite-phase peaks and troughs cancel, reducing steady low-frequency hum while voices remain.",
+        "icon": "shield",
+        "stat": "Hum cancelled"
+       }
+      ],
+      "modes": [
+       {
+        "name": "ANC On",
+        "summary": "Anti-noise wave active; steady low-frequency hum is cancelled by destructive interference."
+       },
+       {
+        "name": "ANC Off",
+        "summary": "Anti-noise disabled; ambient sound reaches the ear unaltered for full awareness."
+       }
+      ],
+      "gauges": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "hibernation",
+   "term": "Hibernation",
+   "aliases": [
+    "hibernat",
+    "torpor",
+    "squirrel",
+    "arousal",
+    "body temperature",
+    "heart rate",
+    "metabolism"
+   ],
+   "paragraph_keywords": [
+    "hibernates",
+    "deep torpor",
+    "interbout arousal",
+    "body temperature"
+   ],
+   "suggestions": [
+    "How does hibernation save so much energy?",
+    "What happens during deep torpor?"
+   ],
+   "default_intent": "energy",
+   "intents": [
+    {
+     "id": "energy",
+     "match": [
+      "save",
+      "energy",
+      "torpor",
+      "how does",
+      "hibernat",
+      "metabolism",
+      "temperature",
+      "heart rate",
+      "work"
+     ],
+     "type": "diagram",
+     "anchor_quote": "conserving 90% of winter energy",
+     "answer": "The squirrel lets its body temperature, heart rate and metabolism plunge during deep torpor, conserving about 90% of winter energy, then briefly rewarns every week or two.",
+     "plan": {
+      "kind": "STATES",
+      "theme": "bio",
+      "subtitle": "From autumn fat stores to deep torpor and spring arousal",
+      "why_here": "the telemetry drops sharply in deep torpor",
+      "hero_step": 2,
+      "items": [
+       {
+        "label": "Autumn fat storage",
+        "body": "Mammals overeat to build white fat reserves; brown fat is retained for later heat production during arousal.",
+        "icon": "drop",
+        "stat": "Fat stores peak"
+       },
+       {
+        "label": "Torpor entry",
+        "body": "Metabolic rate and heart rate begin falling as the animal cools toward ambient temperature, conserving energy.",
+        "icon": "cold",
+        "stat": "Cooling begins"
+       },
+       {
+        "label": "Deep torpor",
+        "body": "Body temperature, heart rate, and metabolism drop sharply; breathing slows and the animal stays dormant for days to weeks.",
+        "icon": "heart",
+        "stat": "37°C → ~4°C"
+       },
+       {
+        "label": "Spring arousal",
+        "body": "Brown fat burns to rewarm the body; heart rate and metabolism climb back to normal as the animal wakes.",
+        "icon": "heat",
+        "stat": "Rewarming spike"
+       }
+      ],
+      "modes": [],
+      "gauges": [
+       {
+        "label": "Body Temp",
+        "unit": "°C",
+        "values": [
+         85,
+         55,
+         8,
+         80
+        ]
+       },
+       {
+        "label": "Heart Rate",
+        "unit": "bpm",
+        "values": [
+         80,
+         45,
+         5,
+         75
+        ]
+       },
+       {
+        "label": "Metabolism",
+        "unit": "%",
+        "values": [
+         90,
+         50,
+         5,
+         85
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "attention",
+   "term": "Masked self-attention",
+   "aliases": [
+    "masked",
+    "self-attention",
+    "attention",
+    "query",
+    "key",
+    "value",
+    "softmax",
+    "token",
+    "causal"
+   ],
+   "paragraph_keywords": [
+    "masked self-attention",
+    "query, key, and value",
+    "upper-triangular mask",
+    "softmax"
+   ],
+   "suggestions": [
+    "How does masked self-attention work?",
+    "Why does the mask use negative infinity?"
+   ],
+   "default_intent": "flow",
+   "intents": [
+    {
+     "id": "flow",
+     "match": [
+      "how does",
+      "work",
+      "mask",
+      "attention",
+      "query",
+      "key",
+      "value",
+      "softmax",
+      "future",
+      "peek"
+     ],
+     "type": "diagram",
+     "anchor_quote": "An upper-triangular mask adds negative infinity to all future positions",
+     "answer": "Each token is projected into Query, Key and Value vectors. Similarity scores are masked above the diagonal so a token cannot see the future, then softmax turns the scores into weights over past Values.",
+     "plan": {
+      "kind": "FLOW",
+      "theme": "compute",
+      "subtitle": "Causal masking decides what each token can see",
+      "why_here": "each token scores, masks, then reads only the past",
+      "hero_step": 2,
+      "items": [
+       {
+        "label": "Project Q, K, V",
+        "body": "Each token becomes a Query, Key and Value vector.",
+        "icon": "chip",
+        "stat": "Q · K · V"
+       },
+       {
+        "label": "Score similarity",
+        "body": "Scaled dot-product Q·Kᵀ / √d_k measures how strongly tokens attend to each other.",
+        "icon": "sigma",
+        "stat": "Q·Kᵀ / √d_k"
+       },
+       {
+        "label": "Apply causal mask",
+        "body": "An upper-triangular mask adds negative infinity to all future positions so token t never peeks ahead.",
+        "icon": "shield",
+        "stat": "no future peek"
+       },
+       {
+        "label": "Softmax + sum",
+        "body": "Softmax turns masked logits into weights, and a weighted sum of Values gives the contextual output.",
+        "icon": "check",
+        "stat": "weighted V"
+       }
+      ],
+      "modes": [],
+      "gauges": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "simpson",
+   "term": "Simpson's paradox",
+   "aliases": [
+    "simpson",
+    "paradox",
+    "survival rate",
+    "hospital",
+    "subgroups",
+    "stratify",
+    "confounding"
+   ],
+   "paragraph_keywords": [
+    "simpson",
+    "paradox",
+    "hospital a",
+    "survival rate",
+    "subgroups"
+   ],
+   "suggestions": [
+    "How can a trend reverse when subgroups are pooled?",
+    "What is Simpson's paradox?"
+   ],
+   "default_intent": "quick",
+   "intents": [
+    {
+     "id": "quick",
+     "match": [
+      "simpson",
+      "paradox",
+      "reverse",
+      "hospital",
+      "survival",
+      "subgroup",
+      "pool",
+      "trend"
+     ],
+     "type": "quick",
+     "anchor_quote": "a trend present in separate subgroups reverses once the subgroups are pooled",
+     "answer": "Hospital A looks worse overall because it admits far more critical cases. Within both the mild and critical cohorts it actually has higher survival, so pooling the groups reverses the trend."
+    }
+   ]
+  },
+  {
+   "id": "kvcache",
+   "term": "KV cache",
+   "aliases": [
+    "kv cache",
+    "kv-cache",
+    "kv",
+    "cache",
+    "prefill",
+    "decode",
+    "key and value tensors",
+    "autoregressive"
+   ],
+   "paragraph_keywords": [
+    "kv-cache",
+    "kv cache",
+    "prefill",
+    "decode",
+    "key and value tensors"
+   ],
+   "suggestions": [
+    "What is the KV cache?",
+    "How does prefill differ from decode?"
+   ],
+   "default_intent": "stack",
+   "intents": [
+    {
+     "id": "stack",
+     "match": [
+      "kv",
+      "cache",
+      "prefill",
+      "decode",
+      "fast",
+      "how does",
+      "what is",
+      "memory"
+     ],
+     "type": "diagram",
+     "anchor_quote": "their Key and Value tensors are cached in memory",
+     "answer": "During prefill the prompt’s Key and Value tensors are cached. During decode each new token attends over that cache instead of recomputing the whole prompt.",
+     "plan": {
+      "kind": "STACK",
+      "theme": "compute",
+      "subtitle": "Cached keys and values turn full recompute into one-token attention",
+      "why_here": "it lays out the stored K/V tensors that decode reads instead of recomputing",
+      "hero_step": 1,
+      "items": [
+       {
+        "label": "Prefill fills cache",
+        "body": "Prompt tokens run in parallel and their keys and values are written into the cache.",
+        "icon": "stack",
+        "stat": "prompt in parallel"
+       },
+       {
+        "label": "Decode reads K/V",
+        "body": "Each new token’s query attends only over cached K/V tensors, never the full sequence.",
+        "icon": "chip",
+        "stat": "one token per step"
+       },
+       {
+        "label": "Linear growth",
+        "body": "The cache grows linearly with sequence length and can dominate GPU memory bandwidth.",
+        "icon": "curve",
+        "stat": "grows with length"
+       },
+       {
+        "label": "Shrink the cache",
+        "body": "Paged attention and quantization reduce its footprint and bandwidth cost.",
+        "icon": "gear",
+        "stat": "paged + quantized"
+       }
+      ],
+      "modes": [],
+      "gauges": []
+     }
+    }
+   ]
+  }
+ ]
+}

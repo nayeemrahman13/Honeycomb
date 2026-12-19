@@ -1,0 +1,27 @@
+{
+  "name": "source_blocks_clip",
+  "kind": "source_blocks",
+  "input": [
+    {
+      "id": "o1",
+      "text": "clipped",
+      "x": 0.75,
+      "y": -0.25,
+      "w": 0.5,
+      "h": 0.5
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "blocks": [
+      {
+        "id": "o1",
+        "text": "clipped",
+        "x": 0.75,
+        "y": 0,
+        "w": 0.25,
+        "h": 0.25
+      }
+    ]
+  }
+}

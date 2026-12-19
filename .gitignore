@@ -18,3 +18,6 @@ Thumbs.db
 
 # Compiled native macOS binary
 macos/HoneycombOverlay
+# Built app bundle (binary + resources) — Info.plist stays tracked
+macos/HoneycombLens.app/Contents/MacOS/
+macos/HoneycombLens.app/Contents/Resources/
