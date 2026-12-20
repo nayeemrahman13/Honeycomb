@@ -1,0 +1,1193 @@
+{
+ "generated_at": "2026-12-19T16:48:02",
+ "engine": "lesson_contract v2 + lesson_planner + lesson_runtime",
+ "transfer": {
+  "mode": "transfer",
+  "cases": [
+   {
+    "case": "algebra_transfer.json",
+    "flagship": "algebra_balance_scale.json",
+    "transfer_question": "Now solve 3x + 5 = 20 and check your answer.",
+    "lesson_valid": true,
+    "checks": [
+     {
+      "label": "correct candidate",
+      "param_value": 5,
+      "expr": "3*xg + 5 == 20",
+      "got": 1.0,
+      "expected": 1,
+      "pass": true
+     },
+     {
+      "label": "wrong candidate (6)",
+      "param_value": 6,
+      "expr": "3*xg + 5 == 20",
+      "got": 0.0,
+      "expected": 0,
+      "pass": true
+     }
+    ],
+    "interaction_kind": "value",
+    "pass": true
+   },
+   {
+    "case": "chemistry_transfer.json",
+    "flagship": "chemistry_hydrogen_bond.json",
+    "transfer_question": "Does a hydrogen bond form at 185 degrees? At 150?",
+    "lesson_valid": true,
+    "checks": [
+     {
+      "label": "correct candidate",
+      "param_value": 185,
+      "expr": "angle >= 170 && angle <= 190",
+      "got": 1.0,
+      "expected": 1,
+      "pass": true
+     },
+     {
+      "label": "wrong candidate",
+      "param_value": 150,
+      "expr": "angle >= 170 && angle <= 190",
+      "got": 0.0,
+      "expected": 0,
+      "pass": true
+     }
+    ],
+    "interaction_kind": "drag",
+    "pass": true
+   },
+   {
+    "case": "cs_transfer.json",
+    "flagship": "cs_grouped_query_attention.json",
+    "transfer_question": "With 4 KV heads, what fraction of full MHA's cache is stored?",
+    "lesson_valid": true,
+    "checks": [
+     {
+      "label": "correct candidate",
+      "param_value": 4,
+      "expr": "kv / 8",
+      "got": 0.5,
+      "expected": 0.5,
+      "pass": true
+     }
+    ],
+    "interaction_kind": "value",
+    "pass": true
+   },
+   {
+    "case": "econ_transfer.json",
+    "flagship": "econ_price_ceiling.json",
+    "transfer_question": "At a $70 ceiling in this market, is there a shortage?",
+    "lesson_valid": true,
+    "checks": [
+     {
+      "label": "correct candidate",
+      "param_value": 70,
+      "expr": "max((90 - P) / 3 - (P - 10), 0)",
+      "got": 0.0,
+      "expected": 0,
+      "pass": true
+     }
+    ],
+    "interaction_kind": "drag",
+    "pass": true
+   },
+   {
+    "case": "english_transfer.json",
+    "flagship": "english_dramatic_irony.json",
+    "transfer_question": "Which line first shows the audience knowing more than Ines?",
+    "lesson_valid": true,
+    "checks": [
+     {
+      "label": "divergence step highlights the expected line",
+      "step_index": 1,
+      "target": "t2",
+      "highlights": [
+       "t2"
+      ],
+      "pass": true
+     }
+    ],
+    "interaction_kind": "step",
+    "pass": true
+   }
+  ],
+  "summary": {
+   "cases": 5,
+   "passed": 5,
+   "failed": 0,
+   "note": "Offline proof of the transfer MECHANISM: the same engine computes verifiable outcomes on new examples. Learner studies with human participants are run separately."
+  }
+ },
+ "scalability": {
+  "mode": "scalability",
+  "disciplines": [
+   {
+    "discipline": "biology",
+    "selections": 10,
+    "evaluated": 7,
+    "held_out": 3,
+    "lesson_valid": 7,
+    "useful_explanations": 7,
+    "useful_rate": 1.0,
+    "with_interaction": 0,
+    "median_plan_ms": 0.013,
+    "rows": [
+     {
+      "id": "biol-01",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.105,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "biol-02",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.028,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "biol-03",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.013,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "biol-04",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.012,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "biol-05",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.022,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "biol-06",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.012,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "biol-07",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.01,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "biol-08",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "biol-09",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "biol-10",
+      "kind": "circle",
+      "held_out": true
+     }
+    ]
+   },
+   {
+    "discipline": "chemistry",
+    "selections": 10,
+    "evaluated": 7,
+    "held_out": 3,
+    "lesson_valid": 7,
+    "useful_explanations": 7,
+    "useful_rate": 1.0,
+    "with_interaction": 0,
+    "median_plan_ms": 0.011,
+    "rows": [
+     {
+      "id": "chem-01",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.011,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "chem-02",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.017,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "chem-03",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.01,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "chem-04",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.01,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "chem-05",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.074,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "chem-06",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.013,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "chem-07",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.009,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "chem-08",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "chem-09",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "chem-10",
+      "kind": "circle",
+      "held_out": true
+     }
+    ]
+   },
+   {
+    "discipline": "computer science",
+    "selections": 10,
+    "evaluated": 7,
+    "held_out": 3,
+    "lesson_valid": 7,
+    "useful_explanations": 7,
+    "useful_rate": 1.0,
+    "with_interaction": 0,
+    "median_plan_ms": 0.009,
+    "rows": [
+     {
+      "id": "comp-01",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.011,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "comp-02",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.018,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "comp-03",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.008,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "comp-04",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.009,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "comp-05",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.015,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "comp-06",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.009,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "comp-07",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.008,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "comp-08",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "comp-09",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "comp-10",
+      "kind": "circle",
+      "held_out": true
+     }
+    ]
+   },
+   {
+    "discipline": "economics",
+    "selections": 10,
+    "evaluated": 7,
+    "held_out": 3,
+    "lesson_valid": 7,
+    "useful_explanations": 7,
+    "useful_rate": 1.0,
+    "with_interaction": 0,
+    "median_plan_ms": 0.009,
+    "rows": [
+     {
+      "id": "econ-01",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.01,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "econ-02",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.017,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "econ-03",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.008,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "econ-04",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.009,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "econ-05",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.015,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "econ-06",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.009,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "econ-07",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.008,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "econ-08",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "econ-09",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "econ-10",
+      "kind": "circle",
+      "held_out": true
+     }
+    ]
+   },
+   {
+    "discipline": "history",
+    "selections": 10,
+    "evaluated": 7,
+    "held_out": 3,
+    "lesson_valid": 7,
+    "useful_explanations": 7,
+    "useful_rate": 1.0,
+    "with_interaction": 0,
+    "median_plan_ms": 0.009,
+    "rows": [
+     {
+      "id": "hist-01",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.01,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "hist-02",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.015,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "hist-03",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.008,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "hist-04",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.009,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "hist-05",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.014,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "hist-06",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.009,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "hist-07",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.007,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "hist-08",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "hist-09",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "hist-10",
+      "kind": "circle",
+      "held_out": true
+     }
+    ]
+   },
+   {
+    "discipline": "literature",
+    "selections": 10,
+    "evaluated": 7,
+    "held_out": 3,
+    "lesson_valid": 7,
+    "useful_explanations": 7,
+    "useful_rate": 1.0,
+    "with_interaction": 0,
+    "median_plan_ms": 0.01,
+    "rows": [
+     {
+      "id": "lite-01",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.011,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "lite-02",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.015,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "lite-03",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.008,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "lite-04",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.009,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "lite-05",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.014,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "lite-06",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.01,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "lite-07",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.008,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "lite-08",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "lite-09",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "lite-10",
+      "kind": "circle",
+      "held_out": true
+     }
+    ]
+   },
+   {
+    "discipline": "mathematics",
+    "selections": 10,
+    "evaluated": 7,
+    "held_out": 3,
+    "lesson_valid": 7,
+    "useful_explanations": 7,
+    "useful_rate": 1.0,
+    "with_interaction": 0,
+    "median_plan_ms": 0.014,
+    "rows": [
+     {
+      "id": "math-01",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.014,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "math-02",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.015,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "math-03",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.008,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "math-04",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.011,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "math-05",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.018,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "math-06",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.015,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "math-07",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.008,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "math-08",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "math-09",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "math-10",
+      "kind": "circle",
+      "held_out": true
+     }
+    ]
+   },
+   {
+    "discipline": "philosophy",
+    "selections": 10,
+    "evaluated": 7,
+    "held_out": 3,
+    "lesson_valid": 7,
+    "useful_explanations": 7,
+    "useful_rate": 1.0,
+    "with_interaction": 0,
+    "median_plan_ms": 0.009,
+    "rows": [
+     {
+      "id": "phil-01",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.01,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "phil-02",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.014,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "phil-03",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.008,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "phil-04",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.009,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "phil-05",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.014,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "phil-06",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.009,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "phil-07",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.008,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "phil-08",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "phil-09",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "phil-10",
+      "kind": "circle",
+      "held_out": true
+     }
+    ]
+   },
+   {
+    "discipline": "physics",
+    "selections": 10,
+    "evaluated": 7,
+    "held_out": 3,
+    "lesson_valid": 7,
+    "useful_explanations": 7,
+    "useful_rate": 1.0,
+    "with_interaction": 0,
+    "median_plan_ms": 0.01,
+    "rows": [
+     {
+      "id": "phys-01",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.01,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "phys-02",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.017,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "phys-03",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.008,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "phys-04",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.01,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "phys-05",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.014,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "phys-06",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.009,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "phys-07",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.011,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "phys-08",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "phys-09",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "phys-10",
+      "kind": "circle",
+      "held_out": true
+     }
+    ]
+   },
+   {
+    "discipline": "statistics",
+    "selections": 10,
+    "evaluated": 7,
+    "held_out": 3,
+    "lesson_valid": 7,
+    "useful_explanations": 7,
+    "useful_rate": 1.0,
+    "with_interaction": 0,
+    "median_plan_ms": 0.01,
+    "rows": [
+     {
+      "id": "stat-01",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.01,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "stat-02",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.015,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "stat-03",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.009,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "stat-04",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.009,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "stat-05",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.014,
+      "lesson_valid": true,
+      "beats": 4,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "stat-06",
+      "kind": "circle",
+      "held_out": false,
+      "plan_ms": 0.013,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "stat-07",
+      "kind": "ask",
+      "held_out": false,
+      "plan_ms": 0.01,
+      "lesson_valid": true,
+      "beats": 3,
+      "preview_useful": true,
+      "has_interaction": false,
+      "grounded": true
+     },
+     {
+      "id": "stat-08",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "stat-09",
+      "kind": "circle",
+      "held_out": true
+     },
+     {
+      "id": "stat-10",
+      "kind": "circle",
+      "held_out": true
+     }
+    ]
+   }
+  ],
+  "summary": {
+   "selections": 100,
+   "evaluated": 70,
+   "held_out": 30,
+   "lesson_valid": 70,
+   "useful_explanations": 70,
+   "useful_rate": 1.0,
+   "target_useful_rate": 0.95,
+   "live_metrics": {
+    "accuracy": null,
+    "latency_ms": null,
+    "visual_quality": null,
+    "cost_per_successful_explanation": null,
+    "note": "Deferred to a live, non-dev evaluation thread: live model accuracy, time-to-first-beat paint, human visual review, and provider-reported token costs."
+   }
+  }
+ }
+}

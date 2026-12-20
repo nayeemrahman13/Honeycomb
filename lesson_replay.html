@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson replay</title>
+<link rel="stylesheet" href="lesson.css">
+<style>
+  body { margin: 0; font-family: ui-sans-serif, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  #surface { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+  /* Simulated page surfaces */
+  #surface[data-surface="light"] { background: #f6f4ee; color: #232830; }
+  #surface[data-surface="dark"] { background: #101418; color: #d7dee8; }
+  #surface[data-surface="dense"] { background: #101418; color: #d7dee8; }
+  .page { max-width: 620px; margin: 0 auto; padding: 88px 32px; font-size: 17px; line-height: 1.7; }
+  .page h1 { font-size: 27px; margin: 0 0 10px; }
+  .page p { margin: 0 0 16px; }
+  #anchor-word { border-bottom: 2px solid transparent; }
+  .dense-col { position: absolute; top: 0; bottom: 0; width: 30%; padding: 40px 24px; font-size: 13px; line-height: 1.6; opacity: .85; }
+  .dense-col.left { left: 0; background: #161b21; }
+  .dense-col.right { right: 0; background: #141a20; }
+  #surface[data-surface="dense"] .page { max-width: 38%; }
+  #lesson-host { position: absolute; inset: 0; pointer-events: none; }
+  #lesson-host .hc-lesson-root, #lesson-host .hc-lesson-card { pointer-events: auto; }
+  #toolbar { position: fixed; z-index: 50; top: 10px; left: 10px; display: flex; gap: 6px; }
+  #toolbar button { font: 12px/1 ui-sans-serif, system-ui; padding: 6px 10px; border-radius: 6px; border: 1px solid #8884; background: #fff2; color: inherit; cursor: pointer; }
+  body[data-surface="light"] #toolbar button { background: #0001; color: #232830; }
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <button data-surface="light">Paper</button>
+  <button data-surface="dark">Dark editor</button>
+  <button data-surface="dense">Dense split</button>
+  <span id="status" style="align-self:center;font-size:12px;opacity:.7"></span>
+</div>
+<div id="surface">
+  <div class="dense-col left" hidden></div>
+  <div class="dense-col right" hidden></div>
+  <div class="page" id="page"></div>
+  <div id="lesson-host"></div>
+</div>
+<script src="lesson_contract.js"></script>
+<script src="canvas_layout.js"></script>
+<script src="lesson_runtime.js"></script>
+<script>
+(function () {
+  "use strict";
+  var params = new URLSearchParams(location.search);
+  var DEFAULTS = window.__REPLAY_DEFAULTS__ || {};
+  var fixtureName = params.get("fixture") || DEFAULTS.fixture || "cs_grouped_query_attention";
+  var surfaceName = params.get("surface") || DEFAULTS.surface || "dark";
+  if (!params.get("step") && DEFAULTS.step) params.set("step", DEFAULTS.step);
+  if (!params.get("all") && DEFAULTS.all) params.set("all", DEFAULTS.all);
+  var rt = window.HoneycombLessonRuntime;
+
+  var PAGES = {
+    cs_grouped_query_attention: {
+      title: "Attention variants",
+      paras: [
+        "Multi-head attention gives every query head its own key and value projections. Multi-query attention shares one KV head across all query heads.",
+        "Grouped-query attention sits between them: a group of query heads shares one KV head. With 8 query heads and 2 KV heads, the KV cache during decoding stores keys and values per KV head, so its size scales with the number of KV heads, not query heads.",
+        "The cache saving is why long-context models prefer GQA: decode time is memory-bandwidth bound."
+      ],
+      anchorText: "Grouped-query attention"
+    },
+    transformer: null
+  };
+
+  var surface = document.getElementById("surface");
+  var page = document.getElementById("page");
+  var status = document.getElementById("status");
+
+  function setSurface(name) {
+    surfaceName = name;
+    surface.setAttribute("data-surface", name);
+    document.body.setAttribute("data-surface", name);
+    var dense = name === "dense";
+    surface.querySelectorAll(".dense-col").forEach(function (col) {
+      col.hidden = !dense;
+      if (dense) col.textContent = "Navigation · sidebar · tooling · ".repeat(220);
+    });
+  }
+
+  function zonesFor(name, anchor) {
+    var W = surface.clientWidth, H = surface.clientHeight;
+    var tone = name === "light" ? "light" : "dark";
+    // Simulated free zones: the margins beside the text column and the
+    // empty area below the page content (the text column itself is busy).
+    var colW = Math.min(620, W - 64);
+    var colX = (W - colW) / 2;
+    // Measure the real content bottom; everything below the last paragraph
+    // is genuinely free on these simulated pages.
+    var sr = surface.getBoundingClientRect();
+    var contentBottom = 0;
+    page.querySelectorAll("h1, p").forEach(function (el) {
+      contentBottom = Math.max(contentBottom, el.getBoundingClientRect().bottom - sr.top);
+    });
+    contentBottom += 24;
+    var zones = [
+      { x: 0, y: 0, w: colX, h: H, tone: tone },
+      { x: colX + colW, y: 0, w: W - colX - colW, h: H, tone: tone },
+      { x: 0, y: contentBottom, w: W, h: Math.max(0, H - contentBottom), tone: tone }
+    ];
+    if (name === "dense") {
+      // Dense split: side panels occupy the margins; only below the content
+      // inside the middle column is free.
+      zones = [{ x: W * 0.30, y: contentBottom, w: W * 0.40, h: Math.max(0, H - contentBottom), tone: "dark" }];
+    }
+    return zones.filter(function (z) { return z.w > 0 && z.h > 0; });
+  }
+
+  function render(fixture) {
+    var spec = PAGES[fixtureName] || {
+      title: fixture.input.subject || "Lesson",
+      paras: (fixture.sources || []).map(function (s) { return s.text; }),
+      anchorText: (fixture.sources && fixture.sources[0] && fixture.sources[0].text.split(" ").slice(0, 2).join(" ")) || "this"
+    };
+    page.innerHTML = "";
+    var h1 = document.createElement("h1");
+    h1.innerHTML = "";
+    var anchorSpan = document.createElement("span");
+    anchorSpan.id = "anchor-word";
+    var title = spec.title;
+    var idx = title.indexOf(spec.anchorText);
+    if (idx >= 0) {
+      h1.appendChild(document.createTextNode(title.slice(0, idx)));
+      anchorSpan.textContent = spec.anchorText;
+      h1.appendChild(anchorSpan);
+      h1.appendChild(document.createTextNode(title.slice(idx + spec.anchorText.length)));
+    } else {
+      anchorSpan.textContent = title;
+      h1.appendChild(anchorSpan);
+    }
+    page.appendChild(h1);
+    spec.paras.forEach(function (p) {
+      var el = document.createElement("p");
+      el.textContent = p;
+      page.appendChild(el);
+    });
+
+    var host = document.getElementById("lesson-host");
+    host.innerHTML = "";
+    var canvas = rt.createLessonCanvas(host, {
+      getViewport: function () { return { width: surface.clientWidth, height: surface.clientHeight }; },
+      getSourceIds: function () { return fixture.source_ids || null; },
+      isVerifiedCrop: function () { return !!fixture.verified_crop; },
+      // The real solver: protected text column + panels are hard obstacles.
+      solveLayout: function (viewport, obstacles, scenes) {
+        var layout = window.HoneycombCanvasLayout;
+        if (!layout || !layout.solveLayout) return null;
+        var sr = surface.getBoundingClientRect();
+        var pr = page.getBoundingClientRect();
+        var enriched = scenes.map(function (s) {
+          var r = anchorSpan.getBoundingClientRect();
+          return Object.assign({}, s, {
+            anchorRect: { x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height }
+          });
+        });
+        return layout.solveLayout(viewport, obstacles.concat([
+          { x: pr.left - sr.left, y: pr.top - sr.top, w: pr.width, h: pr.height, kind: "text" }
+        ]), enriched);
+      },
+      getObstacles: function () { return []; },
+      // Deterministic captures: ?motion=0 disables entrance animation.
+      prefersReducedMotion: function () { return params.get("motion") === "0" || DEFAULTS.motion === "0"; },
+      getInkSurface: function () {
+        var r = anchorSpan.getBoundingClientRect();
+        var sr = surface.getBoundingClientRect();
+        var anchor = { x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height };
+        return { anchor: anchor, zones: zonesFor(surfaceName, anchor) };
+      },
+      onRejected: function (info) { status.textContent = "rejected: " + JSON.stringify(info.errors || []); }
+    });
+    var res = canvas.accept({ v: 2, request_id: "replay-1", lesson_id: "l-replay", rev: 1, phase: "complete", final: true, lesson: fixture.input });
+    status.textContent = res.accepted
+      ? (fixtureName + " · " + surfaceName + " · " + (fixture.input.beats || []).length + " beats")
+      : "NOT ACCEPTED: " + JSON.stringify(res.errors || res.reason);
+    window.__replay = { canvas: canvas, accepted: res.accepted };
+    // Optional deep-links for static captures: ?step=2 (0-based) or ?all=1.
+    setTimeout(function () {
+      if (params.get("all") === "1") {
+        var toggle = host.querySelector(".hc-lesson-mode button");
+        if (toggle) toggle.click();
+      } else if (params.get("step")) {
+        var idx = parseInt(params.get("step"), 10);
+        var btns = host.querySelectorAll(".hc-lesson-nav > button");
+        if (btns[idx]) btns[idx].click();
+      }
+    }, 60);
+  }
+
+  function load(name) {
+    fixtureName = name;
+    // A bundled replay embeds the fixture (file:// safe); the repo server
+    // path fetches it instead.
+    if (window.__LESSON_FIXTURES__ && window.__LESSON_FIXTURES__[name]) {
+      render(window.__LESSON_FIXTURES__[name]);
+      return;
+    }
+    fetch("fixtures/canvas/lesson/flagship/" + name + ".json")
+      .then(function (r) { return r.json(); })
+      .then(render)
+      .catch(function (e) { status.textContent = "load failed: " + e; });
+  }
+
+  document.getElementById("toolbar").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-surface]");
+    if (b) { setSurface(b.getAttribute("data-surface")); load(fixtureName); }
+  });
+
+  setSurface(surfaceName);
+  load(fixtureName);
+})();
+</script>
+</body>
+</html>
