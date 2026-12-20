@@ -17,7 +17,7 @@ These are proposed editing beats. Keep the live response at its actual speed. Ch
 | Time | Show | Explain in your own words |
 |---|---|---|
 | 0:00–0:07 | Open [cache_race.py](cache_race.py) in a real editor. Point at the deletion. | "I deleted this cache entry. How did the old profile come back?" |
-| 0:07–0:18 | Keep the editor visible. Type the question in Lens, then choose **Circle to explain**. Circle the refresh and invalidation functions. | Describe how the selected code becomes a diagram beside the source. Mention the coding agent and Nexus model option actually used. |
+| 0:07–0:18 | Keep the editor visible. Type the question in Lens, then choose **Circle to explain**. Circle the refresh and invalidation functions. | Describe how the selected code becomes a diagram beside the source. Mention the coding agent used during development and the live Modal model. |
 | 0:18–0:37 | Step through the read, deletion, and late write. Pause on the assignment. | "This request already has a copy. Deleting the cache entry doesn't cancel the request." Label this a possible execution. |
 | 0:37–0:49 | Move deletion after the write. Pause on the empty result, then open **More → Diagnostics**. | "I can replay the race and change the order on my Mac. The model request count stays at one." Use the number shown in your take. |
 | 0:49–1:00 | Ask "Which line puts it back?" Show the marked assignment and its local receipt. Run the script in the editor terminal. | "Lens already knows the source line. It answered this follow-up locally." |
@@ -48,7 +48,7 @@ Public US monthly prices checked on 18 December 2026. The plans include differen
 
 | Product | Public access terms |
 |---|---|
-| Honeycomb Lens | The demo uses a Fireworks key. [Nexus Pro](https://fireworks.ai/pricing) starts at $8 per month with a usage cap. This is the provider's subscription price. |
+| Honeycomb Lens | The live demo uses Modal. Check Modal usage for the actual cost. |
 | [HeyClicky](https://www.heyclicky.com/) | Limited free use, Pro at $20 per month, and Max at $100 per month with monthly billing. |
 | [OpenAI Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) | Regular individual access through [ChatGPT Pro](https://chatgpt.com/pricing/) starts at $100 per month. Eligible users also have a temporary free offer. Active listening draws on shared usage. |
 
@@ -58,7 +58,7 @@ We did not run matched tasks on HeyClicky or Skydive. Avoid percentage savings o
 
 1. From the repository root, run `python3 docs/demo/cache_race.py`. The two events pause and resume the writer deterministically. The first run prints `old profile`, the second prints `empty`. Hide the output until the reveal.
 2. Use a clean desktop and leave a clear margin beside the editor. A 1440 × 900 viewport with about 450 CSS pixels free on the right is a good starting point. Turn off Watch and notifications.
-3. Use the [Lens launch instructions](../../README.md). Choose an unused port, enable the simple dock and Canvas, and leave offline mode off for the real take. Confirm both capabilities in health. Test the exact selection twice with live Nexus before recording.
+3. Run `./docs/demo/launch.sh` from the repository root. It uses Modal with DeepSeek V4.1 Flash 1214 from `~/.config/honeycomb/modal.json`. Check `http://127.0.0.1:8878/api/health` for Modal, the simple dock and Canvas v2. Override `HONEYCOMB_PORT` if needed. Test the selection twice before recording. The earlier Nexus measurements above apply only to that run.
 4. If the model omits the reorder control, ask explicitly to show both event orders. If it still omits the control, use the grounded answer and the two real terminal results. Only describe features that appear in the recording. If a fixture is used in rehearsal, keep it separate from the live demonstration.
 5. For one defensible measurement, count app switches between asking and verifying in the recorded take. Alternatively, time gesture release to the first correct explanation across repeated live runs. State the sample size and conditions. Never substitute SVG compile time or synthetic replay timestamps for user wait time.
 

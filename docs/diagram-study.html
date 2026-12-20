@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Honeycomb Lens · Three interaction studies</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ink: var(--foreground,light-dark(#242625,#ecece9));
+  --soft: var(--muted-foreground,light-dark(#60635f,#b0b3b7));
+  --blue: light-dark(#1061c9,#81bbff);
+  --amber: light-dark(#ae5206,#ffbe75);
+  --hair: color-mix(in srgb,var(--ink) 17%,transparent);
+  --book: Charter, "Iowan Old Style", Georgia,serif;
+}
+* {box-sizing:border-box}
+body {margin:0 auto;max-width:780px;color:var(--ink);font:14px/1.4 var(--font-sans,system-ui,sans-serif)}
+button {font:inherit;cursor:pointer;border:0;color:inherit;background:transparent;padding:0;touch-action:manipulation}
+:focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+nav {display:flex;gap:clamp(12px,4vw,29px);border-bottom:1px solid var(--hair);align-items:center}
+nav button {color:var(--soft);font-size:13px;font-weight:530;min-height:40px;border-bottom:2px solid transparent;margin-bottom:-1px}
+nav button[aria-pressed=true] {border-color:var(--blue);color:var(--blue)}
+nav button:hover {color:var(--blue)}
+section {display:grid;grid-template-columns:minmax(0,1.78fr) minmax(195px,1fr);align-items:center;gap:clamp(14px,4vw,36px);padding-block:18px 12px}
+section[hidden] {display:none}
+svg {width:100%;display:block;overflow:visible;color:var(--ink);user-select:none;-webkit-user-select:none}
+svg text {fill:currentColor;text-anchor:middle;font-size:15px;font-variant-numeric:tabular-nums}
+svg .small {font-size:14px;fill:var(--soft)}
+svg .math {font:italic 18px var(--book)}
+svg .strong {fill:var(--blue);font-weight:600}
+svg .wire {fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round}
+svg .axis {stroke:var(--hair);stroke-width:1.3;fill:none}
+svg .guide {stroke:var(--soft);stroke-dasharray:3 4;stroke-width:1;fill:none}
+svg .grip {color:var(--blue);touch-action:none}
+#queries circle {cursor:crosshair}
+#queries text {pointer-events:none}
+#pivot {cursor:ew-resize}
+#cap {cursor:ns-resize}
+h2 {font:500 clamp(21px,3.5vw,27px)/1.12 var(--book);letter-spacing:-.025em;margin:0 0 10px}
+p {margin:0 0 16px;font:16px/1.35 var(--book)}
+.controls {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.choices {display:flex;gap:3px;flex:1}
+.choices button {height:34px;min-width:28px;flex:1;border:1px solid var(--hair);border-radius:8px;font-weight:550}
+.choices button[aria-pressed=true] {color:var(--blue);border-color:var(--blue);background:color-mix(in srgb,var(--blue) 8%,transparent)}
+.choices button:hover {border-color:var(--blue)}
+label,.controls {font-size:13px;font-weight:550}
+input {display:block;margin:4px 0;width:100%;height:28px;accent-color:var(--blue);cursor:pointer}
+output {display:block;margin-top:12px;min-height:42px;font-size:14px;font-variant-numeric:tabular-nums;color:var(--blue);font-weight:540}
+footer {color:var(--soft);font-size:12px;line-height:1.4;padding-block:8px}
+@media(min-width:561px) and (max-width:660px) {
+  output {min-height:60px}
+}
+@media(max-width:560px) {
+  section {grid-template-columns:1fr;gap:12px;padding-block:10px 0}
+  svg {max-width:420px;margin:auto}
+  h2 {margin-bottom:5px}
+  p {font-size:15px;margin-bottom:10px}
+  output {min-height:40px;margin-top:8px}
+  .choices button {height:39px}
+}
+</style>
+<nav aria-label="Interaction studies">
+  <button aria-pressed="true" aria-controls="share">Attention</button>
+  <button aria-pressed="false" aria-controls="price">Price ceiling</button>
+  <button aria-pressed="false" aria-controls="beam">Leverage</button>
+</nav>
+<section id="share">
+  <svg viewBox="0 0 420 254" role="img" aria-label="Eight query heads fan into shared key and value heads. The bar shows relative KV cache storage.">
+    <text x="210" y="17" class="small">8 query heads</text>
+    <g id="links"></g><g id="queries"></g><g id="keys"></g>
+    <text id="groupLabel" x="210" y="179" class="small"></text>
+    <g id="storage"></g>
+    <text x="14" y="242" style="text-anchor:start" class="small">KV cache vs. 8 heads</text>
+    <text id="fraction" x="406" y="242" style="text-anchor:end" class="strong"></text>
+  </svg>
+  <div>
+    <h2>What gets smaller when heads share?</h2>
+    <p>Keep eight queries. Change how many key/value (KV) heads they share.</p>
+    <div class="controls">KV heads
+      <div class="choices" role="group" aria-label="Number of key/value heads">
+        <button>1</button><button>2</button><button>4</button><button>8</button>
+      </div>
+    </div>
+    <output id="shareOut" aria-live="polite"></output>
+  </div>
+</section>
+<section id="price" hidden>
+  <svg viewBox="0 0 420 254" role="img" aria-label="Supply and demand cross at 30 units and 80 dollars. Move the price limit vertically to see the shortage.">
+    <path class="axis" d="M58 13V220H396"/>
+    <text x="95" y="18" class="small">Demand</text>
+    <text x="355" y="18" class="small">Supply</text>
+    <path d="M62 29L386 209" class="wire" style="color:var(--ink)"/>
+    <path d="M62 209L386 29" class="wire" style="color:var(--amber)"/>
+    <path d="M224 119V220" class="guide"/>
+    <circle cx="224" cy="119" r="4" fill="currentColor"/>
+    <text x="224" y="242" class="small">30 units</text>
+    <g id="gap" fill="var(--blue)">
+      <path id="under" fill="var(--blue)" opacity=".11"/>
+      <path id="short" stroke="var(--blue)" stroke-width="5"/>
+      <circle id="seller" r="5"/><circle id="buyer" r="5"/>
+    </g>
+    <g id="cap" class="grip">
+      <path d="M44 0H393" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 4"/>
+      <rect width="47" height="28" y="-14" rx="8" fill="currentColor"/>
+      <text id="dollars" x="23" y="5" style="fill:light-dark(white,#16283c);font-weight:600"></text>
+      <path d="M4 0H395" stroke="transparent" stroke-width="44"/>
+    </g>
+  </svg>
+  <div>
+    <h2>When does the shortage disappear?</h2>
+    <p>Drag the blue ceiling up to the crossing. The gap shows how many orders go unfilled.</p>
+    <label for="limit">Maximum price</label>
+    <input id="limit" type="range" min="40" max="120" value="60" step="5">
+    <output id="priceOut" for="limit" aria-live="polite"></output>
+  </div>
+</section>
+<section id="beam" hidden>
+  <svg viewBox="0 0 420 254" role="img" aria-label="Balanced lever with a 12 newton load on the left. Move the pivot to change the force needed on the right.">
+    <defs>
+      <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+        <path d="M0 0V5" stroke="currentColor" opacity=".36" stroke-width="1.5"/>
+      </pattern>
+    </defs>
+    <g style="color:var(--amber)">
+      <path d="M32 92V81Q32 67 45 67Q58 67 58 81V92" stroke="currentColor" stroke-width="5" fill="none"/>
+      <rect x="14" y="86" width="62" height="50" rx="6" fill="currentColor" opacity=".12"/>
+      <rect x="14" y="86" width="62" height="50" rx="6" stroke="currentColor" stroke-width="1.7" fill="none"/>
+      <text x="45" y="117" font-weight="600">12 N</text>
+    </g>
+    <g style="color:var(--blue)">
+      <path id="force" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M367 119L375 134L383 119Z" fill="currentColor"/>
+      <text id="newtons" x="375" font-weight="600"></text>
+    </g>
+    <rect x="11" y="137" width="398" height="10" rx="3" fill="currentColor"/>
+    <g id="ticks"></g>
+    <g id="pivot" class="grip">
+      <path d="M0 149L-20 182H20Z" fill="currentColor" opacity=".14"/>
+      <path d="M0 149L-20 182H20Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+      <rect x="-25" y="183" width="50" height="7" fill="url(#hatch)"/>
+      <circle cy="146" r="5" fill="currentColor"/>
+      <path d="M-22 165H-37m6 -5l-6 5 6 5M22 165H37m-6 -5l6 5 -6 5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <rect x="-40" y="132" width="80" height="65" fill="transparent"/>
+    </g>
+    <path d="M45 201V212M45 207H375M375 201V212" class="axis"/>
+    <path id="division" class="wire" style="color:var(--blue)"/>
+    <text id="leftArm" y="234" class="small"></text>
+    <text id="rightArm" y="234" class="small"></text>
+  </svg>
+  <div>
+    <h2>Can a small push balance a heavy load?</h2>
+    <p>Slide the blue pivot toward the weight. Watch the force needed at the other end fall.</p>
+    <label for="arm">Distance from load to pivot</label>
+    <input id="arm" type="range" min="0.8" max="3" step="0.1" value="2">
+    <output id="leverOut" for="arm" aria-live="polite"></output>
+  </div>
+</section>
+<footer id="assumption"></footer>
+<script>
+const $ = id => document.getElementById(id);
+const attr = (el, attrs) => { for (const key in attrs) el.setAttribute(key, attrs[key]); return el };
+function shape(parent, tag, attrs, label) {
+  const el = attr(document.createElementNS('http://www.w3.org/2000/svg', tag), attrs);
+  if (label) el.textContent = label;
+  parent.appendChild(el);
+  return el;
+}
+const footnotes = {
+  share: 'Illustration · Same sequence length, head size, layer count and precision.',
+  price: 'Illustration · Demand P = 140 − 2Q and supply P = 20 + 2Q. The market clears at $80.',
+  beam: 'Illustration · Ideal, weightless lever. The forces balance when their turning moments match.'
+};
+const nav = [...document.querySelectorAll('nav button')];
+function show(selected) {
+  for (const btn of nav) {
+    const id = btn.getAttribute('aria-controls');
+    btn.setAttribute('aria-pressed', String(btn === selected));
+    $(id).hidden = btn !== selected;
+    if (btn === selected) $('assumption').textContent = footnotes[id];
+  }
+}
+nav.forEach(btn => btn.onclick = () => show(btn));
+show(nav[0]);
+
+const xs = Array.from({length:8}, (_,i) => 35 + i*50);
+const wires = [], stacks = [], cells = [];
+xs.forEach((x,i) => {
+  wires.push(shape($('links'),'path',{class:'wire',opacity:.78}));
+  shape($('queries'),'circle',{cx:x,cy:49,r:17,fill:'currentColor',opacity:.06});
+  const ring = shape($('queries'),'circle',{cx:x,cy:49,r:17,fill:'transparent',stroke:'currentColor','stroke-opacity':.45});
+  ring.onpointerenter = () => trace(i);
+  ring.onpointerleave = () => trace(null);
+  shape($('queries'),'text',{x,y:54},'Q'+(i+1));
+  const stack = shape($('keys'),'g',{});
+  for (const offset of [6,3,0]) {
+    shape(stack,'rect',{x:-19,y:123+offset,width:38,height:26,rx:5,fill:'var(--background,Canvas)',stroke:'currentColor','stroke-width':1.4});
+  }
+  shape(stack,'rect',{x:-19,y:123,width:38,height:26,rx:5,fill:'currentColor',opacity:.09});
+  shape(stack,'text',{x:0,y:141,'font-weight':550},'KV');
+  stacks.push(stack);
+  cells.push(shape($('storage'),'rect',{x:x-21,y:195,width:42,height:14,rx:3}));
+});
+const choices = [...document.querySelectorAll('.choices button')];
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+let ends, frame, groupSize;
+function trace(index) {
+  const group = i => Math.floor(i/groupSize);
+  wires.forEach((wire,i) => {
+    const linked = index === null || group(i) === group(index);
+    attr(wire,{opacity:linked ? .85 : .12});
+    attr(stacks[i],{opacity:linked ? 1 : .28});
+  });
+}
+function share(count) {
+  choices.forEach(b=>b.setAttribute('aria-pressed',String(+b.textContent===count)));
+  const size = 8/count, center = j => 10 + (j+.5)*50*size;
+  groupSize = size;
+  trace(null);
+  const tone = j => j%2 ? 'var(--amber)' : 'var(--blue)';
+  stacks.forEach((stack,j)=>{
+    attr(stack, {color:tone(Math.floor(j/size))});
+    attr(cells[j], {fill:j<count?tone(j):'var(--hair)'});
+    attr(wires[j], {color:tone(Math.floor(j/size))});
+  });
+  $('groupLabel').textContent = count + (count===1?' shared KV head':' KV heads');
+  $('fraction').textContent = count*12.5+'%';
+  $('shareOut').textContent = count===8 ? 'One KV head per query. The cache is full size.' :
+    size+' queries share each KV head. The cache is '+(100-count*12.5)+'% smaller.';
+  const target = xs.map((_,i)=>center(Math.floor(i/size)));
+  const from = ends || target, start = performance.now(), duration = !ends || motion.matches ? 0 : 150;
+  cancelAnimationFrame(frame);
+  function draw(now) {
+    const t = duration ? 1-Math.pow(1-Math.max(0,Math.min(1,(now-start)/duration)),3) : 1;
+    ends = from.map((x,i)=>x+(target[i]-x)*t);
+    wires.forEach((w,i)=>{
+      attr(w,{d:'M'+xs[i]+' 67 C'+xs[i]+' 95 '+ends[i]+' 93 '+ends[i]+' 123'});
+      attr(stacks[i],{transform:'translate('+ends[i]+' 0)',visibility:ends.indexOf(ends[i])===i?'visible':'hidden'});
+    });
+    if (t<1) frame=requestAnimationFrame(draw);
+  }
+  draw(start);
+}
+choices.forEach(btn=>btn.onclick=()=>share(+btn.textContent));
+share(2);
+
+function drag(handle, input, project, render) {
+  let offset;
+  function coordinate(e) {
+    const pos = new DOMPoint(e.clientX,e.clientY).matrixTransform(handle.ownerSVGElement.getScreenCTM().inverse());
+    return project(pos);
+  }
+  handle.onpointerdown = e => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    offset = +input.value - coordinate(e);
+    handle.setPointerCapture(e.pointerId);
+  };
+  handle.onpointermove = e => {
+    if (!handle.hasPointerCapture(e.pointerId)) return;
+    input.value = coordinate(e) + offset;
+    render();
+  };
+  input.oninput = render;
+  render();
+}
+drag($('cap'),$('limit'),p=>80+(119-p.y)/1.5,()=>{
+  const price = +$('limit').value, y = 119+(80-price)*1.5, gap = Math.max(0,80-price);
+  attr($('cap'),{transform:'translate(0 '+y+')'});
+  $('dollars').textContent = '$'+price;
+  $('limit').setAttribute('aria-valuetext',price+' dollars');
+  const l = 224-2.7*gap, r = 224+2.7*gap;
+  attr($('gap'),{visibility:gap?'visible':'hidden'});
+  attr($('under'),{d:'M224 119L'+l+' '+y+'H'+r+'Z'});
+  attr($('short'),{d:'M'+l+' '+y+'H'+r});
+  attr($('seller'),{cx:l,cy:y}); attr($('buyer'),{cx:r,cy:y});
+  $('priceOut').textContent = gap ? (30+gap/2)+' wanted, '+(30-gap/2)+' supplied. Shortage of '+gap+' units.' :
+    'No shortage. The market clears at $80 and 30 units.';
+});
+for (let i=0;i<=40;i++) shape($('ticks'),'path',{d:'M'+(45+i*8.25)+' 138v'+(i%5 ? 3 : 6),stroke:'var(--background,Canvas)',opacity:.8});
+drag($('pivot'),$('arm'),p=>(p.x-45)/82.5,()=>{
+  const d = +$('arm').value, x = 45+d*82.5, effort = 12*d/(4-d), y = 114-effort*2.35;
+  attr($('pivot'),{transform:'translate('+x+' 0)'});
+  attr($('division'),{d:'M'+x+' 201v11'});
+  attr($('leftArm'),{x:(45+x)/2}).textContent = d.toFixed(1)+' m';
+  attr($('rightArm'),{x:(375+x)/2}).textContent = (4-d).toFixed(1)+' m';
+  attr($('force'),{d:'M375 '+y+'V122'});
+  attr($('newtons'),{y:y-10}).textContent = +effort.toFixed(1)+' N';
+  $('arm').setAttribute('aria-valuetext',d+' metres');
+  $('leverOut').textContent = 'A '+(+effort.toFixed(1))+' N push balances the 12 N load.';
+});
+</script>
+</html>

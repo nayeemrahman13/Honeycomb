@@ -59,12 +59,12 @@
       "id": "p1",
       "x": {
        "min": 0,
-       "max": 60,
+       "max": 80,
        "label": "quantity"
       },
       "y": {
-       "min": 0,
-       "max": 160,
+       "min": -10,
+       "max": 180,
        "label": "price"
       },
       "curves": [
@@ -86,18 +86,23 @@
       ],
       "hlines": [
        {
+        "at": "min(P, 80)",
+        "label": "price paid",
+        "style": "solid"
+       },
+       {
         "at": "P",
-        "label": "ceiling",
+        "label": "legal cap P",
         "style": "dashed"
        }
       ],
       "vlines": [
        {
-        "at": "(140 - P) / 2",
+        "at": "(140 - min(P, 80)) / 2",
         "label": "Qd"
        },
        {
-        "at": "(P - 20) / 2",
+        "at": "max((min(P, 80) - 20) / 2, 0)",
         "label": "Qs"
        }
       ]
@@ -106,7 +111,7 @@
    },
    {
     "id": "b3",
-    "caption": "The dashed line is the ceiling. A ceiling only bites when it sits below the crossing point.",
+    "caption": "The dashed line is the legal cap P. The price paid is min(P, $80): a cap only bites when it sits below the $80 crossing.",
     "basis": "source",
     "sources": [
      "o1",
@@ -116,20 +121,20 @@
      {
       "t": "note",
       "target": "p1",
-      "text": "Equilibrium: $80, 30 units. Above $80 a ceiling changes nothing.",
+      "text": "Equilibrium: $80, 30 units. A cap above $80 does not bind — the price stays at $80, not at the cap.",
       "style": "margin"
      }
     ]
    },
    {
     "id": "b4",
-    "caption": "Drag the ceiling. Watch quantity demanded, quantity supplied, and the gap between them.",
+    "caption": "Drag the legal cap P. The price paid is min(P, $80). Watch quantity demanded, quantity supplied, and the gap between them.",
     "basis": "illustration",
     "elements": [
      {
       "t": "note",
       "target": "$caption",
-      "text": "Ceiling binds: buyers want more than sellers will supply at that price.",
+      "text": "Ceiling binds: buyers want more than sellers will supply.",
       "style": "badge",
       "when": "P < 80"
      },
@@ -149,19 +154,20 @@
      "min": 0,
      "max": 160,
      "step": 5,
+     "start": 60,
      "unit": "$",
      "readouts": [
       {
        "label": "quantity demanded",
-       "expr": "(140 - P) / 2"
+       "expr": "(140 - min(P, 80)) / 2"
       },
       {
        "label": "quantity supplied",
-       "expr": "(P - 20) / 2"
+       "expr": "max((min(P, 80) - 20) / 2, 0)"
       },
       {
        "label": "shortage",
-       "expr": "max((140 - P) / 2 - (P - 20) / 2, 0)"
+       "expr": "max(80 - P, 0) - max(20 - P, 0) / 2"
       }
      ]
     }
@@ -195,7 +201,7 @@
    },
    {
     "beat": "b4",
-    "text": "Shortage = Qd - Qs, clamped at zero; all three readouts are computed locally from the curves you circled.",
+    "text": "Price paid = min(cap P, 80); Qd = (140 - price)/2 and Qs = max(0, (price - 20)/2); shortage = Qd - Qs clamped at zero. All readouts are computed locally from the curves you circled.",
     "basis": "source",
     "sources": [
      "o2"

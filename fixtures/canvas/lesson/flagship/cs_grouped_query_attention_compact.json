@@ -1,0 +1,83 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Grouped-query attention (GQA): a compromise between multi-head attention (MHA) and multi-query attention (MQA).",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "GQA uses 8 query heads but only 2 key/value heads: each KV head serves 4 query heads.",
+   "x": 0.22,
+   "y": 0.34,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o3",
+   "text": "The KV cache during decoding stores keys and values per KV head, so its size scales with the number of KV heads, not query heads.",
+   "x": 0.22,
+   "y": 0.38,
+   "w": 0.5,
+   "h": 0.02
+  }
+ ],
+ "source_ids": ["o1", "o2", "o3"],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Grouped-query attention",
+  "depth": "architecture",
+  "anchor": "o2",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "Eight query heads share k key/value heads. Change k: the queries stay put, the wires regroup, and the cache fraction follows.",
+    "basis": "source",
+    "sources": ["o2"],
+    "elements": [
+     {
+      "t": "partition",
+      "id": "a",
+      "items": 8,
+      "itemLabel": "Q",
+      "groupLabel": "KV",
+      "groups": { "param": "kv", "start": 2, "choices": [2, 8, 1] },
+      "prompt": "Change the number of KV heads (query heads stay 8).",
+      "readouts": [
+       { "label": "KV vectors cached per token", "expr": "kv * 64" },
+       { "label": "cache size vs full MHA", "expr": "kv / 8" }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "caption": "At 1 KV head the whole layer caches one set — multi-query attention.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Query heads, head dimension and layers stay fixed — only the KV head count moves.",
+      "style": "margin",
+      "when": "kv == 1"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "The paper's illustrative configuration is 8 query heads sharing 2 key/value heads; the cache fraction is k / 8 when head width, precision, layers and sequence length stay fixed.",
+    "basis": "source",
+    "sources": ["o2", "o3"]
+   }
+  ],
+  "expandable": ["KV cache size formula", "Why MQA loses quality"]
+ }
+}

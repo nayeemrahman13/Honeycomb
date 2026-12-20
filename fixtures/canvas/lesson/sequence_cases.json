@@ -1,0 +1,210 @@
+{
+ "source_ids": ["o1", "o2"],
+ "verified_crop": true,
+ "note": "Shared sequence-element cases (the bounded dim range highlight) consumed by BOTH the Python (test_lesson_contract.py) and JS (tests/canvas/lesson_contract.test.mjs) suites. dim de-emphasizes a bounded index range (a discarded interval); emphasis wins where the two overlap.",
+ "cases": [
+  {
+   "name": "valid: emphasis and a disjoint dim range",
+   "expect_ok": true,
+   "lesson": {
+    "v": 2,
+    "subject": "Binary search on a sorted list",
+    "depth": "relationship",
+    "anchor": "o1",
+    "beats": [
+     {
+      "id": "b1",
+      "caption": "Compare with the midpoint; the low side is discarded.",
+      "basis": "source",
+      "sources": ["o1"],
+      "elements": [
+       {
+        "t": "sequence", "id": "s1",
+        "items": [
+         { "label": "2" },
+         { "label": "5" },
+         { "label": "9", "sub": "mid" },
+         { "label": "14", "sub": "target" },
+         { "label": "20" }
+        ],
+        "emphasis": [2],
+        "dim": [0, 1, 2]
+       }
+      ]
+     }
+    ],
+    "claims": [],
+    "expandable": []
+   }
+  },
+  {
+   "name": "valid: dim without emphasis",
+   "expect_ok": true,
+   "lesson": {
+    "v": 2,
+    "subject": "Elimination rounds",
+    "depth": "relationship",
+    "anchor": "o1",
+    "beats": [
+     {
+      "id": "b1",
+      "caption": "The discarded side is drawn quiet.",
+      "basis": "source",
+      "sources": ["o1"],
+      "elements": [
+       { "t": "sequence", "id": "s1", "items": ["a", "b", "c"], "dim": [0] }
+      ]
+     }
+    ],
+    "claims": [],
+    "expandable": []
+   }
+  },
+  {
+   "name": "valid: dim may repeat an emphasis index (the hot chip keeps its emphasis)",
+   "expect_ok": true,
+   "lesson": {
+    "v": 2,
+    "subject": "Midpoint and discard",
+    "depth": "relationship",
+    "anchor": "o1",
+    "beats": [
+     {
+      "id": "b1",
+      "caption": "The midpoint is compared, then discarded with its side.",
+      "basis": "source",
+      "sources": ["o1"],
+      "elements": [
+       { "t": "sequence", "id": "s1", "items": ["2", "9", "14"], "emphasis": [1], "dim": [0, 1] }
+      ]
+     }
+    ],
+    "claims": [],
+    "expandable": []
+   }
+  },
+  {
+   "name": "valid: an empty dim list normalizes away",
+   "expect_ok": true,
+   "lesson": {
+    "v": 2,
+    "subject": "Plain sequence",
+    "depth": "relationship",
+    "anchor": "o1",
+    "beats": [
+     {
+      "id": "b1",
+      "caption": "Just the items.",
+      "basis": "source",
+      "sources": ["o1"],
+      "elements": [
+       { "t": "sequence", "id": "s1", "items": ["a", "b"], "dim": [] }
+      ]
+     }
+    ],
+    "claims": [],
+    "expandable": []
+   }
+  },
+  {
+   "name": "invalid: dim index out of range",
+   "expect_ok": false,
+   "error_codes": ["INVALID_VALUE"],
+   "lesson": {
+    "v": 2,
+    "subject": "Bad range",
+    "depth": "relationship",
+    "anchor": "o1",
+    "beats": [
+     {
+      "id": "b1",
+      "caption": "No such item.",
+      "basis": "source",
+      "sources": ["o1"],
+      "elements": [
+       { "t": "sequence", "id": "s1", "items": ["a", "b", "c"], "dim": [3] }
+      ]
+     }
+    ],
+    "claims": [],
+    "expandable": []
+   }
+  },
+  {
+   "name": "invalid: dim is not an array",
+   "expect_ok": false,
+   "error_codes": ["INVALID_TYPE"],
+   "lesson": {
+    "v": 2,
+    "subject": "Bad type",
+    "depth": "relationship",
+    "anchor": "o1",
+    "beats": [
+     {
+      "id": "b1",
+      "caption": "Not a list.",
+      "basis": "source",
+      "sources": ["o1"],
+      "elements": [
+       { "t": "sequence", "id": "s1", "items": ["a", "b"], "dim": "0" }
+      ]
+     }
+    ],
+    "claims": [],
+    "expandable": []
+   }
+  },
+  {
+   "name": "invalid: dim index is not an integer",
+   "expect_ok": false,
+   "error_codes": ["INVALID_VALUE"],
+   "lesson": {
+    "v": 2,
+    "subject": "Fractional index",
+    "depth": "relationship",
+    "anchor": "o1",
+    "beats": [
+     {
+      "id": "b1",
+      "caption": "Indices are whole numbers.",
+      "basis": "source",
+      "sources": ["o1"],
+      "elements": [
+       { "t": "sequence", "id": "s1", "items": ["a", "b"], "dim": [0.5] }
+      ]
+     }
+    ],
+    "claims": [],
+    "expandable": []
+   }
+  },
+  {
+   "name": "invalid: dim exceeds the bounded index count",
+   "expect_ok": false,
+   "error_codes": ["INVALID_VALUE"],
+   "lesson": {
+    "v": 2,
+    "subject": "Too many",
+    "depth": "relationship",
+    "anchor": "o1",
+    "beats": [
+     {
+      "id": "b1",
+      "caption": "The range highlight is bounded.",
+      "basis": "source",
+      "sources": ["o1"],
+      "elements": [
+       {
+        "t": "sequence", "id": "s1",
+        "items": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"],
+        "dim": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0]
+       }
+      ]
+     }
+    ],
+    "claims": [],
+    "expandable": []
+   }
+  }
+ ]
+}

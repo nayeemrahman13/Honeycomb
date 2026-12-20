@@ -1,0 +1,287 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Binary search needs a sorted list: compare the target with the middle item, and everything on the wrong side of it can be thrown away.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "The list here is sorted: 2, 5, 9, 14, 20. Searching it takes at most three comparisons.",
+   "x": 0.22,
+   "y": 0.34,
+   "w": 0.5,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Binary search: why the list must be sorted",
+  "depth": "relationship",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "Pick the value you're searching for. Each row below is one round: the accented chip is the midpoint, the quiet dashed chips are the half thrown away.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "t1",
+      "text": "Sorted list: 2 · 5 · 9 · 14 · 20. The first midpoint is 9."
+     },
+     {
+      "t": "sequence",
+      "id": "s14a",
+      "when": "target == 14",
+      "items": [
+       { "label": "2" },
+       { "label": "5" },
+       { "label": "9", "sub": "mid" },
+       { "label": "14", "sub": "target" },
+       { "label": "20" }
+      ],
+      "emphasis": [2],
+      "dim": [0, 1, 2]
+     },
+     {
+      "t": "sequence",
+      "id": "s14b",
+      "when": "target == 14",
+      "items": [
+       { "label": "14", "sub": "mid · found" },
+       { "label": "20" }
+      ],
+      "emphasis": [0]
+     },
+     {
+      "t": "sequence",
+      "id": "s2a",
+      "when": "target == 2",
+      "items": [
+       { "label": "2", "sub": "target" },
+       { "label": "5" },
+       { "label": "9", "sub": "mid" },
+       { "label": "14" },
+       { "label": "20" }
+      ],
+      "emphasis": [2],
+      "dim": [2, 3, 4]
+     },
+     {
+      "t": "sequence",
+      "id": "s2b",
+      "when": "target == 2",
+      "items": [
+       { "label": "2", "sub": "mid · found" },
+       { "label": "5" }
+      ],
+      "emphasis": [0]
+     },
+     {
+      "t": "sequence",
+      "id": "s9a",
+      "when": "target == 9",
+      "items": [
+       { "label": "2" },
+       { "label": "5" },
+       { "label": "9", "sub": "mid · found" },
+       { "label": "14" },
+       { "label": "20" }
+      ],
+      "emphasis": [2]
+     },
+     {
+      "t": "sequence",
+      "id": "s20a",
+      "when": "target == 20",
+      "items": [
+       { "label": "2" },
+       { "label": "5" },
+       { "label": "9", "sub": "mid" },
+       { "label": "14" },
+       { "label": "20", "sub": "target" }
+      ],
+      "emphasis": [2],
+      "dim": [0, 1, 2]
+     },
+     {
+      "t": "sequence",
+      "id": "s20b",
+      "when": "target == 20",
+      "items": [
+       { "label": "14", "sub": "mid" },
+       { "label": "20", "sub": "target" }
+      ],
+      "emphasis": [0],
+      "dim": [0]
+     },
+     {
+      "t": "sequence",
+      "id": "s20c",
+      "when": "target == 20",
+      "items": [
+       { "label": "20", "sub": "found" }
+      ],
+      "emphasis": [0]
+     },
+     {
+      "t": "sequence",
+      "id": "s5a",
+      "when": "target == 5",
+      "items": [
+       { "label": "2" },
+       { "label": "5", "sub": "target" },
+       { "label": "9", "sub": "mid" },
+       { "label": "14" },
+       { "label": "20" }
+      ],
+      "emphasis": [2],
+      "dim": [2, 3, 4]
+     },
+     {
+      "t": "sequence",
+      "id": "s5b",
+      "when": "target == 5",
+      "items": [
+       { "label": "2", "sub": "mid" },
+       { "label": "5", "sub": "target" }
+      ],
+      "emphasis": [0],
+      "dim": [0]
+     },
+     {
+      "t": "sequence",
+      "id": "s5c",
+      "when": "target == 5",
+      "items": [
+       { "label": "5", "sub": "found" }
+      ],
+      "emphasis": [0]
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "One comparison: the target sat exactly on the first midpoint.",
+      "style": "margin",
+      "when": "target == 9"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Two comparisons: after 9 is thrown away with its side, the midpoint moves onto the target itself.",
+      "style": "margin",
+      "when": "target == 14 || target == 2"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Three comparisons: the midpoint walks 9 → 2 → 5. Thrown-away items never come back.",
+      "style": "margin",
+      "when": "target == 5"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Three comparisons: the midpoint walks 9 → 14 → 20. Each throw removes half of what's left.",
+      "style": "margin",
+      "when": "target == 20"
+     }
+    ],
+    "interaction": {
+     "kind": "value",
+     "id": "x1",
+     "prompt": "Choose the value you're searching for.",
+     "param": "target",
+     "options": [
+      { "value": 14, "label": "search 14" },
+      { "value": 2, "label": "search 2" },
+      { "value": 9, "label": "search 9" },
+      { "value": 20, "label": "search 20" },
+      { "value": 5, "label": "search 5" }
+     ],
+     "readouts": [
+      {
+       "label": "comparisons used",
+       "expr": "1 + (target != 9) + (target == 5 || target == 20)"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b2",
+    "caption": "Same numbers, unsorted. Run the same rule — compare to the middle item, throw away the low side — and the target itself gets thrown away.",
+    "basis": "illustration",
+    "elements": [
+     {
+      "t": "sequence",
+      "id": "u1",
+      "items": [
+       { "label": "2" },
+       { "label": "14", "sub": "target" },
+       { "label": "5", "sub": "mid" },
+       { "label": "20" },
+       { "label": "9" }
+      ],
+      "emphasis": [2],
+      "dim": [0, 1, 2]
+     },
+     {
+      "t": "note",
+      "target": "u1",
+      "text": "The midpoint is 5; 14 > 5, so the low side goes — and 14 goes with it. Binary search just lost the target: sorting is what makes the throw safe.",
+      "style": "margin"
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "caption": "One sentence: each comparison may discard half only because order guarantees which side the target is on.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w2",
+      "text": "Sorted: every discard is safe. Unsorted: a discard can eat the target.",
+      "style": "accent"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "On the sorted list 2, 5, 9, 14, 20 every target is found in at most three comparisons; the counts are checked by the readout expression.",
+    "basis": "source",
+    "sources": [
+     "o2"
+    ]
+   },
+   {
+    "beat": "b2",
+    "text": "On the unsorted arrangement 2, 14, 5, 20, 9 the same discard rule removes the target 14 — the demonstration of why sorting matters.",
+    "basis": "illustration"
+   }
+  ],
+  "expandable": [
+   "Binary search on a million items",
+   "Keeping a list sorted as it grows"
+  ]
+ }
+}

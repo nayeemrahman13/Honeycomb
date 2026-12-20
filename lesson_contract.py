@@ -18,12 +18,13 @@ Layers (per docs/LENS_GENERATIVE_DIAGRAMS.md)
   optional bounded transforms (``rotate``).
 * **Behavior** — validated local interactions (``select``, ``step``,
   ``drag``, ``value``) bound to typed params, with checked arithmetic via a
-  tiny expression DSL (no eval, no scripts, no markup, no network).
+  tiny expression DSL (no eval, no scripts, no markup, no network). Functions:
+  min max abs floor ceil round sin cos sqrt (radians); constant: pi.
 
 Public API
 ----------
 VERSION, LIMITS, BASES, PHASES, DEPTHS, REQUEST_KINDS, ELEMENT_KINDS,
-INTERACTION_KINDS, ERROR_CODES
+INTERACTION_KINDS, ERROR_CODES, EXPR_FUNCS, EXPR_CONSTS
 validate_source_blocks(blocks) -> dict      (same rules as canvas_contract v1)
 crop_to_screen(crop, local) -> dict
 compile_expr(expr, allowed_params) -> dict  (-> {ok, ast} | {ok, errors})
@@ -79,6 +80,9 @@ LIMITS = {
     "max_expr": 120,
     "max_expr_tokens": 24,
     "max_expr_depth": 12,
+    "max_partition_items": 24,
+    "max_partition_choices": 6,
+    "max_expanded_marks": 64,
 }
 
 BASES = ["source", "background", "illustration", "interpretation"]
@@ -95,6 +99,7 @@ ELEMENT_KINDS = [
     "sequence",
     "path",
     "note",
+    "partition",
 ]
 INTERACTION_KINDS = ["select", "step", "drag", "value"]
 LINK_STYLES = ["solid", "dashed", "arrow", "arc"]
@@ -185,7 +190,16 @@ _FUNCS = {
     "floor": (1, 1),
     "ceil": (1, 1),
     "round": (1, 1),
+    "sin": (1, 1),
+    "cos": (1, 1),
+    "sqrt": (1, 1),
 }
+# Builtin numeric constants (radians world: pi). A declared parameter of the
+# same name takes precedence, so a lesson may still bind its own "pi".
+_CONSTS = {"pi": math.pi}
+# Advertised expression vocabulary (capability surface, JS parity).
+EXPR_FUNCS = sorted(_FUNCS.keys())
+EXPR_CONSTS = sorted(_CONSTS.keys())
 
 
 def _tokenize_expr(text):
@@ -360,7 +374,7 @@ def compile_expr(expr, allowed_params=None):
         used = set()
         _collect_vars(ast, used)
         for name in sorted(used):
-            if name not in allowed_params and name not in _FUNCS:
+            if name not in allowed_params and name not in _FUNCS and name not in _CONSTS:
                 errors.append({"code": "UNKNOWN_PARAM", "message": "unknown parameter: %s" % name})
     if errors:
         return {"ok": False, "ast": None, "errors": errors}
@@ -378,12 +392,14 @@ def eval_expr(ast, params):
         name = ast[1]
         if name in _FUNCS:
             raise ExprError("function used as value: %s" % name)
-        if params is None or name not in params:
-            raise ExprError("missing parameter: %s" % name)
-        value = params[name]
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-            raise ExprError("parameter is not a finite number: %s" % name)
-        return float(value)
+        if params is not None and name in params:
+            value = params[name]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ExprError("parameter is not a finite number: %s" % name)
+            return float(value)
+        if name in _CONSTS:
+            return _CONSTS[name]
+        raise ExprError("missing parameter: %s" % name)
     if kind == "neg":
         return -eval_expr(ast[1], params)
     if kind == "call":
@@ -401,6 +417,22 @@ def eval_expr(ast, params):
             return float(math.ceil(args[0]))
         if name == "round":
             return float(math.floor(args[0] + 0.5))
+        if name == "sin" or name == "cos":
+            # Radians. A non-finite argument (overflow upstream, inf) raises,
+            # so eval_expr_safe hides the mark instead of leaking NaN into
+            # geometry. sin/cos of any finite argument is itself finite.
+            a = args[0]
+            if not math.isfinite(a):
+                raise ExprError("%s argument is not finite" % name)
+            try:
+                return math.sin(a) if name == "sin" else math.cos(a)
+            except (ValueError, OverflowError):
+                raise ExprError("%s argument out of range" % name)
+        if name == "sqrt":
+            a = args[0]
+            if not math.isfinite(a) or a < 0.0:
+                raise ExprError("sqrt requires a non-negative finite argument")
+            return math.sqrt(a)
         raise ExprError("unknown function: %s" % name)
     if kind == "bin":
         op = ast[1]
@@ -649,9 +681,10 @@ _ELEM_KEYS = {
     "equation": _ELEM_COMMON + ["expression", "highlight"],
     "plot": _ELEM_COMMON + ["x", "y", "curves", "vlines", "hlines", "points"],
     "matrix": _ELEM_COMMON + ["rows", "cols", "marks"],
-    "sequence": _ELEM_COMMON + ["items", "emphasis"],
-    "path": _ELEM_COMMON + ["d", "fill", "stroke", "width", "label", "rotate"],
+    "sequence": _ELEM_COMMON + ["items", "emphasis", "dim"],
+    "path": _ELEM_COMMON + ["d", "fill", "stroke", "width", "label", "rotate", "style"],
     "note": _ELEM_COMMON + ["target", "text", "style"],
+    "partition": _ELEM_COMMON + ["items", "itemLabel", "groupLabel", "groups", "readouts", "prompt"],
 }
 _INTERACTION_KEYS = ["kind", "id", "prompt"]
 _OPTION_KEYS = ["value", "label", "reveal", "highlight", "hide", "set"]
@@ -1051,21 +1084,31 @@ def _validate_element(errors, elem, path, seen_element_ids, all_element_ids, pen
                 _err(errors, "INVALID_TYPE", ipath, "item must be a string or object")
                 return None
         norm["items"] = norm_items
-        if "emphasis" in elem and elem["emphasis"] is not None:
-            emph = elem["emphasis"]
-            if not _is_array(emph):
-                _err(errors, "INVALID_TYPE", path + ".emphasis", "emphasis must be an array")
-            else:
-                if len(emph) > LIMITS["max_emphasis"]:
-                    _err(errors, "INVALID_VALUE", path + ".emphasis", "emphasis exceeds %d indices" % LIMITS["max_emphasis"])
-                clean = []
-                for j, idx in enumerate(emph):
-                    if not _is_integer_number(idx) or int(idx) < 0 or int(idx) >= len(norm_items):
-                        _err(errors, "INVALID_VALUE", "%s.emphasis[%d]" % (path, j), "emphasis index out of range")
-                        continue
-                    clean.append(int(idx))
-                if clean:
-                    norm["emphasis"] = clean
+
+        def _index_list(field):
+            if field not in elem or elem[field] is None:
+                return
+            values = elem[field]
+            fpath = path + "." + field
+            if not _is_array(values):
+                _err(errors, "INVALID_TYPE", fpath, "%s must be an array" % field)
+                return
+            if len(values) > LIMITS["max_emphasis"]:
+                _err(errors, "INVALID_VALUE", fpath, "%s exceeds %d indices" % (field, LIMITS["max_emphasis"]))
+                return
+            clean = []
+            for j, idx in enumerate(values):
+                if not _is_integer_number(idx) or int(idx) < 0 or int(idx) >= len(norm_items):
+                    _err(errors, "INVALID_VALUE", "%s[%d]" % (fpath, j), "%s index out of range" % field)
+                    continue
+                clean.append(int(idx))
+            if clean:
+                norm[field] = clean
+
+        # emphasis marks the accented chips; dim de-emphasizes a bounded range
+        # (a discarded interval). A hot chip keeps its emphasis over dim.
+        _index_list("emphasis")
+        _index_list("dim")
     elif kind == "path":
         d = elem.get("d")
         ok, message = validate_path_d(d)
@@ -1088,6 +1131,11 @@ def _validate_element(errors, elem, path, seen_element_ids, all_element_ids, pen
                 _err(errors, "INVALID_VALUE", path + ".width", "width must be between 0.5 and 6")
             else:
                 norm["width"] = float(elem["width"])
+        if "style" in elem and elem["style"] is not None:
+            if elem["style"] not in CURVE_STYLES:
+                _err(errors, "INVALID_VALUE", path + ".style", "style must be solid or dashed")
+            else:
+                norm["style"] = elem["style"]
         if "rotate" in elem and elem["rotate"] is not None:
             res = compile_expr(elem["rotate"], allowed_params)
             if not res["ok"]:
@@ -1120,6 +1168,114 @@ def _validate_element(errors, elem, path, seen_element_ids, all_element_ids, pen
                 _err(errors, "INVALID_VALUE", path + ".style", "style must be margin or badge")
             else:
                 norm["style"] = elem["style"]
+
+    elif kind == "partition":
+        # Compact "group and share" relationship: `items` parts split evenly
+        # into `groups.param` groups, chosen from `groups.choices`, opening
+        # at `groups.start`. One short record replaces a list of every wire
+        # in every configuration; the runtime expands it into nodes + links.
+        items = elem.get("items")
+        if not _is_integer_number(items) or int(items) < 1 or int(items) > LIMITS["max_partition_items"]:
+            _err(errors, "BAD_RANGE", path + ".items",
+                 "items must be an integer 1..%d" % LIMITS["max_partition_items"])
+            return None
+        items = int(items)
+        item_label = _check_short_text(errors, elem.get("itemLabel"), path, "itemLabel",
+                                       LIMITS["max_sublabel"], "LABEL_TOO_LONG")
+        if item_label is None:
+            return None
+        group_label = _check_short_text(errors, elem.get("groupLabel"), path, "groupLabel",
+                                        LIMITS["max_sublabel"], "LABEL_TOO_LONG")
+        if group_label is None:
+            return None
+        groups = elem.get("groups")
+        if not _is_object(groups):
+            _err(errors, "INVALID_TYPE", path + ".groups", "groups must be an object")
+            return None
+        for key in groups.keys():
+            if key not in ("param", "start", "choices"):
+                _err(errors, "EXTRA_FIELD", path + ".groups." + str(key), "unknown field: %s" % key)
+        gparam = groups.get("param")
+        if not _is_string(gparam) or not _ID_RE.fullmatch(gparam):
+            _err(errors, "INVALID_ID", path + ".groups.param", "param must be a valid id: %s" % gparam)
+            return None
+        choices = groups.get("choices")
+        if not _is_array(choices) or not choices:
+            _err(errors, "EMPTY_OPTIONS", path + ".groups.choices", "choices must be a non-empty array")
+            return None
+        if len(choices) > LIMITS["max_partition_choices"]:
+            _err(errors, "TOO_MANY_OPTIONS", path + ".groups.choices",
+                 "choices exceeds %d items" % LIMITS["max_partition_choices"])
+            return None
+        seen_choice = set()
+        clean_choices = []
+        max_groups = 0
+        for gi, k in enumerate(choices):
+            if not _is_integer_number(k) or int(k) < 1 or int(k) > items:
+                _err(errors, "BAD_RANGE", "%s.groups.choices[%d]" % (path, gi),
+                     "each choice must be an integer 1..items")
+                return None
+            k = int(k)
+            if k in seen_choice:
+                _err(errors, "DUPLICATE_ID", "%s.groups.choices[%d]" % (path, gi), "duplicate choice: %d" % k)
+                return None
+            if items % k != 0:
+                _err(errors, "BAD_RANGE", "%s.groups.choices[%d]" % (path, gi),
+                     "items must divide evenly into %d groups" % k)
+                return None
+            seen_choice.add(k)
+            clean_choices.append(k)
+            if k > max_groups:
+                max_groups = k
+        start = groups.get("start")
+        if not _is_integer_number(start) or int(start) not in seen_choice:
+            _err(errors, "INVALID_VALUE", path + ".groups.start", "start must be one of the choices")
+            return None
+        # Expanded mark count: items nodes + max group nodes + items links.
+        if items + max_groups + items > LIMITS["max_expanded_marks"]:
+            _err(errors, "TOO_MANY_MARKS", path,
+                 "partition expands beyond %d marks" % LIMITS["max_expanded_marks"])
+            return None
+        norm["items"] = items
+        norm["itemLabel"] = item_label
+        norm["groupLabel"] = group_label
+        norm["groups"] = {"param": gparam, "start": int(start), "choices": clean_choices}
+        if _is_string(elem.get("prompt")) and elem["prompt"].strip():
+            pprompt = _check_short_text(errors, elem["prompt"], path, "prompt",
+                                        LIMITS["max_prompt"], "PROMPT_TOO_LONG")
+            if pprompt is not None:
+                norm["prompt"] = pprompt
+        preads = elem.get("readouts")
+        if preads is not None:
+            prpath = path + ".readouts"
+            if not _is_array(preads):
+                _err(errors, "INVALID_TYPE", prpath, "readouts must be an array")
+            elif len(preads) > LIMITS["max_readouts"]:
+                _err(errors, "TOO_MANY_READOUTS", prpath,
+                     "readouts exceeds %d items" % LIMITS["max_readouts"])
+            else:
+                clean_pr = []
+                for pr, pread in enumerate(preads):
+                    prj = "%s[%d]" % (prpath, pr)
+                    if not _is_object(pread):
+                        _err(errors, "INVALID_TYPE", prj, "readout must be an object")
+                        continue
+                    for key in pread.keys():
+                        if key not in _READOUT_KEYS:
+                            _err(errors, "EXTRA_FIELD", prj + "." + str(key), "unknown field: %s" % key)
+                    prlabel = _check_short_text(errors, pread.get("label"), prj, "label",
+                                                LIMITS["max_sublabel"], "LABEL_TOO_LONG")
+                    if prlabel is None:
+                        continue
+                    res = compile_expr(pread.get("expr"), allowed_params)
+                    if not res["ok"]:
+                        for item in res["errors"]:
+                            code = "UNKNOWN_PARAM" if item["code"] == "UNKNOWN_PARAM" else "INVALID_EXPR"
+                            _err(errors, code, prj + ".expr", item["message"])
+                        continue
+                    clean_pr.append({"label": prlabel, "expr": pread["expr"]})
+                if clean_pr:
+                    norm["readouts"] = clean_pr
 
     if "when" in elem and when_ast is not None:
         norm["when"] = elem["when"]
@@ -1367,6 +1523,11 @@ def _validate_lesson(lesson, source_ids=None, verified_crop=False, require_compl
         for elem in beat.get("elements") or []:
             if _is_object(elem) and _is_string(elem.get("id")):
                 all_element_ids.add(elem["id"])
+            # A partition declares its own control parameter.
+            if _is_object(elem) and elem.get("t") == "partition":
+                groups = elem.get("groups")
+                if _is_object(groups) and _is_string(groups.get("param")):
+                    declared_params.add(groups["param"])
         inter = beat.get("interaction")
         if _is_object(inter) and _is_string(inter.get("param")):
             declared_params.add(inter["param"])
@@ -1450,6 +1611,11 @@ def _validate_lesson(lesson, source_ids=None, verified_crop=False, require_compl
         if i == 0 and require_complete and not norm_elements:
             _err(errors, "INVALID_VALUE", bpath + ".elements", "the first beat must carry a visible element")
         norm_inter = None
+        # One control per beat: a partition's groups ARE the control.
+        has_partition = any(_is_object(e) and e.get("t") == "partition" for e in (elements or []))
+        if has_partition and "interaction" in beat and beat["interaction"] is not None:
+            _err(errors, "INVALID_VALUE", bpath + ".interaction",
+                 "a beat with a partition must not declare another interaction")
         if "interaction" in beat and beat["interaction"] is not None:
             norm_inter = _validate_interaction(
                 errors, beat["interaction"], bpath + ".interaction",

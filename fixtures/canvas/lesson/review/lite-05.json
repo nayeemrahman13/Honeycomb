@@ -1,0 +1,203 @@
+{
+ "input": {
+  "v": 2,
+  "subject": "Iago's aside to the audience",
+  "depth": "relationship",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "An aside is a short speech the other characters on stage can't hear — only the audience can.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "node",
+      "id": "n1",
+      "label": "Iago",
+      "shape": "circle",
+      "tone": 1
+     },
+     {
+      "t": "node",
+      "id": "n2",
+      "label": "audience",
+      "shape": "pill",
+      "tone": 2
+     },
+     {
+      "t": "node",
+      "id": "n3",
+      "label": "other characters",
+      "shape": "box",
+      "tone": 0
+     },
+     {
+      "t": "link",
+      "from": "n1",
+      "to": "n2",
+      "style": "arrow",
+      "label": "heard"
+     },
+     {
+      "t": "link",
+      "from": "n1",
+      "to": "n3",
+      "style": "dashed",
+      "label": "not heard"
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "caption": "So the audience knows Iago's real plan while the characters on stage are still in the dark.",
+    "basis": "interpretation",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w1",
+      "text": "audience: knows the plan",
+      "style": "ink"
+     },
+     {
+      "t": "text",
+      "id": "w2",
+      "text": "on stage: still fooled",
+      "style": "ink"
+     },
+     {
+      "t": "link",
+      "from": "n2",
+      "to": "n3",
+      "style": "arc",
+      "label": "gap in knowledge"
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "caption": "That gap is dramatic irony: we watch the trap close knowing what the victims don't.",
+    "basis": "background",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w3",
+      "text": "dramatic irony = audience knows more than the characters",
+      "style": "accent",
+      "mark": "underline"
+     },
+     {
+      "t": "note",
+      "target": "w3",
+      "text": "Illustrative reading of the aside, not a claim from the page.",
+      "style": "margin"
+     }
+    ]
+   },
+   {
+    "id": "b4",
+    "caption": "Try it: if Iago said this line aloud to the others, the gap would vanish.",
+    "basis": "illustration",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w4",
+      "text": "What if the line were spoken aloud?",
+      "style": "proposed"
+     },
+     {
+      "t": "text",
+      "id": "w5",
+      "text": "spoken aloud: the others on stage hear it too — the gap closes",
+      "style": "ink"
+     }
+    ],
+    "interaction": {
+     "kind": "select",
+     "id": "x1",
+     "prompt": "Choose how the line is delivered.",
+     "options": [
+      {
+       "label": "As an aside (only we hear)",
+       "value": "aside",
+       "reveal": [
+        "w1",
+        "w2"
+       ],
+       "highlight": [
+        "n2"
+       ]
+      },
+      {
+       "label": "Aloud to everyone on stage",
+       "value": "aloud",
+       "reveal": [
+        "w5"
+       ],
+       "highlight": [
+        "n3"
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "An aside is spoken by one character and heard by the audience, not by the other characters on stage.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ]
+   },
+   {
+    "beat": "b3",
+    "text": "Dramatic irony arises when the audience holds knowledge the on-stage characters lack.",
+    "basis": "background",
+    "sources": [
+     "o1"
+    ]
+   }
+  ],
+  "expandable": [
+   "aside",
+   "dramatic irony",
+   "soliloquy",
+   "Othello"
+  ]
+ },
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Iago speaks aside to the audience",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.52,
+   "h": 0.025
+  },
+  {
+   "id": "o2",
+   "text": "The chapter continues on the next page.",
+   "x": 0.22,
+   "y": 0.36,
+   "w": 0.4,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ]
+}

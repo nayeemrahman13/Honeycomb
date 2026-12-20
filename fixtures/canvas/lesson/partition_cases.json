@@ -1,0 +1,188 @@
+{
+  "source_ids": ["o1", "o2"],
+  "verified_crop": true,
+  "cases": [
+    {
+      "name": "valid partition: 8 queries share k KV heads, k in 2/8/1",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Grouped-query attention",
+        "depth": "architecture",
+        "anchor": "o2",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Eight query heads share k key/value heads. Change k and watch the cache fraction.",
+            "basis": "source",
+            "sources": ["o2"],
+            "elements": [
+              {
+                "t": "partition", "id": "a", "items": 8, "itemLabel": "Q", "groupLabel": "KV",
+                "groups": { "param": "kv", "start": 2, "choices": [2, 8, 1] },
+                "prompt": "Change the number of KV heads (query heads stay 8).",
+                "readouts": [
+                  { "label": "KV vectors cached per token", "expr": "kv * 64" },
+                  { "label": "cache size vs full MHA", "expr": "kv / 8" }
+                ]
+              }
+            ]
+          }
+        ],
+        "claims": [],
+        "expandable": []
+      }
+    },
+    {
+      "name": "valid partition: 12 jobs to 3 or 4 workers (generalizes)",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Assigning jobs to workers",
+        "depth": "relationship",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Twelve jobs split evenly between three or four workers.",
+            "basis": "source",
+            "sources": ["o1"],
+            "elements": [
+              {
+                "t": "partition", "id": "a", "items": 12, "itemLabel": "J", "groupLabel": "W",
+                "groups": { "param": "workers", "start": 3, "choices": [3, 4] }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects unequal groups: 8 items into 3 groups",
+      "expect_ok": false,
+      "error_codes": ["BAD_RANGE"],
+      "lesson": {
+        "v": 2, "subject": "Bad split", "anchor": "o2",
+        "beats": [
+          {
+            "id": "b1", "caption": "Eight items cannot split evenly into three groups.", "basis": "source",
+            "elements": [
+              { "t": "partition", "id": "a", "items": 8, "itemLabel": "Q", "groupLabel": "KV",
+                "groups": { "param": "kv", "start": 3, "choices": [3, 2] } }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects a start that is not one of the choices",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2, "subject": "Bad start", "anchor": "o2",
+        "beats": [
+          {
+            "id": "b1", "caption": "The opening setting must be a legal choice.", "basis": "source",
+            "elements": [
+              { "t": "partition", "id": "a", "items": 8, "itemLabel": "Q", "groupLabel": "KV",
+                "groups": { "param": "kv", "start": 4, "choices": [2, 8, 1] } }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects duplicate choices",
+      "expect_ok": false,
+      "error_codes": ["DUPLICATE_ID"],
+      "lesson": {
+        "v": 2, "subject": "Duplicate choice", "anchor": "o2",
+        "beats": [
+          {
+            "id": "b1", "caption": "Each setting appears once.", "basis": "source",
+            "elements": [
+              { "t": "partition", "id": "a", "items": 8, "itemLabel": "Q", "groupLabel": "KV",
+                "groups": { "param": "kv", "start": 2, "choices": [2, 2, 8] } }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects a readout using an undeclared parameter",
+      "expect_ok": false,
+      "error_codes": ["UNKNOWN_PARAM"],
+      "lesson": {
+        "v": 2, "subject": "Unknown param", "anchor": "o2",
+        "beats": [
+          {
+            "id": "b1", "caption": "Readouts may only use declared parameters.", "basis": "source",
+            "elements": [
+              { "t": "partition", "id": "a", "items": 8, "itemLabel": "Q", "groupLabel": "KV",
+                "groups": { "param": "kv", "start": 2, "choices": [2, 8, 1] },
+                "readouts": [{ "label": "cache", "expr": "k / 8" }] }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects a beat that pairs a partition with another interaction",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2, "subject": "Two controls", "anchor": "o2",
+        "beats": [
+          {
+            "id": "b1", "caption": "A partition is the beat's control.", "basis": "source",
+            "elements": [
+              { "t": "partition", "id": "a", "items": 8, "itemLabel": "Q", "groupLabel": "KV",
+                "groups": { "param": "kv", "start": 2, "choices": [2, 8, 1] } }
+            ],
+            "interaction": { "kind": "drag", "id": "x1", "prompt": "Drag.", "param": "p", "min": 0, "max": 1, "step": 0.1 }
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects an expansion beyond the mark cap",
+      "expect_ok": false,
+      "error_codes": ["TOO_MANY_MARKS"],
+      "lesson": {
+        "v": 2, "subject": "Too many marks", "anchor": "o2",
+        "beats": [
+          {
+            "id": "b1", "caption": "Twenty-four parts into twenty-four groups expands past the cap.", "basis": "source",
+            "elements": [
+              { "t": "partition", "id": "a", "items": 24, "itemLabel": "Q", "groupLabel": "KV",
+                "groups": { "param": "kv", "start": 24, "choices": [24, 12, 8, 6, 4, 3] } }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects a when that uses the partition's own param only via a second beat's readout (cross-beat)",
+      "expect_ok": false,
+      "error_codes": ["UNKNOWN_PARAM"],
+      "lesson": {
+        "v": 2, "subject": "Undeclared param elsewhere", "anchor": "o2",
+        "beats": [
+          {
+            "id": "b1", "caption": "The first beat shows the relationship.", "basis": "source",
+            "elements": [
+              { "t": "partition", "id": "a", "items": 8, "itemLabel": "Q", "groupLabel": "KV",
+                "groups": { "param": "kv", "start": 2, "choices": [2, 8, 1] } }
+            ]
+          },
+          {
+            "id": "b2", "caption": "A later note refers to a parameter nobody declares.", "basis": "background",
+            "elements": [
+              { "t": "text", "id": "w1", "text": "hidden", "when": "heads == 4" }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

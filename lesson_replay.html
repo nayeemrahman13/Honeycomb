@@ -4,6 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lesson replay</title>
+<script>
+/* Deterministic replay probe: capture page errors before any lesson script runs. */
+window.__replayErrors = [];
+window.addEventListener("error", function (e) {
+  window.__replayErrors.push(String((e && (e.message || e.error)) || e));
+});
+window.addEventListener("unhandledrejection", function (e) {
+  var r = e && e.reason;
+  window.__replayErrors.push("unhandledrejection: " + String((r && r.message) || r));
+});
+/* Probe mode runs headless Chrome with --dump-dom/--screenshot and virtual
+   time, where animation frames never fire. Route rAF through setTimeout so
+   the runtime's rAF-coalesced paints still happen deterministically. */
+(function () {
+  var q = new URLSearchParams(location.search);
+  if (q.get("probe") === "1" && typeof window.requestAnimationFrame === "function") {
+    window.requestAnimationFrame = function (cb) {
+      return setTimeout(function () {
+        cb((window.performance && performance.now) ? performance.now() : Date.now());
+      }, 16);
+    };
+    window.cancelAnimationFrame = function (id) { clearTimeout(id); };
+  }
+})();
+</script>
 <link rel="stylesheet" href="lesson.css">
 <style>
   body { margin: 0; font-family: ui-sans-serif, -apple-system, "Helvetica Neue", Arial, sans-serif; }
@@ -32,6 +57,7 @@
   <button data-surface="light">Paper</button>
   <button data-surface="dark">Dark editor</button>
   <button data-surface="dense">Dense split</button>
+  <button id="editorial-toggle" aria-pressed="false">Editorial</button>
   <span id="status" style="align-self:center;font-size:12px;opacity:.7"></span>
 </div>
 <div id="surface">
@@ -50,8 +76,38 @@
   var DEFAULTS = window.__REPLAY_DEFAULTS__ || {};
   var fixtureName = params.get("fixture") || DEFAULTS.fixture || "cs_grouped_query_attention";
   var surfaceName = params.get("surface") || DEFAULTS.surface || "dark";
+  // Editorial renderer: ?editorial=1 (or DEFAULTS.editorial). The focused
+  // drawing — one step's marks plus the marks its control drives — only
+  // renders with Editorial on.
+  var editorialOn = params.has("editorial") ? params.get("editorial") === "1" || params.get("editorial") === "true" : !!DEFAULTS.editorial;
   if (!params.get("step") && DEFAULTS.step) params.set("step", DEFAULTS.step);
   if (!params.get("all") && DEFAULTS.all) params.set("all", DEFAULTS.all);
+  // Lesson width constraint: ?width=320|448 keeps the lesson inside a column
+  // of that width (panel width and ink placement both respect it).
+  var lessonWidth = parseInt(params.get("width") || DEFAULTS.width || "", 10);
+  if (!(lessonWidth >= 160 && lessonWidth <= 1200)) lessonWidth = null;
+  if (lessonWidth) {
+    var widthStyle = document.createElement("style");
+    widthStyle.textContent = "#lesson-host .hc-lesson-card { max-width: " + lessonWidth + "px !important; }";
+    document.head.appendChild(widthStyle);
+  }
+  // Deterministic probe mode: ?probe=1 (with optional ?actions=<encoded JSON>)
+  // records JSON snapshots into <pre id="replay-probe" data-ready="1">.
+  var probeEnabled = params.get("probe") === "1";
+  // Compact pins (dense surface) are expanded by the probe so later stages
+  // inspect the expanded panel. WebKit drives this itself (?autoexpand=0).
+  var probeAutoExpand = params.get("autoexpand") !== "0";
+  var probeActions = [];
+  if (probeEnabled) {
+    try {
+      var rawActions = params.get("actions");
+      if (rawActions) probeActions = JSON.parse(rawActions);
+      if (!Array.isArray(probeActions)) probeActions = [];
+    } catch (e) {
+      window.__replayErrors.push("bad actions param: " + e);
+      probeActions = [];
+    }
+  }
   var rt = window.HoneycombLessonRuntime;
 
   var PAGES = {
@@ -107,7 +163,21 @@
       // inside the middle column is free.
       zones = [{ x: W * 0.30, y: contentBottom, w: W * 0.40, h: Math.max(0, H - contentBottom), tone: "dark" }];
     }
+    if (lessonWidth) {
+      // A lesson-width constraint limits ink placement to a column of
+      // lessonWidth + 32 px (the same margin the panel width assumes).
+      var maxX = Math.min(W, lessonWidth + 32);
+      zones = zones.map(function (z) {
+        var x0 = Math.max(0, z.x), x1 = Math.min(z.x + z.w, maxX);
+        return { x: x0, y: z.y, w: x1 - x0, h: z.h, tone: z.tone };
+      });
+    }
     return zones.filter(function (z) { return z.w > 0 && z.h > 0; });
+  }
+
+  function lessonViewport() {
+    var w = surface.clientWidth, h = surface.clientHeight;
+    return { width: lessonWidth ? Math.min(w, lessonWidth + 32) : w, height: h };
   }
 
   function render(fixture) {
@@ -142,9 +212,10 @@
     var host = document.getElementById("lesson-host");
     host.innerHTML = "";
     var canvas = rt.createLessonCanvas(host, {
-      getViewport: function () { return { width: surface.clientWidth, height: surface.clientHeight }; },
+      getViewport: lessonViewport,
       getSourceIds: function () { return fixture.source_ids || null; },
       isVerifiedCrop: function () { return !!fixture.verified_crop; },
+      isEditorial: function () { return editorialOn; },
       // The real solver: protected text column + panels are hard obstacles.
       solveLayout: function (viewport, obstacles, scenes) {
         var layout = window.HoneycombCanvasLayout;
@@ -188,7 +259,490 @@
         if (btns[idx]) btns[idx].click();
       }
     }, 60);
+    if (probeEnabled) setTimeout(startProbe, 120);
   }
+
+  /* ------------------------------------------------------------------ */
+  /* Deterministic probe: snapshots and DOM-driven actions              */
+  /* ------------------------------------------------------------------ */
+  var probe = {
+    enabled: probeEnabled,
+    started: false,
+    busy: false,
+    ready: false,
+    errors: [],
+    trace: [],
+    lastSnapshot: null,
+    initial: null
+  };
+  window.__replayProbe = probe;
+  function hostEl() { return document.getElementById("lesson-host"); }
+
+  function r2(n) { return Math.round(Number(n) * 100) / 100; }
+  function rectObj(r) {
+    if (!r) return null;
+    return { x: r2(r.left), y: r2(r.top), w: r2(r.width), h: r2(r.height), right: r2(r.right), bottom: r2(r.bottom) };
+  }
+  function lessonState() {
+    var canvas = window.__replay && window.__replay.canvas;
+    if (!canvas) return null;
+    var st = canvas.getState();
+    return st && st.activeLessonId ? st.lessons[st.activeLessonId] : null;
+  }
+  function settle() {
+    return new Promise(function (resolve) {
+      var done = function () { setTimeout(resolve, 30); };
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(function () { requestAnimationFrame(done); });
+      } else {
+        setTimeout(done, 40);
+      }
+    });
+  }
+  function stepButtons() {
+    var nav = hostEl().querySelector(".hc-lesson-nav");
+    if (!nav) return [];
+    var ls = lessonState();
+    var n = ls ? ls.lesson.beats.length : 0;
+    var list = Array.prototype.filter.call(nav.querySelectorAll("button"), function (b) {
+      return !b.classList.contains("hc-lesson-prev") && !b.classList.contains("hc-lesson-next") &&
+        !b.classList.contains("hc-lesson-close") && !b.closest(".hc-lesson-mode");
+    });
+    return n ? list.slice(0, n) : list;
+  }
+  function controlInfo(holder, beat, beatIndex, visible) {
+    var promptEl = holder.querySelector(".hc-inter-prompt");
+    return {
+      interactionId: holder.getAttribute("data-interaction"),
+      beatId: beat.id,
+      beatIndex: beatIndex,
+      visible: visible,
+      prompt: promptEl ? promptEl.textContent : "",
+      rect: rectObj(holder.getBoundingClientRect()),
+      readouts: Array.prototype.map.call(holder.querySelectorAll(".hc-readout"), function (e) { return e.textContent; }),
+      buttons: Array.prototype.map.call(holder.querySelectorAll("button"), function (b) {
+        return {
+          text: b.textContent,
+          label: b.getAttribute("aria-label"),
+          role: b.getAttribute("role"),
+          checked: b.getAttribute("aria-checked"),
+          disabled: !!b.disabled,
+          primary: b.classList.contains("hc-btn-primary"),
+          focusKey: b.getAttribute("data-hc-focus-key")
+        };
+      }),
+      inputs: Array.prototype.map.call(holder.querySelectorAll("input"), function (inp) {
+        return {
+          type: inp.type,
+          className: inp.className,
+          min: inp.min,
+          max: inp.max,
+          step: inp.step,
+          value: inp.value,
+          label: inp.getAttribute("aria-label"),
+          disabled: !!inp.disabled,
+          focusKey: inp.getAttribute("data-hc-focus-key")
+        };
+      })
+    };
+  }
+  function svgInfo(svg, beatId, cardRect, tol, snap, visibleBeat, cardInfo) {
+    var sr = svg.getBoundingClientRect();
+    var info = {
+      beatId: beatId,
+      rect: rectObj(sr),
+      viewBox: svg.getAttribute("viewBox"),
+      width: svg.getAttribute("width"),
+      height: svg.getAttribute("height"),
+      html: svg.outerHTML,
+      marks: [],
+      texts: [],
+      readouts: visibleBeat.readouts
+    };
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var nodes = svg.querySelectorAll("path, rect, circle, ellipse, line, polyline, polygon, text, g[data-node], [data-hc-handle]");
+    Array.prototype.forEach.call(nodes, function (n) {
+      if (n.closest && (n.closest("defs") || n.closest("clipPath") || n.closest("mask"))) return;
+      var r = n.getBoundingClientRect();
+      var tag = String(n.tagName).toLowerCase();
+      if (tag !== "text" && r.width === 0 && r.height === 0) return;
+      var attrs = {};
+      for (var i = 0; i < n.attributes.length; i++) attrs[n.attributes[i].name] = n.attributes[i].value;
+      var m = { tag: tag, attrs: attrs, rect: rectObj(r) };
+      if (tag === "text") m.text = n.textContent;
+      info.marks.push(m);
+      if (tag === "text") info.texts.push(n.textContent);
+      var label = tag + (m.text ? ":" + String(m.text).slice(0, 40) : (attrs["data-node"] ? ":" + attrs["data-node"] : ""));
+      if (r.left < sr.left - tol || r.right > sr.right + tol || r.top < sr.top - tol || r.bottom > sr.bottom + tol) {
+        snap.clipping.svgOverflow.push({ beatId: beatId, mark: label, rect: m.rect, svg: info.rect });
+      }
+      if (r.left < cardRect.left - tol || r.right > cardRect.right + tol) {
+        snap.clipping.horizontal.push({ beatId: beatId, mark: label, rect: m.rect, card: rectObj(cardRect) });
+      }
+      if (r.top < cardRect.top - tol || r.bottom > cardRect.bottom + tol) {
+        snap.clipping.vertical.push({ beatId: beatId, mark: label, rect: m.rect, card: rectObj(cardRect) });
+      }
+      if (r.left < -tol || r.top < -tol || r.right > vw + tol || r.bottom > vh + tol) {
+        // Inside the card means inside its scrollable content when the card
+        // scrolls: content above or below the fold is reachable by scrolling,
+        // so only horizontal containment matters there.
+        var insideCard;
+        if (cardInfo && cardInfo.scrollable) {
+          insideCard = r.left >= cardRect.left - tol && r.right <= cardRect.right + tol;
+        } else {
+          insideCard = r.left >= cardRect.left - tol && r.right <= cardRect.right + tol &&
+            r.top >= cardRect.top - tol && r.bottom <= cardRect.bottom + tol;
+        }
+        snap.clipping.outsideViewport.push({ beatId: beatId, mark: label, rect: m.rect, inCard: insideCard });
+      }
+    });
+    if (sr.left < cardRect.left - tol || sr.right > cardRect.right + tol) snap.clipping.horizontal.push({ beatId: beatId, mark: "svg", rect: info.rect });
+    if (sr.top < cardRect.top - tol || sr.bottom > cardRect.bottom + tol) snap.clipping.vertical.push({ beatId: beatId, mark: "svg", rect: info.rect });
+    if (sr.left < -tol || sr.top < -tol || sr.right > vw + tol || sr.bottom > vh + tol) {
+      var svgInCard = sr.left >= cardRect.left - tol && sr.right <= cardRect.right + tol &&
+        (cardInfo && cardInfo.scrollable ? true : (sr.top >= cardRect.top - tol && sr.bottom <= cardRect.bottom + tol));
+      snap.clipping.outsideViewport.push({ beatId: beatId, mark: "svg", rect: info.rect, inCard: svgInCard });
+    }
+    return info;
+  }
+  function snapshot() {
+    var ls = lessonState();
+    var card = hostEl().querySelector(".hc-lesson-card");
+    var snap = {
+      fixture: fixtureName,
+      editorial: !!editorialOn,
+      surface: surfaceName,
+      lessonWidth: lessonWidth,
+      viewport: {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        surface: rectObj(surface.getBoundingClientRect()),
+        lessonColumn: {
+          x: 0, y: 0,
+          w: lessonWidth ? Math.min(surface.clientWidth, lessonWidth + 32) : surface.clientWidth,
+          h: surface.clientHeight
+        }
+      },
+      accepted: !!(window.__replay && window.__replay.accepted),
+      status: status.textContent,
+      errors: (window.__replayErrors || []).slice().concat(probe.errors || [])
+    };
+    if (!card) { snap.card = null; return snap; }
+    var cr = card.getBoundingClientRect();
+    snap.card = rectObj(cr);
+    snap.placement = card.getAttribute("data-placement") || null;
+    snap.ink = card.dataset.ink || null;
+    snap.compact = card.hasAttribute("data-compact");
+    snap.editorialAttr = card.getAttribute("data-editorial") === "true";
+    snap.tone = card.getAttribute("data-tone") || null;
+    snap.params = ls ? JSON.parse(JSON.stringify(ls.params)) : {};
+    snap.interactions = ls ? JSON.parse(JSON.stringify(ls.interactions)) : {};
+    var beats = ls ? ls.lesson.beats : [];
+    var beatEls = Array.prototype.slice.call(hostEl().querySelectorAll(".hc-lesson-beat"));
+    var navBtns = stepButtons();
+    var curIdx = 0;
+    navBtns.forEach(function (b, i) { if (b.getAttribute("aria-current") === "step") curIdx = i; });
+    if (card.hasAttribute("data-compact")) {
+      // Compact pin hides the beats and nav, so aria-current is stale; the
+      // focused beat (or the opening beat) is the current step.
+      var inkIdx = ls && ls.inkBeat ? beats.findIndex(function (b) { return b.id === ls.inkBeat; }) : -1;
+      curIdx = inkIdx >= 0 ? inkIdx : 0;
+    }
+    snap.stepIndex = curIdx;
+    snap.stepId = beats[curIdx] ? beats[curIdx].id : (ls && ls.inkBeat) || null;
+    snap.steps = beats.map(function (b) { return { id: b.id, caption: b.caption || "" }; });
+    snap.visibleSvg = [];
+    snap.beats = [];
+    snap.controls = [];
+    snap.readouts = [];
+    snap.header = card.querySelector(".hc-lesson-header") ? rectObj(card.querySelector(".hc-lesson-header").getBoundingClientRect()) : null;
+    var expandEl = card.querySelector(".hc-lesson-expand");
+    snap.expandButton = null;
+    if (expandEl) {
+      var exr = expandEl.getBoundingClientRect();
+      snap.expandButton = {
+        visible: expandEl.getClientRects().length > 0 && exr.width > 0 && exr.height > 0,
+        text: String(expandEl.textContent || "").trim(),
+        label: expandEl.getAttribute("aria-label") || null,
+        rect: rectObj(exr)
+      };
+    }
+    var subjEl = card.querySelector(".hc-lesson-subject");
+    snap.headerText = subjEl ? String(subjEl.textContent || "").trim() : "";
+    snap.nav = card.querySelector(".hc-lesson-nav") ? rectObj(card.querySelector(".hc-lesson-nav").getBoundingClientRect()) : null;
+    snap.clipping = {
+      horizontal: [],
+      vertical: [],
+      outsideViewport: [],
+      svgOverflow: [],
+      scrollOverflow: [],
+      cardScrollable: false,
+      cardHorizontalScroll: false,
+      pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 1
+    };
+    var tol = 1.5;
+    var earlyOverflowY = getComputedStyle(card).overflowY;
+    var earlyScrollable = (card.scrollHeight > card.clientHeight + 1) && (earlyOverflowY === "auto" || earlyOverflowY === "scroll");
+    var cardInfo = { scrollable: earlyScrollable, scrollHeight: card.scrollHeight };
+    snap.clipping.cardScrollable = earlyScrollable;
+    beats.forEach(function (beat, bi) {
+      var el = beatEls[bi];
+      if (!el) return;
+      var er = el.getBoundingClientRect();
+      var visible = !el.hidden && el.getClientRects().length > 0 && er.width > 0 && er.height > 0;
+      var visEl = el.querySelector(".hc-lesson-visual");
+      var ctrlEl = el.querySelector(".hc-lesson-controls");
+      snap.beats.push({
+        id: beat.id,
+        visible: visible,
+        rect: rectObj(er),
+        visual: visEl ? rectObj(visEl.getBoundingClientRect()) : null,
+        controls: ctrlEl ? rectObj(ctrlEl.getBoundingClientRect()) : null
+      });
+      if (ctrlEl && ctrlEl.getAttribute("data-interaction")) {
+        snap.controls.push(controlInfo(ctrlEl, beat, bi, visible));
+      }
+      if (!visible) return;
+      var beatReadouts = Array.prototype.map.call(el.querySelectorAll(".hc-readout, .hc-drag-value"), function (e) { return e.textContent; });
+      snap.readouts = snap.readouts.concat(beatReadouts);
+      if (visEl) {
+        var svg = visEl.querySelector("svg");
+        if (svg) snap.visibleSvg.push(svgInfo(svg, beat.id, cr, tol, snap, { readouts: beatReadouts }, cardInfo));
+      }
+    });
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var colRight = snap.viewport.lessonColumn.w;
+    if (cr.left < -tol || cr.right > vw + tol || cr.top < -tol || cr.bottom > vh + tol) {
+      snap.clipping.outsideViewport.push({ mark: "card", rect: snap.card, inCard: false });
+    }
+    if (lessonWidth && cr.right > colRight + tol) {
+      snap.clipping.horizontal.push({ mark: "card-width", rect: snap.card, limit: colRight });
+    }
+    if (card.scrollWidth > card.clientWidth + 1) snap.clipping.cardHorizontalScroll = true;
+    if (card.scrollHeight > card.clientHeight + 1) {
+      snap.clipping.scrollOverflow.push({
+        scrollHeight: card.scrollHeight,
+        clientHeight: card.clientHeight,
+        overflowY: earlyOverflowY
+      });
+      snap.clipping.cardScrollable = earlyScrollable;
+    }
+    snap.visibleText = {
+      card: String(card.innerText || "").replace(/\s+/g, " ").trim(),
+      svg: []
+    };
+    snap.visibleSvg.forEach(function (s) { snap.visibleText.svg = snap.visibleText.svg.concat(s.texts); });
+    return snap;
+  }
+  function driveStep(id, targetIdx) {
+    // One click per call: the control's click handler closes over the step
+    // index rendered at paint time, so a second click needs a settle/paint
+    // (the harness records a snapshot between actions, which settles).
+    var ls = lessonState();
+    if (!ls) return "no lesson state";
+    var st = ls.interactions[id] || { index: 0 };
+    var cur = st.index || 0;
+    if (cur === targetIdx) return null;
+    var holder = hostEl().querySelector('.hc-lesson-controls[data-interaction="' + id + '"]');
+    if (!holder) return "step control missing";
+    var btn;
+    if (targetIdx < cur) {
+      btn = Array.prototype.filter.call(holder.querySelectorAll("button"), function (b) { return !b.classList.contains("hc-btn-primary"); })[0];
+    } else {
+      btn = holder.querySelector("button.hc-btn-primary");
+    }
+    if (!btn) return "step button missing";
+    if (btn.disabled) return "step button disabled";
+    btn.click();
+    var ls2 = lessonState();
+    var st2 = ls2 && (ls2.interactions[id] || { index: 0 });
+    if (((st2 && st2.index) || 0) !== targetIdx) return "step target not reached (single click " + cur + " -> " + targetIdx + ")";
+    return null;
+  }
+  function runAction(action) {
+    action = action || {};
+    var type = action.type;
+    var ls = lessonState();
+    if (!ls) return "no active lesson";
+    if (type === "expand") {
+      var expandBtn = hostEl().querySelector(".hc-lesson-expand");
+      if (!expandBtn) return null; // not compact: nothing to expand
+      expandBtn.click();
+      return null;
+    }
+    if (type === "focus") {
+      var idx = -1;
+      if (typeof action.step === "number") idx = action.step;
+      else if (typeof action.stepId === "string") {
+        idx = ls.lesson.beats.findIndex(function (b) { return b.id === action.stepId; });
+      }
+      if (idx < 0) idx = 0;
+      var btns = stepButtons();
+      if (!btns[idx]) return "no step button " + idx;
+      btns[idx].click();
+      return null;
+    }
+    if (type === "change") {
+      var id = action.control;
+      var inter = null, beatIdx = -1;
+      ls.lesson.beats.forEach(function (b, i) { if (b.interaction && b.interaction.id === id) { inter = b.interaction; beatIdx = i; } });
+      if (!inter) return "unknown control " + id;
+      var beatEl = hostEl().querySelectorAll(".hc-lesson-beat")[beatIdx];
+      if (beatEl && beatEl.hidden) {
+        var sb = stepButtons()[beatIdx];
+        if (sb) sb.click();
+      }
+      var holder = hostEl().querySelector('.hc-lesson-controls[data-interaction="' + id + '"]');
+      if (!holder) return "control not rendered " + id;
+      if (inter.kind === "drag") {
+        var range = holder.querySelector("input.hc-range");
+        if (!range) return "range missing";
+        range.value = String(action.value);
+        range.dispatchEvent(new Event("input", { bubbles: true }));
+      } else if (inter.kind === "value" && inter.options) {
+        var target = action.index;
+        if (target === undefined) {
+          target = -1;
+          (inter.options || []).forEach(function (o, i) { if (o.value === action.value) target = i; });
+        }
+        var vbtns = holder.querySelectorAll("button[role=radio]");
+        if (!vbtns[target]) return "value option missing " + action.value;
+        vbtns[target].click();
+      } else if (inter.kind === "select") {
+        var starget = action.index;
+        if (starget === undefined && action.label !== undefined) {
+          starget = -1;
+          (inter.options || []).forEach(function (o, i) { if (o.label === action.label) starget = i; });
+        }
+        var sbtns = holder.querySelectorAll("button[role=radio]");
+        if (!sbtns[starget]) return "select option missing " + starget;
+        sbtns[starget].click();
+      } else if (inter.kind === "step") {
+        var tidx = typeof action.index === "number" ? action.index : (action.value !== undefined ? Number(action.value) : 0);
+        var serr = driveStep(id, tidx);
+        if (serr) return serr;
+      } else if (inter.kind === "value" && inter.input) {
+        var num = holder.querySelector("input.hc-input");
+        if (!num) return "number input missing";
+        num.value = String(action.value);
+        num.dispatchEvent(new Event("change", { bubbles: true }));
+      } else {
+        return "unsupported kind " + inter.kind;
+      }
+      return null;
+    }
+    if (type === "return") {
+      var init = probe.initial || { params: ls.params, interactions: ls.interactions };
+      var restoreErr = null;
+      ls.lesson.beats.forEach(function (b) {
+        var inter = b.interaction;
+        if (!inter) return;
+        var holder = hostEl().querySelector('.hc-lesson-controls[data-interaction="' + inter.id + '"]');
+        if (!holder) return;
+        if (inter.kind === "drag") {
+          var range = holder.querySelector("input.hc-range");
+          if (range && init.params[inter.param] !== undefined) {
+            range.value = String(init.params[inter.param]);
+            range.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        } else if (inter.kind === "select") {
+          var idx0 = (init.interactions[inter.id] && init.interactions[inter.id].index) || 0;
+          var rbtns = holder.querySelectorAll("button[role=radio]");
+          if (rbtns[idx0]) rbtns[idx0].click();
+        } else if (inter.kind === "step") {
+          var sidx = (init.interactions[inter.id] && init.interactions[inter.id].index) || 0;
+          var e = driveStep(inter.id, sidx);
+          if (e) restoreErr = e;
+        } else if (inter.kind === "value" && inter.options) {
+          var val = init.params[inter.param];
+          var ti = 0;
+          (inter.options || []).forEach(function (o, i) { if (o.value === val) ti = i; });
+          var vb = holder.querySelectorAll("button[role=radio]");
+          if (vb[ti]) vb[ti].click();
+        } else if (inter.kind === "value" && inter.input) {
+          var num = holder.querySelector("input.hc-input");
+          if (num) {
+            num.value = String(init.params[inter.param]);
+            num.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+        }
+      });
+      var sb0 = stepButtons()[0];
+      if (sb0) sb0.click();
+      return restoreErr;
+    }
+    return "unknown action " + type;
+  }
+  function takeSnapshot(label) {
+    if (!probe.initial) {
+      var ls0 = lessonState();
+      if (ls0) probe.initial = { params: JSON.parse(JSON.stringify(ls0.params)), interactions: JSON.parse(JSON.stringify(ls0.interactions)) };
+    }
+    var snap = snapshot();
+    snap.stage = label || "snapshot";
+    probe.trace.push(snap);
+    probe.lastSnapshot = snap;
+    return snap;
+  }
+  function writeProbe() {
+    var pre = document.getElementById("replay-probe");
+    if (!pre) {
+      pre = document.createElement("pre");
+      pre.id = "replay-probe";
+      pre.style.display = "none";
+      document.body.appendChild(pre);
+    }
+    pre.textContent = JSON.stringify({ ready: true, trace: probe.trace, snapshot: probe.lastSnapshot, errors: probe.errors });
+    pre.setAttribute("data-ready", "1");
+    document.documentElement.setAttribute("data-replay-ready", "1");
+  }
+  function finishProbe() {
+    probe.busy = false;
+    probe.ready = true;
+    writeProbe();
+  }
+  function startProbe() {
+    if (probe.started || !probeEnabled) return;
+    probe.started = true;
+    probe.busy = true;
+    var seq = settle().then(function () { return takeSnapshot("opening"); });
+    if (probeAutoExpand) {
+      seq = seq.then(function () {
+        if (!probe.lastSnapshot || !probe.lastSnapshot.compact) return null;
+        var expErr = runAction({ type: "expand" });
+        if (expErr) probe.errors.push("auto expand: " + expErr);
+        return settle().then(function () { return takeSnapshot("expand"); });
+      });
+    }
+    probeActions.forEach(function (act, i) {
+      seq = seq.then(function () {
+        var err = runAction(act);
+        if (err) probe.errors.push("action " + i + " (" + (act && act.type) + "): " + err);
+        return settle();
+      }).then(function () {
+        return takeSnapshot((act && act.type) || ("action" + i));
+      });
+    });
+    seq.then(finishProbe, function (e) {
+      probe.errors.push("probe: " + String((e && e.stack) || e));
+      finishProbe();
+    });
+  }
+  probe.snapshot = snapshot;
+  probe.begin = function (action) {
+    if (probe.busy) return false;
+    probe.busy = true;
+    var err = null;
+    try { err = runAction(action); } catch (e) { err = String(e); }
+    if (err) probe.errors.push("action: " + err);
+    settle().then(function () {
+      takeSnapshot((action && action.type) || "action");
+    }).then(finishProbe, function (e) {
+      probe.errors.push("probe: " + String((e && e.stack) || e));
+      finishProbe();
+    });
+    return true;
+  };
 
   function load(name) {
     fixtureName = name;
@@ -207,6 +761,21 @@
   document.getElementById("toolbar").addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-surface]");
     if (b) { setSurface(b.getAttribute("data-surface")); load(fixtureName); }
+  });
+
+  var editorialBtn = document.getElementById("editorial-toggle");
+  editorialBtn.setAttribute("aria-pressed", String(editorialOn));
+  editorialBtn.addEventListener("click", function () {
+    editorialOn = !editorialOn;
+    editorialBtn.setAttribute("aria-pressed", String(editorialOn));
+    if (window.__LESSON_FIXTURES__ && window.__LESSON_FIXTURES__[fixtureName]) {
+      render(window.__LESSON_FIXTURES__[fixtureName]);
+    } else {
+      fetch("fixtures/canvas/lesson/flagship/" + fixtureName + ".json")
+        .then(function (r) { return r.json(); })
+        .then(render)
+        .catch(function (e) { status.textContent = "load failed: " + e; });
+    }
   });
 
   setSurface(surfaceName);

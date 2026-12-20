@@ -1,0 +1,368 @@
+{
+ "input": {
+  "v": 2,
+  "subject": "Why a fair die gives 1/6 per face",
+  "depth": "relationship",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "A die has six faces, and \"fair\" means each face is equally likely — so the 1/6 is just 1 face out of 6.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "sequence",
+      "id": "s1",
+      "items": [
+       {
+        "label": "1"
+       },
+       {
+        "label": "2"
+       },
+       {
+        "label": "3"
+       },
+       {
+        "label": "4"
+       },
+       {
+        "label": "5"
+       },
+       {
+        "label": "6"
+       }
+      ],
+      "emphasis": [
+       0
+      ]
+     },
+     {
+      "t": "text",
+      "id": "w1",
+      "text": "1 face ÷ 6 equally likely faces = 1/6",
+      "style": "accent"
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "caption": "The whole sample space is those six outcomes; the event \"roll a 1\" is one of them.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "node",
+      "id": "n1",
+      "label": "sample space: {1,2,3,4,5,6}",
+      "shape": "box",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "n2",
+      "label": "event: roll a 1",
+      "shape": "pill",
+      "tone": 2
+     },
+     {
+      "t": "link",
+      "from": "n2",
+      "to": "n1",
+      "style": "solid",
+      "label": "1 of 6 outcomes"
+     },
+     {
+      "t": "text",
+      "id": "w2",
+      "text": "P(event) = outcomes in event / outcomes in sample space",
+      "style": "ink"
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "caption": "Roll it many times and the share of 1s settles near 1/6 — the fraction is a long-run frequency, not a guarantee per roll.",
+    "basis": "illustration",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "plot",
+      "id": "p1",
+      "x": {
+       "min": 0,
+       "max": 60,
+       "label": "rolls"
+      },
+      "y": {
+       "min": 0,
+       "max": 0.5,
+       "label": "share of 1s"
+      },
+      "curves": [
+       {
+        "expr": "0.1667",
+        "label": "1/6"
+       }
+      ],
+      "points": [
+       {
+        "x": "10",
+        "y": "0.2",
+        "label": "early wobble"
+       },
+       {
+        "x": "60",
+        "y": "0.1667",
+        "label": "settles near 1/6"
+       }
+      ]
+     },
+     {
+      "t": "note",
+      "target": "p1",
+      "text": "Illustrative sketch: the wobble is random, the 1/6 line is exact.",
+      "style": "margin"
+     }
+    ]
+   },
+   {
+    "id": "b4",
+    "caption": "Change the die: the highlighted outcome stays one face, so its chance becomes 1 divided by the number of equally likely faces.",
+    "basis": "illustration",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w3",
+      "text": "P(face) = 1 / (number of equally likely faces)",
+      "style": "proposed"
+     },
+     {
+      "t": "sequence",
+      "id": "row6",
+      "when": "faces == 6",
+      "items": [
+       {
+        "label": "1"
+       },
+       {
+        "label": "2"
+       },
+       {
+        "label": "3"
+       },
+       {
+        "label": "4"
+       },
+       {
+        "label": "5"
+       },
+       {
+        "label": "6"
+       }
+      ],
+      "emphasis": [
+       0
+      ]
+     },
+     {
+      "t": "sequence",
+      "id": "row4",
+      "when": "faces == 4",
+      "items": [
+       {
+        "label": "1"
+       },
+       {
+        "label": "2"
+       },
+       {
+        "label": "3"
+       },
+       {
+        "label": "4"
+       }
+      ],
+      "emphasis": [
+       0
+      ]
+     },
+     {
+      "t": "sequence",
+      "id": "row10",
+      "when": "faces == 10",
+      "items": [
+       {
+        "label": "1"
+       },
+       {
+        "label": "2"
+       },
+       {
+        "label": "3"
+       },
+       {
+        "label": "4"
+       },
+       {
+        "label": "5"
+       },
+       {
+        "label": "6"
+       },
+       {
+        "label": "7"
+       },
+       {
+        "label": "8"
+       },
+       {
+        "label": "9"
+       },
+       {
+        "label": "10"
+       }
+      ],
+      "emphasis": [
+       0
+      ]
+     },
+     {
+      "t": "text",
+      "id": "t6",
+      "text": "One highlighted outcome out of 6 equally likely outcomes: P(roll a 1) = 1/6.",
+      "style": "ink",
+      "when": "faces == 6"
+     },
+     {
+      "t": "text",
+      "id": "t4",
+      "text": "One highlighted outcome out of 4 equally likely outcomes: P(roll a 1) = 1/4.",
+      "style": "ink",
+      "when": "faces == 4"
+     },
+     {
+      "t": "text",
+      "id": "t10",
+      "text": "One highlighted outcome out of 10 equally likely outcomes: P(roll a 1) = 1/10.",
+      "style": "ink",
+      "when": "faces == 10"
+     },
+     {
+      "t": "node",
+      "id": "n6",
+      "label": "6 faces → 1/6",
+      "shape": "pill",
+      "tone": 1,
+      "when": "faces == 6"
+     },
+     {
+      "t": "node",
+      "id": "n4",
+      "label": "4 faces → 1/4",
+      "shape": "pill",
+      "tone": 3,
+      "when": "faces == 4"
+     },
+     {
+      "t": "node",
+      "id": "n10",
+      "label": "10 faces → 1/10",
+      "shape": "pill",
+      "tone": 2,
+      "when": "faces == 10"
+     }
+    ],
+    "interaction": {
+     "kind": "value",
+     "id": "x1",
+     "prompt": "How many equally likely faces does the die have?",
+     "param": "faces",
+     "options": [
+      {
+       "value": 6,
+       "label": "6 faces (fair die)"
+      },
+      {
+       "value": 4,
+       "label": "4 faces"
+      },
+      {
+       "value": 10,
+       "label": "10 faces"
+      }
+     ],
+     "readouts": [
+      {
+       "label": "chance of one face",
+       "expr": "1 / faces"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b5",
+    "caption": "So 1/6 isn't a magic number — it's one face's share of six equally likely outcomes.",
+    "basis": "interpretation",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w4",
+      "text": "fair = equally likely → each face gets an equal share",
+      "style": "accent",
+      "mark": "underline"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "Fairness is the assumption that makes 1/6 exact; without it the six faces need not share equally.",
+    "basis": "interpretation",
+    "sources": [
+     "o1"
+    ]
+   },
+   {
+    "beat": "b3",
+    "text": "The 1/6 line is exact; the plotted wobble is an illustrative sketch, not measured data.",
+    "basis": "illustration",
+    "sources": [
+     "o1"
+    ]
+   }
+  ],
+  "expandable": [
+   "sample space",
+   "equally likely outcomes",
+   "law of large numbers"
+  ]
+ },
+ "sources": [
+  {
+   "id": "o1",
+   "text": "A fair die shows each face with probability 1/6",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.52,
+   "h": 0.025
+  }
+ ],
+ "source_ids": [
+  "o1"
+ ]
+}

@@ -223,6 +223,78 @@
     return params;
   }
 
+  // Compile a compact partition record into ordinary nodes, links and a value
+  // control, once per revision. The model describes the relationship ("8
+  // queries share k KV heads, k in 2/8/1"); the runtime derives every wire in
+  // every configuration from it. Item nodes hold position across settings —
+  // only the group row and the wires regroup — which is what makes the
+  // effect legible under the reader's hand.
+  function expandPartitions(lesson) {
+    if (!lesson || !Array.isArray(lesson.beats)) return lesson;
+    var changed = false;
+    var beats = lesson.beats.map(function (beat) {
+      var parts = (beat.elements || []).filter(function (e) { return e && e.t === "partition"; });
+      if (!parts.length) return beat;
+      changed = true;
+      var elements = [];
+      (beat.elements || []).forEach(function (elem) {
+        if (!elem || elem.t !== "partition") { elements.push(elem); return; }
+        var groups = elem.groups;
+        var param = groups.param;
+        var items = elem.items;
+        var itemLabel = String(elem.itemLabel || "");
+        var groupLabel = String(elem.groupLabel || "");
+        var baseWhen = typeof elem.when === "string" && elem.when.trim() ? "(" + elem.when + ")" : "";
+        function guard(k) {
+          var own = "(" + param + " == " + k + ")";
+          return baseWhen ? baseWhen + " && " + own : own;
+        }
+        // The parts hold position; they are not conditional on the setting
+        // (only on the partition's own `when`, if it has one).
+        for (var i = 0; i < items; i++) {
+          var itemNode = {
+            t: "node", id: elem.id + ":i" + i, label: itemLabel + (i + 1), shape: "pill", tone: 0
+          };
+          if (baseWhen) itemNode.when = elem.when;
+          elements.push(itemNode);
+        }
+        groups.choices.forEach(function (k) {
+          var per = items / k;
+          for (var j = 0; j < k; j++) {
+            elements.push({
+              t: "node", id: elem.id + ":g" + k + ":" + j,
+              label: k > 1 ? groupLabel + (j + 1) : groupLabel,
+              shape: "box", tone: typeof elem.tone === "number" ? elem.tone : 2,
+              when: guard(k)
+            });
+          }
+          for (var q = 0; q < items; q++) {
+            elements.push({
+              t: "link", from: elem.id + ":i" + q, to: elem.id + ":g" + k + ":" + Math.floor(q / per),
+              style: "solid", when: guard(k)
+            });
+          }
+        });
+      });
+      var inter = beat.interaction;
+      if (!inter) {
+        var part = parts[0];
+        inter = {
+          kind: "value", id: part.id + ":ctrl",
+          prompt: part.prompt || ("Change the number of " + part.groupLabel + " heads."),
+          param: part.groups.param,
+          options: part.groups.choices.map(function (k) {
+            return { value: k, label: k + " " + part.groupLabel + (k > 1 ? "s" : "") };
+          })
+        };
+        if (Array.isArray(part.readouts) && part.readouts.length) inter.readouts = part.readouts;
+      }
+      return Object.assign({}, beat, { elements: elements, interaction: inter });
+    });
+    if (!changed) return lesson;
+    return Object.assign({}, lesson, { beats: beats });
+  }
+
   function revealTargets(lesson) {
     // Every element id gated behind a reveal effect starts hidden.
     var targets = {};
@@ -260,6 +332,28 @@
   /* Pure lesson state                                                   */
   /* ------------------------------------------------------------------ */
 
+  // Opening state == the control's first position: a step interaction opens
+  // on step 0 and a select interaction opens on option 0, applying that
+  // item's reveal/hide/highlight/set once — the same effects that stepping
+  // back to 0 / choosing option 0 produce, so returning to the start
+  // reproduces the opening drawing exactly. Learner progress across later
+  // revisions is never reset (only missing interactions are seeded).
+  function seedInitialInteractions(lesson, ls) {
+    (lesson.beats || []).forEach(function (beat) {
+      var inter = beat.interaction;
+      if (!inter || (inter.kind !== "step" && inter.kind !== "select")) return;
+      if (ls.interactions[inter.id]) return;
+      var items = inter.kind === "step" ? inter.steps : inter.options;
+      if (!items || !items.length) return;
+      var first = items[0];
+      (first.reveal || []).forEach(function (id) { ls.revealed[id] = true; });
+      (first.hide || []).forEach(function (id) { delete ls.revealed[id]; });
+      (first.highlight || []).forEach(function (id) { ls.highlighted[id] = true; });
+      if (first.set) applySet(ls.params, first.set);
+      ls.interactions[inter.id] = { kind: inter.kind, index: 0 };
+    });
+  }
+
   function createLessonState() {
     return {
       lessons: {},
@@ -285,6 +379,10 @@
       return { accepted: false, final: false, reason: "invalid", errors: chk.errors };
     }
     var update = chk.update;
+    // Compact relationship records (partitions) compile to ordinary marks and
+    // a value control once per revision; everything downstream — state,
+    // reducers, focused drawing, renderer — sees the same drawing.
+    var lesson = expandPartitions(update.lesson);
     var existing = state.lessons[update.lesson_id] || null;
     if (existing) {
       if (update.rev <= existing.rev) {
@@ -294,13 +392,14 @@
       existing.rev = update.rev;
       existing.phase = update.phase;
       existing.final = update.final;
-      existing.lesson = update.lesson;
-      existing.compiled = compileAll(update.lesson);
+      existing.lesson = lesson;
+      existing.compiled = compileAll(lesson);
       // New beats may declare new params: seed only the missing ones.
-      var seeded = initialParams(update.lesson);
+      var seeded = initialParams(lesson);
       Object.keys(seeded).forEach(function (k) {
         if (!(k in existing.params)) existing.params[k] = seeded[k];
       });
+      seedInitialInteractions(lesson, existing);
     } else {
       if (state.activeLessonId && update.lesson_id !== state.activeLessonId && update.rev !== 1) {
         return { accepted: false, final: false, reason: "superseded" };
@@ -312,14 +411,15 @@
         rev: update.rev,
         phase: update.phase,
         final: update.final,
-        lesson: update.lesson,
-        params: initialParams(update.lesson),
+        lesson: lesson,
+        params: initialParams(lesson),
         interactions: {},
         revealed: {},
         highlighted: {},
         paintedBeats: {},
-        compiled: compileAll(update.lesson)
+        compiled: compileAll(lesson)
       };
+      seedInitialInteractions(lesson, state.lessons[update.lesson_id]);
     }
     state.activeLessonId = update.lesson_id;
     state.requestId = update.request_id;
@@ -330,8 +430,8 @@
       final: update.final,
       phase: update.phase,
       lessonId: update.lesson_id,
-      newBeats: countNewBeats(ls, update.lesson),
-      lesson: update.lesson
+      newBeats: countNewBeats(ls, lesson),
+      lesson: lesson
     };
   }
 
@@ -465,7 +565,218 @@
         readouts[inter.id] = rows;
       }
     });
-    return { params: params, visible: visible, highlighted: highlighted, readouts: readouts, gated: gated, hiddenAnon: hiddenAnon, nodesById: nodesById };
+    // Highlights are lesson-global in the stacked / all-steps view. In the
+    // focused step view (Editorial) one step draws one picture, so only the
+    // focused beat's OWN interaction may highlight its marks — another beat's
+    // choice never paints this step's drawing (e.g. returning to step 0
+    // restores the opening drawing).
+    var focusedHighlighted = {};
+    var focusBeatId = lessonState.inkBeat || (lesson.beats && lesson.beats[0] && lesson.beats[0].id);
+    var focusBeat = null;
+    (lesson.beats || []).forEach(function (b) { if (b.id === focusBeatId) focusBeat = b; });
+    var focusInter = focusBeat && focusBeat.interaction;
+    if (focusInter) {
+      var fstate = (lessonState.interactions || {})[focusInter.id];
+      var fidx = fstate && typeof fstate.index === "number" ? fstate.index : 0;
+      var fitem = focusInter.kind === "select" && focusInter.options ? focusInter.options[fidx]
+        : focusInter.kind === "step" && focusInter.steps ? focusInter.steps[fidx] : null;
+      if (fitem) (fitem.highlight || []).forEach(function (id) { focusedHighlighted[id] = true; });
+    }
+    return { params: params, visible: visible, highlighted: highlighted, focusedHighlighted: focusedHighlighted,
+      readouts: readouts, gated: gated, hiddenAnon: hiddenAnon, nodesById: nodesById };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Focused drawing (Editorial): one view per step                      */
+  /* ------------------------------------------------------------------ */
+
+  // Does this element's geometry or visibility depend on the parameter the
+  // focused control drives? Purely structural: a word-boundary scan over the
+  // element's expression surfaces (when, rotate, plot curves, guides, points).
+  function exprMentionsParam(elem, param) {
+    if (!param) return false;
+    var texts = [];
+    if (typeof elem.when === "string") texts.push(elem.when);
+    if (typeof elem.rotate === "string") texts.push(elem.rotate);
+    if (elem.t === "plot") {
+      (elem.curves || []).forEach(function (c) { texts.push(c.expr); });
+      (elem.vlines || []).forEach(function (v) { texts.push(v.at); });
+      (elem.hlines || []).forEach(function (h) { texts.push(h.at); });
+      (elem.points || []).forEach(function (p) { texts.push(p.x, p.y); });
+    }
+    var re = new RegExp("\\b" + String(param).replace(/[^A-Za-z0-9_]/g, "") + "\\b");
+    return texts.some(function (t) { return typeof t === "string" && re.test(t); });
+  }
+
+  // Element ids the focused interaction's options/steps reveal (its own
+  // effects, as opposed to marks driven by its parameter).
+  function interactionRevealTargets(inter) {
+    var ids = {};
+    if (!inter) return ids;
+    var items = (inter.options || []).concat(inter.steps || []);
+    items.forEach(function (item) {
+      (item.reveal || []).forEach(function (id) { ids[id] = true; });
+    });
+    return ids;
+  }
+
+  // One drawing for the focused step: its own marks plus, searched across
+  // ALL received steps (attention's links arrive in later beats), the visible
+  // marks that depend on its control — parameter-driven geometry, the
+  // interaction's own reveals — and the notes anchored to them. Reveal gates
+  // and element ids are preserved; unrelated explanations and future answers
+  // stay hidden. Returns null when the step owns no control or nothing
+  // depends on it (it then renders exactly as before).
+  function composeFocusedBeat(ls, beatId, view) {
+    if (!ls || !ls.lesson) return null;
+    view = view || computeView(ls);
+    var beat = null;
+    (ls.lesson.beats || []).forEach(function (b) { if (b.id === beatId) beat = b; });
+    if (!beat || !beat.interaction) return null;
+    var inter = beat.interaction;
+    var param = inter.kind === "drag" || (inter.kind === "value" && inter.param) ? inter.param : null;
+    var revealIds = interactionRevealTargets(inter);
+    if (!param && !Object.keys(revealIds).length) return null;
+    var ownIds = {};
+    (beat.elements || []).forEach(function (e) { if (e.id) ownIds[e.id] = true; });
+    var includedIds = {}, wantedIds = {}, nodes = [], marks = [];
+    (ls.lesson.beats || []).forEach(function (other) {
+      if (other.id === beat.id) return;
+      (other.elements || []).forEach(function (elem, ei) {
+        var anon = !elem.id;
+        // Visibility is whatever THIS paint's view already decided (gates,
+        // `when`, reveals): a hidden mark never joins the focused view.
+        if (anon) { if (view.hiddenAnon["#" + other.id + ":" + ei]) return; }
+        else if (!view.visible[elem.id]) return;
+        var dependent = (!anon && revealIds[elem.id]) || exprMentionsParam(elem, param);
+        if (!dependent) return;
+        var copy = Object.assign({}, elem);
+        delete copy.when; // visibility is resolved for this paint
+        if (elem.t === "node") nodes.push(copy);
+        else marks.push(copy);
+        if (!anon) includedIds[elem.id] = true;
+        if (elem.t === "link") {
+          [elem.from, elem.to].forEach(function (id) {
+            if (id && !ownIds[id] && !includedIds[id]) wantedIds[id] = true;
+          });
+        }
+      });
+    });
+    // Referenced objects: link endpoints not yet present, pulled from the
+    // lesson's node index only when they are visible in this view.
+    Object.keys(wantedIds).forEach(function (id) {
+      if (includedIds[id]) return;
+      var def = view.nodesById[id];
+      if (!def || !view.visible[id]) return;
+      var copy = Object.assign({}, def);
+      delete copy.when;
+      nodes.push(copy);
+      includedIds[id] = true;
+    });
+    // Scene companions: path marks live in ONE shared coordinate scene (two
+    // molecules and the bond between them can be authored across beats). When
+    // the focused drawing includes any path, pull in every visible static path
+    // from other beats so the scene stays whole — both molecules remain in
+    // view while one rotates. Their anchored notes arrive via the pass below.
+    var hasPath = (beat.elements || []).some(function (e) { return e.t === "path"; }) ||
+      marks.some(function (e) { return e.t === "path"; });
+    if (hasPath) {
+      (ls.lesson.beats || []).forEach(function (other) {
+        if (other.id === beat.id) return;
+        (other.elements || []).forEach(function (elem, ei) {
+          if (elem.t !== "path") return;
+          if (elem.id) {
+            if (ownIds[elem.id] || includedIds[elem.id] || !view.visible[elem.id]) return;
+            includedIds[elem.id] = true;
+          } else if (view.hiddenAnon["#" + other.id + ":" + ei]) {
+            return;
+          }
+          var copy = Object.assign({}, elem);
+          delete copy.when;
+          marks.push(copy);
+        });
+      });
+    }
+    // Anchors: margin notes from other beats that point at an included mark.
+    (ls.lesson.beats || []).forEach(function (other) {
+      if (other.id === beat.id) return;
+      (other.elements || []).forEach(function (elem, ei) {
+        if (elem.t !== "note" || !elem.target || elem.target === "$caption") return;
+        if (!includedIds[elem.target]) return;
+        if (elem.id) { if (!view.visible[elem.id]) return; }
+        else if (view.hiddenAnon["#" + other.id + ":" + ei]) return;
+        var copy = Object.assign({}, elem);
+        delete copy.when;
+        marks.push(copy);
+      });
+    });
+    if (!nodes.length && !marks.length) return null;
+    return Object.assign({}, beat, { elements: (beat.elements || []).concat(nodes, marks) });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Drawing: the small internal interface (plan phase 4)                */
+  /*                                                                     */
+  /* Transport and layout decisions stay out of callers: one object      */
+  /* exposes focus (stable marks, controls and evidence), change (only   */
+  /* dependent marks move) and accept (merge around the learner's local  */
+  /* choices). Built on the same state functions the DOM layer uses.     */
+  /* ------------------------------------------------------------------ */
+
+  function createDrawing(state, options) {
+    if (!state || !state.lessons) throw new Error("createDrawing requires a lesson state");
+    options = options || {};
+    function active() { return state.lessons[state.activeLessonId] || null; }
+    return {
+      accept: function (validatedRevision) {
+        return applyLessonUpdate(state, validatedRevision, options);
+      },
+      // focus(stepId) -> FocusedView: the composed drawing for one step
+      // (its own marks plus the marks its control drives), the current
+      // parameters, the step's readouts, and which element ids are visible.
+      focus: function (stepId) {
+        var ls = active();
+        if (!ls) return null;
+        var view = computeView(ls);
+        var beat = composeFocusedBeat(ls, stepId, view);
+        return {
+          beat: beat,
+          stepId: stepId,
+          params: Object.assign({}, view.params),
+          readouts: beat && beat.interaction ? (view.readouts[beat.interaction.id] || []) : [],
+          visible: Object.assign({}, view.visible),
+          highlighted: Object.assign({}, view.highlighted)
+        };
+      },
+      // change(controlId, nextValue) -> update only what depends on the
+      // control; the learner's other choices are untouched. Returns the
+      // FocusedView for the control's own step, or null when the control
+      // id is unknown or the interaction is not a value/drag control.
+      change: function (controlId, nextValue) {
+        var ls = active();
+        if (!ls) return null;
+        var stepId = null, inter = null;
+        (ls.lesson.beats || []).forEach(function (b) {
+          if (b.interaction && b.interaction.id === controlId) { stepId = b.id; inter = b.interaction; }
+        });
+        if (!inter) return null;
+        if (inter.kind === "drag" || inter.kind === "value") {
+          reduceLessonEvent(state, {
+            type: "param", lessonId: ls.lessonId, interactionId: controlId,
+            param: inter.param, value: nextValue
+          });
+          return this.focus(stepId);
+        }
+        if (inter.kind === "select" || inter.kind === "step") {
+          reduceLessonEvent(state, {
+            type: inter.kind, lessonId: ls.lessonId, interactionId: controlId,
+            index: Number(nextValue)
+          });
+          return this.focus(stepId);
+        }
+        return null;
+      }
+    };
   }
 
   /* ------------------------------------------------------------------ */
@@ -490,6 +801,9 @@
       inkSoft: inkSoft,
       view: view,
       editorial: !!options.editorial,
+      // Focused step view: only the focused beat's own interaction highlights
+      // its marks (stacked / all-steps view keeps lesson-global highlights).
+      focused: !!options.focused,
       beat: beat,
       interaction: beat.interaction || null,
       readouts: beat.interaction && view.readouts ? (view.readouts[beat.interaction.id] || []) : []
@@ -504,6 +818,10 @@
       });
     }
     state.hiddenEls = hiddenEls;
+    // Every visible path in this beat shares one coordinate scene; the scene
+    // is placed once, at the first visible path's position in the flow.
+    state.pathElems = elements.filter(function (e) { return e.t === "path" && !isHidden(state, e); });
+    state.pathScenePlaced = false;
     var nodes = elements.filter(e => e.t === "node" && !isHidden(state,e));
     var links = elements.filter(e => e.t === "link");
     // A link may connect to a node defined in ANOTHER beat (the query row
@@ -557,7 +875,10 @@
   }
 
   function highlightClass(state, elem) {
-    if (elem.id && state.view.highlighted[elem.id]) return "hc-el hc-el-hot";
+    if (elem.id && state.view.highlighted[elem.id]) {
+      if (state.focused && state.view.focusedHighlighted && !state.view.focusedHighlighted[elem.id]) return "hc-el";
+      return "hc-el hc-el-hot";
+    }
     return "hc-el";
   }
 
@@ -574,7 +895,12 @@
       case "plot": placePlot(elem, state); break;
       case "matrix": placeMatrix(elem, state); break;
       case "sequence": placeSequence(elem, state); break;
-      case "path": placePath(elem, state); break;
+      case "path":
+        if (!state.pathScenePlaced) {
+          state.pathScenePlaced = true;
+          placePathScene(state.pathElems || [elem], state);
+        }
+        break;
       case "note": placeNote(elem, state); break;
       default: break;
     }
@@ -582,8 +908,15 @@
 
   function placeText(elem, state) {
     var size = 15;
-    var w = Math.min(state.measure(elem.text, size, false) + 4, state.width);
-    var lines = wrapText(elem.text, state.width, size, state.measure);
+    // Lines start at VISUAL_PAD, so they may only wrap to the remaining
+    // board width — wrapping at state.width let a full line clip its last
+    // characters against the viewBox edge. Leave room for the circle ring.
+    // Editorial measures this text in the book face while it renders in the
+    // system face, which runs ~7% wider; keep a matching margin so the last
+    // word never crosses the viewBox edge in the narrow panel.
+    var maxW = Math.max(80, Math.floor((state.width - VISUAL_PAD) * (state.editorial ? 0.92 : 1)));
+    var w = Math.min(state.measure(elem.text, size, false) + 4, maxW - 10);
+    var lines = wrapText(elem.text, maxW, size, state.measure);
     var h = lines.length * (size + 4) + 6;
     var fill = elem.style === "accent" ? state.tones[0] : elem.style === "proposed" ? state.tones[3] : state.ink;
     var frag = '<g class="' + highlightClass(state, elem) + '">';
@@ -800,13 +1133,17 @@
     var hl = (elem.highlight || [])[0];
     var size = roleSize(state.measure, "formula", 17.6);
     var natural = state.measure(expr, size, false, "formula");
-    // A long expression is set smaller to fit the board, never clipped.
-    if (natural > state.width - 8) size = Math.max(9, Math.floor(size * (state.width - 8) / natural * 10) / 10);
+    // A long expression is set smaller to fit the board, never clipped. The
+    // stylesheet sets the role's default size, so a fitted size must ride on
+    // the element itself (inline style beats the role rule).
+    var shrunk = natural > state.width - 8;
+    if (shrunk) size = Math.max(9, Math.floor(size * (state.width - 8) / natural * 10) / 10);
     var total = state.measure(expr, size, false, "formula");
     var cx = state.width / 2;
     var startX = Math.max(2, cx - total / 2);
     var frag = '<g class="' + highlightClass(state, elem) + '">';
-    frag += '<text data-role="formula" x="' + startX.toFixed(1) + '" y="' + (state.y + size) + '" fill="var(--ed-ink, currentColor)">';
+    frag += '<text data-role="formula" x="' + startX.toFixed(1) + '" y="' + (state.y + size) + '"' +
+      (shrunk ? ' style="font-size:' + size.toFixed(1) + 'px"' : "") + ' fill="var(--ed-ink, currentColor)">';
     if (hl && expr.indexOf(hl) >= 0) {
       var pre = expr.slice(0, expr.indexOf(hl));
       var post = expr.slice(expr.indexOf(hl) + hl.length);
@@ -931,6 +1268,20 @@
         frag += lineOf(v, item);
       });
     }
+    // Guide and point labels must stay inside the plot frame / SVG board even
+    // on a 320px card: try the preferred side first, flip to the other side
+    // of the anchor when it would run past the edge, and as a last resort
+    // clamp the x so the text never clips against the viewBox.
+    function plotLabel(text, startX, endX, y, fill) {
+      var w = state.measure(text, 10, false);
+      var minX = x0 + 2, maxX = x0 + pw - 22;
+      var lx, anchor;
+      if (startX + w <= maxX) { lx = startX; anchor = "start"; }
+      else if (endX - w >= minX) { lx = endX; anchor = "end"; }
+      else { lx = Math.max(minX, maxX - w); anchor = "start"; }
+      return '<text x="' + lx.toFixed(1) + '" y="' + y + '"' + (anchor === "end" ? ' text-anchor="end"' : "") +
+        ' font-family="' + FONT + '" font-size="10" fill="' + fill + '">' + esc(text) + "</text>";
+    }
     var vlineLabels = 0;
     guide("vlines", xAxis, function (v, item) {
       if (v < xAxis.min || v > xAxis.max) return "";
@@ -940,9 +1291,7 @@
         // Stagger so neighbouring guides keep separate rows; near the right
         // edge the label reads leftward instead of running off the frame.
         var ly = y0 + 12 + (vlineLabels++ % 3) * 12;
-        var flip = px + 4 + state.measure(item.label, 10, false) > x0 + pw - 22;
-        label = '<text x="' + (flip ? px - 4 : px + 4) + '" y="' + ly + '"' + (flip ? ' text-anchor="end"' : "") +
-          ' font-family="' + FONT + '" font-size="10" fill="' + state.tones[3] + '">' + esc(item.label) + "</text>";
+        label = plotLabel(item.label, px + 4, px - 4, ly, state.tones[3]);
       }
       return '<path d="M ' + px + " " + (y0 + 2) + " L " + px + " " + (y0 + ph - 18) + '" stroke="' + state.tones[3] + '" stroke-width="1.6" stroke-dasharray="4 3"/>' + label;
     });
@@ -950,7 +1299,7 @@
       if (v < yAxis.min || v > yAxis.max) return "";
       var py = sy(v);
       return '<path d="M ' + (x0 + 2) + " " + py + " L " + (x0 + pw - 22) + " " + py + '" stroke="' + state.tones[3] + '" stroke-width="1.6" stroke-dasharray="4 3"/>' +
-        (item.label ? '<text x="' + (x0 + 6) + '" y="' + (py - 4) + '" font-family="' + FONT + '" font-size="10" fill="' + state.tones[3] + '">' + esc(item.label) + "</text>" : "");
+        (item.label ? plotLabel(item.label, x0 + 6, x0 + pw - 22, py - 4, state.tones[3]) : "");
     });
     (elem.points || []).forEach(function (pt) {
       var ax = contract.compileExpr(pt.x, declaredParamsFromState(state)).ast;
@@ -959,9 +1308,11 @@
       var xv = contract.evalExprSafe(ax, params);
       var yv = contract.evalExprSafe(ay, params);
       if (xv === null || yv === null) return;
-      frag += '<circle cx="' + sx(clamp(xv, xAxis.min, xAxis.max)).toFixed(1) + '" cy="' + sy(clamp(yv, yAxis.min, yAxis.max)).toFixed(1) + '" r="4" fill="' + state.tones[2] + '"/>';
+      var ppx = sx(clamp(xv, xAxis.min, xAxis.max));
+      var ppy = sy(clamp(yv, yAxis.min, yAxis.max));
+      frag += '<circle cx="' + ppx.toFixed(1) + '" cy="' + ppy.toFixed(1) + '" r="4" fill="' + state.tones[2] + '"/>';
       if (pt.label) {
-        frag += '<text x="' + (sx(clamp(xv, xAxis.min, xAxis.max)) + 7).toFixed(1) + '" y="' + (sy(clamp(yv, yAxis.min, yAxis.max)) + 3).toFixed(1) + '" font-family="' + FONT + '" font-size="10" fill="' + state.ink + '">' + esc(pt.label) + "</text>";
+        frag += plotLabel(pt.label, ppx + 7, ppx - 7, (ppy + 3).toFixed(1), state.ink);
       }
     });
     var lx = x0 + 2, ly = y0 + ph + 2;
@@ -1317,6 +1668,9 @@
     var y = state.y + 4;
     var frag = '<g class="' + highlightClass(state, elem) + '">';
     var emphasis = elem.emphasis || [];
+    // dim marks a bounded discarded range; a hot (emphasized) chip keeps its
+    // emphasis — the midpoint stays accented even after it is discarded.
+    var dimmed = elem.dim || [];
     var hasSub = items.some(function (it) { return it.sub; });
     items.forEach(function (item, i) {
       var w = state.measure(item.label, size, true) + 14;
@@ -1329,10 +1683,11 @@
       }
       var cx = x + slot / 2;
       var hot = emphasis.indexOf(i) >= 0;
+      var dim = !hot && dimmed.indexOf(i) >= 0;
       var fill = hot ? state.tones[0] : state.inkSoft;
-      frag += '<g class="hc-seq-chip' + (hot ? " is-hot" : "") + '">';
-      frag += '<rect x="' + (cx - w / 2) + '" y="' + y + '" width="' + w + '" height="' + chipH + '" rx="13" fill="' + fill + '" fill-opacity="' + (hot ? "0.22" : "0.1") + '" stroke="' + fill + '" stroke-width="' + (hot ? "1.6" : "1") + '"/>';
-      frag += '<text x="' + cx + '" y="' + (y + chipH / 2 + 4) + '" text-anchor="middle" font-family="' + FONT + '" font-size="' + size + '" fill="' + state.ink + '">' + esc(item.label) + "</text>";
+      frag += '<g class="hc-seq-chip' + (hot ? " is-hot" : "") + (dim ? " is-dim" : "") + '">';
+      frag += '<rect x="' + (cx - w / 2) + '" y="' + y + '" width="' + w + '" height="' + chipH + '" rx="13" fill="' + fill + '" fill-opacity="' + (hot ? "0.22" : dim ? "0.05" : "0.1") + '" stroke="' + fill + '" stroke-width="' + (hot ? "1.6" : "1") + '"' + (dim ? ' stroke-opacity="0.45" stroke-dasharray="3 3"' : "") + '/>';
+      frag += '<text x="' + cx + '" y="' + (y + chipH / 2 + 4) + '" text-anchor="middle" font-family="' + FONT + '" font-size="' + size + '" fill="' + (dim ? state.inkSoft : state.ink) + '"' + (dim ? ' opacity="0.75"' : "") + '>' + esc(item.label) + "</text>";
       if (item.sub) {
         frag += '<text x="' + cx + '" y="' + (y + chipH + 11) + '" text-anchor="middle" font-family="' + FONT + '" font-size="9.5" fill="' + state.inkSoft + '">' + esc(item.sub) + "</text>";
       }
@@ -1344,37 +1699,83 @@
     state.y = y + chipH + (hasSub ? 22 : 8) + LINE_GAP;
   }
 
-  function placePath(elem, state) {
-    var rotateAst = elem.__rotateAst || null;
-    var rotate = 0;
-    if (elem.rotate) {
-      var ast = elem.__rotateAst || contract.compileExpr(elem.rotate, declaredParamsFromState(state)).ast;
-      rotate = contract.evalExprSafe(ast, state.view.params) || 0;
-    }
-    var bbox = pathBBox(elem.d);
-    var cx = bbox.x + bbox.w / 2;
-    var cy = bbox.y + bbox.h / 2;
-    // Model coordinates are arbitrary: move the drawing into this row and
-    // shrink it to the board width so it never lands on earlier elements.
-    var scale = bbox.w > state.width - 8 ? (state.width - 8) / bbox.w : 1;
-    var drawnW = bbox.w * scale, drawnH = bbox.h * scale;
+  // All visible path elements of a beat share ONE coordinate scene: a
+  // molecule, its neighbour and the bond between them are authored in the
+  // same model space, so they are scaled once and placed together instead of
+  // each becoming its own centred row. A single-path beat behaves as before.
+  function placePathScene(elems, state) {
+    var items = [];
+    elems.forEach(function (elem) {
+      var rotate = 0;
+      if (elem.rotate) {
+        var ast = elem.__rotateAst || contract.compileExpr(elem.rotate, declaredParamsFromState(state)).ast;
+        rotate = contract.evalExprSafe(ast, state.view.params) || 0;
+      }
+      var bbox = pathBBox(elem.d);
+      var cx = bbox.x + bbox.w / 2;
+      var cy = bbox.y + bbox.h / 2;
+      // A rotating path keeps its own bbox centre as pivot; its ROTATED
+      // extent joins the scene bbox so the scene does not jump while dragging.
+      var extent = rotate ? rotatedBBox(bbox, rotate, cx, cy) : bbox;
+      items.push({ elem: elem, rotate: rotate, bbox: bbox, cx: cx, cy: cy, extent: extent });
+    });
+    if (!items.length) return;
+    var sx0 = Infinity, sy0 = Infinity, sx1 = -Infinity, sy1 = -Infinity;
+    items.forEach(function (it) {
+      sx0 = Math.min(sx0, it.extent.x);
+      sy0 = Math.min(sy0, it.extent.y);
+      sx1 = Math.max(sx1, it.extent.x + it.extent.w);
+      sy1 = Math.max(sy1, it.extent.y + it.extent.h);
+    });
+    if (!isFinite(sx0)) return;
+    var sceneW = Math.max(sx1 - sx0, 0), sceneH = Math.max(sy1 - sy0, 0);
+    // Model coordinates are arbitrary: shrink the scene to the board width
+    // (never enlarge) so it never lands on earlier elements.
+    var scale = sceneW > state.width - 8 ? (state.width - 8) / sceneW : 1;
+    var drawnW = sceneW * scale, drawnH = sceneH * scale;
     var left = (state.width - drawnW) / 2;
-    var place = "translate(" + (left - bbox.x * scale).toFixed(1) + " " + (state.y - bbox.y * scale).toFixed(1) + ")" +
+    var place = "translate(" + (left - sx0 * scale).toFixed(1) + " " + (state.y - sy0 * scale).toFixed(1) + ")" +
       (scale !== 1 ? " scale(" + scale.toFixed(4) + ")" : "");
-    var spin = rotate ? ' transform="rotate(' + rotate.toFixed(1) + " " + cx.toFixed(1) + " " + cy.toFixed(1) + ')"' : "";
-    var stroke = state.tones[typeof elem.stroke === "number" ? clamp(elem.stroke, 0, 3) : 1];
-    var width = typeof elem.width === "number" ? elem.width : 2;
-    var frag = '<g class="' + highlightClass(state, elem) + '">';
-    frag += '<g transform="' + place + '"><g' + spin + ">";
-    frag += '<path d="' + esc(elem.d) + '" stroke="' + stroke + '" stroke-width="' + width +
-      '" fill="' + (elem.fill === "solid" ? stroke : "none") + '" fill-opacity="0.14" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
-    frag += "</g></g>";
-    if (elem.label) {
-      frag += '<text x="' + (state.width / 2) + '" y="' + (state.y + drawnH + 16) + '" text-anchor="middle" font-family="' + FONT + '" font-size="11" fill="' + state.inkSoft + '">' + esc(elem.label) + "</text>";
-    }
+    var frag = '<g transform="' + place + '">';
+    var labels = [];
+    items.forEach(function (it) {
+      var elem = it.elem;
+      var spin = it.rotate ? ' transform="rotate(' + it.rotate.toFixed(1) + " " + it.cx.toFixed(1) + " " + it.cy.toFixed(1) + ')"' : "";
+      var stroke = state.tones[typeof elem.stroke === "number" ? clamp(elem.stroke, 0, 3) : 1];
+      var sw = typeof elem.width === "number" ? elem.width : 2;
+      frag += '<g class="' + highlightClass(state, elem) + '"><g' + spin + ">";
+      frag += '<path d="' + esc(elem.d) + '" stroke="' + stroke + '" stroke-width="' + sw +
+        '" fill="' + (elem.fill === "solid" ? stroke : "none") + '" fill-opacity="0.14" stroke-linecap="round" stroke-linejoin="round"' +
+        (elem.style === "dashed" ? ' stroke-dasharray="6 4"' : "") +
+        ' vector-effect="non-scaling-stroke"/>';
+      frag += "</g></g>";
+      if (elem.label) {
+        // Each label sits under its own path's centre in board coordinates
+        // (not scaled with the scene), so every molecule keeps its name.
+        var lx = left + (it.cx - sx0) * scale;
+        var ly = state.y + (it.extent.y + it.extent.h - sy0) * scale + 16;
+        labels.push('<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="middle" font-family="' + FONT + '" font-size="11" fill="' + state.inkSoft + '">' + esc(elem.label) + "</text>");
+      }
+    });
     frag += "</g>";
+    if (labels.length) frag += labels.join("");
     state.fragments.push(frag);
-    state.y += Math.max(drawnH, 20) + (elem.label ? 22 : 6) + LINE_GAP;
+    state.y += Math.max(drawnH, 20) + (labels.length ? 22 : 6) + LINE_GAP;
+  }
+
+  function rotatedBBox(b, deg, cx, cy) {
+    var rad = deg * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    [b.x, b.x + b.w].forEach(function (x) {
+      [b.y, b.y + b.h].forEach(function (y) {
+        var dx = x - cx, dy = y - cy;
+        var rx = cx + dx * cos - dy * sin;
+        var ry = cy + dx * sin + dy * cos;
+        minX = Math.min(minX, rx); maxX = Math.max(maxX, rx);
+        minY = Math.min(minY, ry); maxY = Math.max(maxY, ry);
+      });
+    });
+    return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   }
 
   function pathBBox(d) {
@@ -1402,7 +1803,13 @@
   function placeNote(elem, state) {
     // Notes render as margin text beside the beat (target is decorative).
     var size = 11.5;
-    var lines = wrapText(elem.text, state.width - 26, size, state.measure);
+    // Notes are set italic (and the badge's first line is bold), which runs
+    // wider than the upright board measure; allow for it when wrapping so a
+    // note never clips its last word at the viewBox edge.
+    var italicMeasure = function (text, sz, mono) {
+      return Math.ceil(state.measure(text, sz, mono) * 1.07);
+    };
+    var lines = wrapText(elem.text, state.width - 26, size, italicMeasure);
     var badge = elem.style === "badge";
     var frag = '<g class="' + highlightClass(state, elem) + ' hc-note">';
     lines.forEach(function (line, i) {
@@ -1499,6 +1906,23 @@
     return best;
   }
 
+  // Tallest ink-card height (≤ contentH) a verified free-region zone can hold
+  // at this board width. When a composed focused beat outgrows the free
+  // region, the card grows to this height and scrolls the remainder — it
+  // never needs to sit at the opening's small footprint with its marks below
+  // the window.
+  function inkHeightCap(surface, width, contentH) {
+    var cap = 0;
+    var zones = surface && Array.isArray(surface.zones) ? surface.zones : [];
+    zones.forEach(function (z) {
+      if (!z || (z.tone !== "dark" && z.tone !== "light")) return;
+      if (!(z.w >= width + 8) || !(z.h > 8)) return;
+      var room = Math.min(contentH, z.h - 8);
+      if (room > cap) cap = room;
+    });
+    return cap;
+  }
+
   // Try candidate board sizes in preference order, near the anchor first;
   // if none fits nearby, retry every size without the distance cap before
   // giving up to the panel. sizes: [{width, height}] largest first.
@@ -1517,6 +1941,62 @@
       }
     }
     return { diag: diag };
+  }
+
+  // In-place SVG patching: when a paint only moves marks (a drag, a setting
+  // change), the live SVG objects stay mounted and only the attributes and
+  // text that changed are written — at most once per frame, since paints are
+  // already coalesced on requestAnimationFrame. A structural change (marks
+  // added or removed) falls back to a full replace.
+  function svgNodeShape(el) {
+    var out = String(el.tagName).toLowerCase() + "|" + (el.getAttribute("class") || "");
+    var attrs = el.attributes || [];
+    for (var i = 0; i < attrs.length; i++) {
+      if (attrs[i].name.indexOf("data-") === 0) out += "|" + attrs[i].name + "=" + attrs[i].value;
+    }
+    return out;
+  }
+
+  function svgSameShape(a, b) {
+    if (svgNodeShape(a) !== svgNodeShape(b)) return false;
+    var ac = a.childNodes, bc = b.childNodes;
+    if (ac.length !== bc.length) return false;
+    for (var i = 0; i < ac.length; i++) {
+      if (ac[i].nodeType !== bc[i].nodeType) return false;
+      if (ac[i].nodeType === 1 && !svgSameShape(ac[i], bc[i])) return false;
+    }
+    return true;
+  }
+
+  function flashChangedMark(el, reduced) {
+    if (reduced || !el || typeof el.animate !== "function") return;
+    try {
+      el.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 150, easing: "ease-out" });
+    } catch (_e) {}
+  }
+
+  function patchSvgTree(live, next, reduced) {
+    var attrs = next.attributes || [];
+    for (var i = 0; i < attrs.length; i++) {
+      var name = attrs[i].name, value = attrs[i].value;
+      if (live.getAttribute(name) === value) continue;
+      live.setAttribute(name, value);
+      // A moved path (wire, curve, guide) eases in; reversible mid-flight
+      // because the next paint patches the same live object again.
+      if (name === "d") flashChangedMark(live, reduced);
+    }
+    var liveAttrs = live.attributes || [];
+    for (var j = liveAttrs.length - 1; j >= 0; j--) {
+      if (!next.hasAttribute(liveAttrs[j].name)) live.removeAttribute(liveAttrs[j].name);
+    }
+    var lc = live.childNodes, nc = next.childNodes;
+    for (var k = 0; k < nc.length; k++) {
+      if (nc[k].nodeType === 3) {
+        if (lc[k].textContent !== nc[k].textContent) lc[k].textContent = nc[k].textContent;
+      } else if (nc[k].nodeType === 1) {
+        patchSvgTree(lc[k], nc[k], reduced);
+      }
+    }
   }
 
   function createLessonCanvas(host, adapters) {
@@ -1883,6 +2363,21 @@
         }
         card.addEventListener("click", traceNode);
         card.addEventListener("keydown", traceNode);
+        // A manual scroll hands navigation back to the scroll position.
+        function clearNavFocus() {
+          var cur = activeLesson(state);
+          if (cur && cur.navFocus !== undefined && cur.navFocus !== null) {
+            cur.navFocus = null;
+            schedulePaint();
+          }
+        }
+        card.addEventListener("wheel", clearNavFocus, { passive: true });
+        card.addEventListener("touchmove", clearNavFocus, { passive: true });
+        card.addEventListener("keydown", function (ev) {
+          if (["PageDown", "PageUp", "ArrowDown", "ArrowUp", "Home", "End"].indexOf(ev.key) < 0) return;
+          if (ev.target && ev.target.closest && ev.target.closest("input,button,select,textarea,[role=slider]")) return;
+          clearNavFocus();
+        });
         root.appendChild(card);
       }
       var editorial = isEditorial();
@@ -1974,6 +2469,7 @@
           var inkIdx = lesson.beats.findIndex(b => b.id === ls.inkBeat);
           return inkIdx < 0 ? 0 : inkIdx;
         }
+        if (ls.navFocus !== undefined && ls.navFocus !== null && ls.navFocus >= 0 && ls.navFocus < steps.length) return ls.navFocus;
         var current = 0;
         steps.forEach(function (step,i) {
           if (step.offsetTop <= card.scrollTop + header.offsetHeight + 8) current = i;
@@ -1985,13 +2481,20 @@
       function jumpTo(i, event) {
         i = clamp(i, 0, lesson.beats.length - 1);
         ls.inkBeat = lesson.beats[i].id;
+        // An explicit step choice wins over scroll-position inference: in the
+        // panel the last step cannot always scroll to the header line, so a
+        // clamped scroll would otherwise report the following step.
+        ls.navFocus = i;
+        ls.focusPending = true;
+        ls.pointerJump = !!(event && event.detail) && !reduced;
         if (card.dataset.ink) {
-          ls.focusPending = true;
-          ls.pointerJump = !!(event && event.detail) && !reduced;
           schedulePaint();
           return;
         }
+        // Panel mode still repaints: the focused drawing follows the reader
+        // (Editorial composes the focused step's control and its effect).
         card.scrollTo({top: steps[i].offsetTop - header.offsetHeight, behavior: reduced || !(event && event.detail) ? "instant" : "smooth"});
+        schedulePaint();
       }
 
       function updatePrevNext(current) {
@@ -2088,7 +2591,20 @@
       // Visual area (reflows to the ink board width when placement narrowed
       // it, or to the panel's real width in Editorial panel mode)
       var boardWidth = ls.inkWidth ? ls.inkWidth - 48 : (ls.panelWidth ? ls.panelWidth - 28 : CARD_WIDTH);
-      var rendered = renderBeatSvg(beat, view, { measure: measure, cardWidth: boardWidth, editorial: editorial,
+      // Editorial focus: the focused step draws ONE picture — its own marks
+      // plus the marks its control drives, even when those arrive in later
+      // beats — so the thing you touch and the thing it changes stay in
+      // sight together. "All steps" keeps the per-beat review view.
+      var renderBeat = beat;
+      if (editorial && !ls.showAll && ls.lesson && ls.lesson.beats && ls.lesson.beats.length) {
+        var focusedBeatId = ls.inkBeat && cardBeatEls[ls.inkBeat] ? ls.inkBeat : ls.lesson.beats[0].id;
+        if (beat.id === focusedBeatId) {
+          var composed = composeFocusedBeat(ls, beat.id, view);
+          if (composed) renderBeat = composed;
+        }
+      }
+      var rendered = renderBeatSvg(renderBeat, view, { measure: measure, cardWidth: boardWidth, editorial: editorial,
+        focused: editorial && !ls.showAll,
         ink: "var(--hc-lesson-ink)", inkSoft: "var(--hc-lesson-muted)",
         tones: [0,1,2,3].map(i => "var(--hc-tone-" + i + ", " + TONES[i] + ")")
       });
@@ -2103,7 +2619,16 @@
         }
         vis.lastSvg = rendered.svg;
         vis.lastWidth = boardWidth;
-        vis.innerHTML = rendered.svg;
+        var liveSvg = vis.firstElementChild;
+        var tmp = doc.createElement("div");
+        tmp.innerHTML = rendered.svg;
+        var nextSvg = tmp.firstElementChild;
+        if (liveSvg && nextSvg && String(liveSvg.tagName).toLowerCase() === "svg" &&
+            svgSameShape(liveSvg, nextSvg)) {
+          patchSvgTree(liveSvg, nextSvg, reduced);
+        } else {
+          vis.innerHTML = rendered.svg;
+        }
         if (focusKey) {
           var nextHandle = vis.querySelector('[data-hc-handle][data-hc-interaction="' + focusKey + '"]');
           if (nextHandle && nextHandle.focus) {
@@ -2391,9 +2916,34 @@
           card.removeAttribute("data-scrollable");
           position = { x: grown.x, y: grown.y, tone: grown.tone, width: ls.inkStable.width, height: contentH, pass: 0 };
         } else {
-          card.style.overflowY = taller ? "auto" : "hidden";
-          position = inkPlacement(surface, ls.inkStable.width, ls.inkStable.height, stableObstacles, ls.inkOrigin, Infinity);
-          if (position) position = { x: position.x, y: position.y, tone: position.tone, width: ls.inkStable.width, height: ls.inkStable.height, pass: 0 };
+          // Editorial: the composed focused beat can outgrow the verified
+          // free region (the Try step composes marks that arrive in later
+          // beats). Grow the card to the tallest height the free region still
+          // allows and scroll the remainder, so the card stays inside the
+          // viewport instead of sitting at the opening's small footprint with
+          // its marks below the window.
+          var partial = null, capH = 0;
+          if (taller && isEditorial()) {
+            capH = inkHeightCap(surface, ls.inkStable.width, contentH);
+            if (capH > ls.inkStable.height + 1) {
+              var capOrigin = ls.inkOrigin
+                ? { x: ls.inkOrigin.x, bottom: (ls.inkOrigin.bottom - ls.inkStable.height) + capH }
+                : null;
+              partial = inkPlacement(surface, ls.inkStable.width, capH, stableObstacles, capOrigin, Infinity);
+            }
+          }
+          if (partial) {
+            ls.inkStable = { width: ls.inkStable.width, height: capH };
+            card.style.height = capH + "px";
+            card.style.minHeight = capH + "px";
+            card.style.overflowY = "auto";
+            card.setAttribute("data-scrollable", "true");
+            position = { x: partial.x, y: partial.y, tone: partial.tone, width: ls.inkStable.width, height: capH, pass: 0 };
+          } else {
+            card.style.overflowY = taller ? "auto" : "hidden";
+            position = inkPlacement(surface, ls.inkStable.width, ls.inkStable.height, stableObstacles, ls.inkOrigin, Infinity);
+            if (position) position = { x: position.x, y: position.y, tone: position.tone, width: ls.inkStable.width, height: ls.inkStable.height, pass: 0 };
+          }
         }
         if (taller && !grown) card.setAttribute("data-scrollable", "true");
         else card.removeAttribute("data-scrollable");
@@ -2720,9 +3270,13 @@
     applyLessonUpdate: applyLessonUpdate,
     reduceLessonEvent: reduceLessonEvent,
     computeView: computeView,
+    composeFocusedBeat: composeFocusedBeat,
+    createDrawing: createDrawing,
+    expandPartitions: expandPartitions,
     renderBeatSvg: renderBeatSvg,
     measureLesson: measureLesson,
     inkPlacement: inkPlacement,
+    inkHeightCap: inkHeightCap,
     chooseInkPlacement: chooseInkPlacement,
     INK_WIDTHS: INK_WIDTHS,
     initialParams: initialParams,

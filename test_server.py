@@ -4,7 +4,10 @@ Run: python3 -m unittest test_server -v
 """
 import http.client
 import json
+import os
+import queue
 import threading
+import time
 import unittest
 
 import server
@@ -26,6 +29,50 @@ class _FakeConn:
 
     def close(self):
         self.closed = True
+
+
+class _FakeSock:
+    def __init__(self):
+        self.timeouts = []
+
+    def settimeout(self, timeout):
+        self.timeouts.append(timeout)
+
+
+class _FakeWarmConn:
+    def __init__(self, fail=False):
+        self.timeout = None
+        self.sock = None
+        self.fail = fail
+        self.connect_calls = 0
+        self.closed = False
+
+    def connect(self):
+        self.connect_calls += 1
+        if self.fail:
+            raise OSError("upstream unreachable")
+        self.sock = _FakeSock()
+
+    def close(self):
+        self.closed = True
+        self.sock = None
+
+
+class _FakeWarmNexus:
+    """Duck-typed RichNexus stand-in: counts connections, never sends bytes."""
+
+    def __init__(self, fail=False):
+        self._pool = queue.LifoQueue(maxsize=16)
+        self._timeout = 25
+        self.fail = fail
+        self.conns = []
+        self.new_conn_calls = 0
+
+    def _new_conn(self):
+        self.new_conn_calls += 1
+        conn = _FakeWarmConn(fail=self.fail)
+        self.conns.append(conn)
+        return conn
 
 
 class _FakeSwarm:
@@ -83,6 +130,10 @@ class ServerTest(unittest.TestCase):
             "fn_decision": server._get_decision,
             "fn_swarm": server._get_swarm,
             "fn_key": server._load_key,
+            "fn_nexus": server._get_nexus,
+            "warmer": server._CONNECTION_WARMER,
+            "warm_env": os.environ.get("HONEYCOMB_WARM_CONNECTION"),
+            "offline_env": os.environ.get("HONEYCOMB_CANVAS_OFFLINE"),
         }
         server._get_decision = lambda: None
         server._get_swarm = lambda: self.swarm
@@ -105,6 +156,17 @@ class ServerTest(unittest.TestCase):
         server._get_decision = self._orig["fn_decision"]
         server._get_swarm = self._orig["fn_swarm"]
         server._load_key = self._orig["fn_key"]
+        server._get_nexus = self._orig["fn_nexus"]
+        server._CONNECTION_WARMER = self._orig["warmer"]
+        for env_key, orig_key in (
+            ("HONEYCOMB_WARM_CONNECTION", "warm_env"),
+            ("HONEYCOMB_CANVAS_OFFLINE", "offline_env"),
+        ):
+            val = self._orig[orig_key]
+            if val is None:
+                os.environ.pop(env_key, None)
+            else:
+                os.environ[env_key] = val
 
     # ---------- helpers ----------
     def _req(self, method, path, body=None, headers=None, host=None):
@@ -179,6 +241,30 @@ class ServerTest(unittest.TestCase):
         self.assertFalse(server._is_allowed_host_header("evil.example:8765"))
         self.assertFalse(server._is_allowed_host_header("127.0.0.1.evil.example"))
         self.assertFalse(server._is_allowed_host_header("127.0.0.1:abc"))
+
+    def test_health_advertises_lesson_expression_vocabulary_under_v2(self):
+        # The v2 capability surface (sin/cos/sqrt + pi) is advertised only
+        # when the canvas_v2 rollout switch is on; old clients see nothing new.
+        old = os.environ.get("HONEYCOMB_CANVAS_V2")
+        try:
+            os.environ.pop("HONEYCOMB_CANVAS_V2", None)
+            os.environ.pop("HONEYCOMB_CANVAS_OFFLINE", None)
+            _, raw = self._req("GET", "/api/health")
+            health = json.loads(raw)
+            self.assertNotIn("canvas_v2", health)
+            self.assertNotIn("lesson_expr_funcs", health)
+            os.environ["HONEYCOMB_CANVAS_V2"] = "1"
+            _, raw = self._req("GET", "/api/health")
+            health = json.loads(raw)
+            self.assertTrue(health["canvas_v2"])
+            self.assertEqual(health["lesson_expr_funcs"],
+                             ["abs", "ceil", "cos", "floor", "max", "min", "round", "sin", "sqrt"])
+            self.assertEqual(health["lesson_expr_consts"], ["pi"])
+        finally:
+            if old is None:
+                os.environ.pop("HONEYCOMB_CANVAS_V2", None)
+            else:
+                os.environ["HONEYCOMB_CANVAS_V2"] = old
 
     def test_http_origin_and_host_enforcement(self):
         # No Origin (Swift URLSession / curl) is accepted.
@@ -510,6 +596,162 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(json.loads(raw)["action"], "no_match")
         r, _ = self._req("POST", "/api/ask", {"question": "x" * 900, "local_only": True})
         self.assertEqual(r.status, 200)
+
+    # ---------- Warm one connection experiment ----------
+
+    def test_warm_connection_off_by_default(self):
+        nexus = _FakeWarmNexus()
+        server._get_nexus = lambda: nexus
+        r, raw = self._req("POST", "/api/lesson/warm", {})
+        self.assertEqual(r.status, 200)
+        data = json.loads(raw)
+        self.assertFalse(data["warmed"])
+        self.assertEqual(data["status"], "disabled")
+        # No client touched, no socket opened, pool untouched.
+        self.assertEqual(nexus.new_conn_calls, 0)
+        self.assertTrue(nexus._pool.empty())
+        _, health_raw = self._req("GET", "/api/health")
+        self.assertNotIn("warm_connection", json.loads(health_raw))
+
+    def test_warm_connection_opens_one_when_enabled(self):
+        os.environ["HONEYCOMB_WARM_CONNECTION"] = "1"
+        nexus = _FakeWarmNexus()
+        server._get_nexus = lambda: nexus
+        server._CONNECTION_WARMER = server._ConnectionWarmer(idle_timeout=5.0)
+        r, raw = self._req("POST", "/api/lesson/warm", {})
+        self.assertEqual(r.status, 200)
+        data = json.loads(raw)
+        self.assertTrue(data["warmed"])
+        self.assertEqual(data["status"], "warmed")
+        self.assertEqual(nexus.new_conn_calls, 1)
+        self.assertEqual(nexus._pool.qsize(), 1)
+        conn = nexus._pool.get_nowait()
+        self.assertEqual(conn.connect_calls, 1)
+        # Handshake timeout restored to the nexus request timeout.
+        self.assertEqual(conn.timeout, nexus._timeout)
+        self.assertEqual(conn.sock.timeouts, [nexus._timeout])
+        nexus._pool.put_nowait(conn)
+        # A second Circle open reuses the warm connection.
+        r, raw = self._req("POST", "/api/lesson/warm", {})
+        data = json.loads(raw)
+        self.assertEqual(data["status"], "already_warm")
+        self.assertTrue(data["warmed"])
+        self.assertEqual(nexus.new_conn_calls, 1)
+        self.assertEqual(nexus._pool.qsize(), 1)
+        _, health_raw = self._req("GET", "/api/health")
+        self.assertTrue(json.loads(health_raw)["warm_connection"])
+
+    def test_warm_connection_skipped_in_offline_mode(self):
+        os.environ["HONEYCOMB_WARM_CONNECTION"] = "1"
+        os.environ["HONEYCOMB_CANVAS_OFFLINE"] = "1"
+        nexus = _FakeWarmNexus()
+        server._get_nexus = lambda: nexus
+        server._CONNECTION_WARMER = server._ConnectionWarmer(idle_timeout=5.0)
+        r, raw = self._req("POST", "/api/lesson/warm", {})
+        self.assertEqual(r.status, 200)
+        data = json.loads(raw)
+        self.assertFalse(data["warmed"])
+        self.assertEqual(data["status"], "offline")
+        self.assertEqual(nexus.new_conn_calls, 0)
+        self.assertTrue(nexus._pool.empty())
+
+    def test_warm_connection_failure_does_not_fail_first_request(self):
+        os.environ["HONEYCOMB_WARM_CONNECTION"] = "1"
+        nexus = _FakeWarmNexus(fail=True)
+        server._get_nexus = lambda: nexus
+        server._CONNECTION_WARMER = server._ConnectionWarmer(idle_timeout=5.0)
+        r, raw = self._req("POST", "/api/lesson/warm", {})
+        self.assertEqual(r.status, 200)
+        data = json.loads(raw)
+        self.assertFalse(data["warmed"])
+        self.assertEqual(data["status"], "failed")
+        # The failed socket was closed and never entered the pool.
+        self.assertTrue(nexus._pool.empty())
+        self.assertTrue(all(c.closed for c in nexus.conns))
+        # Server stays healthy and a later warm still works.
+        r, _ = self._req("GET", "/api/health")
+        self.assertEqual(r.status, 200)
+
+    def test_warm_connection_dead_socket_falls_back_to_cold(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from rich_nexus import ProviderAttemptGuard, RichNexus
+
+        hits = []
+
+        class _Upstream(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                self.rfile.read(length)
+                hits.append(self.path)
+                body = (
+                    b'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n'
+                    b"data: [DONE]\n\n"
+                )
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        upstream = ThreadingHTTPServer(("127.0.0.1", 0), _Upstream)
+        uthread = threading.Thread(target=upstream.serve_forever, daemon=True)
+        uthread.start()
+        try:
+            os.environ["HONEYCOMB_WARM_CONNECTION"] = "1"
+            nexus = RichNexus(
+                "fake-key", timeout=5, pool_size=4,
+                attempt_guard=ProviderAttemptGuard(0),
+            )
+            new_conn_calls = []
+
+            def _new_conn():
+                new_conn_calls.append(1)
+                return http.client.HTTPConnection(
+                    "127.0.0.1", upstream.server_address[1], timeout=5
+                )
+
+            nexus._new_conn = _new_conn
+            server._get_nexus = lambda: nexus
+            server._CONNECTION_WARMER = server._ConnectionWarmer(idle_timeout=5.0)
+
+            r, raw = self._req("POST", "/api/lesson/warm", {})
+            self.assertEqual(json.loads(raw)["status"], "warmed")
+            # Connection establishment only: no request bytes reached upstream.
+            self.assertEqual(hits, [])
+
+            # Kill the warmed socket before the first real lesson request.
+            conn = nexus._pool.get_nowait()
+            conn.sock.close()
+            nexus._pool.put_nowait(conn)
+
+            records = list(nexus.stream_post(b'{"stream": true}'))
+            self.assertIn("ok", "".join(records))
+            self.assertEqual(len(hits), 1)
+            # One connect for the warm socket, then a cold fallback connection.
+            self.assertEqual(len(new_conn_calls), 2)
+        finally:
+            upstream.shutdown()
+            upstream.server_close()
+            uthread.join(timeout=2)
+
+    def test_warm_connection_idle_expiry_closes_unused_socket(self):
+        os.environ["HONEYCOMB_WARM_CONNECTION"] = "1"
+        nexus = _FakeWarmNexus()
+        server._get_nexus = lambda: nexus
+        warmer = server._ConnectionWarmer(idle_timeout=0.05)
+        server._CONNECTION_WARMER = warmer
+        r, raw = self._req("POST", "/api/lesson/warm", {})
+        self.assertEqual(json.loads(raw)["status"], "warmed")
+        conn = nexus.conns[0]
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and not conn.closed:
+            time.sleep(0.01)
+        self.assertTrue(conn.closed)
+        self.assertTrue(nexus._pool.empty())
+        self.assertEqual(warmer.status, "expired")
 
 
 if __name__ == "__main__":

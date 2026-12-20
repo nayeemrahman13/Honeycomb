@@ -1165,7 +1165,7 @@ button.hc-pin{
 
   // Capabilities advertised by /api/health. Both default off; if health is
   // unavailable the legacy controls stay in place (rollout safety).
-  const CAPS = { loaded: false, simpleDock: false, canvasV1: false };
+  const CAPS = { loaded: false, simpleDock: false, canvasV1: false, warmConnection: false };
 
   // Single session state rendered by the simple dock (owned by the host).
   const session = {
@@ -1923,6 +1923,381 @@ button.hc-pin{
   }
   scanBeam.addEventListener('animationend', () => scanBeam.classList.remove('is-scanning'));
 
+  /* ---------------- Lesson Timing Probe (monotonic, privacy-safe) ----------------
+     Milestones for the capture → crop OCR → placement → dispatch → lesson
+     stream pipeline, keyed by request id. The native capture id is correlated
+     with the API request id once both are known. Records hold ids,
+     performance.now() timestamps, durations, counts and booleans ONLY — never
+     page text, OCR strings, prompts or model output. Read-only views are
+     exposed on window.__hcLessonTiming; a compact one-line summary goes to
+     console.info and the dock diagnostics timings. */
+  const LESSON_TIMING_MILESTONES = [
+    'capture_start', 'capture_end', 'ocr_end', 'placement_end', 'dispatch',
+    'first_model_content', 'first_validated_relationship', 'visible_drawing',
+    'enabled_control', 'completion',
+  ];
+  const lessonTiming = (function () {
+    const MAX_RECORDS = 32;
+    const DIAG_LABELS = ['capture', 'ocr', 'placement', 'firstContent', 'relationship', 'visible', 'control', 'complete'];
+    const records = new Map();
+    const order = [];
+    const captureToRequest = new Map();
+    let currentId = null;
+    let lastClosedId = null;
+    let pendingCaptureId = null;
+    let checkRaf = 0;
+    let observedRoot = null;
+    let observer = null;
+
+    function round(ms) { return Math.round(ms * 10) / 10; }
+
+    function newRecord(requestId) {
+      const rec = {
+        request_id: requestId || null,
+        capture_id: null,
+        milestones: {},
+        counts: { model_events: 0, accepted_updates: 0, rejected_updates: 0, beats: 0 },
+        flags: { final: false, partial: false, recovered: false, failed: false, aborted: false },
+        closed: false,
+        logged: false,
+      };
+      records.set(requestId, rec);
+      order.push(requestId);
+      while (order.length > MAX_RECORDS) {
+        const old = order.shift();
+        if (old !== currentId && old !== lastClosedId) records.delete(old);
+      }
+      return rec;
+    }
+
+    function activeRecord() {
+      const rec = currentId != null ? records.get(currentId) : null;
+      return rec && !rec.closed ? rec : null;
+    }
+
+    function mark(requestId, milestone, t) {
+      if (requestId == null || LESSON_TIMING_MILESTONES.indexOf(milestone) === -1) return;
+      const rec = records.get(requestId);
+      if (!rec || rec.closed) return;
+      if (rec.milestones[milestone] != null) return; // first occurrence wins
+      rec.milestones[milestone] = typeof t === 'number' ? t : performance.now();
+      if (milestone === 'completion') close(rec);
+    }
+
+    /* -- capture side: keyed by the native capture request id -- */
+    function noteCaptureStart(captureId) {
+      if (!captureId) return;
+      pendingCaptureId = null;
+      let rec = records.get(captureId);
+      if (!rec) rec = newRecord(captureId);
+      rec.capture_id = captureId;
+      if (rec.milestones.capture_start == null) rec.milestones.capture_start = performance.now();
+    }
+
+    function noteCaptureReady(captureId) {
+      if (!captureId) return;
+      const rec = records.get(captureId);
+      if (!rec) return;
+      const t = performance.now();
+      if (rec.milestones.capture_end == null) rec.milestones.capture_end = t;
+      // Native delivers the crop and its OCR blocks in one region_ready /
+      // snapshot_ready message: OCR is complete when this arrives.
+      if (rec.milestones.ocr_end == null) rec.milestones.ocr_end = t;
+      pendingCaptureId = captureId;
+    }
+
+    function notePlacement(captureId) {
+      if (!captureId) return;
+      const rec = records.get(captureId);
+      if (!rec) return;
+      if (rec.milestones.placement_end == null) rec.milestones.placement_end = performance.now();
+    }
+
+    function noteCaptureRejected(captureId) {
+      if (captureId && pendingCaptureId === captureId) pendingCaptureId = null;
+    }
+
+    /* -- API side: dispatch correlates the pending capture id -- */
+    function beginRequest(requestId) {
+      if (!requestId) return null;
+      const captureId = pendingCaptureId;
+      let rec = records.get(requestId);
+      if (!rec) rec = newRecord(requestId);
+      if (captureId && records.has(captureId)) {
+        rec.capture_id = captureId;
+        captureToRequest.set(captureId, requestId);
+        if (captureId !== requestId) {
+          const cap = records.get(captureId);
+          LESSON_TIMING_MILESTONES.forEach(function (m) {
+            if (rec.milestones[m] == null && cap.milestones[m] != null) rec.milestones[m] = cap.milestones[m];
+          });
+        }
+      }
+      pendingCaptureId = null;
+      currentId = requestId;
+      if (rec.milestones.dispatch == null) rec.milestones.dispatch = performance.now();
+      return rec;
+    }
+
+    function noteStreamEvent(evName) {
+      const rec = activeRecord();
+      if (!rec) return;
+      rec.counts.model_events += 1;
+      if (rec.milestones.first_model_content == null && evName !== 'error' && evName !== 'swarm_done') {
+        mark(rec.request_id, 'first_model_content');
+      }
+    }
+
+    function noteLessonUpdate(info) {
+      if (!info || !info.request_id) return;
+      const rec = records.get(info.request_id);
+      if (!rec) return;
+      if (!info.accepted) { rec.counts.rejected_updates += 1; return; }
+      rec.counts.accepted_updates += 1;
+      if (typeof info.beats === 'number' && info.beats > rec.counts.beats) rec.counts.beats = info.beats;
+      if (info.recovered) rec.flags.recovered = true;
+      if (info.relationship) mark(rec.request_id, 'first_validated_relationship');
+      if (info.final) {
+        rec.flags.final = true;
+        if (info.phase === 'partial') rec.flags.partial = true;
+      }
+    }
+
+    /* -- visible ink is observed from the runtime callbacks, not assumed -- */
+    function inspectLessonCard() {
+      const out = { card: false, drawing: false, control: false };
+      let root = null;
+      try {
+        root = lessonRuntime && typeof lessonRuntime.getElement === 'function' ? lessonRuntime.getElement() : null;
+      } catch (_e) { root = null; }
+      if (!root) return out;
+      const card = root.querySelector('.hc-lesson-card');
+      if (!card) return out;
+      out.card = true;
+      try {
+        const svgs = card.querySelectorAll('.hc-lesson-beat svg');
+        for (let i = 0; i < svgs.length; i++) {
+          const r = svgs[i].getBoundingClientRect();
+          if (r.width > 1 && r.height > 1) { out.drawing = true; break; }
+        }
+        const controls = card.querySelectorAll('.hc-lesson-beat [data-hc-handle], .hc-lesson-beat input:not([disabled]), .hc-lesson-beat select:not([disabled]), .hc-lesson-beat button:not([disabled])');
+        for (let j = 0; j < controls.length; j++) {
+          const el = controls[j];
+          if (el.disabled) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width > 1 && r.height > 1) { out.control = true; break; }
+        }
+      } catch (_e) {}
+      return out;
+    }
+
+    function inspectCard() {
+      const rec = activeRecord();
+      if (!rec) return;
+      const st = inspectLessonCard();
+      if (!st.card) return;
+      if (st.drawing) mark(rec.request_id, 'visible_drawing');
+      if (st.control) mark(rec.request_id, 'enabled_control');
+      if (rec.flags.final && !rec.closed) mark(rec.request_id, 'completion');
+    }
+
+    function noteLessonPainted() {
+      const rec = activeRecord();
+      if (!rec) return;
+      if (rec.milestones.visible_drawing != null && rec.milestones.enabled_control != null &&
+          (!rec.flags.final || rec.milestones.completion != null)) return;
+      if (checkRaf) return;
+      // The runtime paints inside its own rAF and calls onGeometryChanged at
+      // the end of paint(), so this follow-up rAF runs after the frame that
+      // contained the drawing has been presented.
+      checkRaf = requestAnimationFrame(function () {
+        checkRaf = 0;
+        inspectCard();
+      });
+    }
+
+    function attach(root) {
+      if (!root || observedRoot === root || typeof MutationObserver !== 'function') return;
+      observedRoot = root;
+      if (observer) { try { observer.disconnect(); } catch (_e) {} }
+      observer = new MutationObserver(function () {
+        const rec = activeRecord();
+        if (!rec) return;
+        if (rec.milestones.enabled_control != null && rec.milestones.visible_drawing != null &&
+            (!rec.flags.final || rec.milestones.completion != null)) return;
+        noteLessonPainted();
+      });
+      observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+    }
+
+    function noteStreamEnded(requestId, info) {
+      const rec = requestId != null ? records.get(requestId) : null;
+      if (!rec) return;
+      info = info || {};
+      if (info.aborted) rec.flags.aborted = true;
+      if (info.failed) rec.flags.failed = true;
+      if (rec.flags.final && !rec.closed) {
+        // Fallback if no paint callback marked completion: wait two frames so
+        // a paint already scheduled by accept() still wins.
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            if (!rec.closed) mark(requestId, 'completion');
+          });
+        });
+      } else if (!rec.closed) {
+        close(rec);
+      }
+    }
+
+    function sinceStart(rec) {
+      const m = rec.milestones;
+      const start = m.capture_start != null ? m.capture_start : m.dispatch;
+      if (start == null) return {};
+      const out = {};
+      LESSON_TIMING_MILESTONES.forEach(function (name) {
+        if (m[name] != null) out[name] = round(m[name] - start);
+      });
+      return out;
+    }
+
+    function durations(rec) {
+      const m = rec.milestones;
+      const out = {};
+      function span(name, a, b) {
+        if (m[a] != null && m[b] != null) out[name] = round(m[b] - m[a]);
+      }
+      span('capture_ms', 'capture_start', 'capture_end');
+      span('ocr_ms', 'capture_end', 'ocr_end');
+      span('placement_ms', 'ocr_end', 'placement_end');
+      if (m.placement_end != null) span('dispatch_ms', 'placement_end', 'dispatch');
+      else span('dispatch_ms', 'capture_end', 'dispatch');
+      span('first_model_content_ms', 'dispatch', 'first_model_content');
+      span('first_validated_relationship_ms', 'dispatch', 'first_validated_relationship');
+      span('first_content_to_relationship_ms', 'first_model_content', 'first_validated_relationship');
+      span('relationship_to_visible_ms', 'first_validated_relationship', 'visible_drawing');
+      span('visible_to_control_ms', 'visible_drawing', 'enabled_control');
+      return out;
+    }
+
+    function snapshot(rec) {
+      if (!rec) return null;
+      return Object.freeze({
+        request_id: rec.request_id,
+        capture_id: rec.capture_id,
+        since_start_ms: Object.freeze(sinceStart(rec)),
+        durations_ms: Object.freeze(durations(rec)),
+        counts: Object.freeze(Object.assign({}, rec.counts)),
+        flags: Object.freeze(Object.assign({}, rec.flags)),
+        closed: !!rec.closed,
+      });
+    }
+
+    function summaryText(rec) {
+      const snap = snapshot(rec);
+      if (!snap) return '';
+      const since = snap.since_start_ms;
+      const d = snap.durations_ms;
+      const parts = ['req=' + (snap.request_id || '-'), 'cap=' + (snap.capture_id || '-')];
+      if (d.capture_ms != null) parts.push('capture=' + d.capture_ms);
+      if (since.ocr_end != null) parts.push('ocr=' + since.ocr_end);
+      if (since.placement_end != null) parts.push('placement=' + since.placement_end);
+      if (since.dispatch != null) parts.push('dispatch=' + since.dispatch);
+      if (since.first_model_content != null) parts.push('firstContent=' + since.first_model_content);
+      if (since.first_validated_relationship != null) parts.push('relationship=' + since.first_validated_relationship);
+      if (since.visible_drawing != null) parts.push('visible=' + since.visible_drawing);
+      if (since.enabled_control != null) parts.push('control=' + since.enabled_control);
+      if (since.completion != null) parts.push('complete=' + since.completion);
+      parts.push('events=' + snap.counts.model_events);
+      parts.push('accepted=' + snap.counts.accepted_updates);
+      parts.push('rejected=' + snap.counts.rejected_updates);
+      const flags = Object.keys(snap.flags).filter(function (k) { return snap.flags[k]; });
+      parts.push('flags=' + (flags.join(',') || 'none'));
+      return parts.join(' ');
+    }
+
+    function logSummary(rec) {
+      if (rec.logged) return;
+      rec.logged = true;
+      try { console.info('[honeycomb][timing] ' + summaryText(rec)); } catch (_e) {}
+    }
+
+    function diagnosticsEntries(rec) {
+      const since = sinceStart(rec);
+      const d = durations(rec);
+      const entries = [];
+      function add(label, ms) {
+        if (typeof ms === 'number' && isFinite(ms)) entries.push({ label: label, ms: ms });
+      }
+      add('capture', d.capture_ms);
+      add('ocr', d.ocr_ms);
+      add('placement', d.placement_ms);
+      add('firstContent', since.first_model_content);
+      add('relationship', since.first_validated_relationship);
+      add('visible', since.visible_drawing);
+      add('control', since.enabled_control);
+      add('complete', since.completion);
+      return entries;
+    }
+
+    function publishDiagnostics(rec) {
+      if (!rec) return;
+      try {
+        if (typeof session === 'undefined' || !session) return;
+        if (!session.diagnostics || typeof session.diagnostics !== 'object') session.diagnostics = {};
+        const prev = Array.isArray(session.diagnostics.timings) ? session.diagnostics.timings : [];
+        const kept = prev.filter(function (t) {
+          return !(t && typeof t === 'object' && DIAG_LABELS.indexOf(t.label) !== -1);
+        });
+        session.diagnostics.timings = kept.concat(diagnosticsEntries(rec));
+        if (typeof renderDock === 'function') renderDock();
+      } catch (_e) {}
+    }
+
+    function republish() {
+      const rec = lastClosedId != null ? records.get(lastClosedId) : null;
+      if (rec) publishDiagnostics(rec);
+    }
+
+    function close(rec) {
+      if (!rec || rec.closed) return;
+      rec.closed = true;
+      lastClosedId = rec.request_id;
+      logSummary(rec);
+      publishDiagnostics(rec);
+    }
+
+    const api = Object.freeze({
+      milestones: Object.freeze(LESSON_TIMING_MILESTONES.slice()),
+      latest: function () {
+        const rec = currentId != null ? records.get(currentId) : (lastClosedId != null ? records.get(lastClosedId) : null);
+        return snapshot(rec);
+      },
+      get: function (requestId) { return snapshot(records.get(requestId)); },
+      list: function () { return order.map(function (id) { return snapshot(records.get(id)); }).filter(Boolean); },
+      summary: function (requestId) {
+        const rec = requestId != null ? records.get(requestId)
+          : (lastClosedId != null ? records.get(lastClosedId) : (currentId != null ? records.get(currentId) : null));
+        return rec ? summaryText(rec) : '';
+      },
+    });
+    try { window.__hcLessonTiming = api; } catch (_e) {}
+
+    return {
+      noteCaptureStart: noteCaptureStart,
+      noteCaptureReady: noteCaptureReady,
+      notePlacement: notePlacement,
+      noteCaptureRejected: noteCaptureRejected,
+      beginRequest: beginRequest,
+      noteStreamEvent: noteStreamEvent,
+      noteLessonUpdate: noteLessonUpdate,
+      noteLessonPainted: noteLessonPainted,
+      noteStreamEnded: noteStreamEnded,
+      attach: attach,
+      republish: republish,
+      captureToRequest: captureToRequest,
+    };
+  })();
+
   /* ---------------- TTFPO (Time To First Object) ---------------- */
   function setTtfpo(ms) {
     if (typeof ms !== 'number' || !isFinite(ms) || ms < 0) return;
@@ -2095,7 +2470,9 @@ button.hc-pin{
           }
           if (dataStr) {
             try {
-              onEvent(evName, JSON.parse(dataStr));
+              const parsed = JSON.parse(dataStr);
+              lessonTiming.noteStreamEvent(evName);
+              onEvent(evName, parsed);
             } catch (_err) {}
           }
         }
@@ -4055,6 +4432,7 @@ button.hc-pin{
     if (IS_NATIVE) {
       resetSwarmHud('Capturing screen + Apple Vision OCR…');
       const rid = opts.requestId || nextRequestId(automatic ? 'watch' : 'scan');
+      lessonTiming.noteCaptureStart(rid);
       state.pendingRequestId = rid;
       state.pendingAuto = automatic;
       state.pendingKind = automatic ? 'automatic' : 'manual';
@@ -4112,6 +4490,7 @@ button.hc-pin{
     if (IS_NATIVE) {
       resetSwarmHud(hasUserInk ? 'Compositing your ink + screen for Nexus Vision…' : 'Capturing circled region + OCR…');
       const rid = nextRequestId('region');
+      lessonTiming.noteCaptureStart(rid);
       state.pendingRequestId = rid;
       state.pendingAuto = false;
       state.pendingKind = 'manual';
@@ -4338,6 +4717,7 @@ button.hc-pin{
           ],
         };
         renderDock();
+        lessonTiming.republish();
       }
       return;
     }
@@ -4521,8 +4901,25 @@ button.hc-pin{
     };
   }
 
+  // Warm-connection experiment: when Circle mode opens, ask the server to
+  // open (and keep alive) ONE connection to the lesson API so the first real
+  // request skips TCP+TLS setup. Connection establishment only — no
+  // speculative capture or generation. Off unless the server advertises it.
+  function warmLessonConnection() {
+    if (!CAPS.warmConnection || CAPS.offline) return;
+    try {
+      fetch('/api/lesson/warm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+        keepalive: true,
+      }).catch(function () {});
+    } catch (_e) {}
+  }
+
   function actionSelect(payload, opts) {
     stopAutomaticActivities();
+    warmLessonConnection();
     // Starting a selection supersedes any earlier manual stream: cancel it
     // outright instead of letting it land over the gesture.
     cancelActiveWork();
@@ -5323,7 +5720,7 @@ button.hc-pin{
         renderInkSvg();
         scheduleHitReport();
       },
-      onGeometryChanged: function () { scheduleHitReport(); },
+      onGeometryChanged: function () { scheduleHitReport(); lessonTiming.noteLessonPainted(); },
       onDismiss: () => dispatchAction('dismiss', { target: 'answer' }, { source: 'ui' }),
       onLessonOwned: function (info) {
         state.canvasOwnedRequestId = info && info.request_id;
@@ -5343,11 +5740,25 @@ button.hc-pin{
       onOutcomeChange: function () {},
       onStatusChange: function () {},
     });
+    lessonTiming.attach(cardsLayer);
     return lessonRuntime;
   }
 
   function lessonRuntimeActive() {
     return !!(canvasState.usable && canvasState.canvasV === 2 && lessonRuntime);
+  }
+
+  // A beat carries a relationship once it draws more than a lone heading or
+  // box: an interaction, or at least two elements with a non-text mark.
+  function lessonHasRelationship(lesson) {
+    const beats = lesson && Array.isArray(lesson.beats) ? lesson.beats : [];
+    for (let i = 0; i < beats.length; i++) {
+      const b = beats[i];
+      if (!b || !Array.isArray(b.elements) || !b.elements.length) continue;
+      if (b.interaction) return true;
+      if (b.elements.length >= 2 && b.elements.some(function (e) { return e && e.t !== 'text'; })) return true;
+    }
+    return false;
   }
 
   function handleLessonUpdate(data) {
@@ -5356,11 +5767,23 @@ button.hc-pin{
     if (data.request_id !== canvasState.requestId) return null; // superseded / stale
     if (canvasState.requestKind === 'automatic' && isManualAnswerActive()) return null;
     const res = lessonRuntime.accept(data);
-    if (!res || !res.accepted) return res || null;
+    if (!res || !res.accepted) {
+      lessonTiming.noteLessonUpdate({ request_id: data.request_id, accepted: false });
+      return res || null;
+    }
     canvasState.sceneOwnerRequestId = data.request_id;
     canvasState.streaming = !res.final;
     if (!canvasState.firstUpdateAt) canvasState.firstUpdateAt = performance.now();
     const lesson = (data.lesson || {});
+    lessonTiming.noteLessonUpdate({
+      request_id: data.request_id,
+      accepted: true,
+      final: !!res.final,
+      phase: data.phase || null,
+      recovered: !!res.recovered,
+      beats: Array.isArray((res.lesson || lesson).beats) ? (res.lesson || lesson).beats.length : 0,
+      relationship: lessonHasRelationship(res.lesson || lesson),
+    });
     const previewCaption = lesson.beats && lesson.beats[0] && lesson.beats[0].caption || '';
     if (!res.final) {
       if (canvasState.requestKind !== 'automatic') {
@@ -5449,6 +5872,7 @@ button.hc-pin{
     canvasState.verifiedCrop = !!opts.verifiedCrop;
     canvasState.streaming = false;
     canvasState.firstUpdateAt = null;
+    lessonTiming.beginRequest(payload.request_id);
     state.pendingQuestion = opts.question || payload.question || payload.prompt || '';
     resetSwarmHud(automatic ? 'Watching for changes…' : 'Explaining…');
     if (!CAPS.canvasV2) triggerScanPulse();
@@ -5527,6 +5951,10 @@ button.hc-pin{
         // Stream ended without a final revision: never leave a spinner or stale diagram.
         onCanvasErrorEvent({ error: 'The explanation stream ended before it finished.', code: 'INCOMPLETE' });
       }
+      lessonTiming.noteStreamEnded(payload.request_id, {
+        aborted: token.controller.signal.aborted,
+        failed: !gotFinal && !token.controller.signal.aborted,
+      });
       renderDock();
       scheduleHitReport();
     }
@@ -5613,9 +6041,14 @@ button.hc-pin{
       runAutopilotStep(msg.snapshot_id);
       return;
     }
+    lessonTiming.noteCaptureReady(reqId);
     const displayId = msg.display_id != null ? msg.display_id : (msg.geometry && msg.geometry.display_id);
     const generation = msg.generation != null ? msg.generation : (msg.geometry && msg.geometry.generation);
-    if (!acceptCaptureGeometry(msg, displayId, generation, msg.ocr_blocks)) return;
+    if (!acceptCaptureGeometry(msg, displayId, generation, msg.ocr_blocks)) {
+      lessonTiming.noteCaptureRejected(reqId);
+      return;
+    }
+    lessonTiming.notePlacement(reqId);
     state.pendingRegionCrop = null;
     // Automatic watch ticks always send an explicit empty question: a private
     // question cleared earlier must never be silently reused.
@@ -5659,9 +6092,14 @@ button.hc-pin{
     state.pendingKind = null;
     // Reject overlapping automatic work before touching shared geometry.
     if (automatic && (isManualAnswerActive() || state.busy)) return;
+    lessonTiming.noteCaptureReady(reqId);
     const displayId = msg.display_id != null ? msg.display_id : (msg.geometry && msg.geometry.display_id);
     const generation = msg.generation != null ? msg.generation : (msg.geometry && msg.geometry.generation);
-    if (!acceptCaptureGeometry(msg, displayId, generation, msg.ocr_blocks)) return;
+    if (!acceptCaptureGeometry(msg, displayId, generation, msg.ocr_blocks)) {
+      lessonTiming.noteCaptureRejected(reqId);
+      return;
+    }
+    lessonTiming.notePlacement(reqId);
     state.pendingRegionCrop = msg.crop_rect || null;
     if (CAPS.canvasV2 && msg.ocr_blocks?.length === 1) {
       const mark = state.annotations.find(a => String(a.id).startsWith('lasso-'));
@@ -5803,6 +6241,9 @@ button.hc-pin{
     CAPS.simpleDock = health.simple_dock === true;
     CAPS.canvasV1 = health.canvas_v1 === true;
     CAPS.canvasV2 = health.canvas_v2 === true;
+    // Warm-connection experiment (server advertises it only when
+    // HONEYCOMB_WARM_CONNECTION=1 — health flag `warm_connection`).
+    CAPS.warmConnection = health.warm_connection === true;
     // v2 (generative diagrams) takes precedence when both are advertised;
     // the per-request canvas_v then rides the same guarded routes.
     canvasState.canvasV = CAPS.canvasV2 ? 2 : 1;
@@ -5978,6 +6419,26 @@ button.hc-pin{
     scheduleHitReport();
   }
 
+  // Late geometry from the native capture: the authorized crop was ready
+  // first (so the request already started); surrounding free space arrives
+  // afterwards. Match by display and capture generation — a clear, display
+  // switch or superseding capture has already moved them on, so stale
+  // geometry is dropped. Only placement data is merged; the stream is not
+  // re-dispatched.
+  function handleNativeRegionGeometry(msg) {
+    const geo = msg && msg.geometry && typeof msg.geometry === 'object' ? msg.geometry : null;
+    if (!geo) return;
+    const disp = msg.display_id != null ? msg.display_id : geo.display_id;
+    const gen = msg.generation != null ? msg.generation : geo.generation;
+    if (disp != null && canvasState.displayId != null && disp !== canvasState.displayId) return;
+    if (gen != null && canvasState.generation != null && gen < canvasState.generation) return;
+    if (!canvasState.geometry) return; // geometry was invalidated meanwhile
+    const merged = Object.assign({}, canvasState.geometry, geo);
+    canvasState.geometry = merged;
+    scheduleCanvasGeometry();
+    scheduleHitReport();
+  }
+
   window.__hcNativeEvent = function (msg) {
     if (!msg || typeof msg.type !== 'string') return;
     // Drop responses produced before our last clear/stop (native echoes client_epoch).
@@ -6030,6 +6491,8 @@ button.hc-pin{
       handleNativeSnapshotReady(msg, reqId);
     } else if (msg.type === 'region_ready') {
       handleNativeRegionReady(msg, reqId);
+    } else if (msg.type === 'region_geometry') {
+      handleNativeRegionGeometry(msg);
     } else if (msg.type === 'action_result') {
       if (!msg.ok) {
         if (msg.reason === 'permission denied') {

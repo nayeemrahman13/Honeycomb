@@ -1741,39 +1741,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let capture = try await ScreenReader.captureDisplayWithWindows(displayID: dispID, excludeWindowID: ownWinID)
             guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
             let cgImg = capture.image
-            guard let cropped = ScreenReader.cropAndCompositeInk(
+
+            // Overlap local work (LENS_DIAGRAM_PLAN §2, experiment 1): the authorized
+            // crop and the surrounding free-space map are independent, so they run as
+            // concurrent child tasks off the main actor. region_ready — which starts the
+            // model request — goes out the moment the crop is ready, without waiting for
+            // the surrounding geometry. That geometry follows as its own message, matched
+            // by source request id, display and capture generation, and only after the
+            // same freshness check, so placement uses verified data only.
+            async let cropOutcome = Self.prepareAuthorizedCrop(
                 screenImage: cgImg,
                 normCrop: normCrop,
                 inkDataURL: inkDataURL
-            ) else {
-                sendToJS(["type": "error", "message": "Region crop failed", "request_id": requestID])
-                return
-            }
-            // Authorized OCR runs on the selected crop only; its IDs are preserved and its
-            // boxes are projected into display-normalized coordinates exactly once.
-            let cropBlocks = ScreenReader.runVisionOCR(on: cropped, accurate: true)
-            guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
-            let projected = ScreenReader.projectBlocks(cropBlocks, fromCrop: normCrop)
-            let ocrText = projected.map { $0.text }.joined(separator: " ")
-
-            // Surrounding geometry stays local: full-screen OCR provides rects only for
-            // occupancy/blocks (never text) and free zones; no surrounding pixels are sent.
-            let screenBlocks = ScreenReader.runVisionOCR(on: cgImg, accurate: false)
-            guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
-            var inkZones: [FreeZone] = []
-            let freeZones = ScreenReader.detectFreeZones(
-                image: cgImg,
-                ocrBlocks: screenBlocks,
-                appWindowRects: capture.appWindowRects,
-                onInkZones: { inkZones = $0 }
+            )
+            async let surrounding = Self.computeSurroundingFreeSpace(
+                screenImage: cgImg,
+                appWindowRects: capture.appWindowRects
             )
 
-            guard let (b64, _, _) = ScreenReader.resizeAndEncodeJPEG(image: cropped, maxWidth: 1024, quality: 0.78) else {
-                sendToJS(["type": "error", "message": "Region JPEG encode failed", "request_id": requestID])
+            let outcome = await cropOutcome
+            guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
+            guard let projected = outcome.projected, let b64 = outcome.jpegBase64 else {
+                sendToJS(["type": "error", "message": outcome.failureMessage, "request_id": requestID])
                 return
             }
-            guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
+            // Authorized OCR ran on the selected crop only; its IDs are preserved and its
+            // boxes are projected into display-normalized coordinates exactly once.
+            let ocrText = projected.map { $0.text }.joined(separator: " ")
 
+            // Crop-only local geometry travels with region_ready: the projected crop
+            // blocks are authorized and verified, so placement can already reason about
+            // them while the request is in flight. Surrounding occupancy and free zones
+            // arrive afterwards via region_geometry, matched to this same request.
             var blocksMap: [String: [String: Double]] = [:]
             var occupancy: [CGRect] = []
             for b in projected {
@@ -1781,25 +1780,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 blocksMap[b.id] = ScreenReader.rectDict(r)
                 occupancy.append(r)
             }
-            for b in screenBlocks {
-                let r = CGRect(x: b.x, y: b.y, width: b.w, height: b.h)
-                // Surrounding blocks only: skip anything overlapping the authorized crop.
-                if r.intersects(normCrop) { continue }
-                // Distinct key namespace so surrounding rects can never shadow crop IDs.
-                blocksMap["bg_\(b.id)"] = ScreenReader.rectDict(r)
-                occupancy.append(r)
-            }
-            var geometry = ScreenReader.geometryPayload(
+            let geometry = ScreenReader.geometryPayload(
                 displayID: dispID,
                 generation: generation,
                 blocks: blocksMap,
                 occupancy: occupancy,
-                freeZones: freeZones.map { CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h) },
+                freeZones: [],
                 pointer: screen.flatMap { normalizedPointer(on: $0) }
             )
-            geometry["ink_zones"] = inkZones.map { zone -> [String: Any] in
-                ["x": zone.x, "y": zone.y, "w": zone.w, "h": zone.h, "tone": zone.tier]
-            }
             sendToJS([
                 "type": "region_ready",
                 "crop_b64": b64,
@@ -1821,10 +1809,146 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             // Watch the window this lesson was drawn from: a move/resize
             // invalidates the placement geometry; a close removes the lesson.
             trackSourceWindow(under: normCrop, displayID: dispID)
+
+            // The request is already in flight by the time the surrounding free-space
+            // computation finishes; deliver it as late geometry for the same source.
+            let late = await surrounding
+            guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
+            sendLateRegionGeometry(
+                requestID: requestID,
+                displayID: dispID,
+                generation: generation,
+                normCrop: normCrop,
+                projected: projected,
+                screenBlocks: late.screenBlocks,
+                freeZones: late.freeZones,
+                inkZones: late.inkZones,
+                screen: screen
+            )
         } catch {
             guard isCurrentCapture(epoch: epoch, generation: generation) else { return }
             sendToJS(["type": "error", "message": "Region capture failed: \(error.localizedDescription)", "request_id": requestID])
         }
+    }
+
+    /// Authorized-crop preparation outcome for the region path. The `ready` case carries
+    /// the projected crop blocks and the encoded crop; `failed` carries a user-facing
+    /// message for the exact stage that failed.
+    private enum RegionCropOutcome {
+        case ready(projected: [OCRBlock], jpegBase64: String)
+        case failed(message: String)
+
+        var projected: [OCRBlock]? {
+            if case .ready(let projected, _) = self { return projected }
+            return nil
+        }
+
+        var jpegBase64: String? {
+            if case .ready(_, let b64) = self { return b64 }
+            return nil
+        }
+
+        var failureMessage: String {
+            if case .failed(let message) = self { return message }
+            return "Region crop failed"
+        }
+    }
+
+    /// Prepares the authorized crop for the request: composites the user's ink, runs
+    /// accurate OCR on the selected pixels only, projects those boxes into
+    /// display-normalized coordinates exactly once, and encodes the crop. Nonisolated so
+    /// it runs as a concurrent child task that overlaps the surrounding free-space
+    /// computation instead of serializing on the main actor.
+    private nonisolated static func prepareAuthorizedCrop(
+        screenImage: CGImage,
+        normCrop: CGRect,
+        inkDataURL: String
+    ) -> RegionCropOutcome {
+        guard let cropped = ScreenReader.cropAndCompositeInk(
+            screenImage: screenImage,
+            normCrop: normCrop,
+            inkDataURL: inkDataURL
+        ) else { return .failed(message: "Region crop failed") }
+        let cropBlocks = ScreenReader.runVisionOCR(on: cropped, accurate: true)
+        let projected = ScreenReader.projectBlocks(cropBlocks, fromCrop: normCrop)
+        guard let (b64, _, _) = ScreenReader.resizeAndEncodeJPEG(image: cropped, maxWidth: 1024, quality: 0.78) else {
+            return .failed(message: "Region JPEG encode failed")
+        }
+        return .ready(projected: projected, jpegBase64: b64)
+    }
+
+    /// Computes the surrounding free-space map, entirely local: fast whole-screen OCR
+    /// yields rects only (never text) for occupancy plus free-zone and ink-zone
+    /// detection; no surrounding pixels are ever encoded or sent. Nonisolated so it
+    /// overlaps the authorized crop preparation as a concurrent child task.
+    private nonisolated static func computeSurroundingFreeSpace(
+        screenImage: CGImage,
+        appWindowRects: [CGRect]
+    ) -> (screenBlocks: [OCRBlock], freeZones: [FreeZone], inkZones: [FreeZone]) {
+        let screenBlocks = ScreenReader.runVisionOCR(on: screenImage, accurate: false)
+        var inkZones: [FreeZone] = []
+        let freeZones = ScreenReader.detectFreeZones(
+            image: screenImage,
+            ocrBlocks: screenBlocks,
+            appWindowRects: appWindowRects,
+            onInkZones: { inkZones = $0 }
+        )
+        return (screenBlocks, freeZones, inkZones)
+    }
+
+    /// Emits the late `region_geometry` message: the complete placement geometry (crop
+    /// occupancy plus surrounding rects, free zones and ink zones) for a request that has
+    /// already started, matched by source request id, tracked source window, display and
+    /// capture generation. The caller re-verifies the capture generation after the
+    /// concurrent computation finishes, so only verified placement data is delivered.
+    private func sendLateRegionGeometry(
+        requestID: String,
+        displayID: CGDirectDisplayID,
+        generation: UInt64,
+        normCrop: CGRect,
+        projected: [OCRBlock],
+        screenBlocks: [OCRBlock],
+        freeZones: [FreeZone],
+        inkZones: [FreeZone],
+        screen: NSScreen?
+    ) {
+        var blocksMap: [String: [String: Double]] = [:]
+        var occupancy: [CGRect] = []
+        for b in projected {
+            let r = CGRect(x: b.x, y: b.y, width: b.w, height: b.h)
+            blocksMap[b.id] = ScreenReader.rectDict(r)
+            occupancy.append(r)
+        }
+        for b in screenBlocks {
+            let r = CGRect(x: b.x, y: b.y, width: b.w, height: b.h)
+            // Surrounding blocks only: skip anything overlapping the authorized crop.
+            if r.intersects(normCrop) { continue }
+            // Distinct key namespace so surrounding rects can never shadow crop IDs.
+            blocksMap["bg_\(b.id)"] = ScreenReader.rectDict(r)
+            occupancy.append(r)
+        }
+        var geometry = ScreenReader.geometryPayload(
+            displayID: displayID,
+            generation: generation,
+            blocks: blocksMap,
+            occupancy: occupancy,
+            freeZones: freeZones.map { CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h) },
+            pointer: screen.flatMap { normalizedPointer(on: $0) }
+        )
+        geometry["ink_zones"] = inkZones.map { zone -> [String: Any] in
+            ["x": zone.x, "y": zone.y, "w": zone.w, "h": zone.h, "tone": zone.tier]
+        }
+        var payload: [String: Any] = [
+            "type": "region_geometry",
+            "request_id": requestID,
+            "display_id": Int(displayID),
+            "generation": Int(generation),
+            "geometry": geometry,
+        ]
+        if let source = trackedSourceWindow {
+            payload["source_window_id"] = Int(source.id)
+        }
+        sendToJS(payload)
     }
 
     private func uploadSnapshot(_ payload: [String: Any]) async throws -> String {

@@ -108,6 +108,38 @@ class ExprDSLTest(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertEqual(lc.eval_expr(res["ast"], {}), 6.0)
 
+    def test_sin_cos_sqrt_and_pi(self):
+        # Radians; pi is a builtin constant, not an unknown parameter.
+        res = lc.compile_expr("sin(pi / 2) + cos(pi) + sqrt(2)", set())
+        self.assertTrue(res["ok"])
+        self.assertAlmostEqual(lc.eval_expr(res["ast"], {}), 1.0 + -1.0 + math.sqrt(2), places=9)
+        res = lc.compile_expr("pi", set())
+        self.assertTrue(res["ok"])
+        self.assertAlmostEqual(lc.eval_expr(res["ast"], {}), math.pi, places=12)
+
+    def test_wrong_arity_rejected(self):
+        for expr in ("sin(1, 2)", "cos()", "sqrt(1, 2)", "tan(1)"):
+            res = lc.compile_expr(expr, set())
+            self.assertFalse(res["ok"], expr)
+            self.assertEqual(res["errors"][0]["code"], "INVALID_EXPR", expr)
+
+    def test_non_finite_results_hide_never_nan(self):
+        # An argument that overflows to infinity must hide the mark via the
+        # safe path, never leak NaN into geometry.
+        res = lc.compile_expr("sin(1000000000000 * x)", {"x"})
+        self.assertTrue(res["ok"])
+        self.assertIsNone(lc.eval_expr_safe(res["ast"], {"x": 1e300}))
+        res = lc.compile_expr("sqrt(0 - 4)", set())
+        self.assertTrue(res["ok"])
+        self.assertIsNone(lc.eval_expr_safe(res["ast"], {}))
+        with self.assertRaises(lc.ExprError):
+            lc.eval_expr(res["ast"], {})
+
+    def test_expression_capability_surface(self):
+        # Advertised vocabulary (JS twin exports the identical lists).
+        self.assertEqual(lc.EXPR_FUNCS, ["abs", "ceil", "cos", "floor", "max", "min", "round", "sin", "sqrt"])
+        self.assertEqual(lc.EXPR_CONSTS, ["pi"])
+
 
 class PathValidationTest(unittest.TestCase):
     def test_valid_multi_subpath(self):
@@ -131,6 +163,23 @@ class PathValidationTest(unittest.TestCase):
     def test_must_start_with_move(self):
         ok, _ = lc.validate_path_d("L 10 10")
         self.assertFalse(ok)
+
+    def test_path_style_validates_solid_or_dashed(self):
+        # Shared contract fixtures cover this end to end; this pins the rule
+        # (parity with the JS twin).
+        for style, expect_ok in (("solid", True), ("dashed", True), ("dotted", False)):
+            lesson = base_lesson()
+            lesson["beats"][1]["elements"].append(
+                {"t": "path", "id": "g2", "d": "M 10 10 L 40 40", "style": style}
+            )
+            res = lc.validate_lesson(lesson, source_ids=SOURCE_IDS, verified_crop=True)
+            self.assertEqual(res["ok"], expect_ok, style)
+            if expect_ok:
+                norm = [e for e in res["lesson"]["beats"][1]["elements"] if e["id"] == "g2"][0]
+                self.assertEqual(norm["style"], style)
+            else:
+                codes = [e["code"] for e in res["errors"]]
+                self.assertIn("INVALID_VALUE", codes)
 
 
 class LessonValidationTest(unittest.TestCase):
@@ -343,6 +392,153 @@ class SourceBlockTest(unittest.TestCase):
         screen = lc.crop_to_screen({"x": 0.2, "y": 0.3, "w": 0.4, "h": 0.5},
                                    {"x": 0.25, "y": 0.2, "w": 0.5, "h": 0.1})
         self.assertEqual(screen, {"x": 0.3, "y": 0.4, "w": 0.2, "h": 0.05})
+
+
+class PartitionContractTest(unittest.TestCase):
+    """Compact partition records, shared fixture with the JS twin."""
+
+    def test_shared_partition_cases(self):
+        path = Path(__file__).resolve().parent / "fixtures" / "canvas" / "lesson" / "partition_cases.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(doc["cases"]), 8)
+        for item in doc["cases"]:
+            res = lc.validate_lesson(item["lesson"], source_ids=doc["source_ids"],
+                                     verified_crop=doc["verified_crop"])
+            self.assertEqual(res["ok"], item["expect_ok"],
+                             "%s: %s" % (item["name"], res["errors"][:2]))
+            if not item["expect_ok"]:
+                codes = [e["code"] for e in res["errors"]]
+                for code in item.get("error_codes", []):
+                    self.assertIn(code, codes, "%s expected %s got %s" % (item["name"], code, codes))
+            else:
+                part = next(e for e in res["lesson"]["beats"][0]["elements"] if e["t"] == "partition")
+                self.assertEqual(part["groups"]["choices"], item["lesson"]["beats"][0]["elements"][0]["groups"]["choices"])
+
+    def test_compact_attention_flagship(self):
+        path = Path(__file__).resolve().parent / "fixtures" / "canvas" / "lesson" / "flagship" / "cs_grouped_query_attention_compact.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        res = lc.validate_lesson(doc["input"], source_ids=doc["source_ids"], verified_crop=True)
+        self.assertTrue(res["ok"], res["errors"][:2])
+        part = next(e for e in res["lesson"]["beats"][0]["elements"] if e["t"] == "partition")
+        self.assertEqual(part["items"], 8)
+        self.assertEqual(part["groups"], {"param": "kv", "start": 2, "choices": [2, 8, 1]})
+
+
+class SharedExpressionCases(unittest.TestCase):
+    """sin/cos/sqrt + pi cases, shared fixture with the JS twin."""
+
+    def test_shared_expression_cases(self):
+        path = Path(__file__).resolve().parent / "fixtures" / "canvas" / "lesson" / "expression_cases.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(doc["cases"]), 18)
+        for item in doc["cases"]:
+            with self.subTest(case=item["name"]):
+                res = lc.compile_expr(item["expr"], set(item.get("params", ())))
+                self.assertEqual(res["ok"], item["expect_ok"], item["name"])
+                if not item["expect_ok"]:
+                    codes = [e["code"] for e in res["errors"]]
+                    self.assertIn(item.get("error_code"), codes, item["name"])
+                    continue
+                if "eval" in item:
+                    value = lc.eval_expr_safe(res["ast"], item["eval"])
+                    if item["expect_value"] is None:
+                        self.assertIsNone(value, item["name"])
+                    else:
+                        self.assertIsNotNone(value, item["name"])
+                        self.assertAlmostEqual(value, item["expect_value"],
+                                                delta=item.get("tolerance", 1e-9), msg=item["name"])
+
+
+class SharedSequenceCases(unittest.TestCase):
+    """The bounded sequence dim range, shared fixture with the JS twin."""
+
+    def test_shared_sequence_cases(self):
+        path = Path(__file__).resolve().parent / "fixtures" / "canvas" / "lesson" / "sequence_cases.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(doc["cases"]), 8)
+        for item in doc["cases"]:
+            with self.subTest(case=item["name"]):
+                res = lc.validate_lesson(item["lesson"], source_ids=doc["source_ids"],
+                                         verified_crop=doc["verified_crop"])
+                self.assertEqual(res["ok"], item["expect_ok"],
+                                 "%s: %s" % (item["name"], res["errors"][:2]))
+                if not item["expect_ok"]:
+                    codes = [e["code"] for e in res["errors"]]
+                    for code in item.get("error_codes", []):
+                        self.assertIn(code, codes, "%s expected %s got %s" % (item["name"], code, codes))
+                else:
+                    seq = next(e for e in res["lesson"]["beats"][0]["elements"] if e["t"] == "sequence")
+                    if "dim" in item["lesson"]["beats"][0]["elements"][0] and item["lesson"]["beats"][0]["elements"][0]["dim"]:
+                        self.assertEqual(seq.get("dim"), item["lesson"]["beats"][0]["elements"][0]["dim"])
+
+
+class NewDemoSuite(unittest.TestCase):
+    """The wave-interference and binary-search demonstrations validate."""
+
+    def _load(self, name):
+        doc = json.loads((FLAGSHIP_DIR / name).read_text())
+        res = lc.validate_lesson(doc["input"], source_ids=doc["source_ids"], verified_crop=True)
+        return doc, res
+
+    def test_wave_interference_validates(self):
+        doc, res = self._load("wave_interference.json")
+        self.assertTrue(res["ok"], res["errors"][:2])
+        lesson = res["lesson"]
+        b1 = lesson["beats"][0]
+        plots = [e for e in b1["elements"] if e["t"] == "plot"]
+        self.assertEqual(len(plots), 2, "input waves above their sum")
+        # Identical x scale for inputs and sum; fixed y scales.
+        self.assertEqual(plots[0]["x"], plots[1]["x"])
+        self.assertEqual((plots[0]["y"]["min"], plots[0]["y"]["max"]), (-1.5, 1.5))
+        self.assertEqual((plots[1]["y"]["min"], plots[1]["y"]["max"]), (-2.5, 2.5))
+        drag = b1["interaction"]
+        self.assertEqual(drag["param"], "phase")
+        self.assertEqual((drag["min"], drag["max"], drag["step"], drag["start"]), (0.0, 0.5, 0.125, 0.0))
+        # The amplitude readout is checked arithmetic: 2, sqrt(2), 0, then 0.5.
+        amp_expr = drag["readouts"][0]["expr"]
+        compiled = lc.compile_expr(amp_expr, {"amp2", "phase"})
+        self.assertTrue(compiled["ok"])
+        for phase, want in ((0.0, 2.0), (0.25, math.sqrt(2)), (0.5, 0.0)):
+            self.assertAlmostEqual(lc.eval_expr(compiled["ast"], {"amp2": 1, "phase": phase}), want, places=9)
+        self.assertAlmostEqual(lc.eval_expr(compiled["ast"], {"amp2": 0.5, "phase": 0.5}), 0.5, places=9)
+        # The transfer beat binds the amplitude param with a default of 1.
+        value = [b for b in lesson["beats"] if b.get("interaction", {}).get("param") == "amp2"][0]["interaction"]
+        self.assertEqual([o["value"] for o in value["options"]], [1.0, 0.5])
+
+    def test_binary_search_demo_validates(self):
+        doc, res = self._load("binary_search_demo.json")
+        self.assertTrue(res["ok"], res["errors"][:2])
+        lesson = res["lesson"]
+        b1 = lesson["beats"][0]
+        seqs = [e for e in b1["elements"] if e["t"] == "sequence"]
+        self.assertGreaterEqual(len(seqs), 10, "gated alternatives per target")
+        # Every gated alternative reads the declared target param.
+        for seq in seqs:
+            self.assertIn("target", seq["when"])
+        value = b1["interaction"]
+        self.assertEqual(value["kind"], "value")
+        self.assertEqual([o["value"] for o in value["options"]], [14.0, 2.0, 9.0, 20.0, 5.0])
+        # The comparisons readout is checked arithmetic.
+        compiled = lc.compile_expr(value["readouts"][0]["expr"], {"target"})
+        self.assertTrue(compiled["ok"])
+        for target, want in ((14, 2.0), (2, 2.0), (9, 1.0), (20, 3.0), (5, 3.0)):
+            self.assertEqual(lc.eval_expr(compiled["ast"], {"target": target}), want)
+
+    def test_dramatic_irony_toggle_validates(self):
+        doc, res = self._load("english_dramatic_irony.json")
+        self.assertTrue(res["ok"], res["errors"][:2])
+        lesson = res["lesson"]
+        b4 = [b for b in lesson["beats"] if b["id"] == "b4"][0]
+        value = b4["interaction"]
+        self.assertEqual(value["kind"], "value")
+        self.assertEqual([o["value"] for o in value["options"]], [0.0, 1.0])
+        # Conditional text switches on the declared mode param; the audience
+        # statement carries no gate (retained in both states).
+        gated = [e for e in b4["elements"] if e.get("when")]
+        self.assertEqual(sorted(e["when"] for e in gated),
+                         ["mode == 0", "mode == 0", "mode == 1", "mode == 1"])
+        aud = [e for e in b4["elements"] if e.get("id") == "aud"][0]
+        self.assertNotIn("when", aud)
 
 
 if __name__ == "__main__":

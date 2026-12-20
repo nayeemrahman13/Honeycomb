@@ -1,0 +1,171 @@
+{
+ "note": "Shared expression-DSL cases (sin/cos/sqrt and the pi constant) consumed by BOTH the Python (test_lesson_contract.py) and JS (tests/canvas/lesson_contract.test.mjs) suites. Each case compiles against the listed params; when 'eval' is present the safe evaluator must return 'expect_value' (null means the mark hides), within 'tolerance'.",
+ "cases": [
+  {
+   "name": "sin of zero",
+   "expr": "sin(0)",
+   "params": [],
+   "expect_ok": true,
+   "eval": {},
+   "expect_value": 0,
+   "tolerance": 1e-12
+  },
+  {
+   "name": "cos of zero",
+   "expr": "cos(0)",
+   "params": [],
+   "expect_ok": true,
+   "eval": {},
+   "expect_value": 1,
+   "tolerance": 1e-12
+  },
+  {
+   "name": "sin works in radians: sin(pi/2) = 1",
+   "expr": "sin(pi / 2)",
+   "params": [],
+   "expect_ok": true,
+   "eval": {},
+   "expect_value": 1,
+   "tolerance": 1e-9
+  },
+  {
+   "name": "cos(pi) = -1",
+   "expr": "cos(pi)",
+   "params": [],
+   "expect_ok": true,
+   "eval": {},
+   "expect_value": -1,
+   "tolerance": 1e-9
+  },
+  {
+   "name": "pi is a builtin constant, not an unknown parameter",
+   "expr": "pi",
+   "params": [],
+   "expect_ok": true,
+   "eval": {},
+   "expect_value": 3.141592653589793,
+   "tolerance": 1e-12
+  },
+  {
+   "name": "wave expression: sin(2*pi*(x + phase)) at a quarter turn",
+   "expr": "sin(2*pi*(x + phase))",
+   "params": ["x", "phase"],
+   "expect_ok": true,
+   "eval": { "x": 0, "phase": 0.25 },
+   "expect_value": 1,
+   "tolerance": 1e-9
+  },
+  {
+   "name": "sum amplitude via sqrt and cos: equal unit waves in opposition give 0",
+   "expr": "sqrt(1 + amp2*amp2 + 2*amp2*cos(2*pi*phase))",
+   "params": ["amp2", "phase"],
+   "expect_ok": true,
+   "eval": { "amp2": 1, "phase": 0.5 },
+   "expect_value": 0,
+   "tolerance": 1e-9
+  },
+  {
+   "name": "sum amplitude at a quarter turn is sqrt(2)",
+   "expr": "sqrt(1 + amp2*amp2 + 2*amp2*cos(2*pi*phase))",
+   "params": ["amp2", "phase"],
+   "expect_ok": true,
+   "eval": { "amp2": 1, "phase": 0.25 },
+   "expect_value": 1.4142135623730951,
+   "tolerance": 1e-9
+  },
+  {
+   "name": "sum amplitude at half amplitude in opposition is 0.5",
+   "expr": "sqrt(1 + amp2*amp2 + 2*amp2*cos(2*pi*phase))",
+   "params": ["amp2", "phase"],
+   "expect_ok": true,
+   "eval": { "amp2": 0.5, "phase": 0.5 },
+   "expect_value": 0.5,
+   "tolerance": 1e-9
+  },
+  {
+   "name": "sqrt(2)",
+   "expr": "sqrt(2)",
+   "params": [],
+   "expect_ok": true,
+   "eval": {},
+   "expect_value": 1.4142135623730951,
+   "tolerance": 1e-12
+  },
+  {
+   "name": "sqrt of a negative number hides the mark (safe path returns null)",
+   "expr": "sqrt(0 - 4)",
+   "params": [],
+   "expect_ok": true,
+   "eval": {},
+   "expect_value": null
+  },
+  {
+   "name": "sin of an overflowing argument hides the mark (never NaN in geometry)",
+   "expr": "sin(1000000000000 * x)",
+   "params": ["x"],
+   "expect_ok": true,
+   "eval": { "x": 1e300 },
+   "expect_value": null
+  },
+  {
+   "name": "cos of an overflowing argument hides the mark",
+   "expr": "cos(x * x)",
+   "params": ["x"],
+   "expect_ok": true,
+   "eval": { "x": 1e200 },
+   "expect_value": null
+  },
+  {
+   "name": "sin used as a bare value compiles but evaluates to nothing",
+   "expr": "sin + 1",
+   "params": [],
+   "expect_ok": true,
+   "eval": {},
+   "expect_value": null
+  },
+  {
+   "name": "sin rejects wrong arity (two arguments)",
+   "expr": "sin(1, 2)",
+   "params": [],
+   "expect_ok": false,
+   "error_code": "INVALID_EXPR"
+  },
+  {
+   "name": "cos rejects zero arguments",
+   "expr": "cos()",
+   "params": [],
+   "expect_ok": false,
+   "error_code": "INVALID_EXPR"
+  },
+  {
+   "name": "sqrt rejects wrong arity",
+   "expr": "sqrt(1, 2)",
+   "params": [],
+   "expect_ok": false,
+   "error_code": "INVALID_EXPR"
+  },
+  {
+   "name": "unknown trig function still rejected (tan)",
+   "expr": "tan(1)",
+   "params": [],
+   "expect_ok": false,
+   "error_code": "INVALID_EXPR"
+  },
+  {
+   "name": "other unknown names still rejected alongside pi",
+   "expr": "pi + tau",
+   "params": [],
+   "expect_ok": false,
+   "error_code": "UNKNOWN_PARAM"
+  },
+  {
+   "name": "a declared parameter named pi takes precedence over the constant",
+   "expr": "pi",
+   "params": ["pi"],
+   "expect_ok": true,
+   "eval": { "pi": 3 },
+   "expect_value": 3,
+   "tolerance": 1e-12
+  }
+ ]
+}

@@ -5,7 +5,9 @@ replays fixed NDJSON chunks. Run:
     python3 -m unittest -q test_lesson_planner
 """
 import json
+import os
 import unittest
+from unittest import mock
 
 import lesson_contract as lc
 import lesson_planner as lp
@@ -320,6 +322,513 @@ class StreamingTest(unittest.TestCase):
         lesson = lp.stream_lesson(client, circle_ctx(), None)
         res = lc.validate_lesson(lesson, source_ids=["o1", "o2"], verified_crop=True)
         self.assertTrue(res["ok"], res["errors"])
+
+
+class RelationshipFirstTest(unittest.TestCase):
+    """Experiment switch HONEYCOMB_RELATIONSHIP_FIRST (LENS_DIAGRAM_PLAN §2.3):
+    the first streamed record is the complete relationship. OFF must keep
+    today's behavior byte-for-byte."""
+
+    SWITCH = {"HONEYCOMB_RELATIONSHIP_FIRST": "1"}
+
+    # GQA-style stream in the ON ordering: relationship beat first, header
+    # second, prose later. The first record carries evidence, one visual
+    # relationship (nodes + link) and a complete value interaction.
+    GQA_RECORDS = ndjson(
+        {"id": "b1", "caption": "Eight query heads share two key/value heads.",
+         "basis": "source", "sources": ["o1"],
+         "elements": [
+             {"t": "node", "id": "n1", "label": "8 query heads", "shape": "box"},
+             {"t": "node", "id": "n2", "label": "2 KV heads", "shape": "box"},
+             {"t": "link", "from": "n1", "to": "n2", "style": "solid", "label": "share",
+              "when": "kv <= 2"},
+         ],
+         "interaction": {"kind": "value", "id": "x1", "prompt": "Change the KV heads.",
+                         "param": "kv",
+                         "options": [{"value": 2, "label": "2 KV heads"},
+                                     {"value": 8, "label": "8 KV heads"},
+                                     {"value": 1, "label": "1 KV head"}],
+                         "readouts": [{"label": "cache", "expr": "kv * 128"}]}},
+        {"subject": "Grouped query attention", "depth": "relationship", "anchor": "o1",
+         "expandable": ["multi-query attention", "KV cache size"]},
+        {"id": "b2", "caption": "One shared stack per group of four queries.",
+         "basis": "interpretation", "sources": ["o1"],
+         "elements": [{"t": "note", "target": "n2", "text": "one stack per KV head", "style": "badge"}]},
+    )
+
+    # An interaction too expensive to describe up front: the first record is a
+    # correct FIXED relationship (concrete numbers, no parameters); the next
+    # record binds the drag control to the same demand/supply relationship.
+    ECON_RECORDS = ndjson(
+        {"id": "b1", "caption": "At a $60 ceiling buyers want 40, sellers supply 20: a 20-unit shortage.",
+         "basis": "source", "sources": ["o1"],
+         "elements": [{
+             "t": "plot", "id": "p1",
+             "x": {"min": 0, "max": 60, "label": "quantity"},
+             "y": {"min": 0, "max": 160, "label": "price"},
+             "curves": [{"expr": "140 - 2*x", "label": "demand"},
+                        {"expr": "20 + 2*x", "label": "supply"}],
+             "hlines": [{"at": "60", "label": "ceiling"}],
+             "points": [{"x": "40", "y": "60", "label": "wanted"},
+                        {"x": "20", "y": "60", "label": "supplied"}],
+         }]},
+        {"id": "b2", "caption": "Example: drag the ceiling itself — the gap closes at $80.",
+         "basis": "illustration",
+         "elements": [{
+             "t": "plot", "id": "p2",
+             "x": {"min": 0, "max": 60, "label": "quantity"},
+             "y": {"min": 0, "max": 160, "label": "price"},
+             "curves": [{"expr": "140 - 2*x", "label": "demand"},
+                        {"expr": "20 + 2*x", "label": "supply"}],
+             "hlines": [{"at": "P", "label": "ceiling"}],
+         }],
+         "interaction": {"kind": "drag", "id": "x1", "prompt": "Drag the ceiling price.",
+                         "param": "P", "min": 0, "max": 160, "step": 5, "start": 60,
+                         "readouts": [{"label": "shortage",
+                                       "expr": "max((140 - P) / 2 - (P - 20) / 2, 0)"}]}},
+        {"subject": "Price ceilings", "depth": "simulation", "anchor": "o1",
+         "expandable": ["deadweight loss"]},
+    )
+
+    # Old-style misbehavior under ON: header first, then a text-only heading
+    # beat, and only the third record draws a relationship.
+    MISBEHAVE_RECORDS = ndjson(
+        {"subject": "Solving 2x + 3 = 11", "depth": "simulation", "anchor": "o1",
+         "expandable": ["check by substitution"]},
+        {"id": "b1", "caption": "Recognize: both sides weigh the same.",
+         "basis": "source", "sources": ["o1"],
+         "elements": [{"t": "text", "id": "w1", "text": "2x + 3 = 11", "style": "ink", "mark": "underline"}]},
+        {"id": "b2", "caption": "Two sides, held equal by the equals sign.",
+         "basis": "source", "sources": ["o1"],
+         "elements": [{"t": "node", "id": "n1", "label": "left side"},
+                      {"t": "node", "id": "n2", "label": "right side"},
+                      {"t": "link", "from": "n1", "to": "n2", "style": "solid"}]},
+    )
+
+    def _stream(self, text, snapshots, usage=None):
+        client = FakeLessonClient(text)
+        return lp.stream_lesson(client, circle_ctx(), snapshots.append, usage=usage)
+
+    def test_switch_off_keeps_todays_prompt_and_stream_byte_for_byte(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("HONEYCOMB_RELATIONSHIP_FIRST", None)
+            self.assertFalse(lp.relationship_first_enabled())
+            self.assertEqual(lp.lesson_system_prompt(), lp.SYSTEM_PROMPT)
+            messages = lp.build_lesson_messages(circle_ctx())
+            self.assertEqual(messages[0]["content"], lp.SYSTEM_PROMPT)
+            # Today's stream: the text-only preview beat IS emitted first.
+            snapshots = []
+            self._stream(self.MISBEHAVE_RECORDS, snapshots)
+            self.assertEqual(snapshots[0]["beats"][0]["id"], "b1")
+            self.assertEqual(len(snapshots[-1]["beats"]), 2)
+
+    def test_switch_on_rewrites_only_the_record_ordering_rules(self):
+        with mock.patch.dict(os.environ, self.SWITCH):
+            self.assertTrue(lp.relationship_first_enabled())
+            prompt = lp.lesson_system_prompt()
+            self.assertIn("First line, the COMPLETE RELATIONSHIP", prompt)
+            self.assertNotIn("First line, the lesson header", prompt)
+            self.assertNotIn("The preview beat needs no interaction", prompt)
+            # Teaching rules stay intact.
+            self.assertIn("flags.blank_circle", prompt)
+            self.assertIn("never answer that there is nothing to explain", prompt)
+            messages = lp.build_lesson_messages(circle_ctx())
+            self.assertEqual(messages[0]["content"], prompt)
+
+    def test_on_first_record_carries_relationship_and_complete_params(self):
+        with mock.patch.dict(os.environ, self.SWITCH):
+            snapshots = []
+            usage = {}
+            lesson = self._stream(self.GQA_RECORDS, snapshots, usage)
+            # The first snapshot is exactly the first record: evidence, one
+            # visual relationship and the complete interaction.
+            first = snapshots[0]
+            self.assertEqual([b["id"] for b in first["beats"]], ["b1"])
+            kinds = {e["t"] for e in first["beats"][0]["elements"]}
+            self.assertIn("link", kinds)
+            inter = first["beats"][0]["interaction"]
+            self.assertEqual(inter["param"], "kv")
+            self.assertTrue(all(isinstance(o["value"], (int, float)) for o in inter["options"]))
+            self.assertTrue(first["beats"][0]["sources"])
+            # The header (subject, topics) arrives later and still lands.
+            self.assertEqual(lesson["subject"], "Grouped query attention")
+            self.assertEqual(lesson["expandable"], ["multi-query attention", "KV cache size"])
+            self.assertEqual([b["id"] for b in lesson["beats"]], ["b1", "b2"])
+            res = lc.validate_lesson(lesson, source_ids=["o1", "o2"], verified_crop=True)
+            self.assertTrue(res["ok"], res["errors"])
+
+    def test_on_expensive_interaction_fixed_relationship_first_control_next(self):
+        with mock.patch.dict(os.environ, self.SWITCH):
+            snapshots = []
+            lesson = self._stream(self.ECON_RECORDS, snapshots)
+            # First paint: the correct fixed relationship, no control yet.
+            first = snapshots[0]
+            self.assertEqual([b["id"] for b in first["beats"]], ["b1"])
+            self.assertEqual(first["beats"][0]["elements"][0]["t"], "plot")
+            self.assertNotIn("interaction", first["beats"][0])
+            # The next validated record binds the drag to the same curves.
+            self.assertEqual(len(snapshots[-1]["beats"]), 2)
+            second = snapshots[-1]["beats"][1]
+            drag = second["interaction"]
+            self.assertEqual(drag["kind"], "drag")
+            self.assertEqual(drag["param"], "P")
+            self.assertLess(drag["min"], drag["max"])
+            self.assertGreater(drag["step"], 0)
+            self.assertLessEqual(drag["min"], drag["start"], drag["max"])
+            # Readout evaluates at the legal initial value (60 -> shortage 20).
+            ast = lc.compile_expr(drag["readouts"][0]["expr"], {"P"})["ast"]
+            self.assertAlmostEqual(lc.eval_expr(ast, {"P": drag["start"]}), 20.0)
+            # Final lesson opens on the fixed relationship.
+            self.assertEqual(lesson["beats"][0]["id"], "b1")
+            res = lc.validate_lesson(lesson, source_ids=["o1", "o2"], verified_crop=True)
+            self.assertTrue(res["ok"], res["errors"])
+
+    def test_on_holds_heading_first_and_opens_on_the_relationship(self):
+        with mock.patch.dict(os.environ, self.SWITCH):
+            snapshots = []
+            usage = {}
+            lesson = self._stream(self.MISBEHAVE_RECORDS, snapshots, usage)
+            # No snapshot while the only beat is a heading; the lesson opens
+            # on the first complete relationship instead.
+            self.assertEqual([s["beats"][0]["id"] for s in snapshots], ["b2"])
+            self.assertEqual([b["id"] for b in lesson["beats"]], ["b2"])
+            self.assertEqual(usage.get("dropped_beats"), 1)
+            res = lc.validate_lesson(lesson, source_ids=["o1", "o2"], verified_crop=True)
+            self.assertTrue(res["ok"], res["errors"])
+
+    def test_on_drops_first_record_with_illegal_drag_start(self):
+        text = ndjson(
+            {"subject": "Price ceilings", "depth": "simulation", "anchor": "o1"},
+            {"id": "b1", "caption": "A ceiling you can drag.", "basis": "illustration",
+             "elements": [{"t": "node", "id": "n1", "label": "demand"},
+                          {"t": "node", "id": "n2", "label": "supply"},
+                          {"t": "link", "from": "n1", "to": "n2", "style": "solid"}],
+             "interaction": {"kind": "drag", "id": "x1", "prompt": "Drag the ceiling.",
+                             "param": "P", "min": 0, "max": 160, "step": 5, "start": 200}},
+            {"id": "b2", "caption": "Example: the same control, opened where it is legal.",
+             "basis": "illustration", "sources": ["o1"],
+             "elements": [{"t": "node", "id": "n3", "label": "demand"},
+                          {"t": "node", "id": "n4", "label": "supply"},
+                          {"t": "link", "from": "n3", "to": "n4", "style": "solid", "when": "Q >= 0"}],
+             "interaction": {"kind": "drag", "id": "x2", "prompt": "Drag the ceiling.",
+                             "param": "Q", "min": 0, "max": 160, "step": 5, "start": 60,
+                             "readouts": [{"label": "shortage",
+                                           "expr": "max((140 - Q) / 2 - (Q - 20) / 2, 0)"}]}},
+        )
+        with mock.patch.dict(os.environ, self.SWITCH):
+            snapshots = []
+            usage = {}
+            lesson = self._stream(text, snapshots, usage)
+            self.assertEqual([s["beats"][0]["id"] for s in snapshots], ["b2"])
+            self.assertEqual([b["id"] for b in lesson["beats"]], ["b2"])
+            self.assertEqual(usage.get("dropped_beats"), 1)
+            res = lc.validate_lesson(lesson, source_ids=["o1", "o2"], verified_crop=True)
+            self.assertTrue(res["ok"], res["errors"])
+
+    def test_on_holds_readout_that_cannot_evaluate_at_the_initial_value(self):
+        text = ndjson(
+            {"id": "b1", "caption": "A ceiling whose readout breaks where it opens.",
+             "basis": "illustration",
+             "elements": [{"t": "node", "id": "n1", "label": "demand"},
+                          {"t": "node", "id": "n2", "label": "supply"},
+                          {"t": "link", "from": "n1", "to": "n2", "style": "solid"}],
+             "interaction": {"kind": "drag", "id": "x1", "prompt": "Drag the ceiling.",
+                             "param": "P", "min": 0, "max": 160, "step": 5, "start": 60,
+                             "readouts": [{"label": "gap", "expr": "10 / (P - 60)"}]}},
+            {"id": "b2", "caption": "Example: the same relationship with a sound readout.",
+             "basis": "illustration", "sources": ["o1"],
+             "elements": [{"t": "node", "id": "n3", "label": "demand"},
+                          {"t": "node", "id": "n4", "label": "supply"},
+                          {"t": "link", "from": "n3", "to": "n4", "style": "solid", "when": "P >= 0"}],
+             "interaction": {"kind": "drag", "id": "x2", "prompt": "Drag the ceiling.",
+                             "param": "P", "min": 0, "max": 160, "step": 5, "start": 60,
+                             "readouts": [{"label": "gap", "expr": "abs(P - 60)"}]}},
+        )
+        with mock.patch.dict(os.environ, self.SWITCH):
+            snapshots = []
+            lesson = self._stream(text, snapshots)
+            # The contract accepts both records; only the initial-value check
+            # holds the first one (10 / 0 at start).
+            self.assertEqual([s["beats"][0]["id"] for s in snapshots], ["b2"])
+            self.assertEqual([b["id"] for b in lesson["beats"]], ["b2"])
+            res = lc.validate_lesson(lesson, source_ids=["o1", "o2"], verified_crop=True)
+            self.assertTrue(res["ok"], res["errors"])
+
+    def test_beat_is_complete_relationship_classifications(self):
+        def beat(elements, interaction=None, **extra):
+            out = {"id": "b1", "caption": "c", "basis": "source", "sources": ["o1"],
+                   "elements": elements}
+            out.update(extra)
+            if interaction:
+                out["interaction"] = interaction
+            return out
+
+        link = [{"t": "node", "id": "n1", "label": "a"},
+                {"t": "node", "id": "n2", "label": "b"},
+                {"t": "link", "from": "n1", "to": "n2", "style": "solid"}]
+        link_bound = [
+            {"t": "node", "id": "n1", "label": "a"},
+            {"t": "node", "id": "n2", "label": "b"},
+            {"t": "link", "from": "n1", "to": "n2", "style": "solid", "when": "P >= 0"},
+        ]
+        drag = {"kind": "drag", "id": "x1", "prompt": "p", "param": "P",
+                "min": 0, "max": 160, "step": 5, "start": 60}
+        # No credit: heading, lone box, prose-only, equation-only.
+        self.assertFalse(lp.beat_is_complete_relationship(
+            beat([{"t": "text", "id": "w1", "text": "heading"}])))
+        self.assertFalse(lp.beat_is_complete_relationship(
+            beat([{"t": "node", "id": "n1", "label": "lone box"}])))
+        self.assertFalse(lp.beat_is_complete_relationship(
+            beat([{"t": "note", "target": "n1", "text": "note", "style": "margin"}])))
+        self.assertFalse(lp.beat_is_complete_relationship(
+            beat([{"t": "equation", "id": "e1", "expression": "2x + 3 = 11"}])))
+        # No credit: a link whose endpoints are not in the beat.
+        self.assertFalse(lp.beat_is_complete_relationship(beat(
+            [{"t": "link", "from": "n1", "to": "n2", "style": "solid"}])))
+        # Credit: a drawn relationship, with or without a legal bound control.
+        self.assertTrue(lp.beat_is_complete_relationship(beat(link)))
+        self.assertTrue(lp.beat_is_complete_relationship(beat(link_bound, drag)))
+        self.assertTrue(lp.beat_is_complete_relationship(beat(link, {
+            "kind": "select", "id": "x2", "prompt": "p",
+            "options": [{"value": "a", "label": "2", "highlight": ["n1"]}]})))
+        # No credit: an experiment that does not touch the relationship.
+        self.assertFalse(lp.beat_is_complete_relationship(beat(link, drag)))
+        self.assertFalse(lp.beat_is_complete_relationship(beat(link, {
+            "kind": "value", "id": "x2", "prompt": "p", "param": "kv",
+            "options": [{"value": 2, "label": "2"}]})))
+        # No credit: relationship with an illegal control.
+        self.assertFalse(lp.beat_is_complete_relationship(beat(link_bound, dict(drag, start=200))))
+        self.assertFalse(lp.beat_is_complete_relationship(beat(link_bound, dict(drag, step=0))))
+        self.assertFalse(lp.beat_is_complete_relationship(beat(link_bound, {
+            "kind": "drag", "id": "x3", "prompt": "p", "param": "P",
+            "min": 0, "max": 160, "step": 5, "start": 60,
+            "readouts": [{"label": "gap", "expr": "10 / (P - 60)"}]})))
+        # No credit: no evidence (neither source id nor evidence text).
+        no_evidence = beat(link)
+        no_evidence.pop("sources")
+        self.assertFalse(lp.beat_is_complete_relationship(no_evidence))
+        # No credit: illustrative values left unlabeled.
+        self.assertFalse(lp.beat_is_complete_relationship(
+            beat(link, basis="illustration", caption="Two things joined.")))
+        self.assertTrue(lp.beat_is_complete_relationship(
+            beat(link, basis="illustration", caption="Example: two things joined.")))
+        # Credit: compact partition (its groups ARE the control) and viewpoints.
+        partition = beat([{
+            "t": "partition", "id": "a", "items": 8, "itemLabel": "Q", "groupLabel": "KV",
+            "groups": {"param": "kv", "start": 2, "choices": [2, 8, 1]},
+        }])
+        self.assertTrue(lp.beat_is_complete_relationship(partition))
+        self.assertFalse(lp.beat_is_complete_relationship(beat([{
+            "t": "partition", "id": "a", "items": 8, "itemLabel": "Q", "groupLabel": "KV",
+            "groups": {"param": "kv", "start": 3, "choices": [3, 2]},
+        }])))
+        viewpoints = beat([
+            {"t": "text", "id": "v1", "text": "She sealed a different letter hours earlier."},
+            {"t": "text", "id": "v2", "text": "Every word of it is true."},
+        ], {"kind": "select", "id": "x1", "prompt": "Who knows?",
+            "options": [{"value": "hidden", "label": "Reveal", "reveal": ["v1"]}]})
+        self.assertTrue(lp.beat_is_complete_relationship(viewpoints))
+        self.assertFalse(lp.beat_is_complete_relationship(beat([
+            {"t": "text", "id": "v1", "text": "a"},
+            {"t": "text", "id": "v2", "text": "b"},
+        ])))
+        self.assertFalse(lp.beat_is_complete_relationship({"id": "b1"}))
+
+    def test_partition_first_record_is_emitted_and_checks_pass(self):
+        text = ndjson(
+            {"id": "b1", "caption": "Source setting: 8 query heads grouped into 2 KV heads.",
+             "basis": "source", "sources": ["o1"],
+             "elements": [{
+                 "t": "partition", "id": "a", "items": 8, "itemLabel": "query",
+                 "groupLabel": "KV", "groups": {"param": "kv", "start": 2, "choices": [2, 8, 1]},
+                 "prompt": "Change the number of KV heads (the 8 query heads stay put).",
+                 "readouts": [{"label": "query per group", "expr": "8 / kv"}],
+             }]},
+            {"subject": "Grouped query attention", "depth": "relationship", "anchor": "o1"},
+        )
+        with mock.patch.dict(os.environ, self.SWITCH):
+            snapshots = []
+            lesson = self._stream(text, snapshots)
+            self.assertEqual([b["id"] for b in lesson["beats"]], ["b1"])
+            self.assertEqual(lesson["beats"][0]["elements"][0]["t"], "partition")
+            checks = lp.relationship_first_checks(lesson, "8 query heads share 2 KV heads")
+            self.assertTrue(all(checks.values()), checks)
+
+    def test_unbound_later_experiment_is_dropped(self):
+        text = ndjson(
+            {"id": "b1", "caption": "Two parts joined.", "basis": "source", "sources": ["o1"],
+             "elements": [{"t": "node", "id": "n1", "label": "a"},
+                          {"t": "node", "id": "n2", "label": "b"},
+                          {"t": "link", "from": "n1", "to": "n2", "style": "solid"}]},
+            {"id": "b2", "caption": "Example: an unrelated control.",
+             "basis": "illustration", "sources": ["o1"],
+             "elements": [{"t": "node", "id": "n3", "label": "c"},
+                          {"t": "node", "id": "n4", "label": "d"},
+                          {"t": "link", "from": "n3", "to": "n4", "style": "solid", "when": "P >= 0"}],
+             "interaction": {"kind": "drag", "id": "x1", "prompt": "p", "param": "P",
+                             "min": 0, "max": 10, "step": 1, "start": 5}},
+            {"id": "b3", "caption": "Prose after the drawing.", "basis": "source",
+             "sources": ["o1"],
+             "elements": [{"t": "text", "id": "w1", "text": "Still here."}]},
+        )
+        with mock.patch.dict(os.environ, self.SWITCH):
+            snapshots = []
+            usage = {}
+            lesson = self._stream(text, snapshots, usage)
+            self.assertEqual([b["id"] for b in lesson["beats"]], ["b1", "b3"])
+            self.assertEqual(usage.get("dropped_beats"), 1)
+
+    def test_relationship_first_checks_on_expensive_interaction_lesson(self):
+        with mock.patch.dict(os.environ, self.SWITCH):
+            lesson = self._stream(self.ECON_RECORDS, [])
+        checks = lp.relationship_first_checks(lesson, "A price ceiling below equilibrium causes a shortage")
+        self.assertTrue(all(checks.values()), checks)
+
+    def test_relationship_first_checks_flag_missing_source_and_unbound(self):
+        unbound = {"beats": [{
+            "id": "b1", "caption": "Two things joined.", "basis": "source",
+            "elements": [{"t": "node", "id": "n1", "label": "a"},
+                         {"t": "node", "id": "n2", "label": "b"},
+                         {"t": "link", "from": "n1", "to": "n2", "style": "solid"}],
+        }]}
+        checks = lp.relationship_first_checks(unbound)
+        self.assertFalse(checks["source_evidence_present"])
+        self.assertFalse(checks["source_setting_recoverable"])
+        unlabeled = {"beats": [{
+            "id": "b1", "caption": "Two things joined.", "basis": "illustration",
+            "sources": ["o1"],
+            "elements": [{"t": "node", "id": "n1", "label": "a"},
+                         {"t": "node", "id": "n2", "label": "b"},
+                         {"t": "link", "from": "n1", "to": "n2", "style": "solid"}],
+        }]}
+        self.assertFalse(lp.relationship_first_checks(unlabeled)["illustrative_labeled"])
+
+
+def _circle_blocks(texts):
+    blocks = [
+        {"id": "o%d" % (i + 1), "text": t, "x": 0.2, "y": 0.3 + 0.05 * i, "w": 0.5, "h": 0.02}
+        for i, t in enumerate(texts)
+    ]
+    return lp.build_lesson_context(
+        kind="circle", question="", blocks=blocks,
+        selection={"crop": {"x": 0.2, "y": 0.25, "w": 0.55, "h": 0.18},
+                   "ocr_blocks": blocks, "verified": True, "prompt": ""},
+    )
+
+
+class RepresentationChoiceTest(unittest.TestCase):
+    """LENS_LEARNING_PLAN §3.1: choose by relationship, never by subject."""
+
+    def test_choose_representation_by_relationship(self):
+        cases = [
+            (["The derivative of x^2 is 2x"], "plot"),
+            (["y = 2x + 1"], "plot"),
+            (["Binary search: check the middle, discard the half that cannot hold "
+              "the target, repeat until one item remains."], "sequence"),
+            (["1. Check the middle", "2. Discard the half that cannot hold the target",
+              "3. Repeat until one item remains"], "sequence"),
+            (["ELENA: And every word of it is true. "
+              "(She sealed a different letter hours earlier.)"], "viewpoints"),
+            (["Iago speaks aside to the audience"], "viewpoints"),
+            (["8 query heads share 2 KV heads"], "partition"),
+            (["12 jobs split evenly between 3 workers"], "partition"),
+            (["2x + 3 = 11"], "equation"),
+            (["Alpha connects to Beta", "Beta connects to Gamma"], "network"),
+            (["The poet writes about grief."], "text"),
+        ]
+        for texts, expected in cases:
+            ctx = _circle_blocks(texts)
+            got = lp.choose_representation(ctx)
+            self.assertEqual(got["kind"], expected, texts)
+            self.assertTrue(got["reason"], texts)
+
+    def test_counterexample_shared_resources_does_not_pick_network(self):
+        # Two source blocks used to become nodes + link. The shared-resource
+        # relationship must become a partition: a network would obscure how
+        # the items regroup.
+        ctx = _circle_blocks([
+            "8 query heads share 2 KV heads",
+            "The chapter continues on the next page.",
+        ])
+        self.assertEqual(lp.choose_representation(ctx)["kind"], "partition")
+        lesson = lp.local_lesson(ctx)
+        opening = lesson["beats"][0]
+        kinds = [e["t"] for e in opening["elements"]]
+        self.assertEqual(kinds, ["partition"])
+        self.assertNotIn("node", kinds)
+        self.assertNotIn("link", kinds)
+        res = lc.validate_lesson(lesson, source_ids=["o1", "o2"], verified_crop=True)
+        self.assertTrue(res["ok"], res["errors"])
+        part = opening["elements"][0]
+        self.assertEqual(part["items"], 8)
+        self.assertEqual(part["groups"]["start"], 2)
+        self.assertIn(2, part["groups"]["choices"])
+        for k in part["groups"]["choices"]:
+            self.assertEqual(part["items"] % k, 0)
+        self.assertIn("2", opening["caption"])  # source setting stays visible
+
+    def test_counterexample_ordered_elimination_does_not_pick_network(self):
+        ctx = _circle_blocks([
+            "Binary search: check the middle, discard the half that cannot hold "
+            "the target, repeat until one item remains.",
+            "The chapter continues on the next page.",
+        ])
+        self.assertEqual(lp.choose_representation(ctx)["kind"], "sequence")
+        lesson = lp.local_lesson(ctx)
+        opening = lesson["beats"][0]
+        kinds = [e["t"] for e in opening["elements"]]
+        self.assertIn("sequence", kinds)
+        self.assertNotIn("node", kinds)
+        self.assertNotIn("link", kinds)
+        self.assertGreaterEqual(len(opening["elements"][0]["items"]), 2)
+        res = lc.validate_lesson(lesson, source_ids=["o1", "o2"], verified_crop=True)
+        self.assertTrue(res["ok"], res["errors"])
+
+    def test_local_plot_viewpoints_and_partition_validate(self):
+        for texts, expected_kind, element_kind in (
+            (["The derivative of x^2 is 2x"], "plot", "plot"),
+            (["ELENA: And every word of it is true. "
+              "(She sealed a different letter hours earlier.)"], "viewpoints", "text"),
+            (["8 query heads share 2 KV heads"], "partition", "partition"),
+        ):
+            ctx = _circle_blocks(texts)
+            lesson = lp.local_lesson(ctx)
+            self.assertEqual(lp.choose_representation(ctx)["kind"], expected_kind, texts)
+            kinds = [e["t"] for e in lesson["beats"][0]["elements"]]
+            self.assertIn(element_kind, kinds, texts)
+            self.assertNotIn("link", kinds, texts)
+            res = lc.validate_lesson(lesson, source_ids=["o1"], verified_crop=True)
+            self.assertTrue(res["ok"], res["errors"])
+            checks = lp.relationship_first_checks(lesson, " ".join(texts))
+            self.assertTrue(all(checks.values()), (texts, checks))
+
+    def test_derivative_plot_control_changes_slope(self):
+        ctx = _circle_blocks(["The derivative of x^2 is 2x"])
+        lesson = lp.local_lesson(ctx)
+        opening = lesson["beats"][0]
+        plot = opening["elements"][0]
+        drag = opening["interaction"]
+        self.assertEqual(drag["kind"], "drag")
+        self.assertEqual(drag["param"], "p")
+        self.assertLess(drag["min"], drag["max"])
+        self.assertLessEqual(drag["min"], drag["start"], drag["max"])
+        # The tangent at p=1 is 2x - 1, and the readout reports slope 2.
+        tangent = next(c for c in plot["curves"] if c["label"] == "tangent")
+        ast = lc.compile_expr(tangent["expr"], {"p", "x"})["ast"]
+        self.assertAlmostEqual(lc.eval_expr(ast, {"p": 1.0, "x": 2.0}), 3.0)
+        slope = lc.compile_expr(drag["readouts"][0]["expr"], {"p"})["ast"]
+        self.assertAlmostEqual(lc.eval_expr(slope, {"p": 2.0}), 4.0)
+
+    def test_viewpoint_select_reveals_hidden_text(self):
+        ctx = _circle_blocks(["Iago speaks aside to the audience"])
+        lesson = lp.local_lesson(ctx)
+        opening = lesson["beats"][0]
+        ids = [e["id"] for e in opening["elements"]]
+        self.assertEqual(ids, ["n1", "n2", "v1", "v2"])
+        inter = opening["interaction"]
+        self.assertEqual(inter["kind"], "select")
+        reveals = [rid for o in inter["options"] for rid in (o.get("reveal") or [])]
+        self.assertIn("v2", reveals)
 
 
 class FollowupTest(unittest.TestCase):

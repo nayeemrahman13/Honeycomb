@@ -73,6 +73,7 @@
       "d": "M 128 96 L 282 72",
       "stroke": 3,
       "width": 2,
+      "style": "dashed",
       "when": "angle >= 140 && angle <= 220"
      },
      {

@@ -101,6 +101,9 @@
 .hc-lesson-visual .hc-wire { filter:drop-shadow(0 0 3px #7bdfff70); }
 .hc-lesson-visual .hc-el-hot { filter:drop-shadow(0 0 4px #79edff88); }
 .hc-lesson-visual .hc-hand { stroke-linecap:round; }
+/* A dimmed chip marks a discarded range (binary search): quiet fill, dashed
+   outline, softened label — present, but clearly out of the running. */
+.hc-lesson-visual .hc-seq-chip.is-dim { opacity:.72; }
 .hc-lesson-controls:not(:empty) { margin-top: 12px; }
 .hc-lesson-footer:empty { display:none; }
 

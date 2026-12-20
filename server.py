@@ -14,6 +14,7 @@ import json
 import math
 import os
 from pathlib import Path
+import queue
 import re
 import ssl
 import sys
@@ -839,6 +840,189 @@ def _get_nexus():
         return _NEXUS_CLIENT
 
 
+# ---------------------------------------------------------------------------
+# Warm one upstream connection (experiment: HONEYCOMB_WARM_CONNECTION=1)
+# ---------------------------------------------------------------------------
+# When Circle mode opens, open one TCP+TLS connection to the lesson upstream
+# and hand it to the RichNexus pool so the first real lesson request skips
+# handshake setup. Connection establishment only: no request bytes are sent,
+# no capture and no generation. Off by default; off means no behavior change.
+WARM_CONNECTION_FLAG = "HONEYCOMB_WARM_CONNECTION"
+WARM_CONNECT_TIMEOUT_S = 3.0
+WARM_IDLE_TIMEOUT_S = 15.0  # shorter than the nexus pool's 20s idle discard
+
+
+def _warm_connection_enabled():
+    return _flag_enabled(WARM_CONNECTION_FLAG)
+
+
+class _ConnectionWarmer:
+    """Keeps at most one established upstream connection warm for reuse.
+
+    The connection is placed in the RichNexus connection pool, so the next
+    lesson request borrows it instead of opening a cold socket. An unused
+    connection is closed and removed from the pool after ``idle_timeout``.
+    If the connection dies before use, RichNexus discards it and retries on a
+    fresh cold connection. Never raises from :meth:`warm`.
+    """
+
+    def __init__(self, idle_timeout=WARM_IDLE_TIMEOUT_S, connect_timeout=WARM_CONNECT_TIMEOUT_S):
+        self._lock = threading.Lock()
+        self._idle_timeout = float(idle_timeout)
+        self._connect_timeout = float(connect_timeout)
+        self._conn = None
+        self._pool = None
+        self._timer = None
+        self._status = "idle"
+        self._warm_count = 0
+
+    @property
+    def status(self):
+        with self._lock:
+            return self._status
+
+    def warm(self, nexus):
+        """Open one connection and put it in the nexus pool. Never raises."""
+        with self._lock:
+            if self._conn is not None and self._is_warm_locked():
+                self._status = "already_warm"
+                self._reschedule_locked()
+                return "already_warm"
+            self._discard_locked()
+            conn = None
+            try:
+                conn = nexus._new_conn()
+                # Bound only the handshake; restore the nexus request timeout
+                # before handing the socket over so streaming is unaffected.
+                request_timeout = getattr(nexus, "_timeout", 25)
+                conn.timeout = self._connect_timeout
+                conn.connect()
+                conn.timeout = request_timeout
+                sock = getattr(conn, "sock", None)
+                if sock is not None:
+                    sock.settimeout(request_timeout)
+                conn._hc_t = time.monotonic()
+                pool = nexus._pool
+                pool.put_nowait(conn)
+            except Exception:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+                self._status = "failed"
+                return "failed"
+            self._conn = conn
+            self._pool = pool
+            self._warm_count += 1
+            self._status = "warmed"
+            self._reschedule_locked()
+            return "warmed"
+
+    def _is_warm_locked(self):
+        conn = self._conn
+        if conn is None:
+            return False
+        if getattr(conn, "sock", None) is None:
+            return False
+        if time.monotonic() - getattr(conn, "_hc_t", 0.0) > self._idle_timeout:
+            return False
+        # If a request already borrowed it from the pool, it is no longer
+        # ours to reuse.
+        pool_queue = getattr(self._pool, "queue", None)
+        if pool_queue is not None and conn not in pool_queue:
+            return False
+        return True
+
+    def _reschedule_locked(self):
+        if self._timer is not None:
+            self._timer.cancel()
+        timer = threading.Timer(self._idle_timeout, self._expire, args=(self._conn,))
+        timer.daemon = True
+        self._timer = timer
+        timer.start()
+
+    def _remove_from_pool_locked(self, conn):
+        """Remove ``conn`` from our pool if still queued. True if it was there."""
+        pool = self._pool
+        if pool is None:
+            return False
+        kept = []
+        found = False
+        while True:
+            try:
+                item = pool.get_nowait()
+            except queue.Empty:
+                break
+            if item is conn:
+                found = True
+            else:
+                kept.append(item)
+        for item in kept:
+            try:
+                pool.put_nowait(item)
+            except queue.Full:
+                try:
+                    item.close()
+                except Exception:
+                    pass
+        return found
+
+    def _expire(self, conn):
+        with self._lock:
+            if self._conn is not conn:
+                return
+            self._conn = None
+            self._timer = None
+            self._status = "expired"
+            if self._remove_from_pool_locked(conn):
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+    def _discard_locked(self):
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+        conn = self._conn
+        self._conn = None
+        if conn is not None and self._remove_from_pool_locked(conn):
+            try:
+                conn.close()
+            except Exception:
+                pass
+        self._pool = None
+
+
+_CONNECTION_WARMER = _ConnectionWarmer()
+
+
+def _warm_lesson_connection(nexus=None):
+    """Warm one upstream connection for the next lesson request.
+
+    Returns a short status string; never raises. Off by default
+    (HONEYCOMB_WARM_CONNECTION=1 enables). Skipped in offline mode, when a
+    test client override is active, or when no upstream is configured.
+    """
+    if not _warm_connection_enabled():
+        return "disabled"
+    if _offline_mode():
+        return "offline"
+    if _CANVAS_CLIENT_OVERRIDE is not None:
+        return "override"
+    if not getattr(inference, "HOST", "") or not getattr(inference, "PATH", ""):
+        return "unconfigured"
+    try:
+        if nexus is None:
+            nexus = _get_nexus()
+    except Exception:
+        return "unavailable"
+    if nexus is None:
+        return "unavailable"
+    return _CONNECTION_WARMER.warm(nexus)
+
+
 def _get_decision():
     """Lazily import decision.py if present on disk."""
     global _DECISION_MOD
@@ -1569,6 +1753,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/swarm-deepen",
                     "/api/swarm-autopilot",
                     "/api/context/clear",
+                    "/api/lesson/warm",
                 ],
             }
             # Rollout switches are advertised only when enabled so old clients
@@ -1579,8 +1764,20 @@ class Handler(BaseHTTPRequestHandler):
                 health["canvas_v1"] = True
             if _canvas_v2_flag_on():
                 health["canvas_v2"] = True
+                # Expression vocabulary the v2 contract accepts (sin/cos/sqrt,
+                # constant pi). Advertised so a client can compare before use;
+                # within this deployment client and server are co-served, so
+                # this is a capability surface, not yet a negotiation.
+                try:
+                    lesson_contract_mod = _get_lesson_modules()["contract"]
+                    health["lesson_expr_funcs"] = list(lesson_contract_mod.EXPR_FUNCS)
+                    health["lesson_expr_consts"] = list(lesson_contract_mod.EXPR_CONSTS)
+                except Exception:
+                    pass
             if _offline_mode():
                 health["offline"] = True
+            if _warm_connection_enabled():
+                health["warm_connection"] = True
             self._json(200, health)
         else:
             self._json(404, {"error": "not found", "path": path})
@@ -1608,6 +1805,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/swarm-deepen": self._h_swarm_deepen,
             "/api/swarm-autopilot": self._h_swarm_autopilot,
             "/api/context/clear": self._h_context_clear,
+            "/api/lesson/warm": self._h_lesson_warm,
         }
         fn = routes.get(path)
         if fn is None:
@@ -2747,6 +2945,20 @@ class Handler(BaseHTTPRequestHandler):
             self._json(503, {"error": "swarm_engine unavailable"})
             return
         self._run_lesson_stream(sw, ctx, payload, rid, session_key)
+
+    def _h_lesson_warm(self, payload):
+        """Circle mode opened: establish one warm upstream connection (opt-in).
+
+        Connection establishment only — no request body, capture or generation.
+        HONEYCOMB_WARM_CONNECTION=1 enables; when off this is a no-op that
+        touches no client and opens no socket. Offline mode skips it too.
+        """
+        status = _warm_lesson_connection()
+        self._json(200, {
+            "ok": True,
+            "warmed": status in ("warmed", "already_warm"),
+            "status": status,
+        })
 
     def _h_context_clear(self, payload):
         """Revoke a session's stored follow-up prior (Clear / Dismiss)."""

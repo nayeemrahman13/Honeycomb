@@ -8,7 +8,9 @@
  *
  * Public API:
  *   VERSION, LIMITS, BASES, PHASES, DEPTHS, REQUEST_KINDS, ELEMENT_KINDS,
- *   INTERACTION_KINDS, ERROR_CODES
+ *   INTERACTION_KINDS, ERROR_CODES, EXPR_FUNCS, EXPR_CONSTS
+ *   (expression functions: min max abs floor ceil round sin cos sqrt —
+ *    radians; constant: pi)
  *   validateSourceBlocks(blocks), cropToScreen(crop, local)
  *   compileExpr(expr, allowedParams) -> {ok, ast, errors}
  *   evalExpr(ast, params) -> number (throws LessonExprError)
@@ -68,14 +70,17 @@
     path_h: 360.0,
     max_expr: 120,
     max_expr_tokens: 24,
-    max_expr_depth: 12
+    max_expr_depth: 12,
+    max_partition_items: 24,
+    max_partition_choices: 6,
+    max_expanded_marks: 64
   };
 
   var BASES = ["source", "background", "illustration", "interpretation"];
   var PHASES = ["preview", "partial", "complete"];
   var DEPTHS = ["simple", "relationship", "architecture", "simulation"];
   var REQUEST_KINDS = ["circle", "ask", "followup", "automatic"];
-  var ELEMENT_KINDS = ["text", "node", "link", "equation", "plot", "matrix", "sequence", "path", "note"];
+  var ELEMENT_KINDS = ["text", "node", "link", "equation", "plot", "matrix", "sequence", "path", "note", "partition"];
   var INTERACTION_KINDS = ["select", "step", "drag", "value"];
   var LINK_STYLES = ["solid", "dashed", "arrow", "arc"];
   var TEXT_STYLES = ["ink", "accent", "proposed"];
@@ -137,7 +142,15 @@
   /* ---------------- expression DSL ---------------- */
 
   var EXPR_TOKEN_RE = /\s*(\d+\.\d+|\d+|[A-Za-z_][A-Za-z0-9_]*|&&|\|\||<=|>=|==|!=|[-+*/%(),<>])/y;
-  var FUNCS = { min: [2, 2], max: [2, 2], abs: [1, 1], floor: [1, 1], ceil: [1, 1], round: [1, 1] };
+  var FUNCS = { min: [2, 2], max: [2, 2], abs: [1, 1], floor: [1, 1], ceil: [1, 1], round: [1, 1], sin: [1, 1], cos: [1, 1], sqrt: [1, 1] };
+  // Builtin numeric constants (radians world: pi). A declared parameter of
+  // the same name takes precedence, so a lesson may still bind its own "pi".
+  // Null-prototype map + own-property lookups only (Python parity).
+  var EXPR_CONSTS = Object.create(null);
+  EXPR_CONSTS.pi = Math.PI;
+  // Advertised expression vocabulary (capability surface, Python parity).
+  var SUPPORTED_EXPR_FUNCS = Object.keys(FUNCS).sort();
+  var SUPPORTED_EXPR_CONSTS = Object.keys(EXPR_CONSTS).sort();
 
   function tokenizeExpr(text) {
     var tokens = [];
@@ -314,7 +327,7 @@
         // Own-property checks only: "constructor" / "toString" must not look
         // like known params or functions through the prototype chain (Python
         // parity: Python's set/dict lookups reject them).
-        if (!hasOwn.call(allowedParams, name) && !hasOwn.call(FUNCS, name)) {
+        if (!hasOwn.call(allowedParams, name) && !hasOwn.call(FUNCS, name) && !hasOwn.call(EXPR_CONSTS, name)) {
           errors.push({ code: "UNKNOWN_PARAM", message: "unknown parameter: " + name });
         }
       });
@@ -329,15 +342,17 @@
     if (kind === "num") return ast[1];
     if (kind === "var") {
       var name = ast[1];
-      if (Object.prototype.hasOwnProperty.call(FUNCS, name)) throw LessonExprError("function used as value: " + name);
-      if (params === null || params === undefined || !Object.prototype.hasOwnProperty.call(params, name)) {
-        throw LessonExprError("missing parameter: " + name);
+      var hasOwn = Object.prototype.hasOwnProperty;
+      if (hasOwn.call(FUNCS, name)) throw LessonExprError("function used as value: " + name);
+      if (params !== null && params !== undefined && hasOwn.call(params, name)) {
+        var value = params[name];
+        if (typeof value !== "number" || !isFinite(value)) {
+          throw LessonExprError("parameter is not a finite number: " + name);
+        }
+        return value;
       }
-      var value = params[name];
-      if (typeof value !== "number" || !isFinite(value)) {
-        throw LessonExprError("parameter is not a finite number: " + name);
-      }
-      return value;
+      if (hasOwn.call(EXPR_CONSTS, name)) return EXPR_CONSTS[name];
+      throw LessonExprError("missing parameter: " + name);
     }
     if (kind === "neg") return -evalExpr(ast[1], params);
     if (kind === "call") {
@@ -350,6 +365,16 @@
         case "floor": return Math.floor(args[0]);
         case "ceil": return Math.ceil(args[0]);
         case "round": return Math.floor(args[0] + 0.5);
+        case "sin":
+        case "cos":
+          // Radians. A non-finite argument (overflow upstream, Infinity)
+          // throws, so evalExprSafe hides the mark instead of leaking NaN
+          // into geometry. sin/cos of any finite argument is finite.
+          if (!isFinite(args[0])) throw LessonExprError(fname + " argument is not finite");
+          return fname === "sin" ? Math.sin(args[0]) : Math.cos(args[0]);
+        case "sqrt":
+          if (!isFinite(args[0]) || args[0] < 0) throw LessonExprError("sqrt requires a non-negative finite argument");
+          return Math.sqrt(args[0]);
         default: throw LessonExprError("unknown function: " + fname);
       }
     }
@@ -539,9 +564,10 @@
     equation: ELEM_COMMON.concat(["expression", "highlight"]),
     plot: ELEM_COMMON.concat(["x", "y", "curves", "vlines", "hlines", "points"]),
     matrix: ELEM_COMMON.concat(["rows", "cols", "marks"]),
-    sequence: ELEM_COMMON.concat(["items", "emphasis"]),
-    path: ELEM_COMMON.concat(["d", "fill", "stroke", "width", "label", "rotate"]),
-    note: ELEM_COMMON.concat(["target", "text", "style"])
+    sequence: ELEM_COMMON.concat(["items", "emphasis", "dim"]),
+    path: ELEM_COMMON.concat(["d", "fill", "stroke", "width", "label", "rotate", "style"]),
+    note: ELEM_COMMON.concat(["target", "text", "style"]),
+    partition: ELEM_COMMON.concat(["items", "itemLabel", "groupLabel", "groups", "readouts", "prompt"])
   };
   var INTERACTION_KEYS = ["kind", "id", "prompt"];
   var INTERACTION_EXTRA = ["options", "steps", "param", "min", "max", "step", "start", "unit", "input", "readouts"];
@@ -1022,25 +1048,32 @@
         }
       }
       norm.items = normItems;
-      if ("emphasis" in elem && elem.emphasis !== null && elem.emphasis !== undefined) {
-        var emph = elem.emphasis;
-        if (!Array.isArray(emph)) {
-          err(errors, "INVALID_TYPE", path + ".emphasis", "emphasis must be an array");
-        } else {
-          if (emph.length > LIMITS.max_emphasis) {
-            err(errors, "INVALID_VALUE", path + ".emphasis", "emphasis exceeds " + LIMITS.max_emphasis + " indices");
-          }
-          var cleanEmph = [];
-          for (var e = 0; e < emph.length; e++) {
-            if (!isIntegerNumber(emph[e]) || emph[e] < 0 || emph[e] >= normItems.length) {
-              err(errors, "INVALID_VALUE", path + ".emphasis[" + e + "]", "emphasis index out of range");
-            } else {
-              cleanEmph.push(emph[e]);
-            }
-          }
-          if (cleanEmph.length) norm.emphasis = cleanEmph;
+      // emphasis marks the accented chips; dim de-emphasizes a bounded range
+      // (a discarded interval). A hot chip keeps its emphasis over dim.
+      function indexList(field) {
+        if (!(field in elem) || elem[field] === null || elem[field] === undefined) return;
+        var values = elem[field];
+        var fpath = path + "." + field;
+        if (!Array.isArray(values)) {
+          err(errors, "INVALID_TYPE", fpath, field + " must be an array");
+          return;
         }
+        if (values.length > LIMITS.max_emphasis) {
+          err(errors, "INVALID_VALUE", fpath, field + " exceeds " + LIMITS.max_emphasis + " indices");
+          return;
+        }
+        var clean = [];
+        for (var v = 0; v < values.length; v++) {
+          if (!isIntegerNumber(values[v]) || values[v] < 0 || values[v] >= normItems.length) {
+            err(errors, "INVALID_VALUE", fpath + "[" + v + "]", field + " index out of range");
+          } else {
+            clean.push(values[v]);
+          }
+        }
+        if (clean.length) norm[field] = clean;
       }
+      indexList("emphasis");
+      indexList("dim");
     } else if (kind === "path") {
       var dcheck = validatePathD(elem.d);
       if (!dcheck.ok) {
@@ -1067,6 +1100,13 @@
           err(errors, "INVALID_VALUE", path + ".width", "width must be between 0.5 and 6");
         } else {
           norm.width = elem.width;
+        }
+      }
+      if ("style" in elem && elem.style !== null && elem.style !== undefined) {
+        if (CURVE_STYLES.indexOf(elem.style) < 0) {
+          err(errors, "INVALID_VALUE", path + ".style", "style must be solid or dashed");
+        } else {
+          norm.style = elem.style;
         }
       }
       if ("rotate" in elem && elem.rotate !== null && elem.rotate !== undefined) {
@@ -1106,6 +1146,117 @@
           err(errors, "INVALID_VALUE", path + ".style", "style must be margin or badge");
         } else {
           norm.style = elem.style;
+        }
+      }
+    } else if (kind === "partition") {
+      // Compact "group and share" relationship: `items` parts split evenly
+      // into `groups.param` groups, chosen from `groups.choices`, opening at
+      // `groups.start`. One short record replaces a list of every wire in
+      // every configuration; the runtime expands it into nodes + links.
+      var items = elem.items;
+      if (!isIntegerNumber(items) || items < 1 || items > LIMITS.max_partition_items) {
+        err(errors, "BAD_RANGE", path + ".items", "items must be an integer 1.." + LIMITS.max_partition_items);
+        return null;
+      }
+      var itemLabel = checkShortText(errors, elem.itemLabel, path, "itemLabel", LIMITS.max_sublabel, "LABEL_TOO_LONG");
+      if (itemLabel === null) return null;
+      var groupLabel = checkShortText(errors, elem.groupLabel, path, "groupLabel", LIMITS.max_sublabel, "LABEL_TOO_LONG");
+      if (groupLabel === null) return null;
+      var groups = elem.groups;
+      if (!groups || typeof groups !== "object") {
+        err(errors, "INVALID_TYPE", path + ".groups", "groups must be an object");
+        return null;
+      }
+      Object.keys(groups).forEach(function (key) {
+        if (["param", "start", "choices"].indexOf(key) < 0) {
+          err(errors, "EXTRA_FIELD", path + ".groups." + key, "unknown field: " + key);
+        }
+      });
+      var gparam = groups.param;
+      if (typeof gparam !== "string" || !ID_RE.test(gparam)) {
+        err(errors, "INVALID_ID", path + ".groups.param", "param must be a valid id: " + gparam);
+        return null;
+      }
+      var choices = groups.choices;
+      if (!Array.isArray(choices) || !choices.length) {
+        err(errors, "EMPTY_OPTIONS", path + ".groups.choices", "choices must be a non-empty array");
+        return null;
+      }
+      if (choices.length > LIMITS.max_partition_choices) {
+        err(errors, "TOO_MANY_OPTIONS", path + ".groups.choices", "choices exceeds " + LIMITS.max_partition_choices + " items");
+        return null;
+      }
+      var seenChoice = {}, cleanChoices = [], maxGroups = 0;
+      for (var gi = 0; gi < choices.length; gi++) {
+        var k = choices[gi];
+        if (!isIntegerNumber(k) || k < 1 || k > items) {
+          err(errors, "BAD_RANGE", path + ".groups.choices[" + gi + "]", "each choice must be an integer 1..items");
+          return null;
+        }
+        if (seenChoice[k]) {
+          err(errors, "DUPLICATE_ID", path + ".groups.choices[" + gi + "]", "duplicate choice: " + k);
+          return null;
+        }
+        if (items % k !== 0) {
+          err(errors, "BAD_RANGE", path + ".groups.choices[" + gi + "]", "items must divide evenly into " + k + " groups");
+          return null;
+        }
+        seenChoice[k] = true;
+        cleanChoices.push(k);
+        if (k > maxGroups) maxGroups = k;
+      }
+      var start = groups.start;
+      if (!isIntegerNumber(start) || !seenChoice[start]) {
+        err(errors, "INVALID_VALUE", path + ".groups.start", "start must be one of the choices");
+        return null;
+      }
+      // Expanded mark count: items nodes + max group nodes + items links.
+      if (items + maxGroups + items > LIMITS.max_expanded_marks) {
+        err(errors, "TOO_MANY_MARKS", path, "partition expands beyond " + LIMITS.max_expanded_marks + " marks");
+        return null;
+      }
+      norm.items = items;
+      norm.itemLabel = itemLabel;
+      norm.groupLabel = groupLabel;
+      norm.groups = { param: gparam, start: start, choices: cleanChoices };
+      if (typeof elem.prompt === "string" && elem.prompt.trim()) {
+        var pprompt = checkShortText(errors, elem.prompt, path, "prompt", LIMITS.max_prompt, "PROMPT_TOO_LONG");
+        if (pprompt !== null) norm.prompt = pprompt;
+      }
+      if ("readouts" in elem && elem.readouts !== null && elem.readouts !== undefined) {
+        var preads = elem.readouts;
+        var prpath = path + ".readouts";
+        if (!Array.isArray(preads)) {
+          err(errors, "INVALID_TYPE", prpath, "readouts must be an array");
+        } else if (preads.length > LIMITS.max_readouts) {
+          err(errors, "TOO_MANY_READOUTS", prpath, "readouts exceeds " + LIMITS.max_readouts + " items");
+        } else {
+          var cleanPR = [];
+          for (var pr = 0; pr < preads.length; pr++) {
+            var pread = preads[pr];
+            var prj = prpath + "[" + pr + "]";
+            if (!pread || typeof pread !== "object") {
+              err(errors, "INVALID_TYPE", prj, "readout must be an object");
+              continue;
+            }
+            Object.keys(pread).forEach(function (key) {
+              if (READOUT_KEYS.indexOf(key) < 0) {
+                err(errors, "EXTRA_FIELD", prj + "." + key, "unknown field: " + key);
+              }
+            });
+            var prlabel = checkShortText(errors, pread.label, prj, "label", LIMITS.max_sublabel, "LABEL_TOO_LONG");
+            if (prlabel === null) continue;
+            var prres = compileExpr(pread.expr, allowedParams);
+            if (!prres.ok) {
+              prres.errors.forEach(function (item) {
+                var code = item.code === "UNKNOWN_PARAM" ? "UNKNOWN_PARAM" : "INVALID_EXPR";
+                err(errors, code, prj + ".expr", item.message);
+              });
+              continue;
+            }
+            cleanPR.push({ label: prlabel, expr: pread.expr });
+          }
+          if (cleanPR.length) norm.readouts = cleanPR;
         }
       }
     }
@@ -1393,6 +1544,11 @@
         if (elem && typeof elem === "object" && typeof elem.id === "string") {
           allElementIds[elem.id] = true;
         }
+        // A partition declares its own control parameter.
+        if (elem && typeof elem === "object" && elem.t === "partition" &&
+            elem.groups && typeof elem.groups.param === "string") {
+          declaredParams[elem.groups.param] = true;
+        }
       });
       if (beat.interaction && typeof beat.interaction === "object" && typeof beat.interaction.param === "string") {
         declaredParams[beat.interaction.param] = true;
@@ -1495,6 +1651,13 @@
         err(errors, "INVALID_VALUE", bpath + ".elements", "the first beat must carry a visible element");
       }
       var normInter = null;
+      // One control per beat: a partition's groups ARE the control.
+      var hasPartition = (elements || []).some(function (e) {
+        return e && typeof e === "object" && e.t === "partition";
+      });
+      if (hasPartition && "interaction" in beat && beat.interaction !== null && beat.interaction !== undefined) {
+        err(errors, "INVALID_VALUE", bpath + ".interaction", "a beat with a partition must not declare another interaction");
+      }
       if ("interaction" in beat && beat.interaction !== null && beat.interaction !== undefined) {
         normInter = validateInteraction(
           errors, beat.interaction, bpath + ".interaction",
@@ -1719,6 +1882,8 @@
     ELEMENT_KINDS: ELEMENT_KINDS,
     INTERACTION_KINDS: INTERACTION_KINDS,
     ERROR_CODES: ERROR_CODES,
+    EXPR_FUNCS: SUPPORTED_EXPR_FUNCS,
+    EXPR_CONSTS: SUPPORTED_EXPR_CONSTS,
     LessonExprError: LessonExprError,
     validateSourceBlocks: validateSourceBlocks,
     validate_source_blocks: validateSourceBlocks,

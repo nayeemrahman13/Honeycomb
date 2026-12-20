@@ -1,0 +1,226 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "When two waves travel the same string, the combined wave's height at each point is the sum of the two individual heights.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "Shifting a wave by half a cycle (a half turn of phase) puts each of its crests exactly where the other wave has a trough.",
+   "x": 0.22,
+   "y": 0.34,
+   "w": 0.5,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Wave interference: two waves and their sum",
+  "depth": "simulation",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "Two equal waves ride the same string. The bottom curve is what you'd actually see — their sum. Slide wave 2 sideways: where does the bottom line go flat?",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "plot",
+      "id": "pin",
+      "x": {
+       "min": 0,
+       "max": 1,
+       "label": "position (cycles)"
+      },
+      "y": {
+       "min": -1.5,
+       "max": 1.5,
+       "label": "height"
+      },
+      "curves": [
+       {
+        "expr": "sin(2*pi*x)",
+        "label": "wave 1"
+       },
+       {
+        "expr": "amp2*sin(2*pi*(x + phase))",
+        "label": "wave 2 (slides)"
+       }
+      ]
+     },
+     {
+      "t": "plot",
+      "id": "psum",
+      "x": {
+       "min": 0,
+       "max": 1,
+       "label": "position (cycles)"
+      },
+      "y": {
+       "min": -2.5,
+       "max": 2.5,
+       "label": "sum height"
+      },
+      "curves": [
+       {
+        "expr": "sin(2*pi*x) + amp2*sin(2*pi*(x + phase))",
+        "label": "wave 1 + wave 2"
+       }
+      ],
+      "points": [
+       {
+        "x": "phase",
+        "y": "0",
+        "label": "slide"
+       }
+      ]
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Crest on trough: they cancel. Both waves are still drawn above — flat is not gone.",
+      "style": "badge",
+      "when": "phase == 0.5 && amp2 == 1"
+     }
+    ],
+    "interaction": {
+     "kind": "drag",
+     "id": "x1",
+     "prompt": "Slide wave 2 sideways.",
+     "param": "phase",
+     "min": 0,
+     "max": 0.5,
+     "step": 0.125,
+     "start": 0,
+     "unit": " turn",
+     "readouts": [
+      {
+       "label": "sum amplitude",
+       "expr": "sqrt(1 + amp2*amp2 + 2*amp2*cos(2*pi*phase))"
+      },
+      {
+       "label": "crest on trough",
+       "expr": "phase == 0.5"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b2",
+    "caption": "The equation behind the picture, when you want it.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "equation",
+      "id": "eq1",
+      "expression": "sum = sin(2πx) + A sin(2π(x + φ))",
+      "highlight": [
+       "φ"
+      ]
+     },
+     {
+      "t": "text",
+      "id": "as1",
+      "text": "Assumptions: both waves share one frequency and speed; amplitudes 1 and A; position measured in cycles; φ is the slide you control, in turns."
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "caption": "Now break the symmetry: what if wave 2 were only half as tall? Set it, slide to a half turn, and read the sum.",
+    "basis": "illustration",
+    "elements": [
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "The tall wave wins: its crest only half-fills the trough, so a sum of amplitude 0.5 survives.",
+      "style": "margin",
+      "when": "amp2 == 0.5 && phase == 0.5"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Slide to a half turn: a half-height crest only half-fills the trough it meets.",
+      "style": "margin",
+      "when": "amp2 == 0.5 && phase != 0.5"
+     }
+    ],
+    "interaction": {
+     "kind": "value",
+     "id": "x2",
+     "prompt": "Wave 2's amplitude A",
+     "param": "amp2",
+     "options": [
+      {
+       "value": 1,
+       "label": "A = 1 (equal waves)"
+      },
+      {
+       "value": 0.5,
+       "label": "A = 0.5 (half height)"
+      }
+     ],
+     "readouts": [
+      {
+       "label": "sum amplitude",
+       "expr": "sqrt(1 + amp2*amp2 + 2*amp2*cos(2*pi*phase))"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b4",
+    "caption": "One sentence: equal waves in opposition cancel completely; unequal waves leave the difference.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w2",
+      "text": "Crest on trough: equal waves erase; unequal waves leave the difference.",
+      "style": "accent"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "The sum's height at each point is the sum of the two heights (the premise on the page); the readout computes its amplitude from the phase with cos.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ]
+   },
+   {
+    "beat": "b3",
+    "text": "At a half turn with A = 0.5 the surviving amplitude is 0.5 — checked arithmetic in the readout, not a guess.",
+    "basis": "illustration"
+   }
+  ],
+  "expandable": [
+   "Waves of different frequencies",
+   "Standing waves on a string"
+  ]
+ }
+}

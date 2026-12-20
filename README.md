@@ -113,6 +113,30 @@ The Intelligent Canvas work (see [`docs/HONEYCOMB_INTELLIGENT_CANVAS.md`](docs/H
 | `HONEYCOMB_SIMPLE_DOCK=1` | `"simple_dock": true` | One compact Lens dock (Circle to explain · Ask · More) replacing the legacy dock/HUD visually. All dock, native menu, shortcut and legacy button actions route through one shared dispatcher (`select`, `submit`, `explain_screen`, `draw`, `explain_drawing`, `tour`, `watch`, `stop`, `dismiss`, `clear`). With Canvas off it still runs on the existing region/scan engine. |
 | `HONEYCOMB_CANVAS=1` | `"canvas_v1": true` | Negotiated Canvas v1 streaming path. A request opts in per request with `canvas_v: 1` and a fresh `request_id`; the server streams `scene_update` events (validated plan prefixes + compiled SVG variants, one final revision) followed by the existing `swarm_done`. |
 | `HONEYCOMB_CANVAS_OFFLINE=1` | (no capability) | Local deterministic planning with no model call (offline replay/testing). |
+| `HONEYCOMB_WARM_CONNECTION=1` | `"warm_connection": true` | Lens plan experiment: when Circle mode opens, the overlay asks `POST /api/lesson/warm` to open ONE idle connection to the lesson API (TCP+TLS only — no speculative capture or generation). Off = unchanged. |
+| `HONEYCOMB_RELATIONSHIP_FIRST=1` | (no capability) | Lens plan experiment: the first streamed lesson record is the complete relationship (evidence + one visual drawing + every control parameter with a legal initial value); header, topics and extra prose move to later records. Off = unchanged. |
+
+Compact lesson records: the v2 contract now also accepts a `partition` element (`items`, `itemLabel`, `groupLabel`, `groups: {param, start, choices}`) — one short record that the runtime expands into nodes, links and a value control (see `fixtures/canvas/lesson/flagship/cs_grouped_query_attention_compact.json`). Validation is shared by `lesson_contract.py` and `lesson_contract.js` via `fixtures/canvas/lesson/partition_cases.json`. Editorial focus (`?editorial=1` in `lesson_replay.html`) composes each focused step's drawing with the marks its control drives, even when those live in later beats.
+
+### Draw the thing students are trying to understand (Lens learning plan)
+
+See [`docs/LENS_LEARNING_PLAN.md`](docs/LENS_LEARNING_PLAN.md).
+
+- **Expression vocabulary** (both contracts, shared `fixtures/canvas/lesson/expression_cases.json`): `sin`, `cos` (radians), `sqrt` (non-negative) and the constant `pi` are accepted alongside `min max abs floor ceil round`. Non-finite results (overflow, `sqrt` of a negative) raise `ExprError`/`LessonExprError` so the mark hides via the safe path — never `NaN` in geometry. `/api/health` advertises the vocabulary as `lesson_expr_funcs` / `lesson_expr_consts` when `canvas_v2` is on, and the planner prompt advertises the same list.
+- **Elements**: `sequence` gains a bounded `dim` index list (≤12, discarded-range de-emphasis, shared `sequence_cases.json`); `path` gains `style: "solid" | "dashed"` and paths in one beat now share one coordinate scene (so a hydrogen bond sits between its two molecules and both stay in view while one rotates, including in the composed Editorial Try-it view).
+- **Hand-authored demonstrations** (Editorial replay): `fixtures/canvas/lesson/flagship/wave_interference.json` (phase slider in turns; sum amplitude 2, √2, 0 at 0, ¼, ½ turn; half-amplitude follow-up), `binary_search_demo.json` (sorted vs unsorted, midpoint and discarded interval), `english_dramatic_irony.json` (two viewpoints; aside vs spoken aloud). Fixed copies of the saved review lessons that had fixture defects live in `fixtures/canvas/lesson/review/` (`comp-07`, `math-10`, `lite-05`); the `render-review/` captures are untouched.
+- **Planner**: chooses a representation by relationship (changing function → plot, ordered elimination → sequence, differing knowledge → viewpoints, shared resources → partition, genuine network → node + link; network-is-wrong counterexample tests). Relationship-first (`HONEYCOMB_RELATIONSHIP_FIRST=1`) additionally requires a complete opening example with legal initial values, an experiment bound to the same objects, labeled illustrative values and a recoverable source setting.
+- **Evaluation**: `python3 lesson_eval.py --offline` reports baseline / runtime-only replay / fresh planner separately (deterministic 3×); `python3 lesson_eval.py --prompts --live --runs 3` runs the same 12 prompts against the configured provider and reports failed attempts, representation, visible effect, correctness, latency and tokens. Held-out transfer prompts stay sealed until the design is fixed.
+- **Replay checks** (headless Chrome; WebKit via `safaridriver` when Safari's Develop → *Allow Remote Automation* is enabled — the harness falls back to Chrome with a one-line reason):
+
+```sh
+python3 -m unittest discover -s tests/canvas/replay -p 'test_*.py'
+python3 tests/canvas/replay/replay_checks.py --fixture wave_interference --editorial
+python3 tests/canvas/replay/replay_checks.py --fixture-file fixtures/canvas/lesson/review/lite-05.json --editorial
+python3 tests/canvas/replay/replay_checks.py --matrix --jobs 6 --json /tmp/replay-matrix.json   # 18 cases × light/dark/dense × 320/448 × default/editorial
+```
+
+  The matrix prefers `fixtures/canvas/lesson/review/<name>.json` when present (`--originals` uses the raw captures), checks the dense surface's compact pin and its "Open lesson" expansion, compares return-to-start by content (frame shifts with identical content are warnings), and splits results by mode: Editorial is the rollout gate, default mode is the legacy control. Current result on headless Chrome (WebKit not enabled): **212/216** — Editorial 108/108; default 104/108, where the only failures are the old non-compact `cs_grouped_query_attention.json` in legacy single-beat ink (its KV row lives in later beats, so `kv` changes only the readouts; Editorial and the compact fixture pass in both modes). Native timing, the child-appeal and college-learning pilots, and the release decision remain manual steps in the plan.
 
 Capabilities are advertised on `GET /api/health` **only when enabled**; the overlay fetches health at boot (1.5 s timeout) and keeps the existing controls if health is unavailable or a switch is off.
 
@@ -168,6 +192,8 @@ python3 -m unittest -q test_server.ServerTest.test_screen_endpoints_privacy test
 node --test tests/canvas/*.test.mjs
 python3 canvas_eval.py --offline --compare --cases fixtures/canvas/eval
 python3 lesson_eval.py --offline      # Canvas v2 transfer + scalability; rewrites lesson_eval_report.json
+python3 -m unittest discover -s tests/canvas/replay -p 'test_*.py'
+python3 tests/canvas/replay/replay_checks.py --matrix --jobs 6 --json /tmp/replay-matrix.json
 bash -n launch_lens.sh && ./launch_lens.sh --help
 ```
 

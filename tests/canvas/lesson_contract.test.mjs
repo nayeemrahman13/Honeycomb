@@ -60,6 +60,34 @@ test("comparisons and logic evaluate to 0/1", () => {
   assert.equal(contract.evalExpr(res.ast, { P: 70, Qd: 40, Qs: 20 }), 0);
 });
 
+test("sin, cos, sqrt and the pi constant evaluate in radians", () => {
+  const res = contract.compileExpr("sin(pi / 2) + cos(pi) + sqrt(2)", {});
+  assert.equal(res.ok, true);
+  assert.ok(Math.abs(contract.evalExpr(res.ast, {}) - (1 - 1 + Math.SQRT2)) < 1e-9);
+  const pi = contract.compileExpr("pi", {});
+  assert.equal(pi.ok, true);
+  assert.ok(Math.abs(contract.evalExpr(pi.ast, {}) - Math.PI) < 1e-12);
+  // Wrong arity and unknown functions are still rejected.
+  for (const expr of ["sin(1, 2)", "cos()", "sqrt(1, 2)", "tan(1)"]) {
+    const bad = contract.compileExpr(expr, {});
+    assert.equal(bad.ok, false, expr);
+    assert.equal(bad.errors[0].code, "INVALID_EXPR", expr);
+  }
+  // Non-finite arguments hide the mark via the safe path, never NaN.
+  const over = contract.compileExpr("sin(1000000000000 * x)", { x: true });
+  assert.equal(over.ok, true);
+  assert.equal(contract.evalExprSafe(over.ast, { x: 1e300 }), null);
+  const neg = contract.compileExpr("sqrt(0 - 4)", {});
+  assert.equal(neg.ok, true);
+  assert.equal(contract.evalExprSafe(neg.ast, {}), null);
+  assert.throws(() => contract.evalExpr(neg.ast, {}), /sqrt/);
+});
+
+test("the expression capability surface matches the Python twin", () => {
+  assert.deepEqual(contract.EXPR_FUNCS, ["abs", "ceil", "cos", "floor", "max", "min", "round", "sin", "sqrt"]);
+  assert.deepEqual(contract.EXPR_CONSTS, ["pi"]);
+});
+
 /* ====================== path validation ====================== */
 
 test("validatePathD enforces bounds and absolute commands", () => {
@@ -161,4 +189,146 @@ test("reserved prototype names are rejected like Python (constructor, toString, 
   assert.throws(() => contract.evalExpr(ast, {}));
   assert.equal(contract.evalExprSafe(ast, {}), null);
   assert.equal(contract.evalExprSafe(contract.compileExpr("p + 1", allowed).ast, { p: 2 }), 3);
+});
+
+/* ====================== compact partition records (shared fixture with Python) ====================== */
+
+test("partition relationship records validate or reject as the shared fixture declares", () => {
+  const doc = JSON.parse(fs.readFileSync(path.join(root, "fixtures", "canvas", "lesson", "partition_cases.json"), "utf8"));
+  assert.ok(doc.cases.length >= 8, "expected the shared partition cases");
+  for (const item of doc.cases) {
+    const res = contract.validateLesson(item.lesson, doc.source_ids, doc.verified_crop);
+    assert.equal(res.ok, item.expect_ok, item.name + ": " + JSON.stringify(res.errors || []).slice(0, 240));
+    if (!item.expect_ok) {
+      const codes = (res.errors || []).map((e) => e.code);
+      for (const code of item.error_codes || []) {
+        assert.ok(codes.includes(code), item.name + " expected " + code + " got " + codes);
+      }
+    } else {
+      // The compact record survives normalization intact.
+      const part = res.lesson.beats[0].elements.find((e) => e.t === "partition");
+      assert.ok(part, item.name + " lost its partition");
+      assert.deepEqual(part.groups.choices, item.lesson.beats[0].elements[0].groups.choices);
+    }
+  }
+});
+
+test("the compact attention flagship validates and carries its control in the opening beat", () => {
+  const doc = JSON.parse(fs.readFileSync(path.join(flagshipDir, "cs_grouped_query_attention_compact.json"), "utf8"));
+  const res = contract.validateLesson(doc.input, doc.source_ids, true);
+  assert.equal(res.ok, true, JSON.stringify(res.errors).slice(0, 240));
+  const part = res.lesson.beats[0].elements.find((e) => e.t === "partition");
+  assert.ok(part, "opening beat owns the relationship");
+  assert.equal(part.items, 8);
+  assert.deepEqual(part.groups, { param: "kv", start: 2, choices: [2, 8, 1] });
+  // A later beat's `when` may read the partition's parameter: it is declared.
+  const later = res.lesson.beats[1].elements.find((e) => e.when);
+  assert.equal(later.when, "kv == 1");
+});
+
+/* ====================== shared expression cases (sin/cos/sqrt + pi) ====================== */
+
+test("expression cases behave as the shared fixture declares (JS parity with Python)", () => {
+  const doc = JSON.parse(fs.readFileSync(path.join(root, "fixtures", "canvas", "lesson", "expression_cases.json"), "utf8"));
+  assert.ok(doc.cases.length >= 18, "expected the shared expression cases");
+  for (const item of doc.cases) {
+    const params = {};
+    (item.params || []).forEach((p) => { params[p] = true; });
+    const res = contract.compileExpr(item.expr, params);
+    assert.equal(res.ok, item.expect_ok, item.name + ": " + JSON.stringify(res.errors || []).slice(0, 200));
+    if (!item.expect_ok) {
+      const codes = (res.errors || []).map((e) => e.code);
+      assert.ok(codes.includes(item.error_code), item.name + " expected " + item.error_code + " got " + codes);
+      continue;
+    }
+    if ("eval" in item) {
+      const value = contract.evalExprSafe(res.ast, item.eval);
+      if (item.expect_value === null) {
+        assert.equal(value, null, item.name);
+      } else {
+        assert.ok(typeof value === "number", item.name);
+        assert.ok(Math.abs(value - item.expect_value) <= (item.tolerance ?? 1e-9), item.name);
+      }
+    }
+  }
+});
+
+/* ====================== shared sequence dim cases ====================== */
+
+test("sequence dim cases behave as the shared fixture declares (JS parity with Python)", () => {
+  const doc = JSON.parse(fs.readFileSync(path.join(root, "fixtures", "canvas", "lesson", "sequence_cases.json"), "utf8"));
+  assert.ok(doc.cases.length >= 8, "expected the shared sequence cases");
+  for (const item of doc.cases) {
+    const res = contract.validateLesson(item.lesson, doc.source_ids, doc.verified_crop);
+    assert.equal(res.ok, item.expect_ok, item.name + ": " + JSON.stringify(res.errors || []).slice(0, 240));
+    if (!item.expect_ok) {
+      const codes = (res.errors || []).map((e) => e.code);
+      for (const code of item.error_codes || []) {
+        assert.ok(codes.includes(code), item.name + " expected " + code + " got " + codes);
+      }
+    } else {
+      const seq = res.lesson.beats[0].elements.find((e) => e.t === "sequence");
+      assert.ok(seq, item.name + " lost its sequence");
+      const raw = item.lesson.beats[0].elements[0];
+      if (Array.isArray(raw.dim) && raw.dim.length) {
+        assert.deepEqual(seq.dim, raw.dim, item.name + " kept its dim range");
+      }
+    }
+  }
+});
+
+/* ====================== the three new demonstrations ====================== */
+
+test("the wave-interference flagship validates with checked amplitudes", () => {
+  const doc = JSON.parse(fs.readFileSync(path.join(flagshipDir, "wave_interference.json"), "utf8"));
+  const res = contract.validateLesson(doc.input, doc.source_ids, true);
+  assert.equal(res.ok, true, JSON.stringify(res.errors).slice(0, 240));
+  const b1 = res.lesson.beats[0];
+  const plots = b1.elements.filter((e) => e.t === "plot");
+  assert.equal(plots.length, 2, "two equal input waves above their sum");
+  assert.deepEqual(plots[0].x, plots[1].x, "identical x scale for inputs and sum");
+  assert.deepEqual([plots[0].y.min, plots[0].y.max], [-1.5, 1.5], "fixed input y scale");
+  assert.deepEqual([plots[1].y.min, plots[1].y.max], [-2.5, 2.5], "fixed sum y scale");
+  const drag = b1.interaction;
+  assert.equal(drag.param, "phase");
+  assert.deepEqual([drag.min, drag.max, drag.step, drag.start], [0, 0.5, 0.125, 0]);
+  const amp = contract.compileExpr(drag.readouts[0].expr, { amp2: true, phase: true });
+  assert.equal(amp.ok, true);
+  assert.equal(contract.evalExpr(amp.ast, { amp2: 1, phase: 0 }), 2);
+  assert.ok(Math.abs(contract.evalExpr(amp.ast, { amp2: 1, phase: 0.25 }) - Math.SQRT2) < 1e-9);
+  assert.equal(contract.evalExpr(amp.ast, { amp2: 1, phase: 0.5 }), 0);
+  assert.equal(contract.evalExpr(amp.ast, { amp2: 0.5, phase: 0.5 }), 0.5);
+  const value = res.lesson.beats.map((b) => b.interaction).find((i) => i && i.param === "amp2");
+  assert.deepEqual(value.options.map((o) => o.value), [1, 0.5]);
+});
+
+test("the binary-search flagship validates with gated alternatives and numeric choices", () => {
+  const doc = JSON.parse(fs.readFileSync(path.join(flagshipDir, "binary_search_demo.json"), "utf8"));
+  const res = contract.validateLesson(doc.input, doc.source_ids, true);
+  assert.equal(res.ok, true, JSON.stringify(res.errors).slice(0, 240));
+  const b1 = res.lesson.beats[0];
+  const seqs = b1.elements.filter((e) => e.t === "sequence");
+  assert.ok(seqs.length >= 10, "gated alternatives per target");
+  for (const seq of seqs) assert.ok(seq.when.includes("target"), "each alternative reads the target param");
+  assert.deepEqual(b1.interaction.options.map((o) => o.value), [14, 2, 9, 20, 5]);
+  const cmp = contract.compileExpr(b1.interaction.readouts[0].expr, { target: true });
+  assert.equal(cmp.ok, true);
+  assert.deepEqual(
+    [14, 2, 9, 20, 5].map((t) => contract.evalExpr(cmp.ast, { target: t })),
+    [2, 2, 1, 3, 3]
+  );
+});
+
+test("the dramatic-irony toggle validates: conditional text on the declared mode param", () => {
+  const doc = JSON.parse(fs.readFileSync(path.join(flagshipDir, "english_dramatic_irony.json"), "utf8"));
+  const res = contract.validateLesson(doc.input, doc.source_ids, true);
+  assert.equal(res.ok, true, JSON.stringify(res.errors).slice(0, 240));
+  const b4 = res.lesson.beats.find((b) => b.id === "b4");
+  assert.equal(b4.interaction.kind, "value");
+  assert.deepEqual(b4.interaction.options.map((o) => o.value), [0, 1]);
+  const gated = b4.elements.filter((e) => e.when);
+  assert.deepEqual(gated.map((e) => e.when).sort(), ["mode == 0", "mode == 0", "mode == 1", "mode == 1"]);
+  // The audience statement carries no gate: retained in both states.
+  const aud = b4.elements.find((e) => e.id === "aud");
+  assert.equal(aud.when, undefined);
 });

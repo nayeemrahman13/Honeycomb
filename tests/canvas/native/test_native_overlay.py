@@ -408,5 +408,90 @@ class SecurityAndCaptureTests(unittest.TestCase):
         self.assertIn("nextCaptureGeneration()", watch)
 
 
+class OverlapLocalWorkTests(unittest.TestCase):
+    """LENS_DIAGRAM_PLAN §2 experiment 1: the authorized crop preparation and the
+    surrounding free-space computation run concurrently; the request (region_ready)
+    starts as soon as the crop is ready, and the late geometry is matched by source,
+    display and capture generation with verified placement only."""
+
+    def _region_span(self) -> str:
+        start = SWIFT.index("private func captureAndSendRegion")
+        end = SWIFT.index("private func uploadSnapshot", start)
+        return SWIFT[start:end]
+
+    def test_crop_and_free_space_run_concurrently(self):
+        region = self._region_span()
+        self.assertIn("async let cropOutcome = Self.prepareAuthorizedCrop", region)
+        self.assertIn("async let surrounding = Self.computeSurroundingFreeSpace", region)
+        # Both helpers are nonisolated, so the child tasks genuinely overlap off the
+        # main actor instead of serializing on it.
+        self.assertIn("private nonisolated static func prepareAuthorizedCrop", region)
+        self.assertIn("private nonisolated static func computeSurroundingFreeSpace", region)
+
+    def test_request_starts_when_crop_is_ready(self):
+        region = self._region_span()
+        crop_ready = region.index("let outcome = await cropOutcome")
+        region_ready = region.index('"type": "region_ready"')
+        late_await = region.index("let late = await surrounding")
+        # region_ready is sent as soon as the crop is prepared...
+        self.assertLess(crop_ready, region_ready,
+                        "region_ready must be sent after the crop is ready")
+        # ...and before waiting for the surrounding free-space computation.
+        self.assertLess(region_ready, late_await,
+                        "the request (region_ready) must start before awaiting free-space geometry")
+
+    def test_region_ready_carries_crop_only_geometry(self):
+        region = self._region_span()
+        # Free zones are empty in the region_ready geometry: surrounding occupancy and
+        # zones are not known yet and arrive later via region_geometry.
+        self.assertIn("freeZones: [],", region)
+        self.assertLess(region.index("freeZones: [],"),
+                        region.index('"type": "region_ready"'))
+        # The crop blocks it does carry are the authorized, projected ones: projection
+        # happens once inside the crop-prep child task, and the blocks bound before
+        # region_ready flows from that result.
+        self.assertLess(region.index("guard let projected = outcome.projected"),
+                        region.index('"type": "region_ready"'))
+        prep = re.search(r"private nonisolated static func prepareAuthorizedCrop\(.*?\n    \}", region, re.S)
+        self.assertIsNotNone(prep)
+        self.assertIn("ScreenReader.projectBlocks(cropBlocks, fromCrop: normCrop)", prep.group(0))
+
+    def test_late_geometry_matched_by_source_display_generation(self):
+        region = self._region_span()
+        late = region[region.index('"type": "region_geometry"'):]
+        for key in ['"request_id"', '"display_id"', '"generation"', '"geometry"', '"source_window_id"']:
+            self.assertIn(key, late, f"region_geometry missing {key}")
+
+    def test_late_geometry_verified_before_send(self):
+        region = self._region_span()
+        late_await = region.index("let late = await surrounding")
+        guard_pos = region.index("isCurrentCapture(epoch: epoch, generation: generation)", late_await)
+        send_pos = region.index("sendLateRegionGeometry(", late_await)
+        # The capture generation is re-verified after the concurrent free-space
+        # computation finishes and before the late geometry is delivered: verified
+        # placement only, stale geometry is dropped.
+        self.assertLess(late_await, guard_pos)
+        self.assertLess(guard_pos, send_pos,
+                        "generation must be re-verified before late geometry is sent")
+
+    def test_late_geometry_keeps_surrounding_text_local(self):
+        region = self._region_span()
+        m = re.search(r"private func sendLateRegionGeometry\(.*?\n    \}", region, re.S)
+        self.assertIsNotNone(m, "sendLateRegionGeometry not found in region span")
+        body = m.group(0)
+        # Surrounding rects only, namespaced, never text, never overlapping the crop.
+        self.assertIn('blocksMap["bg_\\(b.id)"] = ScreenReader.rectDict(r)', body)
+        self.assertIn("if r.intersects(normCrop) { continue }", body)
+        self.assertNotIn("ocrDicts", body)
+        # Ink zones ride along with the surrounding geometry, same shape as before.
+        self.assertIn('geometry["ink_zones"]', body)
+
+    def test_region_geometry_event_unchanged_other_events(self):
+        # The new event is additive: the bridge event names the native tests pin
+        # (region_ready, snapshot_ready, source_moved, source_lost) stay untouched.
+        for event in ["region_ready", "snapshot_ready", "source_moved", "source_lost"]:
+            self.assertIn(f'"type": "{event}"', SWIFT)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -99,78 +99,104 @@
    },
    {
     "id": "b3",
-    "caption": "Two ledgers run side by side: what the audience saw, and what each character believes.",
+    "caption": "Two ledgers run side by side: what you, the audience, saw — and what Marcos and Elena believe.",
     "basis": "source",
     "sources": [
-     "o1"
+     "o1",
+     "o2",
+     "o3"
     ],
     "elements": [
      {
-      "t": "note",
-      "target": "t1",
-      "text": "Audience: he swapped the letter in the stairwell — we saw it happen before this scene.",
-      "style": "margin"
+      "t": "text",
+      "id": "va",
+      "text": "YOU, THE AUDIENCE",
+      "style": "accent",
+      "mark": "underline"
      },
      {
       "t": "note",
-      "target": "t2",
-      "text": "Marcos: believes the seal proves her intent.",
+      "target": "va",
+      "text": "We watched the courier swap the letter in the stairwell — before the scene began, unseen by the family.",
       "style": "margin"
      },
      {
-      "t": "note",
-      "target": "t3",
-      "text": "Elena: still certain she sealed her own words.",
-      "style": "margin"
+      "t": "text",
+      "id": "vf",
+      "text": "MARCOS AND ELENA",
+      "style": "ink",
+      "mark": "underline"
      },
      {
       "t": "note",
-      "target": "t4",
-      "text": "The courier: the only character who holds both truths.",
+      "target": "vf",
+      "text": "Marcos trusts the seal as proof; Elena is certain she sealed her own words. The courier — the only one holding both truths — looks away.",
       "style": "margin"
      }
     ]
    },
    {
     "id": "b4",
-    "caption": "Walk the lines. The divergence you're looking for is between the audience's ledger and Elena's.",
+    "caption": "The play keeps the swap yours alone. Stage the what-if: the same fact delivered as an aside, or spoken aloud.",
     "basis": "interpretation",
     "elements": [
      {
+      "t": "text",
+      "id": "aud",
+      "text": "Either way, you keep what you know: the letter was swapped."
+     },
+     {
+      "t": "text",
+      "id": "fam0",
+      "text": "They still know only the seal and Elena's word — the gap holds.",
+      "when": "mode == 0"
+     },
+     {
+      "t": "text",
+      "id": "fam1",
+      "text": "They hear it too: the letter was swapped. The gap — and the irony — closes.",
+      "style": "accent",
+      "mark": "circle",
+      "when": "mode == 1"
+     },
+     {
       "t": "note",
       "target": "$caption",
-      "text": "Each stop shows what the audience knows versus what that character knows.",
-      "style": "margin"
+      "text": "Aside: yours alone. Knowledge the characters never receive is exactly what powers the scene.",
+      "style": "margin",
+      "when": "mode == 0"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Spoken aloud: a staging what-if, not in the text — but it shows precisely what the irony depends on.",
+      "style": "margin",
+      "when": "mode == 1"
      }
     ],
     "interaction": {
-     "kind": "step",
+     "kind": "value",
      "id": "x1",
-     "prompt": "Move through the scene.",
-     "steps": [
+     "prompt": "How is the reveal delivered?",
+     "param": "mode",
+     "options": [
       {
-       "label": "The letter arrives — but we know more than they do.",
-       "highlight": [
-        "t1"
-       ]
+       "value": 0,
+       "label": "aside — you alone hear it"
       },
       {
-       "label": "Marcos reads the seal as proof.",
-       "highlight": [
-        "t2"
-       ]
+       "value": 1,
+       "label": "spoken aloud — they hear it"
+      }
+     ],
+     "readouts": [
+      {
+       "label": "family knows the swap",
+       "expr": "mode"
       },
       {
-       "label": "Elena's certainty IS the irony: our knowledge diverged.",
-       "highlight": [
-        "t3"
-       ]
-      },
-      {
-       "label": "The courier's glance acknowledges the gap.",
-       "highlight": [
-        "t4"
-       ]
+       "label": "irony gap",
+       "expr": "1 - mode"
       }
      ]
     }
@@ -192,11 +218,16 @@
   "claims": [
    {
     "beat": "b3",
-    "text": "The swap happened before this scene, per the stage direction in the selection.",
+    "text": "The swap happened before this scene and was unseen by the family, per the stage direction in the selection.",
     "basis": "source",
     "sources": [
      "o1"
     ]
+   },
+   {
+    "beat": "b4",
+    "text": "The aside / spoken-aloud switch is a staging what-if, not the text: the irony gap readout is 1 exactly while the family lacks the knowledge.",
+    "basis": "interpretation"
    },
    {
     "beat": "b5",
