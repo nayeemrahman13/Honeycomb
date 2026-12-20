@@ -125,6 +125,11 @@
     var privacyAck = false;
     var lastStableStatus = 'ready';
     var lastSubmit = null;
+    // Exact work intent that was last dispatched (action + payload). "Try
+    // again" re-dispatches THIS, so a failed scoped capture is retried with
+    // its original authorized scope — it can never widen to a screen-wide
+    // capture or reuse an unrelated previous submission.
+    var lastIntent = null;
     var errorSig = '';
     var local = {
       statusOverride: null,
@@ -636,6 +641,33 @@
       });
     }
 
+    // The retry recovery re-dispatches the exact original intent. A failed
+    // region/drawing capture is retried as a scoped re-capture (submit with
+    // scope 'region' — the host re-runs captureRegion), a failed screen
+    // request as explain_screen/submit-scope-screen, a follow-up as submit
+    // scope 'answer'. Never a silent widening to a screen-wide capture.
+    function retrySpec() {
+      if (lastIntent) {
+        if (lastIntent.action === 'select') {
+          return {
+            label: 'Try again',
+            action: 'submit',
+            payload: {
+              question: (lastIntent.payload && lastIntent.payload.question) || draft.trim(),
+              scope: 'region',
+              subjectId: null
+            }
+          };
+        }
+        return { label: 'Try again', action: lastIntent.action, payload: lastIntent.payload };
+      }
+      return {
+        label: 'Try again',
+        action: 'submit',
+        payload: lastSubmit || { question: draft.trim(), scope: 'screen', subjectId: null }
+      };
+    }
+
     function renderError() {
       var err = hostState.error;
       if (!err) {
@@ -659,6 +691,8 @@
         '|' +
         (lastSubmit ? JSON.stringify(lastSubmit) : '') +
         '|' +
+        (lastIntent ? JSON.stringify(lastIntent) : '') +
+        '|' +
         (usesDraft ? draft.trim() : '');
       if (sig !== errorSig) {
         errorSig = sig;
@@ -671,11 +705,7 @@
           } else if (token === 'screen') {
             spec = { label: 'Ask about this screen', action: 'explain_screen', payload: { scope: 'screen' } };
           } else if (token === 'retry') {
-            spec = {
-              label: 'Try again',
-              action: 'submit',
-              payload: lastSubmit || { question: draft.trim(), scope: 'screen', subjectId: null }
-            };
+            spec = retrySpec();
           }
           if (!spec) return;
           var b = make('button', {
@@ -690,7 +720,7 @@
             if (spec.action === 'select') {
               lastStableStatus = effectiveStatus() === 'answered' ? 'answered' : lastStableStatus;
               local.statusOverride = 'selecting';
-            } else if (spec.action === 'submit') {
+            } else if (spec.action === 'submit' || spec.action === 'explain_drawing' || spec.action === 'explain_screen') {
               local.statusOverride = 'working';
             }
             send(spec.action, spec.payload);
@@ -849,6 +879,7 @@
       local.menuOpen = false;
       local.diagOpen = false;
       privacyAck = true;
+      lastIntent = { action: 'select', payload: { question: question } };
       send('select', { question: question });
       update();
       focusEl(cancelBtn);
@@ -873,6 +904,7 @@
           ? { question: question, scope: 'answer', subjectId: subject.id }
           : { question: question, scope: 'screen', subjectId: null };
       lastSubmit = payload;
+      lastIntent = { action: 'submit', payload: payload };
       privacyAck = true;
       local.retryHint = null;
       local.menuOpen = false;
@@ -894,6 +926,7 @@
       if (!drawing.active || !drawing.hasInk) return;
       var payload = { question: draft.trim(), scope: 'drawing' };
       lastSubmit = payload;
+      lastIntent = { action: 'explain_drawing', payload: payload };
       privacyAck = true;
       local.retryHint = null;
       local.menuOpen = false;
@@ -902,6 +935,12 @@
       draft = '';
       send('explain_drawing', payload);
       update();
+    }
+
+    function doExplainScreen() {
+      closeMenu(false);
+      lastIntent = { action: 'explain_screen', payload: { scope: 'screen' } };
+      send('explain_screen', { scope: 'screen' });
     }
 
     function removeSubject() {
@@ -917,6 +956,9 @@
       var subject = subjectOf(hostState);
       send('dismiss', { target: 'answer', subjectId: subject ? subject.id : null });
       subjectDetached = false;
+      // The dismissed answer's intent is no longer retryable.
+      lastSubmit = null;
+      lastIntent = null;
       local.statusOverride = 'ready';
       local.retryHint = null;
       local.menuOpen = false;
@@ -929,6 +971,7 @@
       draft = '';
       subjectDetached = false;
       lastSubmit = null;
+      lastIntent = null;
       lastStableStatus = 'ready';
       local.statusOverride = 'ready';
       local.retryHint = null;
@@ -1013,10 +1056,7 @@
       else openMenu();
     });
 
-    on(itemExplainScreen.el, 'click', function () {
-      closeMenu(false);
-      send('explain_screen', { scope: 'screen' });
-    });
+    on(itemExplainScreen.el, 'click', doExplainScreen);
     on(itemDraw.el, 'click', startDraw);
     on(itemTour.el, 'click', toggleTour);
     on(itemWatch.el, 'click', toggleWatch);
@@ -1132,8 +1172,7 @@
       if (typeof e.preventDefault === 'function') e.preventDefault();
       if (typeof e.stopPropagation === 'function') e.stopPropagation();
       if (action === 'explain_screen') {
-        closeMenu(false);
-        send('explain_screen', { scope: 'screen' });
+        doExplainScreen();
       } else if (action === 'draw') {
         startDraw();
       } else if (action === 'tour') {

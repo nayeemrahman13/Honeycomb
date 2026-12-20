@@ -955,6 +955,7 @@ button.hc-pin{
 <!-- Intelligent Canvas + simple dock styles (inert unless the features are enabled) -->
 <link rel="stylesheet" href="/lens_dock.css">
 <link rel="stylesheet" href="/canvas.css">
+<link rel="stylesheet" href="/lesson.css">
 <style>
   /* Rollout: when the simple dock is enabled, hide the legacy dock/HUD chrome
      (its DOM and handlers stay available for existing code paths). */
@@ -1049,6 +1050,8 @@ button.hc-pin{
 <script src="/canvas_contract.js"></script>
 <script src="/canvas_layout.js"></script>
 <script src="/canvas_runtime.js"></script>
+<script src="/lesson_contract.js"></script>
+<script src="/lesson_runtime.js"></script>
 <script src="/lens_dock.js"></script>
 <script>
 (function () {
@@ -1056,6 +1059,36 @@ button.hc-pin{
 
   const API_BASE = location.origin.startsWith('http') ? location.origin : 'http://127.0.0.1:8765';
   const IS_NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.honeycomb);
+
+  // Editorial lesson rendering: opt-in experiment, OFF by default.
+  // Enable per load with /overlay?editorial=1 or window.HONEYCOMB_EDITORIAL = true
+  // (set before this script runs); /overlay?editorial=0 disables explicitly.
+  const EDITORIAL = (function () {
+    try {
+      const q = new URLSearchParams(location.search || '');
+      if (q.has('editorial')) return q.get('editorial') === '1' || q.get('editorial') === 'true';
+    } catch (_e) {}
+    return window.HONEYCOMB_EDITORIAL === true;
+  })();
+  window.__hcEditorial = EDITORIAL;
+
+  // Per-page boot id (10 hex chars). Request ids must never collide when the
+  // overlay reopens against the same long-lived server: the server keeps a
+  // global freshness guard, so a second client reusing "scan-0-1" is rejected
+  // with HTTP 409. Every request id embeds BOOT_ID; it is also sent as the
+  // `session` field on every /api/swarm/* POST so the server can attribute
+  // context ownership to this page instance.
+  const BOOT_ID = (function () {
+    try {
+      const bytes = new Uint8Array(5);
+      window.crypto.getRandomValues(bytes);
+      let s = '';
+      for (let i = 0; i < bytes.length; i++) s += bytes[i].toString(16).padStart(2, '0');
+      return s.slice(0, 10);
+    } catch (_e) {
+      return Date.now().toString(16).slice(-5) + Math.floor(Math.random() * 0xffff).toString(16);
+    }
+  })();
 
   const COLOR_MAP = {
     amber: '#D97706',
@@ -1109,6 +1142,14 @@ button.hc-pin{
     canvasDragging: false,
     suppressLegacyForActiveStream: false,
     lastDispatch: { action: null, t: 0, source: null },
+    // Intent/capture bookkeeping (retry + cancellation hardening).
+    pendingCaptureController: null, // AbortController for the in-flight browser fallback capture
+    pendingQuestion: null, // question attached to the in-flight request
+    pendingRegionCrop: null, // normalized crop of the in-flight/last region capture
+    selectionQuestion: null, // draft stored when a circle-to-explain starts (consumed on submission)
+    lastCaptureIntent: null, // exact {kind, question, …} of the last authorized capture, for retries
+    lastDisplayCount: null, // display_count from native_status; change invalidates cached geometry
+    nativeBridgeEnabled: false, // native bridge starts DISABLED until instance verification completes
   };
 
   // Capabilities advertised by /api/health. Both default off; if health is
@@ -1137,8 +1178,10 @@ button.hc-pin{
   let dock = null;
   let dockPanels = null;
   let canvasRuntime = null;
+  let lessonRuntime = null; // Canvas v2 (generative diagrams) renderer
   const canvasState = {
     usable: false,
+    canvasV: 1, // negotiated canvas contract version (1 or 2)
     sessionId: null,
     requestId: null,
     requestKind: null, // 'manual' | 'automatic'
@@ -1149,8 +1192,10 @@ button.hc-pin{
     displayId: null,
     generation: null,
     highlight: null, // { ids, label, kind, partId }
-    current: null, // { request_id, scene_id, plan, blocks, answer }
-    streaming: false,
+    current: null, // { request_id, scene_id|lesson_id, plan|lesson, blocks, answer }
+    streaming: false, // spinner flag only — NOT scene ownership
+    sceneOwnerRequestId: null, // request id whose revisions are mounted on the canvas
+    failed: false, // canvas was negotiated but cannot run (fail-closed, no silent legacy)
     firstUpdateAt: null,
   };
 
@@ -1370,18 +1415,77 @@ button.hc-pin{
   }
 
   /* ---------------- Native Swift Bridge ---------------- */
+  // The bridge starts DISABLED (instance_id verification). Every capability
+  // message posted before {type:'native_bridge', enabled:true} is dropped
+  // fail-closed by the native layer, so we gate here too — except the probe
+  // that triggers verification itself.
+  const NATIVE_BRIDGE_GATED = new Set([
+    'capturescreen', 'captureregion', 'setwatch', 'performaction', 'hitregions',
+    'autopilotstate', 'cancel', 'cancelpending', 'selectionbegin',
+  ]);
+
   function postNative(msg) {
     if (IS_NATIVE) {
       try {
+        const type = String((msg && msg.type) || '').toLowerCase();
+        if (!state.nativeBridgeEnabled && NATIVE_BRIDGE_GATED.has(type)) return;
         const payload = Object.assign({ client_epoch: state.clientEpoch }, msg);
         window.webkit.messageHandlers.honeycomb.postMessage(payload);
       } catch (_e) {}
     }
   }
 
+  // Verification completed (native_bridge event or native_status echo).
+  function setNativeBridgeEnabled(enabled) {
+    const was = state.nativeBridgeEnabled;
+    state.nativeBridgeEnabled = !!enabled;
+    if (!was && state.nativeBridgeEnabled) {
+      // Every hitRegions report sent before verification was dropped: re-send.
+      reportHitRegions();
+    }
+  }
+
   function nextRequestId(prefix) {
     state.requestSeq += 1;
-    return `${prefix}-${state.clientEpoch}-${state.requestSeq}`;
+    // <prefix>-<boot>-<epoch>-<seq>: unique across overlay restarts (boot id)
+    // and across clear/stop cycles within this page (epoch). Well under the
+    // 64-char client budget / 128-char server limit.
+    return `${prefix}-${BOOT_ID}-${state.clientEpoch}-${state.requestSeq}`;
+  }
+
+  /* ---------------- Intent Generation (centralized cancellation) ----------------
+     A single monotonic counter invalidates every async continuation that was
+     started for an abandoned intent: native responses (echoed client_epoch),
+     browser capture fetches, SSE streams and timers. Advanced on Stop, Clear
+     and every superseding user action, so work can never leak across intents. */
+  function advanceIntent() {
+    state.clientEpoch += 1;
+    if (state.pendingCaptureController) {
+      try { state.pendingCaptureController.abort(); } catch (_e) {}
+      state.pendingCaptureController = null;
+    }
+    // Tell the native layer to drop work it holds for the abandoned requests
+    // (fire-and-forget; no response is expected). Only requests the native
+    // layer can actually be holding: a pending capture, or a canvas request
+    // that is still streaming.
+    const abandoned = [];
+    if (state.pendingRequestId) abandoned.push(state.pendingRequestId);
+    if (canvasState.streaming && canvasState.requestId && abandoned.indexOf(canvasState.requestId) === -1) {
+      abandoned.push(canvasState.requestId);
+    }
+    for (const rid of abandoned) postNative({ type: 'cancel', requestId: rid });
+    state.pendingRequestId = null;
+    state.pendingAuto = false;
+    state.pendingKind = null;
+  }
+
+  // Supersede any in-flight work (new user intent replacing the old one).
+  function cancelActiveWork() {
+    advanceIntent();
+    abortStreams();
+    state.busy = false;
+    state.suppressLegacyForActiveStream = false;
+    btnScan.disabled = false;
   }
 
   /* ---------------- Stream Lifecycle (abortable, single active stream) ---------------- */
@@ -1389,6 +1493,9 @@ button.hc-pin{
     if (state.activeStream) {
       try { state.activeStream.controller.abort(); } catch (_e) {}
     }
+    // Card-id suppression is scoped to a single request: a capture-meta
+    // response that blocked an id must not silence later legitimate cards.
+    state.blockedCards.clear();
     const token = { id: ++state.streamSeq, kind, controller: new AbortController() };
     state.activeStream = token;
     return token;
@@ -1416,7 +1523,7 @@ button.hc-pin{
     const captureAll = state.mode === 'lasso' || state.mode === 'paint' || state.draggingCard || state.dockDragging || state.canvasDragging;
     const rects = [];
     const interactive = document.querySelectorAll(
-      '#mainDock, .hc-dock, #simpleDockHost, .hc-simple-dock, .hc-simple-dock-menu, .hc-simple-dock-diag, #hcPermNote, #swarmHud.is-open, .hc-swarm-hud.is-open, #paintBar.is-open, .mode-banner.is-show, .hc-card, .hc-qobj, button.hc-pin, .hc-pin-pop, .hc-canvas-card'
+      '#mainDock, .hc-dock, #simpleDockHost, .hc-simple-dock, .hc-simple-dock-menu, .hc-simple-dock-diag, #hcPermNote, #swarmHud.is-open, .hc-swarm-hud.is-open, #paintBar.is-open, .mode-banner.is-show, .hc-card, .hc-qobj, button.hc-pin, .hc-pin-pop, .hc-canvas-card, .hc-lesson-card'
     );
     for (const el of interactive) {
       const r = el.getBoundingClientRect();
@@ -1764,11 +1871,29 @@ button.hc-pin{
   }
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && state.mode !== 'idle') {
-      // Innermost-out: the dock handles Escape first when the simple dock is
-      // active and stops propagation; this fallback routes through the same
-      // dispatcher so click-through is always restored.
+    if (e.key !== 'Escape') return;
+    // Innermost-out: the dock handles Escape first when the simple dock is
+    // active and stops propagation; this fallback routes through the same
+    // dispatcher so click-through is always restored.
+    if (state.mode !== 'idle') {
       dispatchAction('stop', { target: state.mode === 'paint' ? 'drawing' : 'selection' }, { source: 'escape' });
+      return;
+    }
+    // A text field owns its own Escape (e.g. the ask input): never dismiss the
+    // lesson or revoke context while the caret is there. The lesson's own
+    // range/controls are excluded so Escape still dismisses from them.
+    const escTarget = e.target;
+    const escEditable = escTarget && (escTarget.tagName === 'INPUT' || escTarget.tagName === 'TEXTAREA' ||
+      escTarget.tagName === 'SELECT' || escTarget.isContentEditable);
+    const escInLesson = escTarget && escTarget.closest && escTarget.closest('.hc-lesson-card');
+    if (escEditable && !escInLesson) return;
+    // No live gesture: an active answer (lesson/card) owns Escape. Dismiss it
+    // fully — clear the marks, release hit areas and terminate generation —
+    // instead of leaving the drawing on screen.
+    const lessonActive = !!(lessonRuntime && lessonRuntime.getState &&
+      lessonRuntime.getState().activeLessonId);
+    if (session.answer || session.subject || state.cards.size || state.qobjs.size || lessonActive) {
+      dispatchAction('dismiss', { target: 'answer' }, { source: 'escape' });
     }
   });
 
@@ -1798,9 +1923,23 @@ button.hc-pin{
     if (state.requestT0 != null) setTtfpo(performance.now() - state.requestT0);
   }
 
+  // Reader-facing error text: raw Python exception strings are a bug, not a
+  // message for the learner — keep the detail in the console and show a short
+  // recovery action instead.
+  function friendlyStreamError(data, fallback) {
+    const raw = String((data && (data.error || data.message)) || '');
+    if (data && data.detail) {
+      try { console.error('[honeycomb] stream error detail:', data.detail); } catch (_e) {}
+    }
+    if (!raw || /^[A-Za-z_][A-Za-z0-9_.]*(Error|Exception):/.test(raw) || /Traceback \(most recent/.test(raw)) {
+      return fallback || 'That explanation didn’t come through. Circle the part again or try a shorter question.';
+    }
+    return raw;
+  }
+
   // Server emits `event: error` with { error } when a swarm fails mid-stream.
   function showSwarmError(data) {
-    const msg = (data && (data.error || data.message)) || 'Unknown swarm error';
+    const msg = friendlyStreamError(data, 'Unknown swarm error');
     hudError.textContent = `⚠ ${msg}`;
     hudCounts.textContent = 'Swarm error';
     swarmHud.classList.add('is-open');
@@ -1896,6 +2035,12 @@ button.hc-pin{
 
   /* ---------------- SSE Stream Reader ---------------- */
   async function consumeSSE(url, body, onEvent, signal) {
+    // Every /api/swarm/* POST carries this page's boot id as `session` so the
+    // server can tie context ownership to one overlay instance (cloned, never
+    // mutating the caller's payload).
+    if (body && typeof body === 'object' && String(url).indexOf('/api/swarm') !== -1) {
+      body = Object.assign({ session: BOOT_ID }, body);
+    }
     const resp = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2172,8 +2317,61 @@ button.hc-pin{
 
     // 5. Canvas v1 source highlights: the affected source block lights up with
     //    a dashed outline, corner brackets and a text tag (never color alone).
+    //    The tag is MEASURED (2D canvas, same font) and only drawn where it
+    //    fits: if the pill would cover other source text or the active lesson
+    //    card, the outline stays and the tag is suppressed.
     const chl = canvasState.highlight;
     if (chl && chl.ids && chl.ids.length) {
+      // Measure with the same font the pill renders in; shrink the label with
+      // an ellipsis rather than letting text overflow the pill.
+      const measureTag = (text) => {
+        try {
+          ctx.save();
+          ctx.font = '700 10px ui-monospace,SFMono-Regular,Menlo,monospace';
+          const w = Math.ceil(ctx.measureText(text).width);
+          ctx.restore();
+          return w;
+        } catch (_e) { return text.length * 6.6; }
+      };
+      const maxTagW = Math.max(120, Math.min(W - 16, 320));
+      const fitTag = (text) => {
+        let label = text;
+        let w = measureTag(label);
+        if (w + 18 > maxTagW) {
+          while (label.length > 2 && w + 18 > maxTagW) {
+            label = label.slice(0, -2);
+            w = measureTag(label + "…");
+            if (w + 18 <= maxTagW) { label += "…"; break; }
+          }
+        }
+        return { text: label, width: Math.min(maxTagW, w + 18) };
+      };
+      const lessonCardEl = (lessonRuntime && typeof lessonRuntime.getElement === 'function')
+        ? lessonRuntime.getElement().querySelector('.hc-lesson-card') : null;
+      const lessonCardRect = lessonCardEl ? lessonCardEl.getBoundingClientRect() : null;
+      const tagBlocked = (tx, ty, tw, sid) => {
+        const tagRect = { x: tx, y: ty - 15, w: tw, h: 19 };
+        const hits = (a, b, pad) => a.x < b.x + b.w + pad && a.x + a.w + pad > b.x &&
+          a.y < b.y + b.h + pad && a.y + a.h + pad > b.y;
+        // Any source text: other OCR blocks and the captured occupancy rects.
+        const blocks = (canvasState.sourceBlocks || []);
+        for (const b of blocks) {
+          if (!b || b.id === sid) continue;
+          const br = canvasAnchorCssRect(b.id);
+          if (br && br.w > 3 && hits(tagRect, br, 3)) return true;
+        }
+        const geo = canvasState.geometry;
+        const occ = geo && Array.isArray(geo.occupancy) ? geo.occupancy : [];
+        for (const r of occ) {
+          const or = normRectToCss(r);
+          if (or && or.w > 3 && hits(tagRect, or, 3)) return true;
+        }
+        if (lessonCardRect && lessonCardRect.width > 2 &&
+            hits(tagRect, { x: lessonCardRect.left, y: lessonCardRect.top, w: lessonCardRect.width, h: lessonCardRect.height }, 3)) {
+          return true;
+        }
+        return false;
+      };
       chl.ids.forEach((sid) => {
         const r = canvasAnchorCssRect(sid);
         if (!r || r.w < 4 || r.h < 4) return;
@@ -2184,16 +2382,25 @@ button.hc-pin{
         const arm = Math.min(12, w * 0.25, h * 0.4);
         const d = `M ${x} ${y + arm} V ${y} H ${x + arm} M ${x + w - arm} ${y} H ${x + w} V ${y + arm} M ${x} ${y + h - arm} V ${y + h} H ${x + arm} M ${x + w - arm} ${y + h} H ${x + w} V ${y + h - arm}`;
         const tag = String(chl.label || sid || 'Source');
-        const tagText = `▸ ${tag}`;
-        const tw = Math.min(260, tagText.length * 6.6 + 18);
+        const fitted = fitTag(`▸ ${tag}`);
+        const tagText = fitted.text;
+        const tw = fitted.width;
         const tx = Math.max(8, Math.min(W - tw - 8, x));
-        const ty = y >= 28 ? y - 8 : Math.min(H - 20, y + h + 20);
+        // Prefer above the block; try below when above is blocked; if no
+        // verified empty position exists, keep the outline only.
+        const candidates = y >= 28 ? [y - 8, y + h + 20] : [y + h + 20, y - 8];
+        let ty = null;
+        for (const cand of candidates) {
+          if (cand - 15 < 4 || cand + 4 > H - 4) continue;
+          if (!tagBlocked(tx, cand, tw, sid)) { ty = cand; break; }
+        }
+        const showTag = ty !== null;
         out += `<g data-canvas-highlight="${esc(sid)}" filter="url(#hcGlow)">
           <rect x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="6" fill="#2E63F1" fill-opacity="0.10"/>
           <rect class="hc-canvas-hl-outline" x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="6" fill="none" stroke="#2E63F1" stroke-width="2.4"/>
-          <path d="${d}" fill="none" stroke="#181816" stroke-width="2.4" stroke-linecap="square"/>
+          <path d="${d}" fill="none" stroke="#181816" stroke-width="2.4" stroke-linecap="square"/>${showTag ? `
           <rect x="${tx}" y="${ty - 15}" width="${tw}" height="19" rx="9.5" fill="#181816"/>
-          <text x="${tx + 9}" y="${ty - 2}" fill="#FAF9F6" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10" font-weight="700">${esc(tagText)}</text>
+          <text x="${tx + 9}" y="${ty - 2}" fill="#FAF9F6" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10" font-weight="700">${esc(tagText)}</text>` : ''}
         </g>`;
       });
     }
@@ -2282,9 +2489,10 @@ button.hc-pin{
     }
   });
 
-  paintCanvas.addEventListener('pointerup', () => {
+  paintCanvas.addEventListener('pointerup', (event) => {
     if (state.mode === 'lasso') {
-      if (state.lassoPoints.length > 3) {
+      if (state.lassoPoints.length) {
+        state.lassoPoints.push({ x: event.clientX, y: event.clientY });
         const xs = state.lassoPoints.map((p) => p.x);
         const ys = state.lassoPoints.map((p) => p.y);
         const x1 = Math.max(0, Math.min(...xs) - 10);
@@ -2301,17 +2509,19 @@ button.hc-pin{
             w: +((x2 - x1) / window.innerWidth).toFixed(4),
             h: +((y2 - y1) / window.innerHeight).toFixed(4),
           };
+          if (CAPS.canvasV2) state.annotations = state.annotations.filter(a => !String(a.id).startsWith('lasso-'));
           state.annotations.push({
             id: 'lasso-' + Date.now(),
             user: true,
-            style: 'halo',
-            color: 'amber',
+            style: CAPS.canvasV2 ? 'underline' : 'halo',
+            color: CAPS.canvasV2 ? '#5684fa' : 'amber',
             ...cropRect,
-            tag: 'Circled Region',
+            tag: CAPS.canvasV2 ? '' : 'Circled Region',
             note: '',
           });
           renderInkSvg();
-          triggerRegionCapture(cropRect, null, false);
+          // The draft typed when the circle started rides with the capture.
+          triggerRegionCapture(cropRect, null, false, { question: state.selectionQuestion });
         } else {
           // Tiny loop: never widen to a full-screen scan; restore click-through + hint.
           handleEmptySelection('tiny');
@@ -3423,6 +3633,7 @@ button.hc-pin{
       case 'card_enrichment': applyCardEnrichment(data); return true;
       case 'ink_layer': mergeServerInk(data && data.annotations); return true;
       case 'scene_update': handleSceneUpdate(data); return true;
+      case 'lesson_update': handleLessonUpdate(data); return true;
       case 'swarm_done': finishSwarmHud(data); onSwarmDoneEvent(data); return true;
       case 'error': showSwarmError(data); onSwarmErrorEvent(data); return true;
     }
@@ -3485,6 +3696,16 @@ button.hc-pin{
     state.pendingRequestId = null;
     state.pendingAuto = false;
     state.pendingKind = null;
+    // Terminal path: no question, selection draft or capture intent survives Clear.
+    state.pendingQuestion = null;
+    state.selectionQuestion = null;
+    state.lastCaptureIntent = null;
+    if (state.pendingCaptureController) {
+      try { state.pendingCaptureController.abort(); } catch (_e) {}
+      state.pendingCaptureController = null;
+    }
+    // Card suppression never survives Clear.
+    state.blockedCards.clear();
     state.busy = false;
     btnScan.disabled = false;
     state.watching = false;
@@ -3559,6 +3780,7 @@ button.hc-pin{
       btnScan.disabled = false;
     }
     state.pendingRequestId = null;
+    state.pendingQuestion = null; // terminal path
     btnAutopilot.classList.remove('is-active');
     swarmCursor.classList.remove('is-show');
     session.tour.active = false;
@@ -3659,6 +3881,8 @@ button.hc-pin{
       stopAutopilot();
       return;
     }
+    // Starting a tour supersedes any in-flight explanation work.
+    advanceIntent();
     state.autopilotActive = true;
     state.autopilotStep = 0;
     state.autopilotHistory = [];
@@ -3807,6 +4031,9 @@ button.hc-pin{
     opts = opts || {};
     const automatic = !!opts.automatic;
     const prompt = String(promptText != null ? promptText : (askInput.value || '')).trim();
+    // Remember the exact authorized intent so a retry repeats THIS capture and
+    // never widens to something else.
+    state.lastCaptureIntent = { kind: 'screen', question: prompt, automatic };
     triggerScanPulse();
     if (!automatic) beginManualWorking(prompt ? 'Explaining this screen…' : 'Explaining this screen…');
     if (IS_NATIVE) {
@@ -3818,22 +4045,29 @@ button.hc-pin{
       state.pendingQuestion = prompt;
       postNative({ type: 'captureScreen', prompt, purpose: 'scan', request_id: rid });
     } else {
-      // Browser fallback
+      // Browser fallback (abortable: Stop/supersession kills the fetch itself,
+      // not just the callback).
       resetSwarmHud('Capturing local Mac screen…');
       const epoch = state.clientEpoch;
+      if (state.pendingCaptureController) {
+        try { state.pendingCaptureController.abort(); } catch (_e) {}
+      }
+      const ctrl = new AbortController();
+      state.pendingCaptureController = ctrl;
       fetch(`${API_BASE}/api/capture-local-screen`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: '{}',
+        signal: ctrl.signal,
       })
         .then((r) => r.json())
         .then((snap) => {
-          if (state.clientEpoch === epoch) {
+          if (state.clientEpoch === epoch && !ctrl.signal.aborted) {
             runScreenSwarm({ snapshot_id: snap.snapshot_id, prompt, max_cards: 4 }, { automatic, requestId: opts.requestId });
           }
         })
         .catch((err) => {
-          if (state.clientEpoch === epoch) {
+          if (state.clientEpoch === epoch && !isAbortError(err)) {
             hudCounts.textContent = `Capture failed: ${err.message}`;
             if (!automatic) onManualError(`Capture failed: ${err.message}`);
           }
@@ -3844,7 +4078,18 @@ button.hc-pin{
   function triggerRegionCapture(cropRect, inkDataURL, hasUserInk, opts) {
     opts = opts || {};
     const prompt = String(opts.question != null ? opts.question : (askInput.value || '')).trim();
-    triggerScanPulse();
+    // Remember the exact authorized intent (region or drawing) so a retry
+    // repeats the same scoped capture, never a screen-wide one.
+    state.lastCaptureIntent = {
+      kind: hasUserInk ? 'drawing' : 'region',
+      cropRect,
+      inkDataURL: inkDataURL || '',
+      hasUserInk: !!hasUserInk,
+      question: prompt,
+    };
+    // The selection draft is consumed by actual submission, never by a cancel.
+    state.selectionQuestion = null;
+    if (!CAPS.canvasV2) triggerScanPulse();
     if (!opts.automatic) {
       beginManualWorking(hasUserInk ? 'Explaining your drawing…' : 'Explaining your selection…');
     }
@@ -3863,6 +4108,9 @@ button.hc-pin{
         hasUserInk: !!hasUserInk,
         prompt,
         request_id: rid,
+        // Cross-check: the selection was bound to this display; a mismatch
+        // means the capture must be rejected, not misattributed.
+        display_id: canvasState.displayId != null ? canvasState.displayId : undefined,
       });
     } else {
       hudCounts.textContent = 'Use /screen studio in browser or launch native macOS overlay';
@@ -3958,6 +4206,9 @@ button.hc-pin{
     state.watching = false;
     btnWatch.classList.remove('is-watch');
     session.watch.active = false;
+    // Terminal path: a cleared private question must never be reused by a
+    // later automatic tick.
+    state.pendingQuestion = null;
     if (state.pendingAuto) {
       state.pendingRequestId = null;
       state.pendingAuto = false;
@@ -3996,6 +4247,8 @@ button.hc-pin{
 
   function onManualError(message, automatic) {
     if (automatic) return;
+    // Terminal path: no pending question survives an error.
+    state.pendingQuestion = null;
     if (canvasState.usable && canvasState.streaming) {
       try { if (canvasRuntime) canvasRuntime.clear(); } catch (_e) {}
       canvasState.streaming = false;
@@ -4041,7 +4294,7 @@ button.hc-pin{
     }
     if (cur && ['screen', 'region', 'deepen', 'auto'].includes(cur.kind) && session.status === 'working') {
       session.error = {
-        message: (data && (data.error || data.message)) || 'The explanation could not be completed.',
+        message: friendlyStreamError(data, 'The explanation could not be completed.'),
         recovery: ['retry', 'selection', 'screen'],
       };
       session.status = session.answer ? 'answered' : 'ready';
@@ -4052,6 +4305,26 @@ button.hc-pin{
 
   function onSwarmDoneEvent(data) {
     if (!data || typeof data !== 'object') return;
+    if (data.mode === 'lesson') {
+      if (data.request_id !== canvasState.requestId) return;
+      if (data.quiet) return; // background scan with nothing to say
+      if (typeof data.wall_ms === 'number') {
+        session.diagnostics = {
+          models: data.models_used || ['auto'],
+          modelRequests: data.model_requests,
+          inputTokens: data.total_prompt_tokens,
+          outputTokens: data.total_completion_tokens,
+          totalTokens: data.total_tokens,
+          localInteractions: canvasState.localInteractions,
+          timings: [
+            { label: 'server', ms: data.wall_ms },
+            { label: 'firstUpdate', ms: data.ttfpo_ms },
+          ],
+        };
+        renderDock();
+      }
+      return;
+    }
     if (data.mode === 'canvas') {
       if (data.request_id !== canvasState.requestId) return;
       if (typeof data.wall_ms === 'number') {
@@ -4122,7 +4395,7 @@ button.hc-pin{
   }
 
   function focusCanvasScene() {
-    const card = cardsLayer.querySelector('.hc-canvas-card');
+    const card = cardsLayer.querySelector('.hc-lesson-card') || cardsLayer.querySelector('.hc-canvas-card');
     if (card && typeof card.focus === 'function') {
       try { card.focus(); } catch (_e) {}
     }
@@ -4133,6 +4406,8 @@ button.hc-pin{
     if (!blocks.length) return [];
     const cur = canvasState.current;
     if (cur && cur.displayId != null && canvasState.displayId != null && cur.displayId !== canvasState.displayId) return [];
+    // Cached OCR from capture time — historical context, NOT currently
+    // verified on-screen evidence (the user may have interacted since).
     return blocks.slice(0, 512).map((b) => ({
       id: b.id, text: b.text, x: b.x, y: b.y, w: b.w, h: b.h,
     }));
@@ -4145,10 +4420,33 @@ button.hc-pin{
       const scene = st.scenes && st.scenes[st.activeSceneId];
       if (!scene) return {};
       const out = {};
-      if (Number.isFinite(scene.selectedStep)) out.step = scene.selectedStep;
-      if (Array.isArray(scene.eventOrder) && scene.eventOrder.length) out.order = scene.eventOrder.join(',').slice(0, 64);
+      // Planner contract keys: event_order = validated permutation of event
+      // ids (after a stepper swap), active_step = currently shown step index.
+      if (Array.isArray(scene.eventOrder) && scene.eventOrder.length) {
+        out.event_order = scene.eventOrder.map((v) => String(v)).slice(0, 64);
+        out.order = out.event_order.join(',').slice(0, 64); // legacy compact form
+      }
+      if (Number.isFinite(scene.selectedStep)) {
+        out.active_step = scene.selectedStep;
+        out.step = scene.selectedStep; // legacy compact form
+      }
       if (scene.selectedRow) out.row = String(scene.selectedRow).slice(0, 32);
       if (scene.selectedVariant) out.variant = String(scene.selectedVariant).slice(0, 32);
+      return out;
+    } catch (_e) { return {}; }
+  }
+
+  function currentLessonParams() {
+    try {
+      if (!lessonRuntime) return {};
+      const st = lessonRuntime.getState();
+      const ls = st && st.lessons && st.lessons[st.activeLessonId];
+      if (!ls || !ls.params) return {};
+      const out = {};
+      Object.keys(ls.params).forEach((k) => {
+        const v = ls.params[k];
+        if (typeof v === 'number' && isFinite(v)) out[k] = v;
+      });
       return out;
     } catch (_e) { return {}; }
   }
@@ -4158,14 +4456,21 @@ button.hc-pin{
     const blocks = currentBlocksForFollowup();
     const controls = currentCanvasControls();
     const payload = {
-      canvas_v: 1,
+      canvas_v: canvasState.canvasV,
       request_id: rid,
       followup: true,
       session_id: canvasState.sessionId,
       question,
       blocks,
+      // Cached OCR blocks are historical context from capture time, never
+      // current verified source evidence.
+      blocks_historical: true,
       controls,
     };
+    if (canvasState.canvasV === 2) {
+      // v2 follow-ups carry the lesson's current local interaction params.
+      payload.params = currentLessonParams();
+    }
     if (canvasState.current && canvasState.current.request_id) payload.prior_request_id = canvasState.current.request_id;
     beginManualWorking('Answering your follow-up…');
     runCanvasRequest(`${API_BASE}/api/swarm-screen`, payload, {
@@ -4200,13 +4505,25 @@ button.hc-pin{
     };
   }
 
-  function actionSelect(payload) {
+  function actionSelect(payload, opts) {
     stopAutomaticActivities();
+    // Starting a selection supersedes any earlier manual stream: cancel it
+    // outright instead of letting it land over the gesture.
+    cancelActiveWork();
+    // A gesture started from the web layer (dock/legacy buttons) has no native
+    // binding yet: tell Swift to bind the selection to the current display.
+    if (!opts || opts.source === 'dock' || opts.source === 'ui') {
+      postNative({ type: 'selectionBegin' });
+    }
     session.firstUse = false;
     session.origin = null;
     session.error = null;
     session.retryHint = null;
     session.status = 'selecting';
+    // Store the typed draft with the selection intent so region capture later
+    // carries it; preserved if the selection is cancelled, consumed only on
+    // actual submission (triggerRegionCapture).
+    state.selectionQuestion = String(payload.question != null ? payload.question : '').trim() || null;
     state.lassoPoints = [];
     state.currentStroke = null;
     setMode('lasso');
@@ -4217,7 +4534,6 @@ button.hc-pin{
 
   function actionSubmit(payload) {
     const question = String(payload.question || '').trim();
-    if (!question) return;
     stopAutomaticActivities();
     session.firstUse = false;
     session.error = null;
@@ -4226,8 +4542,19 @@ button.hc-pin{
       focusCanvasScene();
       return;
     }
-    const scope = payload.scope === 'answer' ? 'answer' : 'screen';
+    const scope = payload.scope;
+    if (scope === 'region') {
+      // Dock retry of a failed circle/drawing capture: repeat the exact
+      // previously authorized region capture, never a screen-wide one. A
+      // region capture is valid without a typed question.
+      cancelActiveWork();
+      captureRetry(payload);
+      return;
+    }
+    if (!question) return;
     if (scope === 'answer') {
+      // A follow-up supersedes whatever was in flight.
+      cancelActiveWork();
       if (canvasState.usable) {
         if (canvasState.current && canvasState.current.request_id) {
           startCanvasFollowup(question);
@@ -4242,6 +4569,7 @@ button.hc-pin{
         }
         return;
       }
+      if (canvasRequiredButUnavailable()) { denyLegacyFallback(false); return; }
       // Legacy follow-up: bounded explanation text + user question only (no image/OCR).
       const term = (session.subject && session.subject.label ? session.subject.label : 'Answer').slice(0, 60);
       const answerText = String(session.answer || '').slice(0, 600);
@@ -4252,12 +4580,49 @@ button.hc-pin{
       runDeepenSwarm(term, contextText, question, null);
       return;
     }
-    // Manual question about the screen: fresh capture, never starts watch/tour.
-    triggerFullScan(question);
+    if (scope === 'screen') {
+      // Explicit screen-wide capture only (this exact scope).
+      cancelActiveWork();
+      triggerFullScan(question);
+      return;
+    }
+    // Unknown scope: NEVER widen to a screen capture. Fail closed.
+    setSession({
+      status: session.answer ? 'answered' : 'ready',
+      error: {
+        message: 'That action is no longer available. Circle the part again or ask about this screen.',
+        recovery: ['selection', 'screen'],
+      },
+    });
+  }
+
+  // Re-run the exact previously authorized region/drawing capture. The scope
+  // can never widen to the whole screen here.
+  function captureRetry(payload) {
+    const intent = state.lastCaptureIntent;
+    if (intent && intent.kind === 'region') {
+      const question = String(payload.question || intent.question || '').trim();
+      triggerRegionCapture(intent.cropRect, intent.inkDataURL, intent.hasUserInk, { question });
+      return;
+    }
+    if (intent && intent.kind === 'drawing' && state.strokes.length) {
+      // Ink may have changed since: recompute the crop from current strokes.
+      const question = String(payload.question || intent.question || '').trim();
+      triggerRegionCapture(strokesCropRect(), paintCanvas.toDataURL('image/png'), true, { question });
+      return;
+    }
+    setSession({
+      status: session.answer ? 'answered' : 'ready',
+      error: {
+        message: 'That selection is no longer available. Circle the part again.',
+        recovery: ['selection', 'screen'],
+      },
+    });
   }
 
   function actionExplainScreen(payload) {
     stopAutomaticActivities();
+    cancelActiveWork();
     session.firstUse = false;
     session.error = null;
     session.retryHint = null;
@@ -4265,8 +4630,15 @@ button.hc-pin{
     triggerFullScan(q);
   }
 
-  function actionDraw() {
+  function actionDraw(payload, opts) {
     stopAutomaticActivities();
+    // Entering draw mode supersedes in-flight explanation work.
+    cancelActiveWork();
+    // Bind the paint gesture to the current display when started from the web
+    // layer (native menu/hotkey paths already bind natively).
+    if (!opts || opts.source === 'dock' || opts.source === 'ui') {
+      postNative({ type: 'selectionBegin' });
+    }
     session.firstUse = false;
     session.error = null;
     session.retryHint = null;
@@ -4291,6 +4663,8 @@ button.hc-pin{
       renderDock();
       return;
     }
+    // This capture supersedes anything in flight.
+    cancelActiveWork();
     const cropRect = strokesCropRect();
     const inkDataURL = paintCanvas.toDataURL('image/png');
     setMode('idle');
@@ -4306,6 +4680,7 @@ button.hc-pin{
       return;
     }
     if (state.watching) stopWatch();
+    noteAutopilotPermissions();
     toggleAutopilot(payload.goal || '');
     session.tour.active = !!state.autopilotActive;
     renderDock();
@@ -4348,20 +4723,29 @@ button.hc-pin{
       scheduleHitReport();
       return;
     }
-    // Working: Stop aborts in-flight streams and drops pending native captures.
+    // Working: Stop aborts in-flight streams, drops pending native captures
+    // AND advances the intent generation so late capture responses and timers
+    // can never start new model work after Stop.
+    advanceIntent();
     abortStreams();
     state.busy = false;
-    state.pendingRequestId = null;
-    state.pendingAuto = false;
-    state.pendingKind = null;
+    state.pendingQuestion = null;
     state.suppressLegacyForActiveStream = false;
     btnScan.disabled = false;
     if (canvasState.usable) {
       if (canvasRuntime) { try { canvasRuntime.clear(); } catch (_e) {} }
+      // Stop must also tear down a Canvas v2 lesson (and its live drag) so a
+      // generation stopped mid-draw never leaves an interactive remnant.
+      if (lessonRuntime) { try { lessonRuntime.clear(); } catch (_e) {} }
       canvasState.streaming = false;
+      canvasState.sceneOwnerRequestId = null;
       canvasState.requestId = null;
       canvasState.highlight = null;
       canvasState.current = null;
+      // Stopping mid-generation must also clear the lasso mark that started
+      // it (user drawings are preserved), so Escape never leaves the
+      // selection underline behind.
+      state.annotations = state.annotations.filter((a) => a && !String(a.id || "").startsWith("lasso-"));
       renderInkSvg();
     }
     // Never leave a spinner or an actionable stale diagram.
@@ -4378,8 +4762,29 @@ button.hc-pin{
     if (typeof queueMicrotask === 'function') queueMicrotask(() => renderDock());
   }
 
+  // Revoke the server-side follow-up prior for this page's session (W2
+  // contract: POST /api/context/clear {"session", "prior_request_id"?}).
+  // Fire-and-forget: the response is ignored, failures are silent.
+  function notifyServerContextClear() {
+    try {
+      const body = { session: BOOT_ID };
+      if (canvasState.current && canvasState.current.request_id) {
+        body.prior_request_id = canvasState.current.request_id;
+      }
+      fetch(`${API_BASE}/api/context/clear`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }).catch(() => {});
+    } catch (_e) {}
+  }
+
   function actionDismiss(payload) {
     const target = payload.target === 'subject' ? 'subject' : 'answer';
+    // Terminal path: no pending question survives dismiss, and the server's
+    // follow-up prior for this session is revoked.
+    state.pendingQuestion = null;
+    notifyServerContextClear();
     if (target === 'subject') {
       // Removing the subject returns to "This screen" without submitting.
       session.subject = null;
@@ -4387,8 +4792,16 @@ button.hc-pin{
       renderDock();
       return;
     }
+    // Cancel work owned by the dismissed answer BEFORE clearing its identity,
+    // so the SSE signal is aborted and the native layer drops generation:
+    // late records must find nothing to resurrect.
+    cancelActiveWork();
     if (canvasRuntime) { try { canvasRuntime.clear(); } catch (_e) {} }
+    if (lessonRuntime) lessonRuntime.clear();
+    state.annotations = state.annotations.filter(a => !String(a.id || "").startsWith("lasso-"));
+    renderInkSvg();
     canvasState.streaming = false;
+    canvasState.sceneOwnerRequestId = null;
     canvasState.requestId = null;
     canvasState.highlight = null;
     canvasState.current = null;
@@ -4423,6 +4836,8 @@ button.hc-pin{
   }
 
   function actionClear(payload, opts) {
+    // Revoke the server-side follow-up prior before state is wiped.
+    notifyServerContextClear();
     clearAll();
     if (opts && opts.source === 'native') remountDock();
   }
@@ -4441,10 +4856,10 @@ button.hc-pin{
     if (action === 'stop' && (target === 'tour' || target === 'watch') && last.action === target && last.source !== source && (now - last.t) < 220) return;
     state.lastDispatch = { action, t: now, source, target };
     switch (action) {
-      case 'select': return actionSelect(payload);
+      case 'select': return actionSelect(payload, opts);
       case 'submit': return actionSubmit(payload);
       case 'explain_screen': return actionExplainScreen(payload);
-      case 'draw': return actionDraw(payload);
+      case 'draw': return actionDraw(payload, opts);
       case 'explain_drawing': return actionExplainDrawing(payload);
       case 'tour': return actionTour(payload);
       case 'watch': return actionWatch(payload);
@@ -4485,7 +4900,29 @@ button.hc-pin{
     let node = null;
     try { node = sanitizeSvg(res.svg); } catch (_e) { node = null; }
     if (!node) return { ok: false, svg: null, errors: [{ code: 'UNSAFE_SVG', message: 'SVG failed DOM sanitization' }] };
-    return { ok: true, svg: res.svg, errors: [] };
+    // Mount exactly the sanitized tree: serialize the DOM-sanitized node, NOT
+    // the pre-sanitization string that produced it.
+    let serialized = '';
+    try { serialized = new XMLSerializer().serializeToString(node); } catch (_e) { serialized = ''; }
+    if (!serialized) return { ok: false, svg: null, errors: [{ code: 'UNSAFE_SVG', message: 'SVG failed DOM sanitization' }] };
+    return { ok: true, svg: serialized, errors: [] };
+  }
+
+  /* ---------------- Canvas capability negotiation (fail-closed) ----------------
+     If the server advertised canvas_v1 we treat Intelligent Canvas as
+     requested: if it then cannot actually run (missing runtime/contract,
+     failed integration), we surface an explicit error instead of silently
+     falling back to legacy behavior. Unflagged/legacy servers are unaffected. */
+  function canvasRequiredButUnavailable() {
+    // Fail closed for whichever canvas version the server advertised.
+    if (CAPS.canvasV2 && !(window.HoneycombLessonRuntime && window.HoneycombLessonContract)) return true;
+    if (CAPS.canvasV1 && !(window.HoneycombCanvasRuntime && window.HoneycombContract)) return true;
+    return !canvasState.usable && (CAPS.canvasV1 || CAPS.canvasV2);
+  }
+
+  function denyLegacyFallback(automatic) {
+    if (automatic) return; // automatic ticks just skip silently
+    onManualError('Intelligent Canvas was requested but is unavailable in this overlay build. Reload the overlay and try again.');
   }
 
   function canvasObstacles() {
@@ -4554,11 +4991,12 @@ button.hc-pin{
 
   let canvasGeomRaf = 0;
   function scheduleCanvasGeometry() {
-    if (!canvasRuntime || canvasGeomRaf) return;
+    if ((!canvasRuntime && !lessonRuntime) || canvasGeomRaf) return;
     canvasGeomRaf = requestAnimationFrame(() => {
       canvasGeomRaf = 0;
-      if (!canvasRuntime) return;
-      try { canvasRuntime.updateGeometry(); } catch (_e) {}
+      if (canvasRuntime) { try { canvasRuntime.updateGeometry(); } catch (_e) {} }
+      // A resize changes every margin: the lesson re-solves ink/panel/pin.
+      if (lessonRuntime) { try { lessonRuntime.updateGeometry(); } catch (_e) {} }
     });
   }
 
@@ -4629,17 +5067,23 @@ button.hc-pin{
         // Invalid partial updates are discarded; the runtime recovers invalid finals.
       },
       onLocalInteraction: function (info) {
-        if (info.request_id !== canvasState.requestId) return;
+        // The runtime reports {lesson_id, action}; only filter on the
+        // request id when one is actually supplied.
+        if (info && typeof info.request_id === 'string' && info.request_id !== canvasState.requestId) return;
         session.diagnostics.localInteractions = ++canvasState.localInteractions;
         renderDock();
       },
       onOutcomeChange: function (info) {},
       onStatusChange: function (info) {},
     });
-    // Track canvas card dragging so native captureAll keeps pointer events flowing.
+    return canvasRuntime;
+  }
+
+  // Both runtimes need capture while dragging beyond the hit region.
+  {
     cardsLayer.addEventListener('pointerdown', (e) => {
       const t = e.target;
-      if (t && t.closest && t.closest('.hc-canvas-card [data-hc-drag]')) {
+      if (t && t.closest && t.closest('.hc-canvas-card [data-hc-drag], .hc-lesson-card [data-hc-drag], .hc-lesson-card input[type=range], .hc-lesson-card [data-hc-handle]')) {
         state.canvasDragging = true;
         scheduleHitReport();
       }
@@ -4651,12 +5095,13 @@ button.hc-pin{
     };
     window.addEventListener('pointerup', endCanvasDrag, true);
     window.addEventListener('pointercancel', endCanvasDrag, true);
-    return canvasRuntime;
   }
 
   function resetCanvasState(rotateSession) {
     if (canvasRuntime) { try { canvasRuntime.clear(); } catch (_e) {} }
+    if (lessonRuntime) { try { lessonRuntime.clear(); } catch (_e) {} }
     canvasState.streaming = false;
+    canvasState.sceneOwnerRequestId = null;
     canvasState.requestId = null;
     canvasState.requestKind = null;
     canvasState.highlight = null;
@@ -4677,14 +5122,28 @@ button.hc-pin{
   function onCanvasErrorEvent(data) {
     const rid = data && data.request_id;
     if (rid && canvasState.requestId && rid !== canvasState.requestId) return;
-    if (canvasRuntime && canvasState.streaming) { try { canvasRuntime.clear(); } catch (_e) {} }
+    // Scene ownership is tracked separately from the streaming flag: an
+    // interrupted request's partial scene must be cleared even when the
+    // spinner flag was already reset by a finally block.
+    const ownedByFailed = canvasState.sceneOwnerRequestId != null &&
+      (rid == null || canvasState.sceneOwnerRequestId === rid ||
+        canvasState.sceneOwnerRequestId === canvasState.requestId);
+    if (canvasRuntime && (canvasState.streaming || ownedByFailed)) {
+      try { canvasRuntime.clear(); } catch (_e) {}
+      canvasState.sceneOwnerRequestId = null;
+    }
+    if (lessonRuntime && (canvasState.streaming || ownedByFailed)) {
+      try { lessonRuntime.clear(); } catch (_e) {}
+    }
     canvasState.streaming = false;
     canvasState.highlight = null;
+    state.pendingQuestion = null; // terminal path
     const wasAutomatic = canvasState.requestKind === 'automatic';
     canvasState.requestId = null;
     renderInkSvg();
+    scheduleHitReport();
     session.error = {
-      message: (data && (data.error || data.message)) || 'The explanation could not be completed.',
+      message: friendlyStreamError(data, 'The explanation could not be completed.'),
       recovery: ['retry', 'selection', 'screen'],
     };
     if (wasAutomatic && !isManualAnswerActive()) {
@@ -4701,13 +5160,15 @@ button.hc-pin{
   }
 
   function handleSceneUpdate(data) {
-    if (!data || typeof data !== 'object') return;
-    if (!canvasRuntime || !canvasState.usable) return;
-    if (data.request_id !== canvasState.requestId) return; // superseded / stale
+    if (!data || typeof data !== 'object') return null;
+    if (!canvasRuntime || !canvasState.usable) return null;
+    if (data.request_id !== canvasState.requestId) return null; // superseded / stale
     // A late automatic result must never replace a user's answer.
-    if (canvasState.requestKind === 'automatic' && isManualAnswerActive()) return;
+    if (canvasState.requestKind === 'automatic' && isManualAnswerActive()) return null;
     const res = canvasRuntime.accept(data);
-    if (!res || !res.accepted) return; // discard invalid partial updates
+    if (!res || !res.accepted) return res || null; // discard invalid partial updates
+    // The runtime accepted this request's revisions: it owns the mounted scene.
+    canvasState.sceneOwnerRequestId = data.request_id;
     canvasState.streaming = !res.final;
     if (!canvasState.firstUpdateAt) canvasState.firstUpdateAt = performance.now();
     let scene = null;
@@ -4723,7 +5184,7 @@ button.hc-pin{
         session.origin = 'manual';
       }
       renderDock();
-      return;
+      return res;
     }
     const finalPlan = scene
       ? { mode: scene.mode, answer: scene.answer, anchor: scene.anchor, basis: scene.basis, parts: scene.parts }
@@ -4752,7 +5213,7 @@ button.hc-pin{
       }
       session.waitingMessage = '';
       renderDock();
-      return;
+      return res;
     }
     if (finalPlan.mode === 'quiet') {
       canvasState.current = null;
@@ -4764,7 +5225,7 @@ button.hc-pin{
       session.origin = canvasState.requestKind === 'automatic' ? 'automatic' : 'manual';
       session.waitingMessage = '';
       renderDock();
-      return;
+      return res;
     }
     session.answer = finalPlan.answer || '';
     session.status = 'answered';
@@ -4788,6 +5249,169 @@ button.hc-pin{
     renderDock();
     scheduleCanvasGeometry();
     scheduleHitReport();
+    return res;
+  }
+
+  /* ---------------- Canvas v2: generative diagrams (teaching beats) ---------------- */
+
+  function createLessonIntegration() {
+    const rt = window.HoneycombLessonRuntime;
+    if (!rt || typeof rt.createLessonCanvas !== 'function' || !window.HoneycombLessonContract) return null;
+    if (lessonRuntime) return lessonRuntime;
+    lessonRuntime = rt.createLessonCanvas(cardsLayer, {
+      isEditorial: function () { return EDITORIAL; },
+      getInkSurface() {
+        const geo = canvasState.geometry;
+        if (!canvasState.verifiedCrop || !state.pendingRegionCrop || !Array.isArray(geo?.ink_zones)) return null;
+        return {
+          anchor: normRectToCss(state.pendingRegionCrop),
+          zones: geo.ink_zones.map(z => ({ ...normRectToCss(z), tone: z.tone })),
+        };
+      },
+      solveLayout: function (viewport, obstacles, scenes) {
+        const layout = window.HoneycombCanvasLayout;
+        if (layout && typeof layout.solveLayout === 'function') {
+          const enriched = (scenes || []).map((s) => {
+            let anchorRect = null;
+            if (s && s.anchor === 'selection') {
+              if (state.pendingRegionCrop) anchorRect = normRectToCss(state.pendingRegionCrop);
+            } else if (s && s.anchor) {
+              anchorRect = canvasAnchorCssRect(s.anchor);
+            }
+            return Object.assign({}, s, { anchorRect });
+          });
+          return layout.solveLayout(viewport, obstacles, enriched);
+        }
+        return null;
+      },
+      getViewport: function () {
+        return { width: window.innerWidth || 0, height: window.innerHeight || 0 };
+      },
+      getObstacles: function () { return canvasObstacles(); },
+      getFallbackRect: function (scene) { return canvasFallbackRect(scene); },
+      getSourceIds: function () {
+        return (canvasState.sourceBlocks || []).map((b) => b && b.id).filter((id) => typeof id === 'string');
+      },
+      isVerifiedCrop: function () { return !!canvasState.verifiedCrop; },
+      prefersReducedMotion: function () {
+        return !!(REDUCED_MOTION || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches));
+      },
+      onSourceHighlight: function (sourceIds, beatId, meta) {
+        const ids = Array.isArray(sourceIds) ? sourceIds.filter((s) => typeof s === 'string') : [];
+        if (!ids.length) {
+          canvasState.highlight = null;
+        } else {
+          const label = (meta && meta.label) ? String(meta.label).slice(0, 36) : (beatId || 'beat');
+          canvasState.highlight = { ids: ids.slice(0, 8), partId: beatId || null, kind: 'step', label: 'Beat: ' + label };
+        }
+        renderInkSvg();
+        scheduleHitReport();
+      },
+      onGeometryChanged: function () { scheduleHitReport(); },
+      onDismiss: () => dispatchAction('dismiss', { target: 'answer' }, { source: 'ui' }),
+      onLessonOwned: function (info) {
+        state.canvasOwnedRequestId = info && info.request_id;
+      },
+      onRejected: function () {},
+      onLocalInteraction: function (info) {
+        // The runtime reports {lesson_id, action}; only filter on the
+        // request id when one is actually supplied.
+        if (info && typeof info.request_id === 'string' && info.request_id !== canvasState.requestId) return;
+        session.diagnostics.localInteractions = ++canvasState.localInteractions;
+        renderDock();
+      },
+      onExpand: function (info) {
+        // Expandable topic chip: route through the follow-up path.
+        if (info && info.topic) startCanvasFollowup('Tell me more about ' + info.topic);
+      },
+      onOutcomeChange: function () {},
+      onStatusChange: function () {},
+    });
+    return lessonRuntime;
+  }
+
+  function lessonRuntimeActive() {
+    return !!(canvasState.usable && canvasState.canvasV === 2 && lessonRuntime);
+  }
+
+  function handleLessonUpdate(data) {
+    if (!data || typeof data !== 'object') return null;
+    if (!lessonRuntimeActive()) return null;
+    if (data.request_id !== canvasState.requestId) return null; // superseded / stale
+    if (canvasState.requestKind === 'automatic' && isManualAnswerActive()) return null;
+    const res = lessonRuntime.accept(data);
+    if (!res || !res.accepted) return res || null;
+    canvasState.sceneOwnerRequestId = data.request_id;
+    canvasState.streaming = !res.final;
+    if (!canvasState.firstUpdateAt) canvasState.firstUpdateAt = performance.now();
+    const lesson = (data.lesson || {});
+    const previewCaption = lesson.beats && lesson.beats[0] && lesson.beats[0].caption || '';
+    if (!res.final) {
+      if (canvasState.requestKind !== 'automatic') {
+        if (previewCaption) session.answer = previewCaption;
+        if (session.status !== 'working') session.status = 'working';
+        session.waitingMessage = session.waitingMessage || 'Drawing…';
+        session.origin = 'manual';
+      }
+      renderDock();
+      return res;
+    }
+    canvasState.streaming = false;
+    if (data.phase === 'partial') {
+      // Interrupted stream: the last useful visual stays, flagged honestly.
+      session.answer = previewCaption || '';
+      session.status = session.answer ? 'answered' : 'ready';
+      session.subject = { id: data.request_id + ':' + data.lesson_id, label: lesson.subject || 'Explanation' };
+      session.error = {
+        message: 'The explanation stopped early — what drew is still shown. Ask again for the rest.',
+        recovery: ['retry', 'selection', 'screen'],
+      };
+      session.waitingMessage = '';
+      renderDock();
+      scheduleHitReport();
+      return res;
+    }
+    session.answer = previewCaption || (lesson.subject || '');
+    session.status = 'answered';
+    session.origin = canvasState.requestKind === 'automatic' ? 'automatic' : 'manual';
+    session.subject = { id: data.request_id + ':' + data.lesson_id, label: lesson.subject || deriveCanvasSubject({ anchor: lesson.anchor }) };
+    session.error = null;
+    session.waitingMessage = '';
+    session.suggestions = {
+      tryExample: !!(lesson.expandable && lesson.expandable.length),
+      stepThrough: !!(lesson.beats || []).some((b) => b && b.interaction),
+    };
+    canvasState.current = {
+      request_id: data.request_id,
+      lesson_id: data.lesson_id,
+      lesson,
+      blocks: canvasState.sourceBlocks.slice(),
+      displayId: canvasState.displayId,
+      generation: canvasState.generation,
+      answer: session.answer,
+    };
+    renderDock();
+    scheduleHitReport();
+    return res;
+  }
+
+  // A v2 stream cut before its final revision keeps the last useful drawing,
+  // marked partial, rather than erasing what the learner already saw.
+  function finalizeInterruptedLesson(requestId) {
+    if (!lessonRuntimeActive() || canvasState.requestId !== requestId) return false;
+    const st = lessonRuntime.getState();
+    const ls = st && st.requestId === requestId && st.lessons ? st.lessons[st.activeLessonId] : null;
+    if (!ls || ls.final || !(ls.lesson && ls.lesson.beats && ls.lesson.beats.length)) return false;
+    const res = handleLessonUpdate({
+      v: 2,
+      request_id: requestId,
+      lesson_id: ls.lessonId,
+      rev: ls.rev + 1,
+      phase: 'partial',
+      final: true,
+      lesson: ls.lesson,
+    });
+    return !!(res && res.accepted && res.final);
   }
 
   async function runCanvasRequest(url, payload, opts) {
@@ -4811,19 +5435,26 @@ button.hc-pin{
     canvasState.firstUpdateAt = null;
     state.pendingQuestion = opts.question || payload.question || payload.prompt || '';
     resetSwarmHud(automatic ? 'Watching for changes…' : 'Explaining…');
-    triggerScanPulse();
+    if (!CAPS.canvasV2) triggerScanPulse();
     let gotFinal = false;
     try {
       await consumeSSE(url, payload, (ev, data) => {
         if (!streamStillCurrent(token)) return;
         if (automatic && isManualAnswerActive()) return;
         if (ev === 'scene_update') {
-          handleCommonEvent(ev, data);
-          if (data && data.request_id === canvasState.requestId && data.final === true) gotFinal = true;
+          // Only an ACCEPTED final revision completes the request: a raw SSE
+          // "final" that the runtime rejected must not count.
+          const res = handleSceneUpdate(data);
+          if (res && res.accepted && res.final) gotFinal = true;
+          return;
+        }
+        if (ev === 'lesson_update') {
+          const res = handleLessonUpdate(data);
+          if (res && res.accepted && res.final) gotFinal = true;
           return;
         }
         if (ev === 'swarm_done') {
-          if (data && data.mode === 'canvas') { onSwarmDoneEvent(data); return; }
+          if (data && (data.mode === 'canvas' || data.mode === 'lesson')) { onSwarmDoneEvent(data); return; }
           handleCommonEvent(ev, data);
           return;
         }
@@ -4852,8 +5483,30 @@ button.hc-pin{
         state.busy = false;
         state.suppressLegacyForActiveStream = false;
         btnScan.disabled = false;
+      } else if (
+        (token.kind === 'canvas' || token.kind === 'auto-canvas') &&
+        !(state.activeStream && (state.activeStream.kind === 'canvas' || state.activeStream.kind === 'auto-canvas'))
+      ) {
+        // Superseded by a non-canvas stream: don't let this request's legacy
+        // suppression silence the stream that replaced it.
+        state.suppressLegacyForActiveStream = false;
       }
       if (canvasState.requestId === payload.request_id) canvasState.streaming = false;
+      if (!gotFinal && !token.controller.signal.aborted && finalizeInterruptedLesson(payload.request_id)) {
+        gotFinal = true;
+      }
+      // EOF, abort or error with no ACCEPTED final: never leave this request's
+      // partial scene mounted. Scene ownership is tracked separately from the
+      // streaming flag above (a validated fallback sentence accepted earlier
+      // counts as a final, so it survives).
+      if (!gotFinal && canvasState.sceneOwnerRequestId === payload.request_id) {
+        if (canvasRuntime) { try { canvasRuntime.clear(); } catch (_e) {} }
+        if (lessonRuntime) { try { lessonRuntime.clear(); } catch (_e) {} }
+        canvasState.sceneOwnerRequestId = null;
+        canvasState.highlight = null;
+        renderInkSvg();
+        scheduleHitReport();
+      }
       if (!gotFinal && canvasState.requestId === payload.request_id && !token.controller.signal.aborted && session.status === 'working') {
         // Stream ended without a final revision: never leave a spinner or stale diagram.
         onCanvasErrorEvent({ error: 'The explanation stream ended before it finished.', code: 'INCOMPLETE' });
@@ -4893,15 +5546,41 @@ button.hc-pin{
     return true;
   }
 
+  // Display geometry changed (resize / display count): cached OCR anchors and
+  // capture geometry no longer refer to on-screen pixels, so invalidate them
+  // instead of redrawing stale anchors. Follow-ups after this carry no cached
+  // blocks.
+  function invalidateCachedGeometry(reason) {
+    const had = !!(canvasState.geometry || (canvasState.sourceBlocks && canvasState.sourceBlocks.length) ||
+      state.pendingRegionCrop || canvasState.verifiedCrop);
+    canvasState.geometry = null;
+    canvasState.sourceBlocks = [];
+    canvasState.verifiedCrop = false;
+    state.pendingRegionCrop = null;
+    if (canvasState.current) canvasState.current.blocks = [];
+    if (had) {
+      canvasState.highlight = null;
+      // Cached lasso marks belong to the abandoned geometry: drop them (user
+      // ink and drawings are preserved — only selection marks are cleared).
+      state.annotations = state.annotations.filter((a) => a && !String(a.id || "").startsWith("lasso-"));
+      renderInkSvg();
+      scheduleCanvasGeometry();
+      scheduleHitReport();
+    }
+    return had;
+  }
+
   function handleNativeSnapshotReady(msg, reqId) {
     const isWatchTick = !reqId;
     let automatic = false;
     if (isWatchTick) {
       // Watch tick: unique request_id per accepted tick; reject after Stop or
-      // whenever it could replace a manual answer.
+      // whenever it could replace a manual answer. Overlapping automatic work
+      // is rejected BEFORE any shared geometry/source state is mutated.
       if (!state.watching || state.autopilotActive) return;
       if (state.pendingRequestId) return;
       if (isManualAnswerActive()) return;
+      if (state.busy) return;
       reqId = nextRequestId('watch');
       automatic = true;
       state.pendingAuto = false;
@@ -4922,16 +5601,19 @@ button.hc-pin{
     const generation = msg.generation != null ? msg.generation : (msg.geometry && msg.geometry.generation);
     if (!acceptCaptureGeometry(msg, displayId, generation, msg.ocr_blocks)) return;
     state.pendingRegionCrop = null;
-    const question = String(msg.prompt || state.pendingQuestion || '').trim();
+    // Automatic watch ticks always send an explicit empty question: a private
+    // question cleared earlier must never be silently reused.
+    const question = isWatchTick ? '' : String(msg.prompt || state.pendingQuestion || '').trim();
     if (canvasState.usable) {
       const rid = reqId || nextRequestId('canvas');
       const payload = {
-        canvas_v: 1,
+        canvas_v: canvasState.canvasV,
         request_id: rid,
         snapshot_id: msg.snapshot_id,
         prompt: question,
         max_cards: 4,
         session_id: canvasState.sessionId,
+        automatic,
       };
       const blocks = Array.isArray(msg.ocr_blocks) ? msg.ocr_blocks : [];
       runScreenSwarm({ snapshot_id: msg.snapshot_id, prompt: question, max_cards: 4 }, {
@@ -4942,6 +5624,7 @@ button.hc-pin{
         canvasPayload: payload,
       });
     } else {
+      if (canvasRequiredButUnavailable()) { denyLegacyFallback(automatic); return; }
       if (automatic) {
         session.origin = 'automatic';
         session.waitingMessage = 'Watching for changes…';
@@ -4958,10 +5641,20 @@ button.hc-pin{
     const automatic = !!state.pendingAuto;
     state.pendingAuto = false;
     state.pendingKind = null;
+    // Reject overlapping automatic work before touching shared geometry.
+    if (automatic && (isManualAnswerActive() || state.busy)) return;
     const displayId = msg.display_id != null ? msg.display_id : (msg.geometry && msg.geometry.display_id);
     const generation = msg.generation != null ? msg.generation : (msg.geometry && msg.geometry.generation);
     if (!acceptCaptureGeometry(msg, displayId, generation, msg.ocr_blocks)) return;
     state.pendingRegionCrop = msg.crop_rect || null;
+    if (CAPS.canvasV2 && msg.ocr_blocks?.length === 1) {
+      const mark = state.annotations.find(a => String(a.id).startsWith('lasso-'));
+      const { x, y, w, h } = msg.ocr_blocks[0];
+      if (mark && [x,y,w,h].every(Number.isFinite)) {
+        Object.assign(mark, { x, y, w, h });
+        renderInkSvg();
+      }
+    }
     const question = String(msg.prompt || state.pendingQuestion || '').trim();
     const legacyPayload = {
       crop_b64: msg.crop_b64,
@@ -4975,13 +5668,14 @@ button.hc-pin{
       const rid = nextRequestId('canvas');
       const blocks = Array.isArray(msg.ocr_blocks) ? msg.ocr_blocks : [];
       const canvasPayload = Object.assign({}, legacyPayload, {
-        canvas_v: 1,
+        canvas_v: canvasState.canvasV,
         request_id: rid,
         ocr_blocks: blocks,
         session_id: canvasState.sessionId,
       });
       runRegionSwarm(legacyPayload, { automatic, requestId: rid, question, blocks, canvasPayload });
     } else {
+      if (canvasRequiredButUnavailable()) { denyLegacyFallback(automatic); return; }
       runRegionSwarm(legacyPayload, { automatic, question });
     }
   }
@@ -5035,15 +5729,42 @@ button.hc-pin{
     }
     CAPS.simpleDock = health.simple_dock === true;
     CAPS.canvasV1 = health.canvas_v1 === true;
-    canvasState.usable = !!(CAPS.canvasV1 && window.HoneycombCanvasRuntime && window.HoneycombContract);
+    CAPS.canvasV2 = health.canvas_v2 === true;
+    // v2 (generative diagrams) takes precedence when both are advertised;
+    // the per-request canvas_v then rides the same guarded routes.
+    canvasState.canvasV = CAPS.canvasV2 ? 2 : 1;
+    // W2 health additions (diagnostics only; negotiation logic is unchanged).
+    if (health.instance_id != null) CAPS.instanceId = String(health.instance_id);
+    CAPS.offline = health.offline === true;
+    canvasState.usable = !!(
+      (CAPS.canvasV1 && window.HoneycombCanvasRuntime && window.HoneycombContract) ||
+      (CAPS.canvasV2 && window.HoneycombLessonRuntime && window.HoneycombLessonContract)
+    );
     if (canvasState.usable) {
-      try { createCanvasIntegration(); } catch (_e) { canvasRuntime = null; canvasState.usable = false; }
+      try { createCanvasIntegration(); } catch (_e) { canvasRuntime = null; }
+      try { createLessonIntegration(); } catch (_e) { lessonRuntime = null; }
+      // A v2 negotiation needs the lesson renderer; v1 needs the scene renderer.
+      if (canvasState.canvasV === 2 && !lessonRuntime) canvasState.usable = false;
+      if (canvasState.canvasV === 1 && !canvasRuntime) canvasState.usable = false;
     }
+    // Fail CLOSED: the server advertised Intelligent Canvas, so canvas was
+    // requested. If it cannot actually run, surface an explicit error — never
+    // silently fall back to legacy requests.
+    canvasState.failed = canvasRequiredButUnavailable();
     if (CAPS.simpleDock) {
       try { mountDock(); } catch (_e) {
         dock = null;
         document.body.classList.remove('hc-simple-dock-on');
       }
+    }
+    if (canvasState.failed) {
+      showSwarmError({ error: 'Intelligent Canvas was requested but is unavailable in this overlay build.' });
+      session.error = {
+        message: 'Intelligent Canvas was requested but is unavailable in this overlay build. Reload the overlay and try again.',
+        recovery: ['selection', 'screen'],
+      };
+      session.status = session.answer ? 'answered' : 'ready';
+      renderDock();
     }
     scheduleHitReport();
   }
@@ -5115,6 +5836,7 @@ button.hc-pin{
       dispatchAction('explain_drawing', { question: askInput.value.trim() }, { source: 'ui' });
       return;
     }
+    if (canvasRequiredButUnavailable()) { denyLegacyFallback(false); return; }
     if (!state.strokes.length) {
       triggerFullScan(askInput.value.trim());
       setMode('idle');
@@ -5130,13 +5852,11 @@ button.hc-pin{
   /* ---------------- macOS Permission Notice ---------------- */
   function renderPermissionNote(status) {
     if (!dockWrap) return;
+    // Remember the latest status so Autopilot-only permissions can be asked
+    // for when the learner actually invokes Autopilot, not during reading.
+    if (status) state.permStatus = status;
     const missing = [];
     if (status && status.screen_recording === false) missing.push('Screen Recording');
-    if (status && status.ax_accessibility === false && status.post_event_access === false) {
-      missing.push('Accessibility + Input Monitoring (Autopilot)');
-    } else if (status && status.post_event_access === false) {
-      missing.push('Input Monitoring (Autopilot)');
-    }
     const note = document.getElementById('hcPermNote');
     if (!missing.length) {
       if (note) note.remove();
@@ -5156,6 +5876,35 @@ button.hc-pin{
     scheduleHitReport();
   }
 
+  // Autopilot needs Accessibility + Input Monitoring, but reading never does:
+  // ask only when the learner actually starts Autopilot.
+  function noteAutopilotPermissions() {
+    const st = state.permStatus;
+    if (!st) return;
+    if (st.ax_accessibility === false && st.post_event_access === false) {
+      showPermissionNote('Autopilot needs Accessibility + Input Monitoring. Grant them in System Settings → Privacy & Security, then relaunch Lens.');
+    } else if (st.post_event_access === false) {
+      showPermissionNote('Autopilot needs Input Monitoring. Grant it in System Settings → Privacy & Security, then relaunch Lens.');
+    }
+  }
+
+  // Event-driven permission note (watch_stopped / native error reasons), using
+  // the same #hcPermNote element the periodic status note uses.
+  function showPermissionNote(text) {
+    if (!dockWrap || !text) return;
+    let el = document.getElementById('hcPermNote');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'hcPermNote';
+      el.className = 'hc-perm-note';
+      el.setAttribute('role', 'alert');
+      dockWrap.insertBefore(el, dockWrap.firstChild);
+    }
+    el.textContent = '⚠ ' + text;
+    el.classList.add('is-show');
+    scheduleHitReport();
+  }
+
   window.__hcNativeEvent = function (msg) {
     if (!msg || typeof msg.type !== 'string') return;
     // Drop responses produced before our last clear/stop (native echoes client_epoch).
@@ -5165,9 +5914,36 @@ button.hc-pin{
       dispatchAction('explain_screen', { scope: 'screen', question: msg.prompt || '' }, { source: 'native' });
     } else if (msg.type === 'autopilot') {
       dispatchAction('tour', { goal: msg.prompt || '' }, { source: 'native' });
+    } else if (msg.type === 'native_bridge') {
+      // Bridge verification result: capability messages flow only after this.
+      setNativeBridgeEnabled(!!msg.enabled);
     } else if (msg.type === 'native_status') {
       state.axTrusted = !!msg.ax_trusted;
+      if (msg.native_bridge_enabled !== undefined) setNativeBridgeEnabled(!!msg.native_bridge_enabled);
       renderPermissionNote(msg);
+      // A changed display count means cached anchors/geometry refer to a
+      // different display layout: invalidate them.
+      if (Number.isFinite(Number(msg.display_count))) {
+        const count = Number(msg.display_count);
+        if (state.lastDisplayCount != null && count !== state.lastDisplayCount) {
+          invalidateCachedGeometry('display_count');
+        }
+        state.lastDisplayCount = count;
+      }
+    } else if (msg.type === 'watch_stopped') {
+      // Watch stopped natively (screen permission / capture failure) instead
+      // of silently failing: mirror the stop client-side.
+      if (state.watching) {
+        state.watching = false;
+        btnWatch.classList.remove('is-watch');
+        session.watch.active = false;
+        state.pendingQuestion = null; // terminal path
+        renderDock();
+      }
+      if (msg.reason === 'screen_permission') {
+        showPermissionNote('Screen Recording permission is required for Watch. Grant it in System Settings → Privacy & Security, then relaunch Lens.');
+      }
+      if (msg.message) showSwarmError({ error: msg.message });
     } else if (msg.type === 'lasso') {
       dispatchAction('select', { question: '' }, { source: 'native' });
     } else if (msg.type === 'paint') {
@@ -5191,14 +5967,33 @@ button.hc-pin{
           stopAutopilot();
         }
       }
+    } else if (msg.type === 'source_moved' || msg.type === 'source_lost') {
+      // The window the lesson was drawn from moved or went away: the cached
+      // geometry (free zones, anchors, verified crop) refers to old pixels.
+      // Invalidate it so the lesson re-solves honestly (panel, never stale
+      // ink at old coordinates); a lost source dismisses the lesson too.
+      invalidateCachedGeometry(msg.type);
+      if (msg.type === 'source_lost') {
+        dispatchAction('dismiss', { target: 'answer' }, { source: 'native' });
+      }
     } else if (msg.type === 'screen_resized') {
       updateUiScale();
+      // Old anchors are redrawn against new pixels otherwise: invalidate.
+      invalidateCachedGeometry('resize');
       renderInkSvg();
       scheduleCanvasGeometry();
     } else if (msg.type === 'error') {
       if (reqId && reqId !== state.pendingRequestId) return;
       const wasAuto = state.pendingAuto;
       if (reqId) { state.pendingRequestId = null; state.pendingAuto = false; }
+      // Screen-recording permission failures carry an explicit reason:
+      // 'screen_permission_prompt' (system prompt is up) vs
+      // 'screen_permission_denied' (refused).
+      if (msg.reason === 'screen_permission_prompt' || msg.reason === 'screen_permission_denied') {
+        showPermissionNote(msg.reason === 'screen_permission_prompt'
+          ? 'Screen Recording permission prompt is open — grant access in System Settings → Privacy & Security, then relaunch Lens.'
+          : 'Screen Recording permission was denied — enable it in System Settings → Privacy & Security, then relaunch Lens.');
+      }
       showSwarmError({ message: msg.message || 'Native capture error' });
       onManualError(msg.message || 'Native capture error', wasAuto);
     }
@@ -5207,6 +6002,10 @@ button.hc-pin{
 
   canvasState.sessionId = newCanvasSessionId();
   bootCapabilities();
+  // The native bridge starts DISABLED (instance verification): ask the native
+  // layer to verify this server instance now; capability messages posted
+  // before the native_bridge/native_status confirmation are dropped.
+  postNative({ type: 'probeNativeBridge' });
 
   // Report initial dock hit rect
   setTimeout(reportHitRegions, 120);
