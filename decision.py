@@ -11,6 +11,7 @@ against api.fireworks.ai /inference/v1/chat/completions.
 from __future__ import annotations
 
 import http.client
+import inference
 import json
 import os
 import re
@@ -20,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from doe_nexus import load_api_key
-from rich_nexus import RichNexus
+from rich_nexus import RichNexus, default_attempt_guard
 import render
 
 # ---------------------------------------------------------------------------
@@ -487,15 +488,23 @@ def _fireworks_chat(
         payload["response_format"] = response_format
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     headers = {
-        "Authorization": f"Bearer {api_key}",
+        "Authorization": f"Bearer {inference.api_key(api_key)}",
         "Content-Type": "application/json",
         "Accept": "application/json",
     }
-    conn = http.client.HTTPSConnection("api.fireworks.ai", timeout=timeout, context=_get_ssl_context())
+    guard = default_attempt_guard()
+    conn = http.client.HTTPSConnection(inference.HOST, timeout=timeout, context=_get_ssl_context())
+    rec = None
     try:
-        conn.request("POST", "/inference/v1/chat/completions", body=body, headers=headers)
-        resp = conn.getresponse()
-        raw = resp.read()
+        rec = guard.before_send()
+        try:
+            conn.request("POST", inference.PATH, body=inference.chat_body(body), headers=headers)
+            resp = conn.getresponse()
+            raw = resp.read()
+        except Exception as exc:
+            guard.after_error(rec, exc)
+            raise
+        guard.after_response(rec, resp.status, raw)
         if resp.status >= 400:
             raise RuntimeError(f"Fireworks HTTP {resp.status}: {raw[:400]!r}")
         return json.loads(raw.decode("utf-8"))

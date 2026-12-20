@@ -1,14 +1,17 @@
 """Honeycomb Marginalia Reader & Chrome Extension live streaming backend.
 
-Pure Python 3.14 stdlib (ThreadingHTTPServer). Every runtime Fireworks call
-strictly uses model="auto" and reasoning_effort="none".
+Pure Python 3.14 stdlib (ThreadingHTTPServer). Fireworks defaults to Nexus Auto.
+Canvas v2 supports a pinned Fireworks lesson model.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import http.client
+import inference
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib
+import inspect
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -26,16 +29,18 @@ import render
 from ask import resolve_ask
 from rich_nexus import (
     KINDS,
+    ProviderAttemptBlocked,
+    ProviderAttemptBlockedError,
+    ProviderAttemptGuard,
     RESPONSE_FORMAT,
     RichNexus,
     SYSTEM_PROMPT,
     THEMES,
+    default_attempt_guard,
     validate_rich_plan,
 )
 from svg_lint import lint_svg
 
-FIREWORKS_HOST = "api.fireworks.ai"
-FIREWORKS_PATH = "/inference/v1/chat/completions"
 
 MAX_BODY_BYTES = 16 * 1024 * 1024  # 16 MB cap for JSON request bodies
 
@@ -52,6 +57,181 @@ MAX_UPSTREAM_CONTENT = 256 * 1024
 SOCKET_TIMEOUT_S = 120
 
 ALLOWED_IMAGE_MIMES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
+
+# Random per-process identity advertised on /api/health.  The launcher captures
+# it after verifying capabilities and hands it to the native app, which requires
+# /health's instance_id to match before enabling the native bridge.
+_INSTANCE_ID = os.urandom(8).hex()
+
+# Projection-rounding tolerance (normalized units, per side) when authorizing
+# OCR blocks that lie inside a requested crop rectangle.
+CROP_BLOCK_TOLERANCE = 0.02
+
+# Control keys a follow-up may carry.  Placement/geometry data is never
+# accepted or persisted (see _sanitize_controls).
+_CONTROL_ALLOWED_KEYS = frozenset({
+    "step", "step_index", "order", "event_order", "row", "variant",
+    "selected", "selected_id", "selected_ids", "part", "part_id", "focus",
+})
+_CONTROL_PLACEMENT_KEYS = frozenset({
+    "x", "y", "w", "h", "rect", "pointer", "pointers", "position", "pos",
+    "slot", "viewport", "geometry", "free_zones", "obstacles", "crop",
+    "crop_rect", "anchor_rect", "display_id", "generation", "width", "height",
+    "left", "top", "bounds", "bbox", "zone", "zones",
+})
+
+
+class OfflineModeError(RuntimeError):
+    """Raised when a live model call is attempted while offline mode is on."""
+
+
+def _offline_mode():
+    return _flag_enabled("HONEYCOMB_CANVAS_OFFLINE")
+
+
+def _sanitize_controls(raw):
+    """Keep only small semantic control scalars; drop placement/unknown keys."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for key, value in list(raw.items())[:16]:
+        if not isinstance(key, str):
+            continue
+        k = key.strip()[:32]
+        if not k or k not in _CONTROL_ALLOWED_KEYS or k.lower() in _CONTROL_PLACEMENT_KEYS:
+            continue
+        if isinstance(value, bool):
+            out[k] = value
+        elif isinstance(value, int):
+            out[k] = value
+        elif isinstance(value, float):
+            if math.isfinite(value):
+                out[k] = value
+        elif isinstance(value, str):
+            out[k] = value[:64]
+        elif isinstance(value, list) and len(value) <= 16:
+            vals = []
+            ok = True
+            for item in value:
+                if isinstance(item, bool):
+                    vals.append(item)
+                elif isinstance(item, int):
+                    vals.append(item)
+                elif isinstance(item, float):
+                    if math.isfinite(item):
+                        vals.append(item)
+                    else:
+                        ok = False
+                        break
+                elif isinstance(item, str):
+                    vals.append(item[:32])
+                else:
+                    ok = False
+                    break
+            if ok:
+                out[k] = vals
+    return out
+
+
+def _sanitize_lesson_params(raw):
+    """Keep finite numeric scalars keyed by lesson-declared param ids.
+
+    Unlike v1 controls (a fixed whitelist), a v2 lesson declares its own
+    param names, so any contract-shaped id is accepted — but only finite
+    numbers survive, and geometry/placement key names stay excluded.
+    """
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for key, value in list(raw.items())[:16]:
+        if not isinstance(key, str):
+            continue
+        k = key.strip()[:32]
+        if not k or k in _CONTROL_PLACEMENT_KEYS:
+            continue
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,31}", k):
+            continue
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, (int, float)) and math.isfinite(value):
+            out[k] = value
+    return out
+
+
+def _authorize_crop_rect(raw):
+    """Validate a required normalized crop rect; returns dict or None."""
+    if not isinstance(raw, dict):
+        return None
+    vals = []
+    for field in ("x", "y", "w", "h"):
+        v = raw.get(field)
+        if not isinstance(v, (int, float)) or isinstance(v, bool):
+            return None
+        fv = float(v)
+        if not math.isfinite(fv):
+            return None
+        vals.append(fv)
+    x, y, w, h = vals
+    eps = 1e-6
+    if w <= 0 or h <= 0 or x < -eps or y < -eps or x + w > 1 + eps or y + h > 1 + eps:
+        return None
+    return {"x": x, "y": y, "w": w, "h": h}
+
+
+def _authorized_crop_blocks(blocks, crop, tolerance=CROP_BLOCK_TOLERANCE):
+    """Filter OCR blocks to those contained in `crop` within tolerance."""
+    if not isinstance(crop, dict):
+        return []
+    try:
+        cx, cy, cw, ch = (float(crop["x"]), float(crop["y"]), float(crop["w"]), float(crop["h"]))
+    except (KeyError, TypeError, ValueError):
+        return []
+    x0, y0 = cx - tolerance, cy - tolerance
+    x1, y1 = cx + cw + tolerance, cy + ch + tolerance
+    out = []
+    for b in blocks or []:
+        if not isinstance(b, dict):
+            continue
+        try:
+            bx, by = float(b["x"]), float(b["y"])
+            bw, bh = float(b["w"]), float(b["h"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not all(math.isfinite(v) for v in (bx, by, bw, bh)):
+            continue
+        if bx < x0 or by < y0 or bx + bw > x1 or by + bh > y1:
+            continue
+        out.append(b)
+    return out
+
+
+def _is_draw_request(payload):
+    """True when a region request carries user ink / a drawing."""
+    if not isinstance(payload, dict):
+        return False
+    if payload.get("has_user_ink") is True:
+        return True
+    mode = payload.get("mode")
+    if isinstance(mode, str) and mode.strip().lower() in ("draw", "ink"):
+        return True
+    for key in ("draw", "ink"):
+        val = payload.get(key)
+        if val is True or (isinstance(val, dict) and bool(val)) or (isinstance(val, list) and bool(val)):
+            return True
+    return False
+
+
+def _crop_data_url(payload, crop_b64):
+    """Return the crop capture as a data URL (never widened beyond the crop)."""
+    raw = str(crop_b64 or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith("data:image/"):
+        return raw
+    mime = str(payload.get("mime") or "image/jpeg").strip().lower()
+    if mime not in ALLOWED_IMAGE_MIMES:
+        mime = "image/jpeg"
+    return f"data:{mime};base64,{raw}"
 
 # Endpoints that capture, store or forward screen pixels / OCR text. Browser
 # extensions may only reach them when their id is pinned via
@@ -113,15 +293,38 @@ class _RequestIdLedger:
 
 
 class _CanvasSessionStore:
-    """In-memory, bounded, TTL'd prior-explanation context per Lens session."""
+    """In-memory, bounded, TTL'd prior-explanation context per Lens session.
+
+    Each session has a single active writer token (the newest request id).  A
+    request claims ownership when it starts; a superseded request's completion
+    is rejected instead of overwriting the newer prior.  Revoking a session
+    (Clear/Dismiss) deletes the prior and the owner, so an in-flight request
+    cannot re-create it.
+    """
 
     def __init__(self, max_items=32, ttl_seconds=CANVAS_SESSION_TTL_S):
         self._lock = threading.Lock()
         self._items = {}
+        self._owners = {}
         self.max_items = max_items
         self.ttl_seconds = ttl_seconds
 
-    def put_prior(self, session_id, prior):
+    def claim(self, session_id, token):
+        """Make `token` the active writer for `session_id`; returns previous token."""
+        with self._lock:
+            prev = self._owners.pop(session_id, None)
+            self._owners[session_id] = token
+            while len(self._owners) > self.max_items:
+                old = next(iter(self._owners))
+                self._owners.pop(old, None)
+                self._items.pop(old, None)
+            return prev
+
+    def is_owner(self, session_id, token):
+        with self._lock:
+            return self._owners.get(session_id) == token
+
+    def put_prior(self, session_id, prior, token=None):
         now = time.time()
         entry = dict(prior or {})
         expires = entry.get("expires_at")
@@ -130,10 +333,15 @@ class _CanvasSessionStore:
         entry["expires_at"] = float(expires)
         entry["session_id"] = session_id
         with self._lock:
+            if token is not None:
+                if self._owners.get(session_id) != token:
+                    return None  # superseded or revoked writer: never overwrite
             self._items.pop(session_id, None)
             self._items[session_id] = entry
             while len(self._items) > self.max_items:
-                self._items.pop(next(iter(self._items)))
+                old = next(iter(self._items))
+                self._items.pop(old, None)
+                self._owners.pop(old, None)
         return dict(entry)
 
     def get_prior(self, session_id, now=None):
@@ -146,16 +354,24 @@ class _CanvasSessionStore:
             expires = entry.get("expires_at")
             if isinstance(expires, (int, float)) and now >= float(expires):
                 self._items.pop(session_id, None)
+                self._owners.pop(session_id, None)
                 return None, "expired"
             return dict(entry), "ok"
 
-    def drop(self, session_id):
+    def revoke(self, session_id):
+        """Delete the stored prior and ownership for `session_id`."""
         with self._lock:
-            self._items.pop(session_id, None)
+            existed = self._items.pop(session_id, None) is not None
+            self._owners.pop(session_id, None)
+            return existed
+
+    def drop(self, session_id):
+        return self.revoke(session_id)
 
     def clear(self):
         with self._lock:
             self._items.clear()
+            self._owners.clear()
 
 
 _CANVAS_REQUESTS = _RequestIdLedger()
@@ -168,15 +384,38 @@ _CANVAS_MODS_LOCK = threading.Lock()
 
 
 def _canvas_flag_on():
-    return _flag_enabled("HONEYCOMB_CANVAS")
+    return _flag_enabled("HONEYCOMB_CANVAS") or _flag_enabled("HONEYCOMB_CANVAS_OFFLINE")
+
+
+def _canvas_v2_flag_on():
+    """Canvas v2 (generative diagrams / teaching beats) is a separate switch:
+    HONEYCOMB_CANVAS_V2=1 (offline mode implies it for local replay)."""
+    return _flag_enabled("HONEYCOMB_CANVAS_V2") or _flag_enabled("HONEYCOMB_CANVAS_OFFLINE")
 
 
 def _canvas_negotiated(payload):
-    """True only when the server switch is on AND the request opted in."""
-    if not _flag_enabled("HONEYCOMB_CANVAS"):
+    """True only when the server switch is on AND the request opted in (v1)."""
+    if not _canvas_flag_on():
         return False
     v = payload.get("canvas_v") if isinstance(payload, dict) else None
     return isinstance(v, int) and not isinstance(v, bool) and v == 1
+
+
+def _canvas_negotiated_v2(payload):
+    """True only when the v2 switch is on AND the request opted in with 2."""
+    if not _canvas_v2_flag_on():
+        return False
+    v = payload.get("canvas_v") if isinstance(payload, dict) else None
+    return isinstance(v, int) and not isinstance(v, bool) and v == 2
+
+
+def _canvas_negotiated_version(payload):
+    """1 for a v1-negotiated request, 2 for v2, 0 for legacy (no negotiation)."""
+    if _canvas_negotiated_v2(payload):
+        return 2
+    if _canvas_negotiated(payload):
+        return 1
+    return 0
 
 
 def _canvas_request_id(payload):
@@ -218,10 +457,54 @@ def _get_canvas_modules():
         return _CANVAS_MODS
 
 
+LESSON_MODS = None
+
+
+def _get_lesson_modules():
+    """Lazily import the Canvas v2 lesson contract/planner modules."""
+    global LESSON_MODS
+    if LESSON_MODS is None:
+        import lesson_contract
+        import lesson_planner
+
+        LESSON_MODS = {"contract": lesson_contract, "planner": lesson_planner}
+    return LESSON_MODS
+
+
+def _lesson_model():
+    if inference.PROVIDER == "modal":
+        return inference.MODEL
+    return os.getenv("HONEYCOMB_NEXUS_MODEL", "").strip() or "auto"
+
+
+def _get_lesson_client(payload):
+    """Lesson planner client: test override, offline local planner, or Nexus.
+
+    The provider stays swappable (any object with stream_json works — the
+    buildathon uses RichNexusPlanClient over Nexus model="auto").
+    """
+    override = _CANVAS_CLIENT_OVERRIDE
+    if override is not None:
+        if hasattr(override, "stream_json"):
+            return override
+        return override(payload) if callable(override) else override
+    if _offline_mode():
+        return None  # deterministic local lesson, no model/network call
+    planner = _get_canvas_modules()["planner"]
+    lesson_planner = _get_lesson_modules()["planner"]
+    return planner.RichNexusPlanClient(_get_nexus(), model=_lesson_model(), max_tokens=lesson_planner.MAX_OUTPUT_TOKENS)
+
+
 def _next_scene_id():
     with _CANVAS_SCENE_LOCK:
         _CANVAS_SCENE_SEQ[0] += 1
         return "s%d" % _CANVAS_SCENE_SEQ[0]
+
+
+def _next_lesson_id():
+    with _CANVAS_SCENE_LOCK:
+        _CANVAS_SCENE_SEQ[0] += 1
+        return "l%d" % _CANVAS_SCENE_SEQ[0]
 
 
 def _get_canvas_client(payload):
@@ -231,16 +514,64 @@ def _get_canvas_client(payload):
         if hasattr(override, "stream_json"):
             return override
         return override(payload) if callable(override) else override
-    if _flag_enabled("HONEYCOMB_CANVAS_OFFLINE"):
+    if _offline_mode():
         return None  # deterministic local planning, no model/network call
     planner = _get_canvas_modules()["planner"]
     return planner.RichNexusPlanClient(_get_nexus())
 
 
-def _store_canvas_prior(ctx, result, payload, session_id, mods):
+def _canvas_session_key(payload, rid, followup=False, prior_request_id=None):
+    """Resolve the session-store key for a canvas request.
+
+    Prefer the client-supplied per-boot `session` id (falling back to the
+    legacy `session_id`).  Without either, every request is its own ephemeral
+    session keyed by its request_id; a follow-up may address its prior answer
+    by `prior_request_id`.
+    """
+    for field in ("session", "session_id"):
+        val = payload.get(field) if isinstance(payload, dict) else None
+        if isinstance(val, str) and val.strip():
+            return _clip_str(val, 128).strip(), False
+    if followup:
+        if isinstance(prior_request_id, str) and prior_request_id.strip():
+            return _clip_str(prior_request_id, 128).strip(), True
+        return None, False
+    return rid, True
+
+
+def _normalize_prior_for_store(planner, prior):
+    """Persist only the planner-normalized prior representation."""
+    try:
+        norm_ctx = planner.normalize_context({
+            "question": "",
+            "blocks": [],
+            "prior": prior,
+            "controls": prior.get("controls") or {},
+        })
+        norm_prior = norm_ctx.get("prior") if isinstance(norm_ctx, dict) else None
+        if isinstance(norm_prior, dict):
+            merged = dict(norm_prior)
+            for key in ("expires_at", "session_id", "request_id"):
+                if key in prior:
+                    merged[key] = prior[key]
+            norm_controls = norm_ctx.get("controls")
+            if isinstance(norm_controls, dict) and (norm_controls or not prior.get("controls")):
+                merged["controls"] = _sanitize_controls(norm_controls)
+            else:
+                merged["controls"] = _sanitize_controls(merged.get("controls"))
+            return merged
+    except Exception:
+        pass
+    prior["controls"] = _sanitize_controls(prior.get("controls"))
+    return prior
+
+
+def _store_canvas_prior(ctx, result, payload, session_key, mods, token=None):
     """Persist bounded follow-up context for this session after a final plan."""
+    if not session_key:
+        return None
     planner = mods["planner"]
-    sid = session_id or "default"
+    sid = session_key
     plan = result.get("plan") or {}
     blocks = ctx.get("blocks") or []
     if not blocks and ctx.get("prior"):
@@ -259,7 +590,7 @@ def _store_canvas_prior(ctx, result, payload, session_id, mods):
     anchor = plan.get("anchor") or ""
     if anchor and anchor != "selection" and anchor not in sources:
         sources.insert(0, anchor)
-    controls = payload.get("controls") if isinstance(payload.get("controls"), dict) else {}
+    controls = _sanitize_controls(payload.get("controls"))
     basis = plan.get("basis")
     prior = {
         "answer": plan.get("answer") or "",
@@ -273,7 +604,56 @@ def _store_canvas_prior(ctx, result, payload, session_id, mods):
         "request_id": result.get("request_id") or "",
         "session_id": sid,
     }
-    _CANVAS_SESSIONS.put_prior(sid, prior)
+    prior = _normalize_prior_for_store(planner, prior)
+    return _CANVAS_SESSIONS.put_prior(sid, prior, token=token)
+
+
+def _store_lesson_prior(ctx, lesson, payload, session_key, token=None, request_id="", lesson_id=""):
+    """Persist bounded follow-up context for a finalized v2 lesson.
+
+    Only semantic lesson state survives: subject, beat ids/captions/bases/
+    sources, current params, and the source snapshot — never geometry,
+    pixels or raw captures.
+    """
+    if not session_key or not isinstance(lesson, dict):
+        return None
+    beats = []
+    for beat in (lesson.get("beats") or [])[:12]:
+        if not isinstance(beat, dict):
+            continue
+        beats.append({
+            "id": str(beat.get("id") or ""),
+            "caption": _clip_str(beat.get("caption"), 200),
+            "basis": beat.get("basis") if beat.get("basis") in (
+                "source", "background", "illustration", "interpretation"
+            ) else "background",
+            "sources": [s for s in (beat.get("sources") or []) if isinstance(s, str)][:8],
+        })
+    sources = []
+    for beat in beats:
+        for s in beat.get("sources") or []:
+            if s not in sources:
+                sources.append(s)
+    anchor = lesson.get("anchor") or ""
+    if anchor and anchor != "selection" and anchor not in sources:
+        sources.insert(0, anchor)
+    blocks = ctx.get("blocks") or []
+    if not blocks and ctx.get("selection"):
+        blocks = ctx.get("selection").get("ocr_blocks") or []
+    prior = {
+        "subject": _clip_str(lesson.get("subject"), 80),
+        "beats": beats,
+        "params": _sanitize_lesson_params(payload.get("params")),
+        "sources": sources[:16],
+        "anchor": anchor if isinstance(anchor, str) else "",
+        "source_snapshot": [
+            {"id": b.get("id"), "text": _clip_str(b.get("text"), 600)} for b in blocks[:24]
+        ],
+        "request_id": request_id or "",
+        "lesson_id": lesson_id or "",
+        "session_id": session_key,
+    }
+    return _CANVAS_SESSIONS.put_prior(session_key, prior, token=token)
 
 
 def _split_host_port(value):
@@ -423,21 +803,39 @@ def _ssl_context():
 
 
 def _load_key():
-    """Load Fireworks API key once via doe_nexus.load_api_key (never logged)."""
+    """Load the active provider key once (never logged)."""
+    if _offline_mode():
+        raise OfflineModeError(
+            "offline mode is enabled (HONEYCOMB_CANVAS_OFFLINE=1); live model calls are disabled"
+        )
     global _API_KEY
     with _API_KEY_LOCK:
         if _API_KEY is None:
-            from doe_nexus import load_api_key
-            _API_KEY = load_api_key()
+            _API_KEY = inference.api_key()
         return _API_KEY
+
+
+def _provider_guard():
+    """Opt-in upstream attempt ceiling, shared by EVERY provider send path.
+
+    The process-wide guard lives in rich_nexus.default_attempt_guard() and is
+    configured by HONEYCOMB_PROVIDER_ATTEMPT_LIMIT (0 = off). Every RichNexus
+    client (lessons, canvas, decision, ask) and the direct helpers below use
+    it, so the cap holds and the /api/health ledger counts every send.
+    """
+    return default_attempt_guard()
 
 
 def _get_nexus():
     """Return a warm, thread-safe RichNexus client singleton."""
+    if _offline_mode():
+        raise OfflineModeError(
+            "offline mode is enabled (HONEYCOMB_CANVAS_OFFLINE=1); live model calls are disabled"
+        )
     global _NEXUS_CLIENT
     with _NEXUS_LOCK:
         if _NEXUS_CLIENT is None:
-            _NEXUS_CLIENT = RichNexus(_load_key(), timeout=25, pool_size=16)
+            _NEXUS_CLIENT = RichNexus(_load_key(), timeout=25, pool_size=16, attempt_guard=_provider_guard())
         return _NEXUS_CLIENT
 
 
@@ -564,39 +962,91 @@ def _fireworks_headers(api_key, accept="application/json"):
 
 
 def _fireworks_post(payload, api_key, timeout=60):
-    conn = http.client.HTTPSConnection(FIREWORKS_HOST, context=_ssl_context(), timeout=timeout)
+    guard = _provider_guard()
+    conn = http.client.HTTPSConnection(inference.HOST, context=_ssl_context(), timeout=timeout)
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    rec = None
     try:
-        conn.request("POST", FIREWORKS_PATH, body=body, headers=_fireworks_headers(api_key))
-        resp = conn.getresponse()
-        raw = resp.read().decode("utf-8", "replace")
-        status = resp.status
+        rec = guard.before_send()
+        try:
+            conn.request("POST", inference.PATH, body=inference.chat_body(body), headers=_fireworks_headers(api_key))
+            resp = conn.getresponse()
+            raw = resp.read().decode("utf-8", "replace")
+            status = resp.status
+        except Exception as exc:
+            guard.after_error(rec, exc)
+            raise
     finally:
         conn.close()
+    guard.after_response(rec, status, raw)
     if status != 200:
         raise RuntimeError(f"Fireworks HTTP {status}: {raw[:300]}")
     return json.loads(raw)
 
 
 def _fireworks_stream(payload, api_key, timeout=90):
-    conn = http.client.HTTPSConnection(FIREWORKS_HOST, context=_ssl_context(), timeout=timeout)
+    guard = _provider_guard()
+    conn = http.client.HTTPSConnection(inference.HOST, context=_ssl_context(), timeout=timeout)
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    rec = None
     try:
-        conn.request(
-            "POST",
-            FIREWORKS_PATH,
-            body=body,
-            headers=_fireworks_headers(api_key, accept="text/event-stream"),
-        )
-        resp = conn.getresponse()
+        rec = guard.before_send()
+        try:
+            conn.request(
+                "POST",
+                inference.PATH,
+                body=inference.chat_body(body),
+                headers=_fireworks_headers(api_key, accept="text/event-stream"),
+            )
+            resp = conn.getresponse()
+        except Exception as exc:
+            guard.after_error(rec, exc)
+            raise
     except Exception:
         conn.close()
         raise
     if resp.status != 200:
         raw = resp.read().decode("utf-8", "replace")
+        guard.after_response(rec, resp.status, raw)
         conn.close()
         raise RuntimeError(f"Fireworks HTTP {resp.status}: {raw[:300]}")
-    return conn, resp
+    guard.after_response(rec, resp.status)
+    return conn, _GuardedStreamResponse(resp, guard, rec)
+
+
+class _GuardedStreamResponse:
+    """Proxy for a streamed provider response: records stream_finished_at in
+    the attempt ledger when the consumer reaches end-of-stream (or closes)."""
+
+    def __init__(self, resp, guard, record):
+        self._resp = resp
+        self._guard = guard
+        self._record = record
+        self._ended = False
+
+    def _end(self):
+        if not self._ended:
+            self._ended = True
+            self._guard.after_stream_end(self._record)
+
+    def read(self, *args, **kwargs):
+        data = self._resp.read(*args, **kwargs)
+        if not data:
+            self._end()
+        return data
+
+    def readline(self, *args, **kwargs):
+        data = self._resp.readline(*args, **kwargs)
+        if not data:
+            self._end()
+        return data
+
+    def close(self):
+        self._end()
+        return self._resp.close()
+
+    def __getattr__(self, name):
+        return getattr(self._resp, name)
 
 
 def _guess_term(text):
@@ -1053,6 +1503,12 @@ class Handler(BaseHTTPRequestHandler):
             self._serve_static("canvas_runtime.js", "application/javascript; charset=utf-8")
         elif path == "/canvas.css":
             self._serve_static("canvas.css", "text/css; charset=utf-8")
+        elif path == "/lesson_contract.js":
+            self._serve_static("lesson_contract.js", "application/javascript; charset=utf-8")
+        elif path == "/lesson_runtime.js":
+            self._serve_static("lesson_runtime.js", "application/javascript; charset=utf-8")
+        elif path == "/lesson.css":
+            self._serve_static("lesson.css", "text/css; charset=utf-8")
         elif path == "/gallery":
             self._serve_html("gallery.html")
         elif path == "/overlay":
@@ -1062,10 +1518,14 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/health":
             health = {
                 "ok": True,
-                "model": "auto",
+                "model": inference.MODEL,
+                "provider": inference.PROVIDER,
+                "lesson_model": _lesson_model(),
                 "open_weights": True,
                 "has_decision": _get_decision() is not None,
                 "swarm_ready": _get_swarm() is not None,
+                "provider_attempts": _provider_guard().events(),
+                "instance_id": _INSTANCE_ID,
                 "endpoints": [
                     "/",
                     "/ask",
@@ -1084,14 +1544,19 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/swarm-region",
                     "/api/swarm-deepen",
                     "/api/swarm-autopilot",
+                    "/api/context/clear",
                 ],
             }
             # Rollout switches are advertised only when enabled so old clients
             # and the default experience stay unchanged.
             if _flag_enabled("HONEYCOMB_SIMPLE_DOCK"):
                 health["simple_dock"] = True
-            if _flag_enabled("HONEYCOMB_CANVAS"):
+            if _canvas_flag_on():
                 health["canvas_v1"] = True
+            if _canvas_v2_flag_on():
+                health["canvas_v2"] = True
+            if _offline_mode():
+                health["offline"] = True
             self._json(200, health)
         else:
             self._json(404, {"error": "not found", "path": path})
@@ -1112,6 +1577,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/swarm-region": self._h_swarm_region,
             "/api/swarm-deepen": self._h_swarm_deepen,
             "/api/swarm-autopilot": self._h_swarm_autopilot,
+            "/api/context/clear": self._h_context_clear,
         }
         fn = routes.get(path)
         if fn is None:
@@ -1151,9 +1617,34 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 self.close_connection = True
 
+    # ---------------- Offline-mode guards ----------------
+
+    def _offline_blocked_json(self):
+        """Return True (after sending a 503 JSON error) when offline mode is on."""
+        if not _offline_mode():
+            return False
+        self._json(503, {
+            "error": "offline mode is enabled (HONEYCOMB_CANVAS_OFFLINE=1); live model calls are disabled",
+            "code": "OFFLINE_MODE",
+        })
+        return True
+
+    def _offline_sse_error(self):
+        """Emit an explicit offline error event and close the SSE stream."""
+        emit, finish = self._begin_sse()
+        try:
+            emit("error", {
+                "error": "offline mode is enabled (HONEYCOMB_CANVAS_OFFLINE=1); live model calls are disabled",
+                "code": "OFFLINE_MODE",
+            })
+        finally:
+            finish()
+
     # ---------------- POST /api/analyze-page ----------------
 
     def _h_analyze_page(self, payload):
+        if self._offline_blocked_json():
+            return
         paragraphs = []
         for p in _dict_list(payload.get("paragraphs"), 800):
             p = dict(p)
@@ -1180,6 +1671,9 @@ class Handler(BaseHTTPRequestHandler):
     # ---------------- POST /api/stream-explain ----------------
 
     def _h_stream_explain(self, payload):
+        if _offline_mode():
+            self._offline_sse_error()
+            return
         term = _clip_str(payload.get("term"), 200).strip() or "Concept"
         excerpt = _clip_str(payload.get("excerpt"), 3000).strip()
         api_key = _load_key()
@@ -1367,6 +1861,8 @@ class Handler(BaseHTTPRequestHandler):
     # ---------------- POST /api/voice ----------------
 
     def _h_voice(self, payload):
+        if self._offline_blocked_json():
+            return
         transcript = str(payload.get("transcript") or "").strip()
         active_paragraph = payload.get("active_paragraph") or {}
         existing_diagrams = payload.get("existing_diagrams") or []
@@ -1391,6 +1887,8 @@ class Handler(BaseHTTPRequestHandler):
     # ---------------- POST /api/ask ----------------
 
     def _h_ask(self, payload):
+        if self._offline_blocked_json():
+            return
         question = str(payload.get("question") or "").strip()
         if not question:
             self._json(400, {"error": "empty question"})
@@ -1415,6 +1913,8 @@ class Handler(BaseHTTPRequestHandler):
     # ---------------- POST /api/race ----------------
 
     def _h_race(self, payload):
+        if self._offline_blocked_json():
+            return
         term = str(payload.get("term") or "").strip() or "Heat pump"
         excerpt = str(payload.get("excerpt") or "").strip()
         api_key = _load_key()
@@ -1533,8 +2033,9 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     self.wfile.write(f"{len(chunk):x}\r\n".encode("ascii") + chunk + b"\r\n")
                     self.wfile.flush()
+                    return True
                 except (BrokenPipeError, ConnectionResetError, OSError):
-                    pass
+                    return False
 
         def finish():
             with lock:
@@ -1605,8 +2106,14 @@ class Handler(BaseHTTPRequestHandler):
         if sw is None:
             self._json(503, {"error": "swarm_engine unavailable"})
             return
+        if _canvas_negotiated_version(payload) == 2:
+            self._h_swarm_screen_lesson(sw, payload)
+            return
         if _canvas_negotiated(payload):
             self._h_swarm_screen_canvas(sw, payload)
+            return
+        if _offline_mode():
+            self._offline_sse_error()
             return
         snap_id = str(payload.get("snapshot_id") or "").strip()
         snap = sw.get_snapshot_store().get(snap_id) if snap_id else None
@@ -1641,8 +2148,14 @@ class Handler(BaseHTTPRequestHandler):
         if sw is None:
             self._json(503, {"error": "swarm_engine unavailable"})
             return
+        if _canvas_negotiated_version(payload) == 2:
+            self._h_swarm_region_lesson(sw, payload)
+            return
         if _canvas_negotiated(payload):
             self._h_swarm_region_canvas(sw, payload)
+            return
+        if _offline_mode():
+            self._offline_sse_error()
             return
         crop_b64 = str(payload.get("crop_b64") or payload.get("image_b64") or "").strip()
         if not crop_b64:
@@ -1672,10 +2185,24 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------------- Canvas v1 negotiated branches ----------------
 
-    def _run_canvas_stream(self, sw, ctx, payload, rid, session_id, mods):
+    def _run_canvas_stream(self, sw, ctx, payload, rid, session_key, mods):
         """Drive one ordered Canvas SSE stream and close the transport once."""
         scene_id = _next_scene_id()
         emit, finish = self._begin_sse()
+        committed = {"done": False}
+
+        def _commit(plan):
+            if not session_key or not isinstance(plan, dict):
+                return
+            try:
+                stored = _store_canvas_prior(
+                    ctx, {"plan": plan, "request_id": rid}, payload, session_key, mods, token=rid
+                )
+                if stored is not None:
+                    committed["done"] = True
+            except Exception:
+                traceback.print_exc()
+
         try:
             client = _get_canvas_client(payload)
             fn = getattr(sw, "stream_canvas", None)
@@ -1687,9 +2214,16 @@ class Handler(BaseHTTPRequestHandler):
                     "scene_id": scene_id,
                 })
                 return
-            result = fn(ctx, emit, client=client, request_id=rid, scene_id=scene_id)
-            if isinstance(result, dict) and result.get("ok"):
-                _store_canvas_prior(ctx, result, payload, session_id, mods)
+            # The newest request in a session owns its prior; older in-flight
+            # completions are rejected by the store's writer token.
+            if session_key:
+                _CANVAS_SESSIONS.claim(session_key, rid)
+            result = fn(
+                ctx, emit, client=client, request_id=rid, scene_id=scene_id, on_final=_commit
+            )
+            if isinstance(result, dict) and result.get("ok") and not committed["done"]:
+                # Fallback for swarm implementations that don't invoke on_final.
+                _commit(result.get("plan"))
         except Exception as exc:
             traceback.print_exc()
             emit("error", {
@@ -1726,14 +2260,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": "missing snapshot_id, image_b64, or ocr_blocks"})
             return
         question = _clip_str(payload.get("question"), 600) or _clip_str(payload.get("prompt"), 600)
-        session_id = _clip_str(payload.get("session_id"), 128).strip() or None
+        session_key, _ephemeral = _canvas_session_key(payload, rid)
         try:
             ctx = planner.build_context(
                 question=question,
                 blocks=raw_blocks,
                 selection=None,
                 flags={"canvas_v": 1},
-                session_id=session_id,
+                session_id=session_key,
                 now=time.time(),
             )
         except planner.PlanError as exc:
@@ -1743,7 +2277,7 @@ class Handler(BaseHTTPRequestHandler):
                 "errors": exc.errors,
             })
             return
-        self._run_canvas_stream(sw, ctx, payload, rid, session_id, mods)
+        self._run_canvas_stream(sw, ctx, payload, rid, session_key, mods)
 
     def _h_swarm_region_canvas(self, sw, payload):
         rid, err = _canvas_request_id(payload)
@@ -1752,11 +2286,22 @@ class Handler(BaseHTTPRequestHandler):
             return
         mods = _get_canvas_modules()
         planner = mods["planner"]
+        contract = mods["contract"]
         crop_b64 = str(payload.get("crop_b64") or payload.get("image_b64") or "").strip()
         if not crop_b64:
-            self._json(400, {"error": "missing crop_b64"})
+            self._json(400, {
+                "error": "missing crop_b64",
+                "code": "INVALID_SELECTION",
+            })
             return
-        crop_rect = payload.get("crop_rect") or {"x": 0.3, "y": 0.3, "w": 0.25, "h": 0.2}
+        # Never fabricate a crop: the request must carry a real, valid one.
+        crop_rect = _authorize_crop_rect(payload.get("crop_rect"))
+        if crop_rect is None:
+            self._json(400, {
+                "error": "region requests require a valid normalized crop_rect (x, y, w, h in 0..1)",
+                "code": "INVALID_SELECTION",
+            })
+            return
         raw_blocks = payload.get("ocr_blocks")
         if raw_blocks is None:
             raw_blocks = []
@@ -1766,23 +2311,46 @@ class Handler(BaseHTTPRequestHandler):
                 "code": "INVALID_CONTEXT",
             })
             return
+        # Validate the full OCR list before filtering so malformed blocks are
+        # rejected instead of silently vanishing into an empty authorization.
+        checked = contract.validate_source_blocks(raw_blocks)
+        if not checked["ok"]:
+            self._json(400, {
+                "error": "ocr_blocks failed validation",
+                "code": "INVALID_CONTEXT",
+                "errors": checked["errors"],
+            })
+            return
+        # Authorize OCR only inside the crop; both model-facing block
+        # collections come from this single filtered set.
+        authorized = _authorized_crop_blocks(checked["blocks"], crop_rect)
         user_prompt = _clip_str(payload.get("prompt"), 600)
         question = _clip_str(payload.get("question"), 600) or user_prompt
-        session_id = _clip_str(payload.get("session_id"), 128).strip() or None
+        session_key, _ephemeral = _canvas_session_key(payload, rid)
         selection = {
             "crop": crop_rect,
-            "ocr_blocks": raw_blocks,
+            "ocr_blocks": authorized,
             "verified": True,
             "prompt": user_prompt,
         }
+        draw_request = _is_draw_request(payload)
+        crop_image = _crop_data_url(payload, crop_b64) if draw_request else ""
+        build_kwargs = {}
+        if crop_image:
+            try:
+                if "crop_image" in inspect.signature(planner.build_context).parameters:
+                    build_kwargs["crop_image"] = crop_image
+            except (TypeError, ValueError):
+                pass
         try:
             ctx = planner.build_context(
                 question=question,
-                blocks=None,
+                blocks=authorized,
                 selection=selection,
                 flags={"canvas_v": 1, "has_user_ink": bool(payload.get("has_user_ink", False))},
-                session_id=session_id,
+                session_id=session_key,
                 now=time.time(),
+                **build_kwargs,
             )
         except planner.PlanError as exc:
             self._json(400, {
@@ -1791,7 +2359,11 @@ class Handler(BaseHTTPRequestHandler):
                 "errors": exc.errors,
             })
             return
-        self._run_canvas_stream(sw, ctx, payload, rid, session_id, mods)
+        if crop_image and not ctx.get("crop_image"):
+            # Crop-only capture (exactly the supplied crop, never widened) for
+            # the planner's draw/ink interpretation call.
+            ctx["crop_image"] = crop_image
+        self._run_canvas_stream(sw, ctx, payload, rid, session_key, mods)
 
     def _h_swarm_followup_canvas(self, payload, rid, mods):
         """Separately validated text-only follow-up branch on the guarded screen route."""
@@ -1805,14 +2377,17 @@ class Handler(BaseHTTPRequestHandler):
                     "code": "INVALID_FOLLOWUP",
                 })
                 return
-        session_id = _clip_str(payload.get("session_id"), 128).strip()
-        if not session_id:
+        prior_request_id = payload.get("prior_request_id")
+        session_key, _ephemeral = _canvas_session_key(
+            payload, rid, followup=True, prior_request_id=prior_request_id
+        )
+        if not session_key:
             self._json(400, {
                 "error": "follow-up needs an active explanation context",
                 "code": "CONTEXT_MISSING",
             })
             return
-        prior, status = _CANVAS_SESSIONS.get_prior(session_id)
+        prior, status = _CANVAS_SESSIONS.get_prior(session_key)
         if status == "expired":
             self._json(400, {
                 "error": "explanation context has expired",
@@ -1825,7 +2400,6 @@ class Handler(BaseHTTPRequestHandler):
                 "code": "CONTEXT_MISSING",
             })
             return
-        prior_request_id = payload.get("prior_request_id")
         if isinstance(prior_request_id, str) and prior_request_id and prior_request_id != prior.get("request_id"):
             self._json(400, {
                 "error": "explanation context does not match the active answer",
@@ -1841,11 +2415,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": "blocks must be a list", "code": "INVALID_CONTEXT"})
             return
         prior_ctx = dict(prior)
-        controls = payload.get("controls")
-        if isinstance(controls, dict):
-            merged = dict(prior_ctx.get("controls") or {})
+        # Only semantic controls survive into the model payload and store.
+        controls = _sanitize_controls(payload.get("controls"))
+        if controls:
+            merged = _sanitize_controls(prior_ctx.get("controls") or {})
             merged.update(controls)
             prior_ctx["controls"] = merged
+        else:
+            prior_ctx["controls"] = _sanitize_controls(prior_ctx.get("controls") or {})
         if not raw_blocks:
             # Without current source blocks we cannot verify the old location,
             # so never let a follow-up claim it is still correct.
@@ -1858,7 +2435,7 @@ class Handler(BaseHTTPRequestHandler):
                 prior=prior_ctx,
                 flags={"canvas_v": 1, "followup": True},
                 now=time.time(),
-                session_id=session_id,
+                session_id=session_key,
                 followup=True,
             )
         except planner.PlanError as exc:
@@ -1873,12 +2450,296 @@ class Handler(BaseHTTPRequestHandler):
         if sw is None:
             self._json(503, {"error": "swarm_engine unavailable"})
             return
-        self._run_canvas_stream(sw, ctx, payload, rid, session_id, mods)
+        self._run_canvas_stream(sw, ctx, payload, rid, session_key, mods)
+
+    # ---------------- Canvas v2 (generative diagrams) branches ----------------
+
+    def _run_lesson_stream(self, sw, ctx, payload, rid, session_key):
+        """Drive one ordered lesson SSE stream and close the transport once."""
+        lesson_id = _next_lesson_id()
+        sse_emit, finish = self._begin_sse()
+        committed = {"done": False}
+        gone = threading.Event()
+
+        def emit(event, obj):
+            # Stop, Clear, a Space switch or supersession drop the connection:
+            # raising here unwinds the model stream and closes the upstream
+            # request instead of paying for a lesson nobody will see.
+            if gone.is_set() or not sse_emit(event, obj):
+                gone.set()
+                raise _ClientGone()
+
+        def _commit(lesson):
+            if not session_key or not isinstance(lesson, dict) or gone.is_set():
+                return
+            try:
+                stored = _store_lesson_prior(
+                    ctx, lesson, payload, session_key, token=rid,
+                    request_id=rid, lesson_id=lesson_id,
+                )
+                if stored is not None:
+                    committed["done"] = True
+            except Exception:
+                traceback.print_exc()
+
+        try:
+            client = _get_lesson_client(payload)
+            fn = getattr(sw, "stream_lesson_canvas", None)
+            if fn is None:
+                emit("error", {
+                    "error": "lesson streaming unavailable",
+                    "code": "LESSON_UNAVAILABLE",
+                    "request_id": rid,
+                    "lesson_id": lesson_id,
+                })
+                return
+            # The newest request in a session owns its prior.
+            if session_key:
+                _CANVAS_SESSIONS.claim(session_key, rid)
+            result = fn(
+                ctx, emit, client=client, request_id=rid, lesson_id=lesson_id, on_final=_commit
+            )
+            if isinstance(result, dict) and result.get("ok") and not result.get("quiet") \
+                    and not committed["done"]:
+                _commit(result.get("lesson"))
+        except _ClientGone:
+            pass
+        except Exception as exc:
+            if gone.is_set():
+                return
+            traceback.print_exc()
+            try:
+                emit("error", {
+                    "error": f"{type(exc).__name__}: {exc}",
+                    "code": "LESSON_ERROR",
+                    "request_id": rid,
+                    "lesson_id": lesson_id,
+                })
+            except _ClientGone:
+                pass
+        finally:
+            finish()
+
+    def _h_swarm_screen_lesson(self, sw, payload):
+        """Canvas v2 full-screen branch (ask / automatic / followup)."""
+        rid, err = _canvas_request_id(payload)
+        if err is not None:
+            self._json(err[0], err[1])
+            return
+        mods = _get_lesson_modules()
+        planner = mods["planner"]
+        if payload.get("followup") is True or payload.get("mode") == "followup":
+            self._h_swarm_followup_lesson(payload, rid, mods)
+            return
+        snap_id = str(payload.get("snapshot_id") or "").strip()
+        snap = sw.get_snapshot_store().get(snap_id) if snap_id else None
+        image_b64 = (snap or {}).get("image_b64") or str(payload.get("image_b64") or "").strip()
+        raw_blocks = None
+        if snap is not None and isinstance(snap.get("ocr_blocks"), list):
+            raw_blocks = snap.get("ocr_blocks")
+        if raw_blocks is None:
+            raw_blocks = payload.get("ocr_blocks") if isinstance(payload.get("ocr_blocks"), list) else []
+        if not image_b64 and not raw_blocks:
+            self._json(400, {"error": "missing snapshot_id, image_b64, or ocr_blocks"})
+            return
+        question = _clip_str(payload.get("question"), 600) or _clip_str(payload.get("prompt"), 600)
+        session_key, _ephemeral = _canvas_session_key(payload, rid)
+        # A typed question or an explicit manual press (automatic: false) is an
+        # ask; only a background scan may stay quiet.
+        manual = question.strip() or payload.get("automatic") is False
+        kind = "ask" if manual else "automatic"
+        try:
+            ctx = planner.build_lesson_context(
+                kind=kind,
+                question=question,
+                blocks=raw_blocks,
+                selection=None,
+                session_id=session_key or "",
+                now=time.time(),
+            )
+        except planner.LessonPlanError as exc:
+            self._json(400, {
+                "error": exc.message or str(exc),
+                "code": exc.code,
+                "errors": exc.errors,
+            })
+            return
+        self._run_lesson_stream(sw, ctx, payload, rid, session_key)
+
+    def _h_swarm_region_lesson(self, sw, payload):
+        """Canvas v2 circle branch — the blank circle is a full teach request."""
+        rid, err = _canvas_request_id(payload)
+        if err is not None:
+            self._json(err[0], err[1])
+            return
+        mods = _get_lesson_modules()
+        planner = mods["planner"]
+        contract = mods["contract"]
+        crop_b64 = str(payload.get("crop_b64") or payload.get("image_b64") or "").strip()
+        if not crop_b64:
+            self._json(400, {
+                "error": "missing crop_b64",
+                "code": "INVALID_SELECTION",
+            })
+            return
+        crop_rect = _authorize_crop_rect(payload.get("crop_rect"))
+        if crop_rect is None:
+            self._json(400, {
+                "error": "region requests require a valid normalized crop_rect (x, y, w, h in 0..1)",
+                "code": "INVALID_SELECTION",
+            })
+            return
+        raw_blocks = payload.get("ocr_blocks")
+        if raw_blocks is None:
+            raw_blocks = []
+        if not isinstance(raw_blocks, list):
+            self._json(400, {
+                "error": "ocr_blocks must be a list of source blocks",
+                "code": "INVALID_CONTEXT",
+            })
+            return
+        checked = contract.validate_source_blocks(raw_blocks)
+        if not checked["ok"]:
+            self._json(400, {
+                "error": "ocr_blocks failed validation",
+                "code": "INVALID_CONTEXT",
+                "errors": checked["errors"],
+            })
+            return
+        authorized = _authorized_crop_blocks(checked["blocks"], crop_rect)
+        user_prompt = _clip_str(payload.get("prompt"), 600)
+        question = _clip_str(payload.get("question"), 600) or user_prompt
+        session_key, _ephemeral = _canvas_session_key(payload, rid)
+        selection = {
+            "crop": crop_rect,
+            "ocr_blocks": authorized,
+            "verified": True,
+            "prompt": user_prompt,
+        }
+        has_ink = _is_draw_request(payload)
+        try:
+            ctx = planner.build_lesson_context(
+                kind="circle",
+                question=question,
+                blocks=authorized,
+                selection=selection,
+                flags={"canvas_v": 2, "has_user_ink": has_ink},
+                session_id=session_key or "",
+                now=time.time(),
+                crop_image=_crop_data_url(payload, crop_b64),
+            )
+        except planner.LessonPlanError as exc:
+            self._json(400, {
+                "error": exc.message or str(exc),
+                "code": exc.code,
+                "errors": exc.errors,
+            })
+            return
+        self._run_lesson_stream(sw, ctx, payload, rid, session_key)
+
+    def _h_swarm_followup_lesson(self, payload, rid, mods):
+        """Canvas v2 text-only follow-up about the active lesson."""
+        planner = mods["planner"]
+        for key in ("image_b64", "crop_b64", "screenshot_b64", "image", "screenshot", "crop", "snapshot_id"):
+            val = payload.get(key)
+            if val not in (None, "", [], {}):
+                self._json(400, {
+                    "error": "follow-up requests are text-only; no image or snapshot is accepted",
+                    "code": "INVALID_FOLLOWUP",
+                })
+                return
+        prior_request_id = payload.get("prior_request_id")
+        session_key, _ephemeral = _canvas_session_key(
+            payload, rid, followup=True, prior_request_id=prior_request_id
+        )
+        if not session_key:
+            self._json(400, {
+                "error": "follow-up needs an active lesson context",
+                "code": "CONTEXT_MISSING",
+            })
+            return
+        prior, status = _CANVAS_SESSIONS.get_prior(session_key)
+        if status == "expired":
+            self._json(400, {
+                "error": "lesson context has expired",
+                "code": "CONTEXT_EXPIRED",
+            })
+            return
+        if prior is None:
+            self._json(400, {
+                "error": "no active lesson context for this session",
+                "code": "CONTEXT_MISSING",
+            })
+            return
+        if isinstance(prior_request_id, str) and prior_request_id and prior_request_id != prior.get("request_id"):
+            self._json(400, {
+                "error": "lesson context does not match the active answer",
+                "code": "CONTEXT_MISSING",
+            })
+            return
+        question = _clip_str(payload.get("question"), 600) or _clip_str(payload.get("prompt"), 600)
+        if not question.strip():
+            self._json(400, {"error": "missing question", "code": "INVALID_CONTEXT"})
+            return
+        raw_blocks = payload.get("blocks")
+        if raw_blocks is not None and not isinstance(raw_blocks, list):
+            self._json(400, {"error": "blocks must be a list", "code": "INVALID_CONTEXT"})
+            return
+        prior_ctx = dict(prior)
+        params = _sanitize_lesson_params(payload.get("params"))
+        if params:
+            merged = _sanitize_lesson_params(prior_ctx.get("params") or {})
+            merged.update(params)
+            prior_ctx["params"] = merged
+        if not raw_blocks:
+            prior_ctx["source_snapshot"] = []
+        try:
+            ctx = planner.build_lesson_context(
+                kind="followup",
+                question=question,
+                blocks=raw_blocks,
+                prior=prior_ctx,
+                session_id=session_key or "",
+                now=time.time(),
+                followup=True,
+            )
+        except planner.LessonPlanError as exc:
+            code = exc.code if exc.code in ("CONTEXT_MISSING", "CONTEXT_EXPIRED") else "INVALID_CONTEXT"
+            self._json(400, {
+                "error": exc.message or str(exc),
+                "code": code,
+                "errors": exc.errors,
+            })
+            return
+        sw = _get_swarm()
+        if sw is None:
+            self._json(503, {"error": "swarm_engine unavailable"})
+            return
+        self._run_lesson_stream(sw, ctx, payload, rid, session_key)
+
+    def _h_context_clear(self, payload):
+        """Revoke a session's stored follow-up prior (Clear / Dismiss)."""
+        keys = []
+        for field in ("session", "session_id", "prior_request_id"):
+            val = payload.get(field)
+            if isinstance(val, str) and val.strip():
+                k = _clip_str(val, 128).strip()
+                if k and k not in keys:
+                    keys.append(k)
+        if not keys:
+            self._json(400, {"error": "missing session", "code": "INVALID_CONTEXT"})
+            return
+        for k in keys:
+            _CANVAS_SESSIONS.revoke(k)
+        self._json(200, {"ok": True, "cleared": keys})
 
     def _h_swarm_deepen(self, payload):
         sw = _get_swarm()
         if sw is None:
             self._json(503, {"error": "swarm_engine unavailable"})
+            return
+        if _offline_mode():
+            self._offline_sse_error()
             return
         # Legacy follow-ups are text-only: never forward screen images or raw OCR.
         for key in ("image_b64", "crop_b64", "screenshot_b64", "image", "screenshot", "crop", "ocr_blocks", "ocr_text"):
@@ -1912,6 +2773,9 @@ class Handler(BaseHTTPRequestHandler):
         sw = _get_swarm()
         if sw is None:
             self._json(503, {"error": "swarm_engine unavailable"})
+            return
+        if _offline_mode():
+            self._offline_sse_error()
             return
         snap_id = str(payload.get("snapshot_id") or "").strip()
         snap = sw.get_snapshot_store().get(snap_id) if snap_id else None
@@ -1961,11 +2825,11 @@ def main():
     dec_status = "loaded" if _get_decision() is not None else "fallback mode"
     sw = _get_swarm()
     sw_status = "loaded" if sw is not None else "unavailable"
-    if sw is not None:
+    if sw is not None and not _offline_mode():
         threading.Thread(target=sw.prewarm_swarm_pool, args=(16,), daemon=True).start()
     print(
         f"[honeycomb] serving http://{args.host}:{args.port} "
-        f"(model='auto', decision={dec_status}, swarm={sw_status})",
+        f"(model='{inference.MODEL}', decision={dec_status}, swarm={sw_status})",
         flush=True,
     )
     try:

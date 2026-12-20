@@ -1,6 +1,7 @@
 """High-speed rich semantic diagram planner for Fireworks Nexus (model='auto')."""
 from concurrent.futures import ThreadPoolExecutor
 import http.client
+import inference
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import re
 import ssl
 import statistics
 import sys
+import threading
 import time
 
 from doe_nexus import (
@@ -17,6 +19,138 @@ from doe_nexus import (
     _take_pooled_conn,
     load_api_key,
 )
+
+
+class ProviderAttemptBlockedError(RuntimeError):
+    """Raised before an upstream send when the opt-in attempt guard refuses it."""
+
+
+# Short alias kept for callers/tests that used the earlier name.
+ProviderAttemptBlocked = ProviderAttemptBlockedError
+
+
+class ProviderAttemptGuard:
+    """Opt-in ceiling on upstream provider sends (for bounded live evaluation).
+
+    Disabled by default (``max_attempts <= 0``). When active, ``before_send``
+    is called immediately BEFORE every upstream HTTP request: it counts the
+    attempt (with a timestamp) and raises :class:`ProviderAttemptBlockedError`
+    once the budget is spent or after the first 429 / quota response. When the
+    guard is enabled there are NO automatic retries (one deliberate action =
+    one upstream attempt): 429, 5xx and connection failures all stop after the
+    single send. Every attempt's number, status and timestamps (send, headers,
+    stream completion) are recorded and can be read back with :meth:`events`.
+
+    A guard may be shared across clients (the server uses one process-wide
+    budget); it is thread-safe. Each call's ``before_send`` returns a record
+    token, and ``after_response`` / ``after_error`` / ``after_stream_end``
+    update that same record so concurrent requests cannot cross-attribute.
+    """
+
+    def __init__(self, max_attempts=0, clock=time.time):
+        self.max_attempts = int(max_attempts or 0)
+        self.enabled = self.max_attempts > 0
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._attempts = []
+        self.stopped_reason = None
+
+    def before_send(self):
+        """Count one upstream send. Raises ProviderAttemptBlockedError if refused."""
+        with self._lock:
+            if not self.enabled:
+                return None
+            if self.stopped_reason is not None:
+                raise ProviderAttemptBlockedError(
+                    'provider attempt guard: %s (attempt %d refused)'
+                    % (self.stopped_reason, len(self._attempts) + 1)
+                )
+            if len(self._attempts) >= self.max_attempts:
+                self.stopped_reason = 'attempt budget exhausted (%d/%d)' % (len(self._attempts), self.max_attempts)
+                raise ProviderAttemptBlockedError('provider attempt guard: ' + self.stopped_reason)
+            record = {
+                'attempt': len(self._attempts) + 1,
+                'sent_at': self._clock(),
+                'status': None,
+                'finished_at': None,
+                'stream_finished_at': None,
+                'error': None,
+            }
+            self._attempts.append(record)
+            return record
+
+    def after_response(self, record, status, body=None):
+        """Record the HTTP status for one attempt; stop on 429/quota."""
+        with self._lock:
+            if not isinstance(record, dict):
+                return
+            record['status'] = status
+            record['finished_at'] = self._clock()
+            if not self.enabled:
+                return
+            quota = False
+            if isinstance(body, str):
+                body = body.encode('utf-8', 'replace')
+            if isinstance(body, (bytes, bytearray)) and body:
+                try:
+                    quota = b'quota' in bytes(body[:2000]).lower()
+                except Exception:
+                    quota = False
+            if status == 429 or (status in (402, 403) and quota):
+                if self.stopped_reason is None:
+                    self.stopped_reason = 'HTTP %s' % status
+                    record['error'] = self.stopped_reason
+
+    def after_error(self, record, exc):
+        """Record a transport failure for one attempt."""
+        with self._lock:
+            if not isinstance(record, dict):
+                return
+            record['finished_at'] = self._clock()
+            record['error'] = '%s: %s' % (type(exc).__name__, exc)
+
+    def after_stream_end(self, record):
+        """Record when a streamed response finished (end-to-end timing)."""
+        with self._lock:
+            if not isinstance(record, dict):
+                return
+            record['stream_finished_at'] = self._clock()
+
+    def allows_retry(self):
+        """With the guard enabled there are NO automatic retries."""
+        return not self.enabled
+
+    def events(self):
+        with self._lock:
+            return {
+                'enabled': self.enabled,
+                'max_attempts': self.max_attempts,
+                'used': len(self._attempts),
+                'stopped_reason': self.stopped_reason,
+                'attempts': [dict(a) for a in self._attempts],
+            }
+
+
+_DEFAULT_GUARD = None
+_DEFAULT_GUARD_LOCK = threading.Lock()
+
+
+def default_attempt_guard():
+    """Process-wide guard configured by HONEYCOMB_PROVIDER_ATTEMPT_LIMIT.
+
+    Off (max_attempts=0) unless the env var is a positive integer. Every
+    RichNexus client and direct provider helper shares this one budget/ledger.
+    """
+    global _DEFAULT_GUARD
+    if _DEFAULT_GUARD is None:
+        with _DEFAULT_GUARD_LOCK:
+            if _DEFAULT_GUARD is None:
+                try:
+                    limit = int(os.environ.get('HONEYCOMB_PROVIDER_ATTEMPT_LIMIT', '0') or 0)
+                except ValueError:
+                    limit = 0
+                _DEFAULT_GUARD = ProviderAttemptGuard(limit)
+    return _DEFAULT_GUARD
 
 KINDS = (
     'MECHANISM', 'STATES', 'CYCLE', 'FLOW', 'COMPARE', 'BRANCH', 'PARTS',
@@ -458,22 +592,44 @@ def validate_rich_plan(plan):
 class RichNexus:
     """Thread-safe Fireworks Nexus (model='auto') client with warm HTTPS pool."""
 
-    def __init__(self, key, timeout=12, pool_size=16):
+    def __init__(self, key, timeout=12, pool_size=16, attempt_guard=None):
         context = ssl.create_default_context()
         if os.path.isfile('/etc/ssl/cert.pem'):
             context.load_verify_locations('/etc/ssl/cert.pem')
         self._ssl_ctx = context
         self._timeout = timeout
         self._pool = queue.LifoQueue(maxsize=pool_size)
+        # Opt-in budget guard (see ProviderAttemptGuard). Defaults to the
+        # process-wide guard configured by HONEYCOMB_PROVIDER_ATTEMPT_LIMIT,
+        # which is disabled unless that env var is a positive integer.
+        self.attempt_guard = attempt_guard if attempt_guard is not None else default_attempt_guard()
         self.headers = {
             'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + key,
+            'Authorization': 'Bearer ' + inference.api_key(key),
             'Connection': 'keep-alive',
         }
 
+    def _guard_before_send(self):
+        return self.attempt_guard.before_send() if self.attempt_guard is not None else None
+
+    def _guard_after_response(self, record, status, body=None):
+        if self.attempt_guard is not None:
+            self.attempt_guard.after_response(record, status, body)
+
+    def _guard_after_error(self, record, exc):
+        if self.attempt_guard is not None:
+            self.attempt_guard.after_error(record, exc)
+
+    def _guard_after_stream_end(self, record):
+        if self.attempt_guard is not None:
+            self.attempt_guard.after_stream_end(record)
+
+    def _guard_allows_retry(self):
+        return True if self.attempt_guard is None else self.attempt_guard.allows_retry()
+
     def _new_conn(self):
         return http.client.HTTPSConnection(
-            'api.fireworks.ai', timeout=self._timeout, context=self._ssl_ctx
+            inference.HOST, timeout=self._timeout, context=self._ssl_ctx
         )
 
     def prewarm(self, count=10):
@@ -508,12 +664,15 @@ class RichNexus:
     def _post(self, body_bytes):
         last_exc = None
         for attempt in range(3):
+            # Refuse BEFORE borrowing or opening a connection.
+            record = self._guard_before_send()
             conn = _take_pooled_conn(self._pool, self._new_conn) if attempt == 0 else self._new_conn()
             try:
-                conn.request('POST', '/inference/v1/chat/completions', body_bytes, self.headers)
+                conn.request('POST', inference.PATH, inference.chat_body(body_bytes), self.headers)
                 response = conn.getresponse()
                 raw = response.read()
             except TimeoutError as exc:
+                self._guard_after_error(record, exc)
                 try:
                     conn.close()
                 except OSError:
@@ -521,14 +680,16 @@ class RichNexus:
                 last_exc = exc
                 break
             except (OSError, http.client.HTTPException) as exc:
+                self._guard_after_error(record, exc)
                 try:
                     conn.close()
                 except OSError:
                     pass
                 last_exc = exc
-                if attempt == 0:
+                if attempt == 0 and self._guard_allows_retry():
                     continue
                 break
+            self._guard_after_response(record, response.status, raw)
             if response.status == 200:
                 conn._hc_t = time.monotonic()
                 try:
@@ -540,14 +701,143 @@ class RichNexus:
                 conn.close()
             except OSError:
                 pass
-            if response.status >= 500 and attempt < 2:
+            if response.status >= 500 and attempt < 2 and self._guard_allows_retry():
                 last_exc = RuntimeError(f'Nexus HTTP {response.status}')
                 continue
-            if response.status == 429 and attempt < 2:
+            if response.status == 429 and attempt < 2 and self._guard_allows_retry():
                 time.sleep(_retry_after_seconds(response.headers, attempt))
                 last_exc = RuntimeError('Nexus HTTP 429')
                 continue
             raise RuntimeError(f'Nexus HTTP {response.status}: {raw[:200]!r}')
+        raise last_exc or RuntimeError('Nexus request failed')
+
+    @staticmethod
+    def _iter_sse_records(response):
+        """Yield complete SSE data records read line-by-line from `response`.
+
+        Never buffers the whole body: each record is dispatched as soon as its
+        terminating blank line arrives off the socket.  Non-data SSE fields
+        (``event:``, ``id:``, ``retry:``, comments) are ignored; multiple
+        ``data:`` lines of one record are joined with a newline per the SSE
+        spec; ``[DONE]`` records are skipped.  A pending record at EOF is
+        still flushed.
+        """
+        data_lines = []
+
+        def _flush():
+            if not data_lines:
+                return None
+            record = '\n'.join(data_lines)
+            data_lines.clear()
+            if record.strip() == '[DONE]':
+                return None
+            return record
+
+        while True:
+            line = response.readline()
+            if not line:
+                break
+            text = line.decode('utf-8', 'replace').rstrip('\r\n')
+            if not text:
+                record = _flush()
+                if record is not None:
+                    yield record
+                continue
+            if text.startswith('data:'):
+                data_lines.append(text[5:].strip())
+        record = _flush()
+        if record is not None:
+            yield record
+
+    def stream_post(self, body_bytes):
+        """Yield complete SSE data records as they arrive off the socket.
+
+        True streaming transport for ``stream: true`` requests: records are
+        parsed line-by-line off the live HTTPS connection (never read whole
+        into memory first), so a consumer that forwards each record sees
+        output while upstream is still generating.
+
+        Contract for callers:
+        - yields each SSE ``data:`` payload as a str (prefix stripped,
+          ``[DONE]`` skipped), in arrival order;
+        - retries (connect errors, 429, 5xx) happen only BEFORE the first
+          delivered record; once any record has been yielded, a transport
+          error closes the connection and raises instead of retrying, so a
+          consumer never sees output replayed or duplicated;
+        - closing the generator (caller abort) closes the connection;
+        - a cleanly exhausted stream returns the connection to the pool.
+
+        Only use this for ``stream: true`` requests: a plain-JSON 200 body
+        produces no records.
+        """
+        last_exc = None
+        for attempt in range(3):
+            # Refuse BEFORE borrowing or opening a connection.
+            attempt_rec = self._guard_before_send()
+            conn = _take_pooled_conn(self._pool, self._new_conn) if attempt == 0 else self._new_conn()
+            settled = False
+            delivered = False
+            try:
+                conn.request('POST', inference.PATH, inference.chat_body(body_bytes), self.headers)
+                response = conn.getresponse()
+                if response.status != 200:
+                    raw = response.read()
+                    self._guard_after_response(attempt_rec, response.status, raw)
+                    try:
+                        conn.close()
+                    except OSError:
+                        pass
+                    settled = True
+                    if response.status >= 500 and attempt < 2 and self._guard_allows_retry():
+                        last_exc = RuntimeError(f'Nexus HTTP {response.status}')
+                        continue
+                    if response.status == 429 and attempt < 2 and self._guard_allows_retry():
+                        time.sleep(_retry_after_seconds(response.headers, attempt))
+                        last_exc = RuntimeError('Nexus HTTP 429')
+                        continue
+                    raise RuntimeError(f'Nexus HTTP {response.status}: {raw[:200]!r}')
+                self._guard_after_response(attempt_rec, response.status)
+                for record in self._iter_sse_records(response):
+                    delivered = True
+                    yield record
+                self._guard_after_stream_end(attempt_rec)
+                conn._hc_t = time.monotonic()
+                try:
+                    self._pool.put_nowait(conn)
+                except queue.Full:
+                    conn.close()
+                settled = True
+                return
+            except GeneratorExit:
+                # Caller abort: close the connection, never reuse it.
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+                settled = True
+                raise
+            except (TimeoutError, OSError, http.client.HTTPException) as exc:
+                self._guard_after_error(attempt_rec, exc)
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+                settled = True
+                if delivered:
+                    # Output was already handed to the consumer: never retry.
+                    raise
+                last_exc = exc
+                if attempt < 2 and self._guard_allows_retry():
+                    continue
+                break
+            finally:
+                if not settled:
+                    # Includes exceptions raised by the consumer at the yield
+                    # point: the connection is never leaked or reused.
+                    try:
+                        conn.close()
+                    except OSError:
+                        pass
         raise last_exc or RuntimeError('Nexus request failed')
 
     def plan_topic(self, term, excerpt, expected_kind=None):
