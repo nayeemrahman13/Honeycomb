@@ -965,6 +965,17 @@ button.hc-pin{
   body.hc-simple-dock-on[data-mode="paint"] .hc-paint-bar{display:inline-flex !important}
   body.hc-simple-dock-on .hc-paint-bar #btnAskInk{display:none !important}
   #simpleDockHost{pointer-events:auto}
+  /* Simple dock: a top toolbar by default (below the macOS menu bar, never
+     over the macOS Dock). The pill is draggable by its background (buttons
+     keep their clicks) and a dragged position persists. */
+  body.hc-simple-dock-on .hc-dock-wrap{top:calc(48px * var(--ui-scale));bottom:auto}
+  /* The mode banner ("Draw around...") sits below the top-docked pill (pill +
+     its privacy note) unless the dock has been dragged elsewhere. */
+  body.hc-simple-dock-on:not(.hc-dock-moved) .mode-banner{top:calc(152px * var(--ui-scale))}
+  .hc-simple-dock-row{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+  #simpleDockHost.is-dragging .hc-simple-dock-row,
+  body.hc-dock-dragging .hc-simple-dock-row{cursor:grabbing}
+  .hc-simple-dock-row button,.hc-simple-dock-row input,.hc-simple-dock-row [role="menuitem"]{cursor:pointer}
   /* Canvas source highlight is also conveyed by a dashed outline + text tag. */
   #inkSvg .hc-canvas-hl-outline{stroke-dasharray:7 4}
 </style>
@@ -1709,6 +1720,7 @@ button.hc-pin{
       dockWrap.style.transform = '';
       dockWrap.style.right = '';
       dockWrap.classList.remove('is-moved');
+      document.body.classList.remove('hc-dock-moved');
       return;
     }
     const w = dockWrap.offsetWidth || 0;
@@ -1728,6 +1740,7 @@ button.hc-pin{
     dockWrap.style.right = 'auto';
     dockWrap.style.transform = 'none';
     dockWrap.classList.add('is-moved');
+    document.body.classList.add('hc-dock-moved');
     return { cx, bottom };
   }
 
@@ -1755,7 +1768,10 @@ button.hc-pin{
 
   if (dockWrap && dockGrip) {
     dockPos = loadDockPos();
-    if (dockPos) dockPos = applyDockPos(dockPos) || null;
+    // Apply the saved position without overwriting the stored center with a
+    // clamp measured against a transient width (at load the legacy dock is
+    // still visible before the simple dock mounts, which shifted saved spots).
+    if (dockPos) applyDockPos(dockPos);
 
     // Keep the dock on-screen when the HUD / paint bar opens and changes its size.
     if (window.ResizeObserver) {
@@ -5693,6 +5709,63 @@ button.hc-pin{
     dock = window.HoneycombLensDock.createDock(host, function (action, payload) {
       dispatchAction(action, payload, { source: 'dock' });
     });
+    // Drag the simple dock by its pill background (same position model and
+    // persistence as the legacy grip, which is hidden in simple-dock mode).
+    let simpleDockDrag = null;
+    const dockInteractive = 'button, input, textarea, select, a, [role="menuitem"], [role="radio"], [role="button"]';
+    host.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      if (e.target && e.target.closest && e.target.closest(dockInteractive)) return;
+      if (!e.target || !e.target.closest || !e.target.closest('.hc-simple-dock-row')) return;
+      e.preventDefault();
+      const rect = dockWrap.getBoundingClientRect();
+      simpleDockDrag = {
+        id: e.pointerId,
+        dx: e.clientX - rect.left,
+        dy: e.clientY - rect.top,
+        startX: e.clientX,
+        startY: e.clientY,
+        moved: false,
+      };
+      state.dockDragging = true;
+      try { host.setPointerCapture(e.pointerId); } catch (_e) {}
+      host.classList.add('is-dragging');
+      document.body.classList.add('hc-dock-dragging');
+      scheduleHitReport();
+    });
+    host.addEventListener('pointermove', (e) => {
+      if (!simpleDockDrag || e.pointerId !== simpleDockDrag.id) return;
+      e.preventDefault();
+      if (!simpleDockDrag.moved && Math.abs(e.clientX - simpleDockDrag.startX) + Math.abs(e.clientY - simpleDockDrag.startY) < 3) return;
+      simpleDockDrag.moved = true;
+      const w = dockWrap.offsetWidth || 0;
+      const h = dockWrap.offsetHeight || 0;
+      dockPos = applyDockPos({
+        cx: e.clientX - simpleDockDrag.dx + w / 2,
+        bottom: e.clientY - simpleDockDrag.dy + h,
+      });
+      scheduleHitReport();
+      scheduleLayoutResolve();
+    });
+    const endSimpleDockDrag = (e) => {
+      if (!simpleDockDrag) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== simpleDockDrag.id) return;
+      const moved = simpleDockDrag.moved;
+      const id = simpleDockDrag.id;
+      simpleDockDrag = null;
+      state.dockDragging = false;
+      try { host.releasePointerCapture(id); } catch (_e) {}
+      host.classList.remove('is-dragging');
+      document.body.classList.remove('hc-dock-dragging');
+      if (moved) {
+        saveDockPos();
+        scheduleHitReport();
+        scheduleLayoutResolve();
+      }
+    };
+    host.addEventListener('pointerup', endSimpleDockDrag);
+    host.addEventListener('pointercancel', endSimpleDockDrag);
+    host.addEventListener('lostpointercapture', endSimpleDockDrag);
     // The menu and diagnostics extend outside the dock's native hit rectangle.
     if (typeof ResizeObserver === 'function') {
       dockPanels = new ResizeObserver(scheduleHitReport);
