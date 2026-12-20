@@ -248,6 +248,7 @@ fi
 # Remember the chosen port so a Finder / Dock launch of Honeycomb Lens.app
 # reconnects to the same flagged server instead of falling back to 8765.
 defaults write com.honeycomb.lens HONEYCOMB_PORT -string "$PORT" 2>/dev/null || true
+defaults write com.honeycomb.lens HONEYCOMB_INSTANCE_ID -string "$INSTANCE_ID" 2>/dev/null || true
 
 echo "[honeycomb] Launching Honeycomb Lens transparent desktop overlay..."
 echo "  Health: http://127.0.0.1:${PORT}/api/health"

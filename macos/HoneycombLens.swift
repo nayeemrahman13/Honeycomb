@@ -664,7 +664,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     /// the host or path of the URLs built from it.
     private nonisolated static let serverPort: Int = {
         let env = ProcessInfo.processInfo.environment["HONEYCOMB_PORT"]
-        let saved = UserDefaults(suiteName: "com.honeycomb.lens")?.string(forKey: "HONEYCOMB_PORT")
+        let saved = UserDefaults.standard.string(forKey: "HONEYCOMB_PORT")
         let raw = env ?? saved ?? "8765"
         if let port = UInt16(raw.trimmingCharacters(in: .whitespacesAndNewlines)), port > 0 {
             return Int(port)
@@ -679,7 +679,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     /// capabilities (screen capture, synthetic input, mouse capture).
     private nonisolated static let expectedInstanceID: String = {
         let env = ProcessInfo.processInfo.environment["HONEYCOMB_INSTANCE_ID"]
-        let saved = UserDefaults(suiteName: "com.honeycomb.lens")?.string(forKey: "HONEYCOMB_INSTANCE_ID")
+        let saved = UserDefaults.standard.string(forKey: "HONEYCOMB_INSTANCE_ID")
         return (env ?? saved ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }()
 
