@@ -1,0 +1,41 @@
+{
+ "kind": "lesson_update",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Hydrogen bonding joins water molecules.",
+   "x": 0.2,
+   "y": 0.3,
+   "w": 0.4,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "O-H inside a molecule is covalent.",
+   "x": 0.2,
+   "y": 0.34,
+   "w": 0.4,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "expect_ok": false,
+ "expect_code": "EMPTY_LESSON",
+ "input": {
+  "v": 2,
+  "request_id": "r1",
+  "lesson_id": "l1",
+  "rev": 1,
+  "phase": "complete",
+  "final": true,
+  "lesson": {
+   "v": 2,
+   "subject": "s",
+   "beats": []
+  }
+ }
+}

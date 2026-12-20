@@ -1,0 +1,45 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Hydrogen bonding joins water molecules.",
+   "x": 0.2,
+   "y": 0.3,
+   "w": 0.4,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "O-H inside a molecule is covalent.",
+   "x": 0.2,
+   "y": 0.34,
+   "w": 0.4,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "expect_ok": true,
+ "input": {
+  "v": 2,
+  "subject": "Solo",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "One beat is enough.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "text",
+      "id": "w1",
+      "text": "x"
+     }
+    ]
+   }
+  ]
+ }
+}

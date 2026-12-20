@@ -1,0 +1,109 @@
+{
+ "kind": "lesson_prefix",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Hydrogen bonding joins water molecules.",
+   "x": 0.2,
+   "y": 0.3,
+   "w": 0.4,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "O-H inside a molecule is covalent.",
+   "x": 0.2,
+   "y": 0.34,
+   "w": 0.4,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "expect_ok": true,
+ "input": {
+  "v": 2,
+  "subject": "Hydrogen bonding",
+  "depth": "relationship",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "Recognize the molecule.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w1",
+      "text": "H2O",
+      "mark": "underline"
+     },
+     {
+      "t": "node",
+      "id": "n1",
+      "label": "O",
+      "shape": "circle"
+     },
+     {
+      "t": "link",
+      "from": "n1",
+      "to": "n2",
+      "style": "dashed"
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "caption": "Rotate to align.",
+    "basis": "illustration",
+    "elements": [
+     {
+      "t": "path",
+      "id": "g1",
+      "d": "M 60 60 L 120 60 Z",
+      "rotate": "angle"
+     },
+     {
+      "t": "node",
+      "id": "n2",
+      "label": "H"
+     }
+    ],
+    "interaction": {
+     "kind": "drag",
+     "id": "x1",
+     "prompt": "Rotate.",
+     "param": "angle",
+     "min": 0,
+     "max": 360,
+     "step": 5,
+     "readouts": [
+      {
+       "label": "aligned",
+       "expr": "angle >= 180"
+      }
+     ]
+    }
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "Quote from the page.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ]
+   }
+  ],
+  "expandable": [
+   "Why ice floats"
+  ]
+ }
+}
