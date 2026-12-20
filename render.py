@@ -1,7 +1,7 @@
 """High-speed pure-Python stdlib SVG renderer v3 with Emil Design-Eng polish & interactive hooks."""
 from functools import lru_cache
 from math import isfinite as _isfinite
-from iso_bench import iso_mechanism_rig, iso_states_console, iso_thermal_rig
+from iso_bench import iso_mechanism_rig, iso_states_console, iso_thermal_rig, thermal_pin_order
 from iso_bench import _fmt as _iso_fmt, _iso_box, _iso_shadow, _rig_defs, iso as _iso
 from iso_rigs_extra import iso_circuit_rig, iso_stack_rig, iso_wave_rig
 from tokens import (
@@ -263,6 +263,23 @@ def _is_thermal_cycle(term, fields, theme):
             if cue in s:
                 return True
     return False
+
+
+def thermal_cycle_order(kind, term, fields, theme, modes=None):
+    """Slot order svg_for applies to a CYCLE thermal rig: order[slot] = step index.
+
+    Payload builders that mirror step indices outside the SVG (item lists shown
+    in detail panels, step controls) must permute their structures with this
+    same order so a hotspot pin (data-step = slot) always opens its own
+    component. Returns None when no 4-slot thermal rig is rendered.
+    """
+    if str(kind or '').strip().upper() != 'CYCLE':
+        return None
+    if not (theme == 'thermal' or modes):
+        return None
+    if not _is_thermal_cycle(term, fields, theme):
+        return None
+    return thermal_pin_order(fields)
 
 
 def _emit_text_lines(add, x, y, lines, size, fill, weight=None, lh=17, esc=_XML_ESC, cls=None):
@@ -534,6 +551,19 @@ def _render_cycle(add, fields, start_y, term, theme, icons, stats, modes, esc=_X
     thermal = _is_thermal_cycle(term, fields, theme)
     pal = _THEME_PALETTE.get(theme, _THEME_PALETTE['general'])
     if thermal and (theme == 'thermal' or modes):
+        # The thermal rig pins components to physical slots (its hotspot
+        # data-step is the slot index), so every step-indexed structure drawn
+        # beside it — detail cards, icons, stats, hero highlight — must follow
+        # the same permutation, or a hotspot opens a different component's card.
+        order = thermal_pin_order(fields)
+        if order is not None:
+            fields = [fields[j] for j in order] + list(fields[4:])
+            if icons and len(icons) >= 4:
+                icons = [icons[j] for j in order] + list(icons[4:])
+            if stats and len(stats) >= 4:
+                stats = [stats[j] for j in order] + list(stats[4:])
+            if isinstance(hero_step, int) and hero_step in order:
+                hero_step = order.index(hero_step)
         rig_svg, rig_h = iso_thermal_rig(start_y, fields, theme='thermal', modes=modes,
                                          hero_step=hero_step, term=term)
         add(rig_svg)

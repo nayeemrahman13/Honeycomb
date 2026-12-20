@@ -658,34 +658,60 @@ _THERM_SLOT_KWS = (
 )
 
 
-def _remap_thermal_labels(labels, hero_step):
-    """Map 4 planner labels onto physical thermal-loop pins by keyword; remap hero_step."""
+def _thermal_slot_assignment(labels):
+    """Assign 4 planner labels onto physical thermal-loop pins by keyword.
+
+    Returns ``order`` where ``order[slot]`` is the original index of the label
+    placed on that physical pin, or ``None`` when the labels cannot fill all
+    four pins. Keyword-matched labels keep their semantic pin (evaporator left,
+    compressor top, condenser right, valve bottom); the rest fill free pins in
+    planner order.
+    """
     if len(labels) != 4:
-        return labels, hero_step
+        return None
     slots = [None] * 4
     used = [False] * 4
-    hero_slot = None
     for i, lbl in enumerate(labels):
         low = (lbl or '').lower()
         for slot, kws in enumerate(_THERM_SLOT_KWS):
             if slots[slot] is None and any(k in low for k in kws):
-                slots[slot] = lbl
+                slots[slot] = i
                 used[i] = True
-                if hero_step == i:
-                    hero_slot = slot
                 break
     for slot in range(4):
         if slots[slot] is None:
             for i in range(4):
                 if not used[i]:
-                    slots[slot] = labels[i]
+                    slots[slot] = i
                     used[i] = True
-                    if hero_step == i:
-                        hero_slot = slot
                     break
     if any(x is None for x in slots):
+        return None
+    return slots
+
+
+def _remap_thermal_labels(labels, hero_step):
+    """Map 4 planner labels onto physical thermal-loop pins by keyword; remap hero_step."""
+    order = _thermal_slot_assignment(labels)
+    if order is None:
         return labels, hero_step
-    return slots, hero_slot
+    if isinstance(hero_step, int) and hero_step in order:
+        hero_step = order.index(hero_step)
+    return [labels[i] for i in order], hero_step
+
+
+def thermal_pin_order(fields):
+    """Physical pin order for a 4-step thermal rig: ``order[slot] = step index``.
+
+    The thermal rig pins components to physical slots (evaporator left,
+    compressor top, condenser right, valve bottom) regardless of the planner's
+    input order. Every step-indexed structure rendered beside the rig — detail
+    cards, payload item lists, step controls, hero highlights — must apply this
+    same permutation so a hotspot (``data-step`` = slot) always opens its own
+    component. Returns ``None`` when the fields are not a 4-slot thermal loop.
+    """
+    labels = _extract_labels(fields, _THERM_DEFAULTS)
+    return _thermal_slot_assignment(labels)
 
 
 def _as_mapping(item):

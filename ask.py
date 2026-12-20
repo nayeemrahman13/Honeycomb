@@ -89,6 +89,14 @@ def _compile_diagram_plan(term: str, plan: dict) -> dict:
     hero_step = plan.get("hero_step", 0)
     if isinstance(hero_step, bool) or not isinstance(hero_step, int) or not (0 <= hero_step < len(items)):
         hero_step = 0
+    # Thermal CYCLE rigs pin components to physical slots; the payload item list
+    # must follow the same permutation the renderer applies, so the detail panel
+    # opened from a hotspot (items[data-step]) is that hotspot's own component.
+    slot_order = render.thermal_cycle_order(kind, term, items, theme, modes)
+    if slot_order is not None:
+        items = [items[j] for j in slot_order] + list(items[4:])
+        if hero_step in slot_order:
+            hero_step = slot_order.index(hero_step)
     meta = {
         "theme": theme,
         "subtitle": str(plan.get("subtitle") or "")[:75],
@@ -249,16 +257,30 @@ def _match_intent(topic: dict, question: str, previous: dict | None) -> dict:
     return best
 
 
+_GROUNDING_NOTE = (
+    "Illustrative explanation — I couldn't find text in this passage that "
+    "supports it, so it is not quoted from the article."
+)
+
+
 def _validate_anchor(quote: str, paragraph_text: str, question: str) -> str:
+    """Return a grounding quote only when the passage independently supports it.
+
+    Minimum evidence (finding #22): a curated quote counts only if it appears
+    verbatim in the paragraph, and a fallback sentence counts only if it shares
+    at least one content token with the question. A sentence with no independent
+    connection to the question is never quoted as support — "" is returned so
+    the caller marks the answer illustrative instead of sourced.
+    """
     q = str(quote or "").strip()
     if q and q in paragraph_text:
         return q
     toks = set(_tokens(question))
-    best_s, best_score = "", -1.0
+    best_s, best_score = "", 0
     for s in _sentences(paragraph_text):
         low = s.lower()
         score = sum(1 for t in toks if t in low)
-        if score > best_score:
+        if score >= 1 and score > best_score:
             best_s, best_score = s, score
     return best_s[:160]
 
@@ -279,14 +301,24 @@ def _base_result(request_id, question, paragraph_id, action, source, t0, **extra
 def _build_curated_object(intent: dict, topic: dict, paragraph_id: str, paragraph_text: str, question: str) -> dict:
     otype = str(intent.get("type") or "diagram").lower()
     quote = _validate_anchor(intent.get("anchor_quote") or "", paragraph_text, question)
-    anchor = {"paragraph_id": paragraph_id, "quote": quote}
     answer = str(intent.get("answer") or "").strip()
     term = str(topic.get("term") or intent.get("term") or question[:40])
+    obj = {
+        "type": otype if otype in ("quick", "ink") else "quick",
+        "term": term,
+        "anchor": {"paragraph_id": paragraph_id, "quote": quote},
+        "answer": answer,
+        "grounded": bool(quote),
+    }
+    if not quote:
+        # No passage sentence independently supports this answer: present it as
+        # illustrative instead of sourced (finding #22).
+        obj["grounding_note"] = _GROUNDING_NOTE
     if otype == "diagram":
         plan = dict(intent.get("plan") or {})
-        compiled = _compile_diagram_plan(term, plan)
-        return {"type": "diagram", "term": term, "anchor": anchor, "answer": answer, **compiled}
-    return {"type": otype if otype in ("quick", "ink") else "quick", "term": term, "anchor": anchor, "answer": answer}
+        obj["type"] = "diagram"
+        obj.update(_compile_diagram_plan(term, plan))
+    return obj
 
 
 def _live_object(question: str, paragraph_text: str, paragraph_id: str, api_key: str) -> dict | None:
@@ -301,6 +333,8 @@ def _live_object(question: str, paragraph_text: str, paragraph_id: str, api_key:
         "term": plan.get("term") or term,
         "anchor": {"paragraph_id": paragraph_id, "quote": quote},
         "answer": str(plan.get("why_here") or plan.get("subtitle") or "").strip(),
+        "grounded": bool(quote),
+        **({} if quote else {"grounding_note": _GROUNDING_NOTE}),
         **compiled,
     }
 
@@ -345,24 +379,33 @@ def resolve_ask(payload: dict, api_key: str | None = None) -> dict:
             intent = _match_intent(topic, question, previous) if topic else {}
             quote = _validate_anchor(intent.get("anchor_quote") or "", ptext, question)
         quote = _validate_anchor(quote, ptext, question)
-        obj = {
-            "type": "ink",
-            "term": (topic or {}).get("term") or (previous or {}).get("term") or "Passage",
-            "anchor": {"paragraph_id": pid, "quote": quote},
-            "answer": "It is right here in the passage.",
-        }
-        return _base_result(request_id, question, pid, "show", "local", t0, object=obj)
+        if quote:
+            # Only point at the passage when a real, independently supported
+            # quote exists; an ungrounded "where is it" falls through to the
+            # honest no_match below instead of claiming "right here".
+            obj = {
+                "type": "ink",
+                "term": (topic or {}).get("term") or (previous or {}).get("term") or "Passage",
+                "anchor": {"paragraph_id": pid, "quote": quote},
+                "answer": "It is right here in the passage.",
+                "grounded": True,
+            }
+            return _base_result(request_id, question, pid, "show", "local", t0, object=obj, grounded=True)
     if topic is not None:
         intent = _match_intent(topic, question, previous)
         if intent:
             obj = _build_curated_object(intent, topic, pid, ptext, question)
-            return _base_result(request_id, question, pid, "show", "local", t0, object=obj)
+            return _base_result(request_id, question, pid, "show", "local", t0,
+                                object=obj, grounded=bool(obj.get("grounded")))
 
     # 4. One live plan for novel questions
-    cache_key = (hash(ptext), question.lower(), (previous or {}).get("term", ""))
+    # Cache key includes the anchor paragraph's identity: identical text in a
+    # different paragraph must not reuse a cached answer with a stale anchor.
+    cache_key = (pid, hash(ptext), question.lower(), (previous or {}).get("term", ""))
     if cache_key in _CACHE:
         cached = dict(_CACHE[cache_key])
-        return _base_result(request_id, question, pid, "show", "cache", t0, object=cached)
+        return _base_result(request_id, question, pid, "show", "cache", t0,
+                            object=cached, grounded=bool(cached.get("grounded", True)))
     if not local_only and api_key:
         try:
             obj = _live_object(question, ptext, pid, api_key)
@@ -370,7 +413,8 @@ def resolve_ask(payload: dict, api_key: str | None = None) -> dict:
                 if len(_CACHE) >= _CACHE_MAX:
                     _CACHE.pop(next(iter(_CACHE)))
                 _CACHE[cache_key] = obj
-                return _base_result(request_id, question, pid, "show", "live", t0, object=obj)
+                return _base_result(request_id, question, pid, "show", "live", t0,
+                                    object=obj, grounded=bool(obj.get("grounded")))
         except Exception:
             pass
 

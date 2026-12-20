@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -10,7 +11,7 @@ import decision
 from decision import score_paragraphs, voice_resolve
 from doe_nexus import Nexus, validate, layout_hint, parse_plan
 import gallery
-from iso_bench import iso_mechanism_rig, iso_states_console, iso_thermal_rig
+from iso_bench import iso_mechanism_rig, iso_states_console, iso_thermal_rig, thermal_pin_order
 from iso_rigs_extra import iso_circuit_rig, iso_stack_rig, iso_wave_rig
 from render import svg_for, svg_for_uncached
 import studio
@@ -225,6 +226,45 @@ class TestRenderSVG(unittest.TestCase):
         self.assertIn(b'data-reversible="true"', heat)
         self.assertIn(b'coil-cold', heat)
         self.assertIn(b'coil-hot', heat)
+
+    def test_thermal_hotspots_open_their_own_component(self):
+        # Regression (finding #21): for input order Compressor, Condenser,
+        # Expansion valve, Evaporator the rig remaps labels onto physical pins
+        # (Evaporator left, Compressor top, Condenser right, valve bottom).
+        # Every step-indexed structure must follow that same permutation so a
+        # hotspot pin (data-step = slot) always opens its own component's card.
+        fields = (
+            ('Compressor', 'Raises gas pressure & temp.'),
+            ('Condenser', 'Hot gas condenses & releases heat.'),
+            ('Expansion valve', 'Pressure drops to restart loop.'),
+            ('Evaporator', 'Liquid absorbs heat & boils.'),
+        )
+        order = thermal_pin_order(fields)
+        self.assertEqual(list(order), [3, 0, 1, 2])
+        text = svg_for_uncached('CYCLE', 'heat pump', fields, meta={'theme': 'thermal'}).decode('utf-8')
+
+        pins = {}
+        for m in re.finditer(
+                r'<g class="hc-node[^>]*data-step="(\d+)"[^>]*data-role="hotspot"[^>]*>(.*?)</g>',
+                text, re.S):
+            pins[int(m.group(1))] = re.sub(r'<[^>]+>', ' ', m.group(2))
+        card_opens = [(m.start(), int(m.group(1))) for m in re.finditer(
+            r'<g class="hc-node[^>]*data-step="(\d+)"[^>]*data-role="card"', text)]
+        cards = {}
+        for j, (pos, step) in enumerate(card_opens):
+            end = card_opens[j + 1][0] if j + 1 < len(card_opens) else len(text)
+            cards[step] = text[pos:end]
+
+        self.assertEqual(sorted(pins), [0, 1, 2, 3])
+        self.assertEqual(sorted(cards), [0, 1, 2, 3])
+        for slot in range(4):
+            title = fields[order[slot]][0]
+            # The hotspot pin at this data-step labels this component...
+            self.assertIn(title.split()[0], pins[slot],
+                          f'pin {slot} does not label {title!r}')
+            # ...and the detail card at the same data-step is the same component.
+            self.assertIn(title, cards[slot],
+                          f'card {slot} is not {title!r}')
 
     def test_svg_lint_all_live_outputs(self):
         base = Path(__file__).parent

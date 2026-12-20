@@ -156,7 +156,9 @@
       const root = doc.documentElement;
       if (!root || root.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) return '';
       root.querySelectorAll('script,foreignObject,iframe,object,embed').forEach(n => n.remove());
-      root.querySelectorAll('*').forEach(el => {
+      // Validate the ROOT element's attributes too, not just descendants —
+      // an onload on the <svg> root itself must never survive.
+      [root, ...root.querySelectorAll('*')].forEach(el => {
         Array.from(el.attributes).forEach(a => { if (/^on/i.test(a.name) || /^\s*javascript:/i.test(a.value || '')) el.removeAttribute(a.name); });
       });
       return new XMLSerializer().serializeToString(root);

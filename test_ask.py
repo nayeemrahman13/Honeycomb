@@ -151,21 +151,100 @@ class TestAskResolver(unittest.TestCase):
         obj = self.assertSingleShow(res)
         self.assertEqual(obj["anchor"]["paragraph_id"], "p-3")
 
-    def test_invented_quote_is_replaced_with_real_passage_text(self):
-        fake_topic = {
+    def test_invented_quote_is_never_surfaced_as_grounding(self):
+        # Finding #22: an invented anchor quote is never shown. With no
+        # independent evidence in the passage the answer is marked illustrative
+        # (empty quote); with evidence the quote is replaced by real passage
+        # text that actually relates to the question.
+        unrelated_topic = {
             "id": "x", "term": "X", "aliases": ["xylophone"], "paragraph_keywords": [],
             "default_intent": "q",
             "intents": [{"id": "q", "match": ["xylophone"], "type": "quick", "anchor_quote": "this quote does not exist", "answer": "a"}],
         }
+        supported_topic = {
+            "id": "y", "term": "Y", "aliases": ["squirrel"], "paragraph_keywords": [],
+            "default_intent": "q",
+            "intents": [{"id": "q", "match": ["squirrel"], "type": "quick", "anchor_quote": "this quote also does not exist", "answer": "a"}],
+        }
         orig = ask._EXAMPLES
         try:
-            ask._EXAMPLES = {"version": 1, "ink_keywords": [], "topics": [fake_topic]}
+            ask._EXAMPLES = {"version": 1, "ink_keywords": [], "topics": [unrelated_topic, supported_topic]}
             res = ask.resolve_ask(_payload("Tell me about the xylophone", ESSAY_1, active="p-1"))
             obj = res["object"]
             self.assertEqual(res["action"], "show")
-            self.assertIn(obj["anchor"]["quote"], ESSAY_1[1])
+            self.assertEqual(obj["anchor"]["quote"], "")
+            self.assertFalse(obj["grounded"])
+            self.assertFalse(res["grounded"])
+            self.assertIn("illustrative", obj["grounding_note"].lower())
+
+            res2 = ask.resolve_ask(_payload("Tell me about the squirrel", ESSAY_2, active="p-1"))
+            obj2 = res2["object"]
+            self.assertEqual(res2["action"], "show")
+            self.assertTrue(obj2["grounded"])
+            self.assertNotIn("this quote", obj2["anchor"]["quote"])
+            self.assertIn(obj2["anchor"]["quote"], ESSAY_2[1])
         finally:
             ask._EXAMPLES = orig
+
+    def test_unrelated_article_answer_is_illustrative_not_sourced(self):
+        # Finding #22: "where is the compressor" against an article saying only
+        # "The Earth orbits the sun." must not quote that unrelated sentence as
+        # grounding; the curated explanation may show, but marked illustrative.
+        res = ask.resolve_ask(_payload(
+            "where is the compressor",
+            ["The Earth orbits the sun."],
+            active="p-0",
+        ))
+        self.assertEqual(res["action"], "show")
+        obj = res["object"]
+        self.assertEqual(obj["anchor"]["paragraph_id"], "p-0")
+        self.assertEqual(obj["anchor"]["quote"], "")
+        self.assertFalse(obj["grounded"])
+        self.assertFalse(res["grounded"])
+        self.assertIn("illustrative", obj["grounding_note"].lower())
+
+    def test_answer_cache_key_includes_paragraph_identity(self):
+        # Finding #22: identical paragraph text under a different paragraph id
+        # must not reuse a cached live answer with a stale anchor paragraph.
+        calls = []
+        orig_live, orig_cache = ask._live_object, dict(ask._CACHE)
+        ask._CACHE.clear()
+
+        def fake_live(question, paragraph_text, paragraph_id, api_key):
+            calls.append(paragraph_id)
+            return {"type": "quick", "term": "t",
+                    "anchor": {"paragraph_id": paragraph_id, "quote": ""},
+                    "answer": "a", "grounded": False}
+
+        ask._live_object = fake_live
+        try:
+            text = "A heat pump transfers thermal energy using a compressor."
+            base = {
+                "request_id": 9,
+                "question": "what is a quark bolt",
+                "paragraphs": [{"id": "p-0", "text": text}],
+                "active_paragraph_id": "p-0",
+                "local_only": False,
+            }
+            r1 = ask.resolve_ask(dict(base), api_key="k")
+            self.assertEqual(r1["source"], "live")
+            self.assertEqual(r1["object"]["anchor"]["paragraph_id"], "p-0")
+
+            other = dict(base, paragraphs=[{"id": "p-7", "text": text}],
+                         active_paragraph_id="p-7")
+            r2 = ask.resolve_ask(other, api_key="k")
+            self.assertEqual(r2["source"], "live")
+            self.assertEqual(r2["object"]["anchor"]["paragraph_id"], "p-7")
+            self.assertEqual(calls, ["p-0", "p-7"])
+
+            # Same paragraph identity still reuses the cached answer.
+            r3 = ask.resolve_ask(dict(base), api_key="k")
+            self.assertEqual(r3["source"], "cache")
+            self.assertEqual(calls, ["p-0", "p-7"])
+        finally:
+            ask._live_object = orig_live
+            ask._CACHE.clear()
+            ask._CACHE.update(orig_cache)
 
     def test_malformed_payloads_never_raise(self):
         for payload in (None, {}, {"question": 123}, {"question": "hi", "paragraphs": "bad"}, {"question": "hi", "paragraphs": [{"id": 1}]}):
@@ -173,18 +252,30 @@ class TestAskResolver(unittest.TestCase):
             self.assertIn(res["action"], ("show", "control", "no_match"))
 
     def test_one_object_contract(self):
+        prev = {"term": "Heat pump", "paragraph_id": "p-1", "answer": "x",
+                "quote": "absorbing ambient heat even in winter"}
         qs = [
-            "How can a heat pump pull heat from freezing air?",
-            "What does the reversing valve do?",
-            "What are eddy currents?",
-            "Where does it say that?",
-            "What does the compressor do?",
+            ("How can a heat pump pull heat from freezing air?", None),
+            ("What does the reversing valve do?", None),
+            ("What are eddy currents?", None),
+            ("What does the compressor do?", None),
+            # "Where does it say that?" needs a previous quote to point at;
+            # ungrounded it resolves to no_match (see test below).
+            ("Where does it say that?", prev),
         ]
-        for q in qs:
-            res = ask.resolve_ask(_payload(q, ESSAY_1, active="p-1"))
-            self.assertEqual(res["action"], "show")
-            self.assertEqual(list(res.keys()).count("object"), 1)
+        for q, previous in qs:
+            res = ask.resolve_ask(_payload(q, ESSAY_1, active="p-1", previous=previous))
+            self.assertEqual(res["action"], "show", q)
+            self.assertEqual(list(res.keys()).count("object"), 1, q)
             self.assertNotIn("objects", res)
+
+    def test_ungrounded_where_is_it_is_no_match_not_fake_ink(self):
+        # Finding #22: pointing questions with nothing to point at must not
+        # claim "It is right here in the passage."
+        res = ask.resolve_ask(_payload("Where does it say that?", ESSAY_1, active="p-1"))
+        self.assertEqual(res["action"], "no_match")
+        self.assertNotIn("object", res)
+        self.assertIn("couldn't find", res["message"].lower())
 
 
 if __name__ == "__main__":
