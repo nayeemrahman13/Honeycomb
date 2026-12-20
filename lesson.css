@@ -1,0 +1,689 @@
+.hc-lesson-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --hc-lesson-paper: #101621;
+  --hc-lesson-ink: #f3f6ff;
+  --hc-lesson-muted: #afbed4;
+  --hc-lesson-border: #ffffff21;
+  --hc-lesson-cobalt: #79e6ff;
+  --hc-lesson-teal: #70ead7;
+  color: var(--hc-lesson-ink);
+  color-scheme: dark;
+}
+.hc-lesson-root * { box-sizing: border-box; }
+.hc-lesson-card {
+  position: absolute;
+  pointer-events: auto;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: linear-gradient(135deg,#162336fa,#0a0f19fc 60%);
+  border: 1px solid #9ccef64d;
+  border-radius: 22px;
+  box-shadow: 0 18px 46px -12px #02071460, 0 4px 10px #02071426, inset 0 1px #ffffff16;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  padding: 0 19px 15px;
+  isolation: isolate;
+  counter-reset: beat;
+}
+.hc-lesson-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 17px 19px 14px;
+  margin: 0 -19px;
+  background: linear-gradient(110deg,#172639,#101722);
+  border-bottom: 1px solid var(--hc-lesson-border);
+  cursor: grab;
+}
+.hc-lesson-header:active { cursor: grabbing; }
+.hc-lesson-header::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid #72eaff;
+  background: radial-gradient(circle,#efffff 8%,#75f3ff 14%,#276fac 32%,#163654 55%,transparent 60%);
+  box-shadow: 0 0 16px #53dfff4a, inset 0 0 4px #53dfff88;
+}
+.hc-lesson-subject {
+  flex: 1;
+  font-weight: 610;
+  font-size: 17px;
+  line-height: 1.24;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+.hc-lesson-meta { font-size: 11px; color: var(--hc-lesson-cobalt); }
+.hc-lesson-beat {
+  position: relative;
+  padding: 17px 0 16px;
+  border-bottom: 1px solid var(--hc-lesson-border);
+  counter-increment: beat;
+  outline-offset: 2px;
+  scroll-margin-top: 78px;
+}
+.hc-lesson-beat::before {
+  content: counter(beat,decimal-leading-zero);
+  position: absolute;
+  top: 20px;
+  color: #77e6ff;
+  font: 500 11px/1.45 ui-monospace, Menlo, monospace;
+}
+.hc-lesson-caption {
+  padding-left: 27px;
+  font-size: 14px;
+  color: #e2ebfa;
+  line-height: 1.5;
+  text-wrap: pretty;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.hc-lesson-visual {
+  margin-top: 13px;
+  background: radial-gradient(ellipse at 15% 10%,#123d513d,transparent 68%),
+    radial-gradient(ellipse at 92% 75%,#5631862b,transparent 70%),
+    radial-gradient(#829dcd25 .8px,transparent 1px) 0 0 / 15px 15px, #080f1b;
+  box-shadow: inset 0 0 0 1px #98c5fc1c;
+  border-radius: 14px;
+  padding: 4px;
+}
+.hc-lesson-visual svg { display:block; width:100%; height:auto; }
+.hc-lesson-visual .hc-core { filter:drop-shadow(0 0 6px currentColor); }
+.hc-lesson-visual .hc-wire { filter:drop-shadow(0 0 3px #7bdfff70); }
+.hc-lesson-visual .hc-el-hot { filter:drop-shadow(0 0 4px #79edff88); }
+.hc-lesson-visual .hc-hand { stroke-linecap:round; }
+.hc-lesson-controls:not(:empty) { margin-top: 12px; }
+.hc-lesson-footer:empty { display:none; }
+
+.hc-inter-prompt {
+  font-size: 11px;
+  color: var(--hc-lesson-muted);
+  margin-bottom: 3px;
+}
+
+.hc-inter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.hc-lesson-card .hc-btn {
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--hc-lesson-border);
+  background: #202e42;
+  color: var(--hc-lesson-ink);
+  cursor: pointer;
+}
+
+@media (hover:hover) and (pointer:fine) {
+.hc-lesson-card .hc-btn:hover {
+  border-color: var(--hc-lesson-cobalt);
+}
+}
+
+.hc-lesson-card .hc-btn:focus-visible {
+  outline: 2px solid var(--hc-lesson-cobalt);
+  outline-offset: 1px;
+}
+
+.hc-lesson-card .hc-btn.is-active {
+  background: color-mix(in srgb, var(--hc-lesson-cobalt) 16%, var(--hc-lesson-paper));
+  border-color: var(--hc-lesson-cobalt);
+  font-weight: 620;
+}
+
+.hc-lesson-card .hc-btn-primary {
+  border-color: var(--hc-lesson-cobalt);
+  color: var(--hc-lesson-cobalt);
+}
+
+.hc-lesson-card .hc-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.hc-step-label {
+  font-size: 12.5px;
+  margin: 1px 0 4px;
+  color: var(--hc-lesson-ink);
+  min-height: 16px;
+}
+
+.hc-range {
+  width: 100%;
+  accent-color: var(--hc-lesson-cobalt);
+  margin: 2px 0;
+}
+
+.hc-input {
+  font: inherit;
+  font-size: 13px;
+  width: 110px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--hc-lesson-border);
+  background: #202e42;
+  color: var(--hc-lesson-ink);
+}
+
+.hc-drag-value {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--hc-lesson-muted);
+  text-align: right;
+}
+
+.hc-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.hc-readout {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--hc-lesson-teal) 12%, var(--hc-lesson-paper));
+  border: 1px solid color-mix(in srgb, var(--hc-lesson-teal) 45%, transparent);
+  color: var(--hc-lesson-ink);
+}
+
+.hc-lesson-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.hc-lesson-card .hc-chip {
+  font: inherit;
+  font-size: 11.5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--hc-lesson-border);
+  background: transparent;
+  color: var(--hc-lesson-muted);
+  cursor: pointer;
+}
+
+@media (hover:hover) and (pointer:fine) {
+.hc-lesson-card .hc-chip:hover {
+  color: var(--hc-lesson-cobalt);
+  border-color: var(--hc-lesson-cobalt);
+}
+}
+
+/* Progressive reveal: a new beat slides in like a line being drawn. */
+@keyframes hc-lesson-beat-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hc-lesson-beat.is-new {
+  animation: hc-lesson-beat-in 230ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.hc-lesson-beat.is-settled {
+  animation: none;
+}
+
+/* A click finishes the reveal instantly. */
+.hc-lesson-card[data-finish-reveal="true"] .hc-lesson-beat {
+  animation-duration: 0s;
+}
+
+/* Reduced motion: everything paints instantly, no entrance animation. */
+@media (prefers-reduced-motion: reduce) {
+  .hc-lesson-beat.is-new,
+  .hc-lesson-beat.is-settled {
+    animation: none !important;
+  }
+  .hc-lesson-card,
+  .hc-lesson-card * {
+    transition: none !important;
+  }
+}
+
+.hc-lesson-root.hc-reduced-motion .hc-lesson-beat.is-new,
+.hc-lesson-card.hc-reduced-motion .hc-lesson-beat.is-new {
+  animation: none !important;
+}
+
+
+.hc-lesson-card .hc-btn, .hc-lesson-card .hc-chip { min-height: 30px; }
+.hc-lesson-card .hc-inter-prompt { font-size:13px; margin-bottom:8px; }
+.hc-lesson-card .hc-readout { font-size:12px; color:#97f2df; }
+@keyframes hc-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .hc-lesson-card:not([data-finish-reveal="true"]):not(.hc-reduced-motion) .is-new .hc-wire:not([stroke-dasharray]) {
+    stroke-dasharray: 1;
+    animation: hc-trace 360ms cubic-bezier(.22,.61,.36,1) both;
+  }
+}
+.hc-lesson-visual [data-node] { cursor:pointer; outline:none; }
+.hc-lesson-visual [data-node]:is(:focus-visible,[aria-pressed="true"]) text { fill:#86f4ff; text-decoration:underline; }
+.hc-lesson-visual .hc-dim { opacity:.22; }
+@media (prefers-reduced-motion:no-preference) {
+  .hc-lesson-visual [data-node], .hc-lesson-visual [data-from] { transition:opacity 160ms ease-out; }
+}
+.hc-lesson-close, .hc-lesson-nav button {
+  border:0;
+  background: transparent;
+  font: 500 12px ui-monospace, Menlo, monospace;
+  color: #b4c2d9;
+  border-radius: 8px;
+  padding: 7px 11px;
+  cursor: pointer;
+}
+.hc-lesson-close { font: 19px/1 system-ui; padding: 3px 6px; }
+.hc-lesson-nav {
+  position: sticky;
+  bottom: -15px;
+  margin: 14px -19px -15px;
+  padding: 9px 18px;
+  background: #101927;
+  border-top: 1px solid #ffffff1c;
+  display:flex;
+  gap: 5px;
+  flex-wrap:wrap;
+  box-shadow: 0 -10px 16px #0a101c88;
+}
+.hc-lesson-nav:has(> button:only-child) { display:none; }
+.hc-lesson-nav button { flex:1; white-space:nowrap; padding-inline:6px; }
+.hc-lesson-nav button[aria-current="step"] { color:#87ecff; background:#75eaff1c; box-shadow: inset 0 0 0 1px #75eaff48; }
+@media (hover:hover) and (pointer:fine) {
+.hc-lesson-nav button:hover, .hc-lesson-close:hover { background:#ffffff18; color:white; }
+}
+
+/* Direct ink. The page provides the background; only navigation floats. */
+.hc-lesson-card[data-ink] {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  padding: 8px 12px 12px;
+  overflow: visible;
+}
+.hc-lesson-card[data-ink="light"] {
+  color-scheme: light;
+  --hc-lesson-ink: #172035;
+  --hc-lesson-paper: #fff;
+  --hc-lesson-muted: #475672;
+  --hc-lesson-border: #2438622e;
+  --hc-lesson-cobalt: #2456d8;
+  --hc-lesson-teal: #006957;
+  --hc-tone-0: #225de3;
+  --hc-tone-1: #bc5105;
+  --hc-tone-2: #7542cd;
+  --hc-tone-3: #c32d63;
+  color: var(--hc-lesson-ink);
+}
+[data-ink] .hc-lesson-header, [data-ink] .hc-lesson-footer,
+[data-ink] .hc-lesson-beat::before, .hc-lesson-beat[hidden] { display:none; }
+[data-ink] .hc-lesson-beat {
+  padding:0;
+  border:0;
+  text-align:center;
+}
+[data-ink] .hc-lesson-visual {
+  background:none;
+  box-shadow:none;
+  margin:0;
+  padding:0;
+}
+[data-ink] .hc-lesson-caption {
+  color:var(--hc-lesson-ink);
+  font-size:16px;
+  line-height:1.42;
+  font-weight:500;
+  letter-spacing:-.016em;
+  padding:0;
+  text-wrap:balance;
+}
+[data-ink] .hc-lesson-visual .hc-wire { filter:none; }
+[data-ink] .hc-lesson-visual [data-node]:is(:focus-visible,[aria-pressed="true"]) text {
+  fill:var(--hc-lesson-cobalt);
+}
+[data-ink] .hc-inter-row, [data-ink] .hc-readouts { justify-content:center; }
+[data-ink="light"] :is(.hc-btn,.hc-input) { background:#f1f5fc; color:var(--hc-lesson-ink); }
+[data-ink="light"] .hc-btn.is-active { background:#e2ecff; color:#1644ac; }
+[data-ink="light"] .hc-readout { color:var(--hc-lesson-teal); }
+[data-ink] .hc-lesson-nav {
+  /* Pinned to the bottom of the ink card: when a taller step must scroll
+     inside the stable footprint, the step controls and close button stay
+     visible instead of scrolling out of reach. */
+  position:sticky;
+  bottom:0;
+  z-index:3;
+  width:fit-content;
+  max-width:100%;
+  align-items:center;
+  justify-content:center;
+  margin:12px auto 0;
+  padding:4px;
+  gap:2px;
+  border:1px solid #ffffff24;
+  background:#182132;
+  border-radius:24px;
+  box-shadow:0 3px 9px #10193324,0 1px 2px #10193330;
+}
+/* Scroll cue: a soft shadow above the pinned pill when content continues. */
+.hc-lesson-card[data-ink][data-scrollable="true"] .hc-lesson-nav {
+  box-shadow:0 -10px 18px -8px #00000055, 0 3px 9px #10193324, 0 1px 2px #10193330;
+}
+[data-ink] .hc-lesson-nav button, .hc-lesson-mode button {
+  flex:none;
+  border-radius:20px;
+  font:500 12px/16px -apple-system,system-ui,sans-serif;
+  background:transparent;
+  border:0;
+  color:#ccd5e4;
+  padding:6px 9px;
+  cursor:pointer;
+  font-variant-numeric:tabular-nums;
+}
+[data-ink] .hc-lesson-nav button[aria-current=step] {
+  background:#e7f5ff;
+  color:#132238;
+  box-shadow:none;
+}
+[data-ink] .hc-lesson-nav .hc-lesson-close { font-size:18px; }
+.hc-lesson-nav .hc-lesson-prev, .hc-lesson-nav .hc-lesson-next { font-size:17px; padding:5px 10px; }
+.hc-lesson-nav button:disabled { opacity:.32; cursor:default; pointer-events:none; }
+/* Compact pin/dock: the solver found no safe room for a full card, so the
+   lesson collapses to its header plus an explicit Open button. */
+.hc-lesson-card[data-compact] :is(.hc-lesson-beat,.hc-lesson-nav,.hc-lesson-footer) { display:none; }
+.hc-lesson-card[data-compact] { overflow:hidden; }
+/* Compact pin header: one truncated line + Open, sized to the solver's rect. */
+.hc-lesson-card[data-compact] .hc-lesson-header {
+  position:static; flex-wrap:nowrap; gap:8px; padding:12px 14px; margin:0 -14px;
+}
+.hc-lesson-card[data-compact] .hc-lesson-subject {
+  font-size:13.5px; letter-spacing:-.01em;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;
+}
+.hc-lesson-card[data-compact] .hc-lesson-meta { display:none; }
+.hc-lesson-card[data-compact] .hc-lesson-expand { padding:4px 10px; }
+.hc-lesson-expand {
+  margin-left:auto;
+  border:0; border-radius:14px; padding:5px 12px;
+  font:500 12px/16px -apple-system,system-ui,sans-serif;
+  background:#e7f5ff; color:#132238; cursor:pointer; flex:none;
+}
+[data-ink] .hc-lesson-mode { border-left:1px solid #ffffff2b; }
+@media (hover:hover) and (pointer:fine) {
+  .hc-lesson-mode button:hover, [data-ink] .hc-lesson-nav button:hover:not([aria-current=step]) { background:#ffffff18; color:white; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .hc-lesson-card button { transition:transform 130ms cubic-bezier(.23,1,.32,1); }
+  .hc-lesson-card button:active:not(:focus-visible) { transform:scale(.97); }
+}
+[data-ink="light"] .hc-lesson-visual [fill="#132038"],
+[data-ink="light"] .hc-lesson-visual [fill="#111d30"],
+[data-ink="light"] .hc-lesson-visual [fill="#101c2f"],
+[data-ink="light"] .hc-lesson-visual [fill="#0d1d32"] { fill:#fff; }
+
+/* ---------------- Editorial (opt-in overlay flag; disabled by default) ----------------
+   Scoped to one lesson card; tone comes from the host's existing light/dark
+   ink zone. Roles and tokens follow Editorial/editorial.css. */
+.hc-lesson-card[data-editorial] {
+  --ed-book: Charter, "Iowan Old Style", Georgia, serif;
+  --ed-math: "STIX Two Math", STIXGeneral, Georgia, serif;
+  --ed-system: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --ed-ink: #232321;
+  --ed-soft: #696967;
+  --ed-blue: #1267db;
+  --ed-paper: #fffefa;
+  --ed-amber: #995405;
+  --ed-hair: #23232525;
+  --ed-glass: #ffffffbc;
+  --hc-lesson-ink: var(--ed-ink);
+  --hc-lesson-paper: var(--ed-paper);
+  --hc-lesson-muted: var(--ed-soft);
+  --hc-lesson-cobalt: var(--ed-blue);
+  --hc-lesson-teal: var(--ed-blue);
+  --hc-lesson-border: var(--ed-hair);
+  --hc-tone-0: var(--ed-blue);
+  --hc-tone-1: var(--ed-amber);
+  color: var(--ed-ink);
+  font-family: var(--ed-system);
+  font-size: max(16px, 1rem);
+}
+.hc-lesson-card[data-editorial][data-tone="dark"] {
+  --ed-ink: #efefec;
+  --ed-soft: #b0b3b7;
+  --ed-blue: #79bdff;
+  --ed-paper: #222324;
+  --ed-amber: #ffcf80;
+  --ed-hair: #ffffff30;
+  --ed-glass: #333538da;
+}
+.hc-lesson-card[data-editorial] [data-role="subject"] {
+  font: italic 600 1.2em/1.1 var(--ed-book);
+  letter-spacing: -.027em;
+  color: var(--ed-blue);
+}
+.hc-lesson-card[data-editorial] [data-role="explanation"] {
+  font: 400 1.08em/1.32 var(--ed-book);
+  letter-spacing: -.009em;
+  color: var(--ed-ink);
+}
+.hc-lesson-card[data-editorial] [data-role="prompt"] {
+  font: italic 1em/1.32 var(--ed-book);
+  letter-spacing: 0;
+  color: var(--ed-soft);
+}
+.hc-lesson-card[data-editorial] [data-role="formula"] {
+  font: 1.1em/1.25 var(--ed-math);
+  letter-spacing: 0;
+}
+.hc-lesson-card[data-editorial] [data-role="control"],
+.hc-lesson-card[data-editorial] button,
+.hc-lesson-card[data-editorial] input {
+  font: 510 13px/1.3 var(--ed-system);
+}
+.hc-lesson-card[data-editorial] svg [data-role="axis"],
+.hc-lesson-card[data-editorial] .hc-probe[data-role="axis"] {
+  font: 400 15px var(--ed-math);
+  fill: var(--ed-soft);
+}
+.hc-lesson-card[data-editorial] svg [data-role="reading"],
+.hc-lesson-card[data-editorial] .hc-probe[data-role="reading"] {
+  font: italic 600 17px var(--ed-book);
+  fill: var(--ed-blue);
+  font-variant-numeric: tabular-nums;
+}
+.hc-lesson-card[data-editorial] svg [data-role="legend"],
+.hc-lesson-card[data-editorial] .hc-probe[data-role="legend"] {
+  font: 400 12px var(--ed-math);
+  fill: var(--ed-soft);
+}
+.hc-lesson-card[data-editorial] .hc-probe[data-role="ink"] {
+  font: 400 1em/1.3 var(--ed-book);
+}
+.hc-lesson-card[data-editorial] .hc-probe-host {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Panel fallback: quiet paper backing in the host's tone. */
+.hc-lesson-card[data-editorial]:not([data-ink]) {
+  background: var(--ed-paper);
+  border: 1px solid var(--ed-hair);
+  border-radius: 18px;
+  box-shadow: 0 18px 46px -12px #02071440, 0 4px 10px #0207141a;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Solid paper behind the sticky header so scrolled beats never paint
+   through the subject/close controls. */
+.hc-lesson-card[data-editorial] .hc-lesson-header {
+  background: var(--ed-paper);
+  border-bottom: 1px solid var(--ed-hair);
+  border-radius: 17px 17px 0 0;
+  cursor: default;
+  box-shadow: none;
+}
+.hc-lesson-card[data-editorial]:not([data-ink]) .hc-lesson-header { cursor: grab; }
+/* In direct-ink mode the page provides the background: the header is
+   transparent and static (no bar of paper over the host page). */
+.hc-lesson-card[data-editorial][data-ink] .hc-lesson-header {
+  background: transparent;
+  border-radius: 0;
+}
+.hc-lesson-card[data-editorial] .hc-lesson-header::before { display: none; }
+.hc-lesson-card[data-editorial] .hc-lesson-meta { display: none; }
+.hc-lesson-card[data-editorial] .hc-lesson-beat::before { display: none; }
+.hc-lesson-card[data-editorial] .hc-lesson-beat {
+  padding: 12px 0 10px;
+  border-bottom: 1px solid var(--ed-hair);
+}
+.hc-lesson-card[data-editorial] .hc-lesson-caption {
+  padding-left: 0;
+  text-wrap: pretty;
+}
+.hc-lesson-card[data-editorial] .hc-lesson-visual {
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+  margin-top: 8px;
+}
+.hc-lesson-card[data-editorial] .hc-lesson-visual svg { overflow: visible; }
+.hc-lesson-card[data-editorial] .hc-inter-prompt { text-align: center; margin: 6px 0 6px; }
+.hc-lesson-card[data-editorial] .hc-inter-row,
+.hc-lesson-card[data-editorial] .hc-readouts { justify-content: center; }
+.hc-lesson-card[data-editorial] .hc-readout,
+.hc-lesson-card[data-editorial] .hc-drag-value {
+  font: italic 600 1.06em/1.3 var(--ed-book);
+  color: var(--ed-blue);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: center;
+}
+.hc-lesson-card[data-editorial] .hc-range {
+  display: block;
+  width: min(100%, 260px);
+  margin: 4px auto 0;
+  accent-color: var(--ed-blue);
+}
+.hc-lesson-card[data-editorial] .hc-btn,
+.hc-lesson-card[data-editorial] .hc-chip,
+.hc-lesson-card[data-editorial] .hc-input {
+  background: var(--ed-glass);
+  color: var(--ed-ink);
+  border: 1px solid var(--ed-hair);
+  border-radius: 999px;
+}
+.hc-lesson-card[data-editorial] .hc-btn.is-active {
+  background: var(--ed-glass);
+  border-color: var(--ed-blue);
+  color: var(--ed-blue);
+}
+.hc-lesson-card[data-editorial] .hc-lesson-nav {
+  background: var(--ed-glass);
+  border: 1px solid var(--ed-hair);
+  box-shadow: 0 3px 10px #00000010, 0 1px 3px #00000012;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+/* In the panel the nav is a quiet pill IN FLOW at the bottom of the card,
+   not a sticky bar painting over the last readout. */
+.hc-lesson-card[data-editorial]:not([data-ink]) .hc-lesson-nav {
+  position: static;
+  width: fit-content;
+  max-width: 100%;
+  margin: 12px auto 0;
+  padding: 4px;
+  border-radius: 24px;
+}
+.hc-lesson-card[data-editorial] .hc-lesson-nav button,
+.hc-lesson-card[data-editorial] .hc-lesson-mode button {
+  color: var(--ed-soft);
+  background: transparent;
+}
+.hc-lesson-card[data-editorial] .hc-lesson-nav button[aria-current="step"] {
+  background: color-mix(in srgb, var(--ed-blue) 14%, transparent);
+  color: var(--ed-blue);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ed-blue) 40%, transparent);
+}
+.hc-lesson-card[data-editorial] .hc-lesson-close { color: var(--ed-soft); }
+.hc-lesson-card[data-editorial] svg[role="slider"] {
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+}
+.hc-lesson-card[data-editorial] svg[role="slider"]:focus-visible {
+  outline: 2px solid var(--ed-blue);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.hc-lesson-card[data-editorial] .hc-handle { cursor: ew-resize; }
+@media (prefers-reduced-motion: no-preference) {
+  .hc-lesson-card[data-editorial] .hc-knob { transition: r 180ms ease-out; }
+  .hc-lesson-card[data-editorial] .hc-handle:hover .hc-knob,
+  .hc-lesson-card[data-editorial] svg[role="slider"]:focus-visible .hc-knob { r: 8.4px; }
+}
+
+/* Direct ink: the page provides the background; only the quiet nav floats. */
+.hc-lesson-card[data-editorial][data-ink] {
+  padding: 6px 10px 10px;
+}
+.hc-lesson-card[data-editorial][data-ink] .hc-lesson-header {
+  display: flex;
+  position: static;
+  padding: 0 0 8px;
+  margin: 0;
+  gap: 8px;
+  align-items: center;
+}
+.hc-lesson-card[data-editorial][data-ink] .hc-lesson-footer { display: none; }
+.hc-lesson-card[data-editorial][data-ink] .hc-lesson-beat {
+  text-align: left;
+  padding: 0;
+  border: 0;
+}
+.hc-lesson-card[data-editorial][data-ink] .hc-lesson-caption {
+  text-align: left;
+  font-weight: 400;
+  letter-spacing: -.009em;
+}
+.hc-lesson-card[data-editorial][data-ink] .hc-lesson-nav {
+  width: fit-content;
+  margin: 12px auto 0;
+}
+@media (max-width: 600px) {
+  .hc-lesson-card[data-editorial] { font-size: max(16px, 1rem); }
+}
