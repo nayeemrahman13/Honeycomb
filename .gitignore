@@ -16,8 +16,9 @@ venv/
 Thumbs.db
 *.log
 
-# Compiled native macOS binary
-macos/HoneycombOverlay
+# Compiled native macOS binary (old standalone name, removed)
 # Built app bundle (binary + resources) — Info.plist stays tracked
 macos/HoneycombLens.app/Contents/MacOS/
 macos/HoneycombLens.app/Contents/Resources/
+# Signing artifacts regenerated on every build
+macos/HoneycombLens.app/Contents/_CodeSignature/

@@ -700,7 +700,7 @@ button.hc-pin[data-sev="tip"] .hc-pin-num{background:#0A6F6F;color:#fff}
       <h3 class="panel-title"><span>Native macOS Desktop Mode</span></h3>
       <div class="note-box">
         Want Honeycomb to float transparently over <b>any real macOS app</b> (Preview PDFs, VS Code, Safari, YouTube) with Apple Vision OCR &amp; click-through? Run:<br><br>
-        <code>./launch_overlay.sh</code>
+        <code>./launch_lens.sh</code>
       </div>
     </section>
   </aside>
@@ -1823,6 +1823,10 @@ button.hc-pin[data-sev="tip"] .hc-pin-num{background:#0A6F6F;color:#fff}
   // newer run) makes every callback/finally from this run a no-op.
   function beginRun() {
     state.runGen += 1;
+    // Capture-meta card suppression is scoped to the active request: card ids
+    // repeat across requests ("card-1", "obj-1"), so stale blocked ids must not
+    // leak into a new request's clean cards.
+    state.blockedCards.clear();
     const gen = state.runGen;
     const ctrl = new AbortController();
     state.runControllers.add(ctrl);
@@ -2814,6 +2818,7 @@ button.hc-pin[data-sev="tip"] .hc-pin-num{background:#0A6F6F;color:#fff}
     });
     state.qobjs.clear();
     state.pendingRigSteps.clear();
+    state.blockedCards.clear();
     state.inkAnimated.clear();
     state.focused = null;
     cardsLayer.classList.remove('has-focus');

@@ -85,7 +85,7 @@ G leads integration. Start A on contracts, H on baselines, and I on the dock in 
 
 | Area | What the existing code does | Consequence for the change |
 |---|---|---|
-| [HoneycombOverlay.swift](../macos/HoneycombOverlay.swift) | Full capture produces OCR boxes and free zones. Region capture sends a crop, its screen rectangle, and joined text. | Preserve individual crop boxes. Keep the surrounding occupancy map local. |
+| [HoneycombLens.swift](../macos/HoneycombLens.swift) | Full capture produces OCR boxes and free zones. Region capture sends a crop, its screen rectangle, and joined text. | Preserve individual crop boxes. Keep the surrounding occupancy map local. |
 | [server.py](../server.py) | Handles snapshots, guarded HTTP routes, static file allowlisting, and server-sent events (SSE). | Use existing request paths, response guards, and one stream writer. Register new assets explicitly. |
 | [swarm_engine.py](../swarm_engine.py) | Screen scan promotes early objects and tops up diagrams. Region mode waits for vision, pins, and critique before starting the drawing. | Remove the forced minimum in the new path. Start as soon as the first reliable teaching decision is available. |
 | [rich_nexus.py](../rich_nexus.py) and [render.py](../render.py) | `RichDiagramPlan` requires three or four items. `pure_object_svg` draws several kinds as the same stack. | Give new scenes a separate, composable contract. Preserve existing callers of the rich plan. |
@@ -218,8 +218,8 @@ Assign one writer per file. A remains available for contract questions. G is the
 | **C · SVG compilation** | `canvas_render.py`, `canvas_shapes.py`, `test_canvas_render.py` | Compile reusable geometry into compact and wide layouts. Emit stable part IDs, scoped SVG definitions, a title, and a description. Lint every emitted variant. Show an event sequence, a closed loop, and a masked grid with distinct geometry. |
 | **D · Placement** | `canvas_layout.js`, `tests/canvas/layout.test.mjs` | Build a pure deterministic solver. Prove source protection, readable sizes, pin fallback, and stable positions across added content. Test competing scenes in both insertion orders. |
 | **E · Interaction** | `canvas_runtime.js`, `canvas.css`, `tests/canvas/runtime.test.mjs` | Reconcile parts by ID, mount trusted controls, compute effects, and restore focus. Step, reorder, rewind, and select without network calls. Preserve state through finalization. |
-| **F · Native capture and menu** | `macos/HoneycombOverlay.swift`, `tests/canvas/native/` | Align native commands and menu labels with I. Preserve OCR IDs and project crop boxes. Supply local geometry on `region_ready` and `snapshot_ready`. Test axis flip, multiple displays, capture exclusion, and scale. Preserve the existing one-file Swift build. |
-| **G · Integration lead** | `server.py`, `swarm_engine.py`, `overlay.html`, `test_canvas_integration.py`, `README.md`, `launch_overlay.sh` | Own both switches, the action dispatcher, shared session state, exact static routes, request validation, SSE sequencing, overlay adapters, cancellation, follow-ups, and rollback. Drive the first fixture through the real HTTP path with a fake model. |
+| **F · Native capture and menu** | `macos/HoneycombLens.swift`, `tests/canvas/native/` | Align native commands and menu labels with I. Preserve OCR IDs and project crop boxes. Supply local geometry on `region_ready` and `snapshot_ready`. Test axis flip, multiple displays, capture exclusion, and scale. Preserve the existing one-file Swift build. |
+| **G · Integration lead** | `server.py`, `swarm_engine.py`, `overlay.html`, `test_canvas_integration.py`, `README.md`, `launch_lens.sh` | Own both switches, the action dispatcher, shared session state, exact static routes, request validation, SSE sequencing, overlay adapters, cancellation, follow-ups, and rollback. Drive the first fixture through the real HTTP path with a fake model. |
 | **H · Evaluation** | `canvas_eval.py`, `fixtures/canvas/eval/`, `tests/canvas/replay/`, `test_canvas_eval.py`, `docs/canvas-evaluation.md` | Build repeatable baseline and candidate runs. Test unannounced examples, mixed viewport sizes, and malformed streams. Report raw evidence, exceptions, and failures. |
 | **I · Lens interaction design** | `lens_dock.js`, `lens_dock.css`, `tests/canvas/dock.test.mjs`, `fixtures/canvas/dock/` | Build the P0 dock against a fake dispatcher. Cover every row, visible capture scope, shortcuts, focus, Escape, and Stop. Give G the mount and action contract. Give F the matching menu labels. |
 
@@ -275,7 +275,7 @@ python3 canvas_eval.py --offline --compare --cases fixtures/canvas/eval
 On macOS, type-check the Swift source before the interactive check. Run this command from the repository root.
 
 ```sh
-swiftc -typecheck -parse-as-library macos/HoneycombOverlay.swift \
+swiftc -typecheck -parse-as-library macos/HoneycombLens.swift \
   -framework AppKit -framework WebKit -framework ScreenCaptureKit \
   -framework Vision -framework Carbon -framework UniformTypeIdentifiers
 ```
@@ -283,7 +283,7 @@ swiftc -typecheck -parse-as-library macos/HoneycombOverlay.swift \
 Use a fresh, unused port for each interactive run. The existing launcher reuses any healthy server on the chosen port, which can hide changes to environment flags. For example, after verifying port 8876 is free, start both features with the following command.
 
 ```sh
-HONEYCOMB_PORT=8876 HONEYCOMB_SIMPLE_DOCK=1 HONEYCOMB_CANVAS=1 ./launch_overlay.sh
+HONEYCOMB_PORT=8876 HONEYCOMB_SIMPLE_DOCK=1 HONEYCOMB_CANVAS=1 ./launch_lens.sh
 ```
 
 Check `http://127.0.0.1:8876/api/health` for both capabilities. Use only a controlled demo screen and a configured key for live evaluation. Offline replay must never fall through to real capture or the model. Treat a missing live run as unverified.

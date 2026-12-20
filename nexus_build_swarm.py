@@ -79,7 +79,7 @@ AUDIT_TARGETS = [
     ("swarm_engine.py", "Audit thread safety, SSE error handling, coordinate clamping, and strict model='auto' compliance."),
     ("server.py", "Audit HTTP concurrency, chunked SSE flushing, request validation, and CORS/security headers."),
     ("overlay.html", "Audit XSS/SVG safety, click-through hit-region tracking, memory leaks, and Emil Design-Eng polish."),
-    ("macos/HoneycombOverlay.swift", "Audit Swift 6 concurrency, ScreenCaptureKit window exclusion, coordinate flips, and CGEvent safety."),
+    ("macos/HoneycombLens.swift", "Audit Swift 6 concurrency, ScreenCaptureKit window exclusion, coordinate flips, and CGEvent safety."),
     ("screen.html", "Audit browser Screen Share lifecycle, canvas ink compositing, SSE error handling, and responsive layout."),
     ("render.py", "Audit XML escaping, deterministic SVG layout bounds, cache safety, and microsecond hot-path efficiency."),
 ]

@@ -1,6 +1,6 @@
 """Contract tests for the native macOS overlay (worker F).
 
-These tests parse macos/HoneycombOverlay.swift as source (no build required) and, when
+These tests parse macos/HoneycombLens.swift as source (no build required) and, when
 `swiftc` is available, compile the extracted pure projection helpers into a small
 standalone harness to verify the crop->display projection at runtime.
 
@@ -19,7 +19,7 @@ import tempfile
 import unittest
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-SWIFT_PATH = os.path.join(REPO_ROOT, "macos", "HoneycombOverlay.swift")
+SWIFT_PATH = os.path.join(REPO_ROOT, "macos", "HoneycombLens.swift")
 
 with open(SWIFT_PATH, "r", encoding="utf-8") as fh:
     SWIFT = fh.read()
@@ -132,6 +132,14 @@ class NativeMenuTests(unittest.TestCase):
             self.assertIn(f'"type": "{event}"', body, f"{handler} must emit type {event}")
             self.assertIn("sendToJS", body)
 
+    def test_space_switch_clears_previous_desktop(self):
+        self.assertRegex(SWIFT, r"NSWorkspace\.shared\.notificationCenter\.addObserver\(\s*self,\s*"
+                         r"selector: #selector\(handleActiveSpaceChanged\(_:\)\),\s*"
+                         r"name: NSWorkspace\.activeSpaceDidChangeNotification")
+        handler = SWIFT.split("func handleActiveSpaceChanged(", 1)[1].split("}", 1)[0]
+        self.assertIn("lastCaptureDisplayID = nil", handler)
+        self.assertIn("menuClear()", handler)
+
     def test_clear_cancels_native_work(self):
         m = re.search(r"func menuClear\(\)[^{]*\{([^}]*)\}", SWIFT)
         self.assertIsNotNone(m)
@@ -147,7 +155,7 @@ class NativeMenuTests(unittest.TestCase):
             (5, "kVK_ANSI_A"),
         ]
         for hid, key in expected:
-            self.assertRegex(SWIFT, rf"\({hid},\s*UInt32\({key}\)\)")
+            self.assertRegex(SWIFT, rf"\({hid},\s*UInt32\({key}\),")
         self.assertIn("case 1: menuScan()", SWIFT)
         self.assertIn("case 2: menuLasso()", SWIFT)
         self.assertIn("case 3: menuPaint()", SWIFT)

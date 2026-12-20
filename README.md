@@ -8,7 +8,7 @@
 Honeycomb Lens turns **any live app on your desktop** (Preview PDFs, arXiv papers, VS Code, Safari, Keynote, YouTube, Terminal) into an interactive, quiet visual workspace:
 1. **Reads your live screen** (`ScreenCaptureKit` excluding its own overlay window + on-device Apple `Vision` OCR + local negative-space map + **Fireworks Nexus `model="auto"` Multimodal Vision**).
 2. **Unleashes a parallel Fireworks Nexus `model="auto"` Swarm** (10–12 concurrent open-weight agents across 2 waves over a 32-socket keep-alive HTTPS pool; the server pre-warms 16 sockets at startup) that streams real-time SSE telemetry while planning architectural ink markup, pitfall/insight pins, interactive 4-tone isometric diagrams, and critic takeaways.
-3. **Paints directly onto your desktop** via a native **Swift 6 transparent click-through overlay** (`macos/HoneycombOverlay.swift`): animated brackets/underlines, curved Bezier leader arrows, **Circle-to-Explain** lasso, **Freehand Screen Ink** ("Ask Swarm About Ink" composites your hand-drawn circles/arrows onto the screen for Nexus Vision), **Pure Floating 4-Tone Isometric 3D Objects** (`render.pure_object_svg` — borderless transparent desktop sculptures with hover-only micro-controls and frosted-dark spatial captions), **Real-Time Streaming Quick-Explain Objects** with progressive `rig_frame → rig_step` SVG assembly, an **Active Computer-Use Autopilot** cursor, and **Live macOS HiDPI/4K resolution auto-scaling** (`didChangeScreenParametersNotification`, `--ui-scale`, `HONEYCOMB_SCREEN=LG` display pinning).
+3. **Paints directly onto your desktop** via a native **Swift 6 transparent click-through overlay** (`macos/HoneycombLens.swift`): animated brackets/underlines, curved Bezier leader arrows, **Circle-to-Explain** lasso, **Freehand Screen Ink** ("Ask Swarm About Ink" composites your hand-drawn circles/arrows onto the screen for Nexus Vision), **Pure Floating 4-Tone Isometric 3D Objects** (`render.pure_object_svg` — borderless transparent desktop sculptures with hover-only micro-controls and frosted-dark spatial captions), **Real-Time Streaming Quick-Explain Objects** with progressive `rig_frame → rig_step` SVG assembly, an **Active Computer-Use Autopilot** cursor, and **Live macOS HiDPI/4K resolution auto-scaling** (`didChangeScreenParametersNotification`, `--ui-scale`, `HONEYCOMB_SCREEN=LG` display pinning).
 
 ---
 
@@ -21,7 +21,7 @@ Honeycomb Lens turns **any live app on your desktop** (Preview PDFs, arXiv paper
 
 2. **Hero Mode — Native macOS Transparent Desktop Overlay** (floats over ANY app with click-through & global hotkeys):
    ```bash
-   ./launch_overlay.sh
+   ./launch_lens.sh
    ```
    - `⌘⇧H` — **⚡ Swarm Screen** (reads active display + paints ink, insight pins & isometric diagrams)
    - `⌘⇧A` — **▶ Autopilot Tour** (3-step computer-use guided tour with animated swarm cursor)
@@ -54,7 +54,7 @@ Honeycomb Lens turns **any live app on your desktop** (Preview PDFs, arXiv paper
 | Module | Role |
 |---|---|
 | `swarm_engine.py` | **Parallel Fireworks Nexus `model="auto"` Multimodal Swarm**: 32-socket keep-alive HTTPS pool (`reasoning_effort="none"`; server pre-warms 16), 2-wave full-screen perception/diagram/critic swarm (up to 12 concurrent agents), 5-agent Circle-to-Explain / Interpret-My-Ink region swarm (3 wave-1 + 2 wave-2), 3-agent Swarm Deeper fan-out, and 3-agent Computer-Use Autopilot planner + deterministic OCR/Vision fusion & negative-space slot allocator. |
-| `macos/HoneycombOverlay.swift` + `launch_overlay.sh` | **Native macOS Swift 6 Transparent Desktop Overlay**: multi-monitor `ScreenCaptureKit` capture (excluding self while staying visible to QuickTime/Loom screen recordings via `sharingType = .readOnly`), on-device Apple `Vision` OCR, local 24×14 negative-space grid, ink PNG compositing, ~33 Hz click-through `NSWindow` + `WKWebView`, Carbon global hotkeys, Live Watch OCR diffing, and `CGEvent` computer-use actuator (when Accessibility is granted). |
+| `macos/HoneycombLens.swift` + `launch_lens.sh` | **Native macOS Swift 6 Transparent Desktop Overlay**: multi-monitor `ScreenCaptureKit` capture (excluding self while staying visible to QuickTime/Loom screen recordings via `sharingType = .readOnly`), on-device Apple `Vision` OCR, local 24×14 negative-space grid, ink PNG compositing, ~33 Hz click-through `NSWindow` + `WKWebView`, Carbon global hotkeys, Live Watch OCR diffing, and `CGEvent` computer-use actuator (when Accessibility is granted). |
 | `overlay.html` + `screen.html` | **4-Layer Painting Canvas & Live Telemetry UI**: architectural SVG ink/brackets/curved Bezier leader arrows, freehand ink & lasso `<canvas>`, draggable interactive 4-tone isometric cards, animated Autopilot cursor, and live parallel worker telemetry HUD. |
 | `nexus_build_swarm.py` | **26-Agent Fireworks Nexus Audit & Stress-Benchmark Swarm**: audits Honeycomb's own Python/Swift/JS files in parallel (catching real bugs such as `CGEvent` cursor positioning & SSE error handling), stress-tests 16 diagram scenarios + live screen vision, and writes `swarm_eval_report.json`. |
 | `render.py` + `iso_bench.py` + `iso_rigs_extra.py` + `svg_lint.py` | **Zero-Dependency Microsecond SVG Compiler & 8-Rule Quality Gate**: compiles 6 4-tone isometric benchtop rigs + classic layouts locally with 0 `svg_lint` violations in the saved stress run, plus `pure_object_svg` for borderless floating 3D sculptures and progressive `rig_frame → rig_step` streaming assembly. |
@@ -121,10 +121,10 @@ Capabilities are advertised on `GET /api/health` **only when enabled**; the over
 The launcher reuses any healthy server already on the chosen port, which can hide flag changes. Verify the port is free and start both features together:
 
 ```sh
-HONEYCOMB_PORT=8876 HONEYCOMB_SIMPLE_DOCK=1 HONEYCOMB_CANVAS=1 ./launch_overlay.sh
+HONEYCOMB_PORT=8876 HONEYCOMB_SIMPLE_DOCK=1 HONEYCOMB_CANVAS=1 ./launch_lens.sh
 ```
 
-Equivalent flags: `./launch_overlay.sh --port 8876 --simple-dock --canvas` (see `./launch_overlay.sh --help`). Check capabilities:
+Equivalent flags: `./launch_lens.sh --port 8876 --simple-dock --canvas` (see `./launch_lens.sh --help`). Check capabilities:
 
 ```sh
 curl -s http://127.0.0.1:8876/api/health
@@ -163,12 +163,36 @@ curl -s http://127.0.0.1:8876/api/health
 ```sh
 python3 -m unittest discover -q
 python3 -m unittest -q test_canvas_integration
+python3 -m unittest -q test_lesson_contract test_lesson_planner test_lesson_integration
 python3 -m unittest -q test_server.ServerTest.test_screen_endpoints_privacy test_server.ServerTest.test_http_origin_and_host_enforcement
 node --test tests/canvas/*.test.mjs
 python3 canvas_eval.py --offline --compare --cases fixtures/canvas/eval
+python3 lesson_eval.py --offline      # Canvas v2 transfer + scalability; rewrites lesson_eval_report.json
+bash -n launch_lens.sh && ./launch_lens.sh --help
 ```
 
 All Python tests are offline (stdlib only; fake/injected model clients; no key or network). The overlay inline script can be syntax-checked by extracting the `<script>` block and running `node --check`.
+
+## Generative Diagrams (Canvas v2, opt-in)
+
+Circle something you're stuck on and a tutor starts drawing beside it (see [`docs/LENS_GENERATIVE_DIAGRAMS.md`](docs/LENS_GENERATIVE_DIAGRAMS.md)). The model streams **teaching beats** as NDJSON records; Python validates each closed record and streams cumulative `lesson_update` snapshots, and WebKit (`lesson_runtime.js`) composes them into SVG with local, checked interactions (select, step, drag, value). A blank circle is a full teach request, never a quiet summary.
+
+| Switch | Health capability | What it enables |
+|---|---|---|
+| `HONEYCOMB_CANVAS_V2=1` (`--canvas-v2`) | `"canvas_v2": true` | Requests with `canvas_v: 2` and a fresh `request_id` on the same guarded `/api/swarm-region` / `/api/swarm-screen` routes. Takes precedence over v1 in the overlay when both are advertised. |
+| `HONEYCOMB_CANVAS_OFFLINE=1` (`--offline-canvas`) | `"offline": true` | Deterministic local lessons with no model call (also enables v2 and v1). |
+| `HONEYCOMB_PROVIDER=modal` (`--modal`) | `"provider": "modal"` | Routes every model call to the Modal endpoint in `~/.config/honeycomb/modal.json` instead of Fireworks Nexus. |
+
+```sh
+HONEYCOMB_PORT=8877 ./launch_lens.sh --simple-dock --canvas-v2          # live (Nexus)
+HONEYCOMB_PORT=8878 ./launch_lens.sh --simple-dock --canvas-v2 --modal  # live (Modal dev)
+HONEYCOMB_PORT=8879 ./launch_lens.sh --simple-dock --offline-canvas     # no model calls
+```
+
+- **SSE sequence**: `lesson_update {v: 2, request_id, lesson_id, rev, phase, final, lesson}` with strictly increasing revs (`preview` → `partial` → one `final: true` revision, `complete` or `partial`), then one `swarm_done` (`mode: "lesson"`).
+- **What the model sees**: OCR text inside the authorized crop only. The crop image itself is attached only when the circle holds no readable text or carries user ink. A dropped connection (Stop, Clear, a Space switch, a superseding request) stops the upstream generation.
+- **Modules**: `lesson_contract.py` / `lesson_contract.js` (mirrored schema + expression DSL), `lesson_planner.py` (context, prompt, NDJSON streaming, offline lessons), `swarm_engine.stream_lesson_canvas`, `lesson_runtime.js` + `lesson.css`, `lesson_eval.py`, fixtures in `fixtures/canvas/lesson/`.
+- **Roll back**: unset `HONEYCOMB_CANVAS_V2` and restart the server that owns the port; Canvas v1 and the legacy paths are unchanged.
 
 ---
 
@@ -178,7 +202,7 @@ All Python tests are offline (stdlib only; fake/injected model clients; no key o
 - **OS-level Computer-Use clicking/scrolling** across other macOS apps requires **Accessibility** permission (`AXIsProcessTrusted`); without it, Autopilot automatically and safely runs in **Visual Spotlight Guided Tour** mode without bypassing any OS permission check.
 - **Autonomous OS clicks** run on the live native desktop for this demo; an isolated VM such as Cua Spaces is the planned future production safety path for untrusted autonomous clicks.
 - **Cross-platform judges** on Linux/Windows (or macOS without running Swift) can use the full **Web Screen-Swarm & Paint Studio** at `http://127.0.0.1:8765/screen` with `getDisplayMedia` screen sharing or the 3 built-in HD demo scenes.
-- All runtime LLM & Vision calls strictly use `model="auto"` and `reasoning_effort="none"` on Fireworks Nexus (open-weights only).
+- Fireworks defaults to Nexus Auto. Start v2 with `./launch_lens.sh --canvas-v2 --simple-dock --nexus-model auto`. To pin just the lesson planner, replace `auto` with a Fireworks model ID such as `accounts/fireworks/models/glm-5p3-flash`, or set `HONEYCOMB_NEXUS_MODEL`. Use a fresh port when switching models. The health response reports `lesson_model`. Modal keeps its own configured model.
 
 ---
 
@@ -186,5 +210,5 @@ All Python tests are offline (stdlib only; fake/injected model clients; no key o
 
 1. **01 The problem**: Engineers and researchers spend hours reading dense PDFs, codebases, and specs with huge empty margins — switching tabs to ask a text-only chat breaks flow.
 2. **02 Your walkthrough**: Show how Honeycomb Lens combines native macOS `ScreenCaptureKit` + Apple `Vision` OCR + a **2-wave 10–12 agent Fireworks Nexus `model="auto"` multimodal swarm** + a microsecond Python SVG compiler, plus how our **26-agent Nexus Code Audit Swarm** (`nexus_build_swarm.py`) caught real Swift `CGEvent` and SSE bugs during the build.
-3. **03 A working demo**: Launch `./launch_overlay.sh` over a real PDF/VS Code window (or open `/screen`), hit **⚡ Swarm Screen** (watch 10 parallel agents paint ink brackets & isometric diagrams), draw a freehand red circle with **✎ Paint Ink → Ask Swarm About Ink**, and click **▶ Autopilot** to watch the swarm cursor guide through the screen.
+3. **03 A working demo**: Launch `./launch_lens.sh` over a real PDF/VS Code window (or open `/screen`), hit **⚡ Swarm Screen** (watch 10 parallel agents paint ink brackets & isometric diagrams), draw a freehand red circle with **✎ Paint Ink → Ask Swarm About Ink**, and click **▶ Autopilot** to watch the swarm cursor guide through the screen.
 4. **04 Your favorite Nexus feature**: *"My favorite feature about Fireworks Nexus is `model="auto"` routing our 10-to-26-agent multimodal vision and strict-JSON swarms across ultra-fast open-weight models like DeepSeek and GLM with zero rate limits—turning 10+ seconds of sequential reasoning into a fast live desktop paint layer."*
