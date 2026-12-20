@@ -1013,7 +1013,7 @@ button.hc-pin{
     <button class="hc-swatch" data-color="#181816" data-alpha="0.92" data-width="3.5" style="background:#181816" title="Graphite Ink"></button>
     <button class="hc-dock-btn" id="btnUndoInk" style="padding:4px 9px;font-size:11px">Undo</button>
     <button class="hc-dock-btn" id="btnClearInk" style="padding:4px 9px;font-size:11px">Clear Ink</button>
-    <button class="hc-dock-btn is-primary" id="btnAskInk" style="padding:4px 10px;font-size:11px">⚡ Ask Swarm About Ink</button>
+    <button class="hc-dock-btn is-primary" id="btnAskInk" style="padding:4px 10px;font-size:11px">⚡ Ask About Ink</button>
   </div>
 
   <div class="hc-dock" id="mainDock">
@@ -1036,7 +1036,7 @@ button.hc-pin{
       </svg>
       Honeycomb
     </span>
-    <button class="hc-dock-btn is-primary" id="btnScan" title="Swarm Scan Screen (⌘⇧H)">⚡ Swarm Screen</button>
+    <button class="hc-dock-btn is-primary" id="btnScan" title="Explain Screen (⌘⇧H)">⚡ Explain Screen</button>
     <button class="hc-dock-btn" id="btnAutopilot" title="Computer-Use Guided Tour (⌘⇧A)">▶ Autopilot</button>
     <button class="hc-dock-btn" id="btnLasso" title="Circle to Explain (⌘⇧L)">◯ Circle</button>
     <button class="hc-dock-btn" id="btnPaint" title="Paint Ink on Screen (⌘⇧P)">✎ Paint</button>
@@ -1861,7 +1861,7 @@ button.hc-pin{
       modeBannerText.textContent = 'Circle or drag around anything on screen to explain';
       modeBanner.classList.add('is-show');
     } else if (nextMode === 'paint') {
-      modeBannerText.textContent = 'Paint ink directly on screen — then click "Ask Swarm About Ink"';
+      modeBannerText.textContent = 'Paint ink directly on screen — then click "Ask About Ink"';
       modeBanner.classList.add('is-show');
     } else {
       modeBanner.classList.remove('is-show');
@@ -1939,9 +1939,9 @@ button.hc-pin{
 
   // Server emits `event: error` with { error } when a swarm fails mid-stream.
   function showSwarmError(data) {
-    const msg = friendlyStreamError(data, 'Unknown swarm error');
+    const msg = friendlyStreamError(data, 'Unknown error');
     hudError.textContent = `⚠ ${msg}`;
-    hudCounts.textContent = 'Swarm error';
+    hudCounts.textContent = 'Explanation error';
     swarmHud.classList.add('is-open');
     swarmHud.classList.remove('is-compact');
     if (state.hudCompactTimer) {
@@ -3897,7 +3897,7 @@ button.hc-pin{
   async function runScreenSwarm(payload, opts) {
     opts = opts || {};
     if (opts.canvasPayload) {
-      return runCanvasRequest(`${API_BASE}/api/swarm-screen`, opts.canvasPayload, {
+      return runCanvasRequest(`${API_BASE}/api/explain-screen`, opts.canvasPayload, {
         automatic: !!opts.automatic,
         question: opts.question || payload.prompt || '',
         blocks: opts.blocks || [],
@@ -3917,7 +3917,7 @@ button.hc-pin{
     resetSwarmHud('Wave 1: 4 Fireworks Nexus agents reading screen…');
     triggerScanPulse();
     try {
-      await consumeSSE(`${API_BASE}/api/swarm-screen`, payload, (ev, data) => {
+      await consumeSSE(`${API_BASE}/api/explain-screen`, payload, (ev, data) => {
         if (!streamStillCurrent(token)) return;
         if (automatic && isManualAnswerActive()) return;
         if (ev === 'quick_object') noteLegacyAnswerFromQuickObject(data);
@@ -3928,8 +3928,8 @@ button.hc-pin{
       }, token.controller.signal);
     } catch (err) {
       if (!isAbortError(err) && streamStillCurrent(token)) {
-        showSwarmError({ error: `Swarm error: ${err.message}` });
-        onManualError(`Swarm error: ${err.message}`, automatic);
+        showSwarmError({ error: `Explanation error: ${err.message}` });
+        onManualError(`Explanation error: ${err.message}`, automatic);
       }
     } finally {
       if (state.activeStream && state.activeStream.id === token.id) {
@@ -3944,7 +3944,7 @@ button.hc-pin{
   async function runRegionSwarm(payload, opts) {
     opts = opts || {};
     if (opts.canvasPayload) {
-      return runCanvasRequest(`${API_BASE}/api/swarm-region`, opts.canvasPayload, {
+      return runCanvasRequest(`${API_BASE}/api/explain-region`, opts.canvasPayload, {
         automatic: !!opts.automatic,
         question: opts.question || payload.prompt || '',
         blocks: opts.blocks || [],
@@ -3963,7 +3963,7 @@ button.hc-pin{
     resetSwarmHud('5-agent Fireworks Nexus Vision swarm on circled region…');
     triggerScanPulse();
     try {
-      await consumeSSE(`${API_BASE}/api/swarm-region`, payload, (ev, data) => {
+      await consumeSSE(`${API_BASE}/api/explain-region`, payload, (ev, data) => {
         if (!streamStillCurrent(token)) return;
         if (automatic && isManualAnswerActive()) return;
         if (ev === 'quick_object') noteLegacyAnswerFromQuickObject(data);
@@ -3980,8 +3980,8 @@ button.hc-pin{
       }, token.controller.signal);
     } catch (err) {
       if (!isAbortError(err) && streamStillCurrent(token)) {
-        showSwarmError({ error: `Region swarm error: ${err.message}` });
-        onManualError(`Region swarm error: ${err.message}`, automatic);
+        showSwarmError({ error: `Region explain error: ${err.message}` });
+        onManualError(`Region explain error: ${err.message}`, automatic);
       }
     } finally {
       if (state.activeStream && state.activeStream.id === token.id) {
@@ -4473,7 +4473,7 @@ button.hc-pin{
     }
     if (canvasState.current && canvasState.current.request_id) payload.prior_request_id = canvasState.current.request_id;
     beginManualWorking('Answering your follow-up…');
-    runCanvasRequest(`${API_BASE}/api/swarm-screen`, payload, {
+    runCanvasRequest(`${API_BASE}/api/explain-screen`, payload, {
       automatic: false,
       question,
       blocks,

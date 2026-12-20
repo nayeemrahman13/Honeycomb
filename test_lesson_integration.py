@@ -277,7 +277,7 @@ class LessonIntegrationTest(unittest.TestCase):
         """Product bar #1: circle with an EMPTY question teaches a full lesson."""
         os.environ["HONEYCOMB_CANVAS_V2"] = "1"
         server._CANVAS_CLIENT_OVERRIDE = self.client
-        resp, raw = self._req("POST", "/api/swarm-region", self._region_payload(prompt=""))
+        resp, raw = self._req("POST", "/api/explain-region", self._region_payload(prompt=""))
         self.assertEqual(resp.status, 200)
         events = self._sse(raw)
         updates, done = self._assert_lesson_sequence(events, "r-lesson-1")
@@ -294,7 +294,7 @@ class LessonIntegrationTest(unittest.TestCase):
         os.environ["HONEYCOMB_CANVAS_V2"] = "1"
         server._CANVAS_CLIENT_OVERRIDE = self.client
         outside = [{"id": "o9", "text": "unrelated paragraph", "x": 0.9, "y": 0.9, "w": 0.05, "h": 0.02}]
-        resp, raw = self._req("POST", "/api/swarm-region",
+        resp, raw = self._req("POST", "/api/explain-region",
                               self._region_payload(request_id="r-lesson-2",
                                                     prompt="how do I isolate x?",
                                                     ocr_blocks=SOURCE_BLOCKS + outside))
@@ -320,7 +320,7 @@ class LessonIntegrationTest(unittest.TestCase):
         ])
         client = FakeLessonClient(text=figure_records)
         server._CANVAS_CLIENT_OVERRIDE = client
-        resp, raw = self._req("POST", "/api/swarm-region",
+        resp, raw = self._req("POST", "/api/explain-region",
                               self._region_payload(request_id="r-lesson-fig", ocr_blocks=[], ocr_text=""))
         self.assertEqual(resp.status, 200)
         names = [ev for ev, _ in self._sse(raw)]
@@ -368,7 +368,7 @@ class LessonIntegrationTest(unittest.TestCase):
         body = json.dumps(self._region_payload(request_id="r-gone")).encode()
         sock = socket.create_connection(("127.0.0.1", self.port), timeout=5)
         sock.sendall((
-            "POST /api/swarm-region HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\n"
+            "POST /api/explain-region HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\n"
             "Content-Type: application/json\r\nContent-Length: %d\r\n\r\n" % (self.port, len(body))
         ).encode() + body)
         buf = b""
@@ -404,22 +404,22 @@ class LessonIntegrationTest(unittest.TestCase):
         os.environ["HONEYCOMB_CANVAS_V2"] = "1"
         server._CANVAS_CLIENT_OVERRIDE = self.client
         # Missing request_id
-        resp, raw = self._req("POST", "/api/swarm-region", self._region_payload(request_id=""))
+        resp, raw = self._req("POST", "/api/explain-region", self._region_payload(request_id=""))
         self.assertEqual(resp.status, 400)
         self.assertEqual(json.loads(raw)["code"], "INVALID_REQUEST_ID")
         # Duplicate request_id
-        resp, _ = self._req("POST", "/api/swarm-region", self._region_payload(request_id="r-dup"))
+        resp, _ = self._req("POST", "/api/explain-region", self._region_payload(request_id="r-dup"))
         self.assertEqual(resp.status, 200)
-        resp, raw = self._req("POST", "/api/swarm-region", self._region_payload(request_id="r-dup"))
+        resp, raw = self._req("POST", "/api/explain-region", self._region_payload(request_id="r-dup"))
         self.assertEqual(resp.status, 409)
         self.assertEqual(json.loads(raw)["code"], "DUPLICATE_REQUEST_ID")
         # Invalid crop
-        resp, raw = self._req("POST", "/api/swarm-region",
+        resp, raw = self._req("POST", "/api/explain-region",
                               self._region_payload(request_id="r-bad", crop_rect={"x": 2, "y": 0, "w": 0, "h": 0}))
         self.assertEqual(resp.status, 400)
         # Flag off: legacy region path, no lesson events
         os.environ.pop("HONEYCOMB_CANVAS_V2", None)
-        resp, raw = self._req("POST", "/api/swarm-region", self._region_payload(request_id="r-off"))
+        resp, raw = self._req("POST", "/api/explain-region", self._region_payload(request_id="r-off"))
         self.assertEqual(resp.status, 200)
         names = [e[0] for e in self._sse(raw)]
         self.assertIn("card", names)  # legacy FakeSwarm path
@@ -428,23 +428,23 @@ class LessonIntegrationTest(unittest.TestCase):
     def test_followup_text_only_and_params(self):
         os.environ["HONEYCOMB_CANVAS_V2"] = "1"
         server._CANVAS_CLIENT_OVERRIDE = self.client
-        resp, raw = self._req("POST", "/api/swarm-region", self._region_payload(request_id="r-f1"))
+        resp, raw = self._req("POST", "/api/explain-region", self._region_payload(request_id="r-f1"))
         self.assertEqual(resp.status, 200)
         # Follow-up without prior context for a fresh session: rejected.
-        resp, raw = self._req("POST", "/api/swarm-screen", {
+        resp, raw = self._req("POST", "/api/explain-screen", {
             "canvas_v": 2, "request_id": "r-f2", "session_id": "sess-other",
             "followup": True, "question": "why?",
         })
         self.assertEqual(resp.status, 400)
         # Images are rejected on the follow-up branch.
-        resp, raw = self._req("POST", "/api/swarm-screen", {
+        resp, raw = self._req("POST", "/api/explain-screen", {
             "canvas_v": 2, "request_id": "r-f3", "session_id": "sess-lesson",
             "followup": True, "question": "why?", "crop_b64": "ZmFrZQ==",
         })
         self.assertEqual(resp.status, 400)
         self.assertEqual(json.loads(raw)["code"], "INVALID_FOLLOWUP")
         # Valid text-only follow-up after the finalized lesson.
-        resp, raw = self._req("POST", "/api/swarm-screen", {
+        resp, raw = self._req("POST", "/api/explain-screen", {
             "canvas_v": 2, "request_id": "r-f4", "session_id": "sess-lesson",
             "followup": True, "question": "Which step puts it back?",
             "blocks": SOURCE_BLOCKS, "params": {"angle": 25},
@@ -463,7 +463,7 @@ class LessonIntegrationTest(unittest.TestCase):
         os.environ["HONEYCOMB_CANVAS_OFFLINE"] = "1"
         resp, raw = self._req("GET", "/api/health")
         self.assertTrue(json.loads(raw)["canvas_v2"])
-        resp, raw = self._req("POST", "/api/swarm-region", self._region_payload(request_id="r-off2"))
+        resp, raw = self._req("POST", "/api/explain-region", self._region_payload(request_id="r-off2"))
         self.assertEqual(resp.status, 200)
         events = self._sse(raw)
         updates, done = self._assert_lesson_sequence(events, "r-off2")
@@ -485,7 +485,7 @@ class LessonIntegrationTest(unittest.TestCase):
 
         client.stream_json = cut
         server._CANVAS_CLIENT_OVERRIDE = client
-        resp, raw = self._req("POST", "/api/swarm-region", self._region_payload(request_id="r-cut"))
+        resp, raw = self._req("POST", "/api/explain-region", self._region_payload(request_id="r-cut"))
         self.assertEqual(resp.status, 200)
         events = self._sse(raw)
         updates, done = self._assert_lesson_sequence(events, "r-cut", expect_final_phase="partial")
@@ -495,7 +495,7 @@ class LessonIntegrationTest(unittest.TestCase):
     def test_model_error_before_first_beat_emits_single_error(self):
         os.environ["HONEYCOMB_CANVAS_V2"] = "1"
         server._CANVAS_CLIENT_OVERRIDE = FakeLessonClient("", exc=RuntimeError("boom"))
-        resp, raw = self._req("POST", "/api/swarm-region", self._region_payload(request_id="r-boom"))
+        resp, raw = self._req("POST", "/api/explain-region", self._region_payload(request_id="r-boom"))
         self.assertEqual(resp.status, 200)
         events = self._sse(raw)
         names = [e[0] for e in events]
@@ -509,7 +509,7 @@ class LessonIntegrationTest(unittest.TestCase):
         server._CANVAS_CLIENT_OVERRIDE = self.client
         snap_id = self.swarm.get_snapshot_store().put(
             image_b64="Zg==", mime="image/jpeg", ocr_blocks=[])
-        resp, raw = self._req("POST", "/api/swarm-screen", {
+        resp, raw = self._req("POST", "/api/explain-screen", {
             "canvas_v": 2, "request_id": "r-quiet", "session_id": "sess-lesson",
             "snapshot_id": snap_id, "prompt": "",
         })
@@ -526,7 +526,7 @@ class LessonIntegrationTest(unittest.TestCase):
         server._CANVAS_CLIENT_OVERRIDE = self.client
         snap_id = self.swarm.get_snapshot_store().put(
             image_b64="Zg==", mime="image/jpeg", ocr_blocks=SOURCE_BLOCKS)
-        resp, raw = self._req("POST", "/api/swarm-screen", {
+        resp, raw = self._req("POST", "/api/explain-screen", {
             "canvas_v": 2, "request_id": "r-manual-screen", "session_id": "sess-lesson",
             "snapshot_id": snap_id, "prompt": "", "automatic": False,
         })
@@ -552,7 +552,7 @@ class LessonIntegrationTest(unittest.TestCase):
                         "anchor": "o1", "basis": "source", "parts": []}
 
         server._CANVAS_CLIENT_OVERRIDE = V1Client()
-        resp, raw = self._req("POST", "/api/swarm-region",
+        resp, raw = self._req("POST", "/api/explain-region",
                               self._region_payload(request_id="r-v1", canvas_v=1))
         self.assertEqual(resp.status, 200)
         names = [e[0] for e in self._sse(raw)]
@@ -560,7 +560,7 @@ class LessonIntegrationTest(unittest.TestCase):
         self.assertNotIn("lesson_update", names)
         # And v2 still routes to the lesson path with the same flags on.
         server._CANVAS_CLIENT_OVERRIDE = self.client
-        resp, raw = self._req("POST", "/api/swarm-region",
+        resp, raw = self._req("POST", "/api/explain-region",
                               self._region_payload(request_id="r-v2b", canvas_v=2))
         self.assertEqual(resp.status, 200)
         names = [e[0] for e in self._sse(raw)]

@@ -631,7 +631,7 @@ button.hc-pin[data-sev="tip"] .hc-pin-num{background:#0A6F6F;color:#fff}
   </div>
   <span class="tool-sep"></span>
   <div class="tool-group" style="flex:1 1 auto">
-    <button class="btn primary" id="btnSwarm">⚡ Swarm Screen</button>
+    <button class="btn primary" id="btnSwarm">⚡ Explain Screen</button>
     <button class="btn" id="btnAutopilot">▶ Autopilot Tour</button>
     <button class="btn" id="btnLasso">◯ Circle</button>
     <button class="btn" id="btnPaint">✎ Paint Ink</button>
@@ -692,7 +692,7 @@ button.hc-pin[data-sev="tip"] .hc-pin-num{background:#0A6F6F;color:#fff}
         <span style="font-size:10px">SSE</span>
       </h3>
       <div class="agent-list" id="agentList">
-        <div class="note-box">Click <b>⚡ Swarm Screen</b>, <b>▶ Autopilot Tour</b>, <b>◯ Circle</b>, or <b>✎ Paint Ink</b> to fire a live parallel Fireworks Nexus open-weights swarm directly onto the canvas.</div>
+        <div class="note-box">Click <b>⚡ Explain Screen</b>, <b>▶ Autopilot Tour</b>, <b>◯ Circle</b>, or <b>✎ Paint Ink</b> to fire a live Fireworks Nexus explanation directly onto the canvas.</div>
       </div>
     </section>
 
@@ -2846,7 +2846,7 @@ button.hc-pin[data-sev="tip"] .hc-pin-num{background:#0A6F6F;color:#fff}
     triggerScanPulse();
     try {
       const b64 = exportStageJPEG(null, state.strokes.length > 0);
-      await consumeSSE('/api/swarm-screen', {
+      await consumeSSE('/api/explain-screen', {
         image_b64: b64,
         mime: 'image/jpeg',
         prompt: document.getElementById('promptInput').value.trim(),
@@ -2874,7 +2874,7 @@ button.hc-pin[data-sev="tip"] .hc-pin-num{background:#0A6F6F;color:#fff}
     triggerScanPulse();
     try {
       const cropB64 = exportStageJPEG(rect, hasUserInk);
-      await consumeSSE('/api/swarm-region', {
+      await consumeSSE('/api/explain-region', {
         crop_b64: cropB64,
         mime: 'image/jpeg',
         crop_rect: rect,

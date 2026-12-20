@@ -869,6 +869,28 @@ def _get_swarm():
         return _SWARM_MOD
 
 
+_LESSON_STREAM_MOD = None
+_LESSON_STREAM_LOCK = threading.Lock()
+
+
+def _get_lesson_stream():
+    """Lazily import lesson_stream.py — the single-call Canvas v2 pipeline.
+
+    Lessons are one streaming Nexus Auto request, not a swarm; the legacy
+    parallel multi-agent pipelines stay in swarm_engine.py.
+    """
+    global _LESSON_STREAM_MOD
+    with _LESSON_STREAM_LOCK:
+        if _LESSON_STREAM_MOD is None:
+            if not (BASE_DIR / "lesson_stream.py").is_file():
+                return None
+            try:
+                _LESSON_STREAM_MOD = importlib.import_module("lesson_stream")
+            except Exception:
+                _LESSON_STREAM_MOD = None
+        return _LESSON_STREAM_MOD
+
+
 def _strip_xml_decl(svg_data):
     """Return inline <svg...> string with any <?xml ...?> declaration removed."""
     if not svg_data:
@@ -1540,6 +1562,8 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/race",
                     "/api/screen-snapshot",
                     "/api/capture-local-screen",
+                    "/api/explain-screen",
+                    "/api/explain-region",
                     "/api/swarm-screen",
                     "/api/swarm-region",
                     "/api/swarm-deepen",
@@ -1573,8 +1597,14 @@ class Handler(BaseHTTPRequestHandler):
             "/api/race": self._h_race,
             "/api/screen-snapshot": self._h_screen_snapshot,
             "/api/capture-local-screen": self._h_capture_local_screen,
+            # Canonical names for the Lens explain paths (single Nexus stream
+            # with canvas v2, or the legacy multi-agent pipeline otherwise).
+            "/api/explain-screen": self._h_swarm_screen,
+            "/api/explain-region": self._h_swarm_region,
+            # Legacy aliases kept so older clients keep working.
             "/api/swarm-screen": self._h_swarm_screen,
             "/api/swarm-region": self._h_swarm_region,
+            # These two genuinely fan out to parallel agents: swarm applies.
             "/api/swarm-deepen": self._h_swarm_deepen,
             "/api/swarm-autopilot": self._h_swarm_autopilot,
             "/api/context/clear": self._h_context_clear,
@@ -2484,7 +2514,8 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             client = _get_lesson_client(payload)
-            fn = getattr(sw, "stream_lesson_canvas", None)
+            ls_mod = _get_lesson_stream()
+            fn = getattr(ls_mod, "stream_lesson_canvas", None) if ls_mod is not None else None
             if fn is None:
                 emit("error", {
                     "error": "lesson streaming unavailable",

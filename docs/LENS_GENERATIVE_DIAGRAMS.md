@@ -6,7 +6,7 @@
 > and offline-verified; the plan gates now track what is done vs. deferred to the
 > live (non-dev) evaluation thread. Rollout switch: `HONEYCOMB_CANVAS_V2=1`
 > (or `--canvas-v2` on `launch_lens.sh`), negotiated per request with
-> `canvas_v: 2` on the same guarded `/api/swarm-region` / `/api/swarm-screen`
+> `canvas_v: 2` on the same guarded `/api/explain-region` / `/api/explain-screen` (legacy aliases `/api/swarm-region` / `/api/swarm-screen`)
 > routes. Canvas v1 is untouched and remains the rollback path.
 >
 > Modules: `lesson_contract.py` / `lesson_contract.js` (v2 schema, expression

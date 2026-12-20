@@ -319,6 +319,9 @@ class CanvasIntegrationTest(unittest.TestCase):
             if want_canvas:
                 self.assertIs(data["canvas_v1"], True)
             self.assertEqual(data["model"], "auto")
+            self.assertIn("/api/explain-region", data["endpoints"])
+            self.assertIn("/api/explain-screen", data["endpoints"])
+            # Legacy aliases stay advertised for older clients.
             self.assertIn("/api/swarm-region", data["endpoints"])
             self.assertIn("/api/swarm-screen", data["endpoints"])
         self._set_flags("0", "false")
