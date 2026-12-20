@@ -23,6 +23,17 @@ ink / four-tone palette from ``tokens.py``:
 * ``select``            -> row control on a matrix, or highlight frame around
                            the referenced part(s)
 
+Matrix row-group ownership: a ``matrix`` part OWNS the interactive row
+group; ``mask`` and matrix-labelled ``select`` parts are its annotations.
+An annotation belongs to the first matrix (in part order) whose refs
+contain all of its refs. A ``mask`` without an owning matrix is an
+orphan and rejected here. A ``select`` is a matrix row annotation when
+all of its refs label one matrix, or a standalone highlight when none of
+its refs label any matrix; partial overlap is ambiguous and rejected.
+Compiled SVGs expose the mapping both ways: each annotation group carries
+``data-matrix`` (its owning matrix part id) and each matrix group carries
+``data-annotations`` (the ids of the mask/select parts it owns).
+
 Every part becomes a ``<g data-part-id="...">`` carrying ``data-sources`` with
 the source block ids it cites, so runtime code can highlight source blocks.
 ``<defs>`` ids are scoped with a per-scene prefix. Every emitted variant is
@@ -271,6 +282,8 @@ def validate_plan(plan, *, source_ids=None):
         elif op == 'select':
             _require(effect == 'none', f'{where} select must have effect "none"')
             _require(1 <= len(refs) <= MAX_REFS, f'{where} select needs 1..{MAX_REFS} node references')
+            for ref in refs:
+                _require(by_id[ref]['op'] == 'node', f'{where} select may only reference nodes')
 
         part = {
             'id': pid,
@@ -283,11 +296,28 @@ def validate_plan(plan, *, source_ids=None):
         parts.append(part)
         by_id[pid] = part
 
+    # Matrix row-group ownership (mirrors canvas_contract.py): a matrix owns
+    # the row group; mask and matrix-labelled select parts are its
+    # annotations, owned by the first matrix whose refs contain all of theirs.
     matrices = [p for p in parts if p['op'] == 'matrix']
+    matrix_refsets = [set(mx['refs']) for mx in matrices]
+    label_union = set()
+    for refset in matrix_refsets:
+        label_union.update(refset)
     for p in parts:
+        if p['op'] not in ('mask', 'select'):
+            continue
+        refset = set(p['refs'])
+        owned = any(refset <= mrefset for mrefset in matrix_refsets)
         if p['op'] == 'mask':
-            _require(any(all(r in mx['refs'] for r in p['refs']) for mx in matrices),
-                     f"mask {p['id']!r} must reference labels of a matrix")
+            _require(owned,
+                     f"mask {p['id']!r} must belong to a matrix: refs must label its rows and columns")
+        elif refset & label_union:
+            # Partial overlap with matrix labels: neither a clean row
+            # annotation nor a clean standalone highlight.
+            _require(owned,
+                     f"select {p['id']!r} partially overlaps matrix labels: "
+                     f"refs must all label one matrix or none")
 
     return {
         'v': 1,
@@ -952,9 +982,15 @@ def _render_graph(ctx, nodes, edges, y):
 def _render_matrices(ctx, matrices, masks, selects, y):
     """Render matrix grids with contract-shaped mask/select overlays.
 
-    Contract semantics: a ``matrix`` lists ordered node labels for both axes;
-    a ``mask`` lists the node labels whose columns are unavailable; a
-    ``select`` with a single node label in the matrix selects that row.
+    Contract semantics: a ``matrix`` lists ordered node labels for both axes
+    and OWNS the interactive row group; a ``mask`` lists the node labels
+    whose columns are unavailable; a ``select`` whose refs all label the
+    matrix is its row annotation. Annotations are owned by the first matrix
+    whose refs contain all of theirs (validate_plan guarantees there is
+    exactly one such owner or none). Each annotation group carries
+    ``data-matrix`` naming its owner and the matrix group carries
+    ``data-annotations`` listing the mask/select ids it owns, so runtime
+    code can map controls to their owning matrix in both directions.
     """
     W = ctx['W']
     wide = ctx['wide']
@@ -1048,13 +1084,22 @@ def _render_matrices(ctx, matrices, masks, selects, y):
                                   stroke=BORDER, stroke_width=1,
                                   data_state='allowed', data_row=str(r), data_col=str(c)))
 
-        ctx['out'].append(group(parts, data_part_id=mx['id'], data_op='matrix',
-                                data_refs=' '.join(refs), **_source_attrs(mx)))
+        mx_masks = masks_for[mx['id']]
+        row_sel = row_select_for.get(mx['id'])
+        annotation_ids = [m['id'] for m in mx_masks]
+        if row_sel is not None:
+            annotation_ids.append(row_sel['id'])
+        ctx['out'].append(group(
+            parts,
+            data_part_id=mx['id'],
+            data_op='matrix',
+            data_refs=' '.join(refs),
+            data_annotations=' '.join(annotation_ids) if annotation_ids else None,
+            **_source_attrs(mx),
+        ))
         ctx['bboxes'][mx['id']] = (PAD, y, inner, col_label_h + grid_h)
 
         bottom = grid_y + grid_h
-        mx_masks = masks_for[mx['id']]
-        row_sel = row_select_for.get(mx['id'])
         row_idx = (refs.index(row_sel['refs'][0])
                    if row_sel is not None and len(row_sel['refs']) == 1 else None)
 

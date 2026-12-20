@@ -5,6 +5,27 @@ prefixes, and scene_update envelopes. The JavaScript twin lives in
 canvas_contract.js and MUST implement identical rules, error codes, and
 messages. Python standard library only.
 
+Matrix row-group ownership (v1)
+-------------------------------
+A ``matrix`` part OWNS the interactive row group. Its ordered ``refs`` are
+node labels used for both axes. ``mask`` and matrix-labelled ``select``
+parts are annotations OF an owning matrix, grouped by the established
+convention: an annotation belongs to the first matrix (in part order)
+whose ref list contains every one of its refs.
+
+* ``mask`` is always a matrix annotation: every ref must be a label of one
+  matrix. A mask with no owning matrix is an orphan and complete plans are
+  rejected with ``INVALID_REFS``.
+* ``select`` whose refs all label one matrix is that matrix's row
+  annotation (the matrix owns the row group). A ``select`` that references
+  no matrix labels at all is a standalone highlight of the referenced
+  nodes and needs no matrix. A ``select`` that only partially overlaps
+  matrix labels is ambiguous and rejected with ``INVALID_REFS``.
+* Prefix validation (``validate_prefix`` and non-final scene updates)
+  defers the ownership check: the owning matrix may stream after its
+  annotations, so an unowned mask/select is accepted in a prefix and only
+  rejected by ``validate_plan`` / final scene updates.
+
 Public API
 ----------
 VERSION, LIMITS, MODES, BASES, EFFECTS, EVENT_EFFECTS, ERROR_CODES,
@@ -242,6 +263,72 @@ def validate_source_blocks(blocks):
                 )
     ok = len(errors) == 0
     return {"ok": ok, "errors": errors, "blocks": normalized if ok else None}
+
+
+def _string_ref_list(value):
+    return _is_array(value) and len(value) > 0 and all(_is_string(r) for r in value)
+
+
+def _check_matrix_ownership(parts, errors, require_complete):
+    """Enforce matrix row-group ownership for mask/select annotations.
+
+    A ``matrix`` owns the interactive row group; its refs are the ordered
+    node labels on both axes. A ``mask`` must have an owning matrix (every
+    ref labels one matrix). A ``select`` is either a row annotation of one
+    matrix (all refs label it) or a standalone highlight (no ref labels any
+    matrix); partial overlap is ambiguous and rejected. Ownership is
+    resolved to the first matrix (in part order) whose refs contain every
+    ref of the annotation. When ``require_complete`` is False (streamed
+    prefixes), an unowned annotation is accepted because its owning matrix
+    may stream later; the final plan validation rejects true orphans.
+    """
+    matrix_labels = []  # (matrix id, label set) in part order
+    label_union = set()
+    for part in parts:
+        if not _is_object(part) or part.get("op") != "matrix":
+            continue
+        refs = part.get("refs")
+        if _string_ref_list(refs):
+            refset = set(refs)
+            matrix_labels.append((part.get("id"), refset))
+            label_union.update(refset)
+    for i, part in enumerate(parts):
+        if not _is_object(part):
+            continue
+        op = part.get("op")
+        if op not in ("mask", "select"):
+            continue
+        refs = part.get("refs")
+        if not _string_ref_list(refs):
+            continue  # arity/type errors are already reported above
+        refset = set(refs)
+        owner = None
+        for matrix_id, matrix_refset in matrix_labels:
+            if refset <= matrix_refset:
+                owner = matrix_id
+                break
+        if owner is not None:
+            continue
+        if op == "mask":
+            if require_complete:
+                _err(
+                    errors,
+                    "INVALID_REFS",
+                    "parts[%d].refs" % i,
+                    "mask %s must belong to a matrix: refs must label its rows and columns"
+                    % part.get("id"),
+                )
+        elif refset & label_union:
+            # Select partially overlaps matrix labels: neither a clean row
+            # annotation nor a clean standalone highlight.
+            if require_complete:
+                _err(
+                    errors,
+                    "INVALID_REFS",
+                    "parts[%d].refs" % i,
+                    "select %s partially overlaps matrix labels: refs must all label one matrix or none"
+                    % part.get("id"),
+                )
 
 
 def _validate_plan(plan, source_ids=None, verified_crop=False, require_complete=False):
@@ -542,6 +629,8 @@ def _validate_plan(plan, source_ids=None, verified_crop=False, require_complete=
                 }
             )
 
+        _check_matrix_ownership(parts, errors, require_complete=require_complete)
+
     ok = len(errors) == 0
     if not ok:
         return {
@@ -575,7 +664,10 @@ def validate_plan(plan, source_ids=None, verified_crop=False):
 
 def validate_prefix(partial, source_ids=None, verified_crop=False):
     """Validate a streamed plan prefix. Completed fields and parts are checked;
-    references to parts that may arrive later are reported in pending_refs."""
+    references to parts that may arrive later are reported in pending_refs.
+    Matrix-ownership of mask/select annotations is deferred for the same
+    reason: the owning matrix may stream after its annotations, so only
+    validate_plan (and final scene updates) reject orphan annotations."""
     return _validate_plan(partial, source_ids=source_ids, verified_crop=verified_crop, require_complete=False)
 
 

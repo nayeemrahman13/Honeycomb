@@ -6,12 +6,15 @@ model.  Run with:
 """
 import json
 import os
+import queue
 import socket
+import time
 import unittest
 from unittest import mock
 
 import canvas_contract as contract
 import canvas_planner as planner
+import rich_nexus
 from canvas_planner import (
     PlanError,
     RichNexusPlanClient,
@@ -73,6 +76,47 @@ class FakeStreamClient:
 
 def split_text(text, size):
     return [text[i:i + size] for i in range(0, len(text), size)]
+
+
+class _FakeSSEResponse:
+    """Minimal http.client response stand-in: line-by-line SSE off a list."""
+
+    status = 200
+
+    def __init__(self, lines):
+        self.lines = list(lines)
+
+    def readline(self):
+        if not self.lines:
+            return b""
+        item = self.lines.pop(0)
+        if isinstance(item, BaseException):
+            raise item
+        return item
+
+    def read(self):
+        return b""
+
+
+class _FakeSSEConn:
+    """Minimal HTTPSConnection stand-in for the streaming transport tests."""
+
+    def __init__(self, lines=None, fail_request=None):
+        self.response = _FakeSSEResponse(lines or [])
+        self.fail_request = fail_request
+        self.closed = False
+        self.requested = None
+
+    def request(self, method, path, body, headers):
+        if self.fail_request is not None:
+            raise self.fail_request
+        self.requested = (method, path, body, headers)
+
+    def getresponse(self):
+        return self.response
+
+    def close(self):
+        self.closed = True
 
 
 class PlannerTestBase(unittest.TestCase):
@@ -480,6 +524,32 @@ class StreamPlanTests(PlannerTestBase):
         self.assertIn("pop", plan["answer"])
         self.assertValidPlan(plan)
 
+    def test_sanitize_preserves_math_comparisons(self):
+        # Regression (MEDIUM #23): broad markup stripping used to turn this
+        # exact sentence into "Use i 0, not i = 42." by deleting plain-text
+        # comparison operators.
+        sentence = "Use i < j and k > 0, not i >= 42."
+        self.assertEqual(sanitize_text(sentence), sentence)
+        self.assertEqual(sanitize_text("Check x <= y and x != z too."), "Check x <= y and x != z too.")
+        # Recognized markup is still stripped.
+        self.assertEqual(sanitize_text("Delete with <b>pop</b> and *store* it"), "Delete with pop and store it")
+        self.assertEqual(sanitize_text("a <script>x</script> https://e.co b"), "a x b")
+        # Identifiers with underscores are never treated as emphasis.
+        self.assertEqual(sanitize_text("self._store.pop(user_id, None)"), "self._store.pop(user_id, None)")
+
+        # The same answer survives partial and final revisions identically.
+        raw = {"v": 1, "mode": "answer", "answer": sentence, "anchor": "", "basis": "source", "parts": []}
+        text = json.dumps(raw)
+        client = FakeStreamClient(chunks=split_text(text, 7))
+        prefixes = []
+        plan = stream_plan(client, {"question": "What does the deletion do?", "blocks": CACHE_BLOCKS}, prefixes.append)
+        self.assertEqual(plan["answer"], sentence)
+        self.assertTrue(prefixes)
+        for prefix in prefixes:
+            if prefix.get("answer"):
+                self.assertEqual(prefix["answer"], sentence)
+        self.assertValidPlan(plan)
+
 
 class ContextTests(PlannerTestBase):
     def test_empty_context_and_explicit_empty_question(self):
@@ -521,6 +591,36 @@ class ContextTests(PlannerTestBase):
         with self.assertRaises(PlanError) as exc:
             build_context(selection={"crop": {"x": 0.9, "y": 0.9, "w": 0.5, "h": 0.5}, "ocr_blocks": []})
         self.assertEqual(exc.exception.code, "INVALID_SELECTION")
+
+    def test_selection_ocr_blocks_are_contained_in_the_crop(self):
+        # Regression (BLOCKER #3): an OCR block at (0.8, 0.8) with a crop at
+        # (0.1, 0.1, 0.1, 0.1) used to reach the model.  Every model-facing
+        # collection must come from the single crop-filtered set.
+        crop = {"x": 0.1, "y": 0.1, "w": 0.1, "h": 0.1}
+        inside = {"id": "in1", "text": "row = await self.db.fetch_user(user_id)",
+                  "x": 0.11, "y": 0.11, "w": 0.05, "h": 0.02}
+        # Within the 0.02/side tolerance: kept.
+        edge = {"id": "edge1", "text": "self._store.pop(user_id, None)",
+                "x": 0.09, "y": 0.1, "w": 0.05, "h": 0.02}
+        outside = {"id": "out1", "text": "SECRET unrelated far-away text",
+                   "x": 0.8, "y": 0.8, "w": 0.1, "h": 0.1}
+        ctx = build_context(question="Where is the fetch?",
+                            selection={"crop": crop, "ocr_blocks": [inside, edge, outside],
+                                       "prompt": "Where is the fetch?"})
+        self.assertEqual([b["id"] for b in ctx["blocks"]], ["in1", "edge1"])
+        self.assertEqual([b["id"] for b in ctx["selection"]["ocr_blocks"]], ["in1", "edge1"])
+        payload = context_for_model(ctx)
+        self.assertEqual([b["id"] for b in payload["blocks"]], ["in1", "edge1"])
+        self.assertEqual([b["id"] for b in payload["selection"]["blocks"]], ["in1", "edge1"])
+        self.assertNotIn("SECRET", json.dumps(payload))
+        self.assertNotIn("out1", json.dumps(payload))
+
+        # Explicitly supplied full-screen blocks stay separately authorized;
+        # only the selection's own OCR is crop-bound.
+        ctx = build_context(question="Where is the fetch?", blocks=[inside, outside],
+                            selection={"crop": crop, "ocr_blocks": [inside, outside], "prompt": ""})
+        self.assertEqual([b["id"] for b in ctx["selection"]["ocr_blocks"]], ["in1"])
+        self.assertEqual([b["id"] for b in ctx["blocks"]], ["in1", "out1"])
 
     def test_selection_anchor_requires_verified_crop(self):
         blocks = [{"id": "img1", "text": "diagram labels", "x": 0.1, "y": 0.1, "w": 0.3, "h": 0.3}]
@@ -586,6 +686,175 @@ class ContextTests(PlannerTestBase):
         self.assertNoGeometryInMessages(messages)
 
 
+class DrawingTests(PlannerTestBase):
+    """Ink/draw requests get a crop-only vision interpretation (HIGH #15)."""
+
+    CROP_IMAGE = "data:image/png;base64," + "QUJD" * 32
+    DESCRIPTION = "Two boxes joined by an arrow labeled pop; the second box is crossed out."
+
+    def _draw_context(self, crop_image="default", has_ink=True):
+        if crop_image == "default":
+            crop_image = self.CROP_IMAGE
+        selection = {
+            "crop": {"x": 0.2, "y": 0.3, "w": 0.5, "h": 0.3},
+            "ocr_blocks": CACHE_BLOCKS[:1],
+            "verified": True,
+            "prompt": "What did I draw around the fetch?",
+        }
+        if crop_image is not None:
+            selection["crop_image"] = crop_image
+        return build_context(question="What did I draw around the fetch?", selection=selection,
+                             flags={"has_user_ink": has_ink})
+
+    def test_drawing_with_crop_image_runs_crop_only_vision(self):
+        vision_reply = json.dumps({"description": self.DESCRIPTION})
+        plan_reply = json.dumps({
+            "v": 1, "mode": "answer",
+            "answer": "You drew an arrow from one box to a crossed-out box.",
+            "anchor": "", "basis": "inference", "parts": [],
+        })
+        calls = []
+
+        class VisionThenPlanClient:
+            def stream_json(self, messages, on_delta):
+                calls.append(messages)
+                return vision_reply if len(calls) == 1 else plan_reply
+
+        usage = {}
+        plan = stream_plan(VisionThenPlanClient(), self._draw_context(), usage=usage)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(usage["model_requests"], 2)
+
+        # The vision call carries exactly one image part: the authorized crop.
+        content = calls[0][1]["content"]
+        self.assertIsInstance(content, list)
+        parts = {p.get("type"): p for p in content if isinstance(p, dict)}
+        self.assertIn("text", parts)
+        self.assertEqual(parts["image_url"]["image_url"]["url"], self.CROP_IMAGE)
+        self.assertIn("drawing interpreter", calls[0][0]["content"])
+        # The crop text stays crop-bound: only the crop's OCR ids travel.
+        self.assertEqual(json.loads(parts["text"]["text"])["crop_blocks"],
+                         [{"id": "o14", "text": CACHE_BLOCKS[0]["text"]}])
+
+        # The planning payload describes the drawing but never embeds the image.
+        payload = json.loads(calls[1][1]["content"])
+        self.assertEqual(payload["selection"]["drawing"], self.DESCRIPTION)
+        self.assertTrue(payload["selection"]["has_crop_image"])
+        self.assertNotIn("base64", json.dumps(payload))
+        self.assertEqual(plan["mode"], "answer")
+        self.assertIn("arrow", plan["answer"])
+        self.assertValidPlan(plan)
+
+    def test_drawing_without_crop_image_recovers_explicitly(self):
+        client = FakeStreamClient(return_value=SCENE_JSON)
+        plan = stream_plan(client, self._draw_context(crop_image=None))
+        # No silent text-only planning: the reader is told explicitly.
+        self.assertEqual(client.calls, [])
+        self.assertEqual(plan["mode"], "answer")
+        self.assertEqual(plan["anchor"], "")
+        self.assertIn("draw", plan["answer"].lower())
+        self.assertIn("can't interpret", plan["answer"])
+        self.assertValidPlan(plan, blocks=CACHE_BLOCKS[:1])
+
+    def test_drawing_offline_recovers_explicitly(self):
+        plan = stream_plan(None, self._draw_context())
+        self.assertEqual(plan["mode"], "answer")
+        self.assertIn("can't interpret", plan["answer"])
+        self.assertValidPlan(plan, blocks=CACHE_BLOCKS[:1])
+
+    def test_drawing_with_uninterpretable_vision_output_recovers(self):
+        class BadVisionClient:
+            def __init__(self):
+                self.calls = 0
+
+            def stream_json(self, messages, on_delta):
+                self.calls += 1
+                return "not json at all"
+
+        client = BadVisionClient()
+        plan = stream_plan(client, self._draw_context())
+        self.assertEqual(client.calls, 1)
+        self.assertEqual(plan["mode"], "answer")
+        self.assertIn("can't interpret", plan["answer"])
+        self.assertValidPlan(plan, blocks=CACHE_BLOCKS[:1])
+
+    def test_bad_crop_image_is_rejected(self):
+        with self.assertRaises(PlanError) as exc:
+            build_context(question="What did I draw?",
+                           selection={"crop": {"x": 0.2, "y": 0.3, "w": 0.5, "h": 0.3},
+                                      "ocr_blocks": CACHE_BLOCKS[:1],
+                                      "crop_image": "https://evil.example/fullscreen.png"})
+        self.assertEqual(exc.exception.code, "INVALID_SELECTION")
+        with self.assertRaises(PlanError) as exc:
+            build_context(question="What did I draw?",
+                           selection={"crop": {"x": 0.2, "y": 0.3, "w": 0.5, "h": 0.3},
+                                      "ocr_blocks": CACHE_BLOCKS[:1],
+                                      "crop_image": "data:text/html;base64,PGI+"})
+        self.assertEqual(exc.exception.code, "INVALID_SELECTION")
+
+    def test_crop_image_via_build_context_argument_and_top_level_key(self):
+        # The server probes build_context's signature for a crop_image
+        # parameter and otherwise sets a top-level context["crop_image"];
+        # both paths must reach the drawing interpretation, and the image
+        # must survive re-normalization without entering the text payload.
+        selection = {
+            "crop": {"x": 0.2, "y": 0.3, "w": 0.5, "h": 0.3},
+            "ocr_blocks": CACHE_BLOCKS[:1],
+            "verified": True,
+            "prompt": "What did I draw around the fetch?",
+        }
+        ctx = build_context(question="What did I draw around the fetch?",
+                            selection=selection, flags={"has_user_ink": True},
+                            crop_image=self.CROP_IMAGE)
+        self.assertEqual(ctx["crop_image"], self.CROP_IMAGE)
+        self.assertEqual(ctx["selection"]["crop_image"], self.CROP_IMAGE)
+
+        plan_reply = json.dumps({
+            "v": 1, "mode": "answer", "answer": "You drew an arrow between two boxes.",
+            "anchor": "", "basis": "inference", "parts": [],
+        })
+        vision_reply = json.dumps({"description": self.DESCRIPTION})
+        calls = []
+
+        class SeqClient:
+            def stream_json(self, messages, on_delta):
+                calls.append(messages)
+                return vision_reply if len(calls) == 1 else plan_reply
+
+        # Top-level crop_image on the raw context dict (server/swarm fallback).
+        plan = stream_plan(SeqClient(), {
+            "question": "What did I draw around the fetch?",
+            "selection": selection,
+            "flags": {"has_user_ink": True},
+            "crop_image": self.CROP_IMAGE,
+        })
+        self.assertEqual(len(calls), 2)
+        image_part = next(p for p in calls[0][1]["content"]
+                          if isinstance(p, dict) and p.get("type") == "image_url")
+        self.assertEqual(image_part["image_url"]["url"], self.CROP_IMAGE)
+        payload = json.loads(calls[1][1]["content"])
+        self.assertEqual(payload["selection"]["drawing"], self.DESCRIPTION)
+        self.assertNotIn("base64", json.dumps(payload))
+        self.assertEqual(plan["mode"], "answer")
+        self.assertValidPlan(plan)
+
+    def test_plain_text_request_without_ink_flag_unchanged(self):
+        client = FakeStreamClient(return_value=MARK_JSON)
+        selection = {
+            "crop": {"x": 0.2, "y": 0.3, "w": 0.5, "h": 0.3},
+            "ocr_blocks": CACHE_BLOCKS,
+            "verified": True,
+            "prompt": "Where is the deletion?",
+            "crop_image": self.CROP_IMAGE,
+        }
+        ctx = build_context(question="Where is the deletion?", selection=selection,
+                             flags={"has_user_ink": False})
+        plan = stream_plan(client, ctx)
+        self.assertEqual(len(client.calls), 1)  # no vision pre-step without ink
+        self.assertEqual(plan, MARK_PLAN)
+        self.assertValidPlan(plan)
+
+
 class FollowupTests(PlannerTestBase):
     def _prior(self, **over):
         prior = {
@@ -595,7 +864,7 @@ class FollowupTests(PlannerTestBase):
             "basis": SCENE_PLAN["basis"],
             "sources": ["o14", "o15", "o20"],
             "source_snapshot": source_snapshot(CACHE_BLOCKS),
-            "controls": {"play": "step 2", "order": "drop,write"},
+            "controls": {"active_step": 2, "event_order": ["read", "drop", "write"]},
             "expires_at": 200.0,
             "request_id": "r1",
             "session_id": "s1",
@@ -633,7 +902,7 @@ class FollowupTests(PlannerTestBase):
                                     "prior": self._prior(), "now": 100.0, "session_id": "s1"})
         self.assertEqual(client.calls, [])
         self.assertEqual(plan["mode"], "answer")
-        self.assertIn("play", plan["answer"])
+        self.assertIn("active_step", plan["answer"])
         self.assertValidPlan(plan)
 
     def test_followup_new_reasoning_uses_bounded_prior_without_geometry(self):
@@ -651,11 +920,13 @@ class FollowupTests(PlannerTestBase):
         self.assertEqual(prior["answer"], SCENE_PLAN["answer"])
         self.assertEqual([p["id"] for p in prior["parts"]], [p["id"] for p in SCENE_PLAN["parts"]])
         self.assertEqual(prior["anchor"], "o15")
-        self.assertEqual(prior["controls"]["order"], "drop,write")
+        self.assertEqual(prior["event_order"], ["read", "drop", "write"])
+        self.assertEqual(prior["active_step"], 2)
         self.assertFalse(prior["source_moved"])
         self.assertValidPlan(plan)
 
-        # Bounded prior: long answer is clipped, extra parts dropped, controls bounded.
+        # Bounded prior: long answer is clipped, extra parts dropped, controls
+        # allowlisted to semantic stepper state only.
         huge_parts = [dict(SCENE_PLAN["parts"][0], id="p%d" % i) for i in range(40)]
         controls = {("k%d" % i): "v" * 60 for i in range(40)}
         controls["huge"] = "v" * 200
@@ -664,12 +935,9 @@ class FollowupTests(PlannerTestBase):
         ctx = normalize_context({"question": "Why?", "blocks": CACHE_BLOCKS, "prior": prior, "now": 100.0})
         self.assertLessEqual(len(ctx["prior"]["answer"]), 480)
         self.assertEqual(len(ctx["prior"]["parts"]), 24)
-        self.assertEqual(len(ctx["prior"]["controls"]), 16)
-        self.assertNotIn("huge", ctx["prior"]["controls"])
-        self.assertNotIn("nested", ctx["prior"]["controls"])
-        self.assertTrue(all(len(v) <= 64 for v in ctx["prior"]["controls"].values()))
+        self.assertEqual(ctx["prior"]["controls"], {})
 
-    def test_followup_without_fresh_blocks_uses_prior_snapshot(self):
+    def test_followup_without_fresh_blocks_marks_snapshot_historical(self):
         client = FakeStreamClient(return_value=json.dumps({
             "v": 1, "mode": "answer", "answer": "The fetch started first.", "anchor": "",
             "basis": "inference", "parts": [],
@@ -677,9 +945,119 @@ class FollowupTests(PlannerTestBase):
         plan = stream_plan(client, {"question": "Why?", "prior": self._prior(), "now": 100.0, "session_id": "s1"})
         self.assertEqual(plan["mode"], "answer")
         payload = json.loads(client.calls[0][1]["content"])
-        self.assertEqual(payload["blocks"], [{"id": b["id"], "text": b["text"]} for b in CACHE_BLOCKS])
+        # Nothing is currently verified; the prior snapshot is background only.
+        self.assertEqual(payload["blocks"], [])
+        self.assertEqual(payload["historical_blocks"],
+                         [{"id": b["id"], "text": b["text"]} for b in CACHE_BLOCKS])
+        self.assertIn("not the current screen", payload["historical_note"])
         self.assertNoGeometryInMessages(client.calls[0])
         self.assertValidPlan(plan)
+
+    def test_followup_historical_evidence_never_counts_as_verified(self):
+        # Cached OCR arriving under the clearly-marked historical field is
+        # background only: it never becomes model-facing verified blocks.
+        ctx = normalize_context({
+            "question": "Why?", "prior": self._prior(), "now": 100.0, "session_id": "s1",
+            "historical_blocks": CACHE_BLOCKS,
+        })
+        payload = context_for_model(ctx)
+        self.assertEqual(payload["blocks"], [])
+        self.assertEqual([b["id"] for b in payload["historical_blocks"]], SOURCE_IDS)
+
+        # A follow-up plan that marks a historical block is downgraded: the
+        # old line is never highlighted as if it were currently verified.
+        stale = dict(MARK_PLAN, anchor="o15", answer="The write stores the old value.")
+        client = FakeStreamClient(return_value=json.dumps(stale))
+        plan = stream_plan(client, {"question": "Why?", "prior": self._prior(),
+                                    "now": 100.0, "session_id": "s1"})
+        self.assertEqual(plan["mode"], "answer")
+        self.assertEqual(plan["anchor"], "")
+        self.assertIn("re-verify", plan["answer"])
+        self.assertIn("old value", plan["answer"])
+        self.assertValidPlan(plan)
+
+    def test_followup_swap_probe_uses_permuted_order_and_active_step(self):
+        # The client swapped drop and write after the plan was made: step 2 is
+        # now Store (o15), not the original order's Delete entry (o20).
+        prior = self._prior(controls={"event_order": ["read", "write", "drop"], "active_step": 2})
+        client = FakeStreamClient(return_value=MARK_JSON)
+        plan = stream_plan(client, {"question": "What does step 2 do?", "blocks": CACHE_BLOCKS,
+                                    "prior": prior, "now": 100.0, "session_id": "s1"})
+        self.assertEqual(client.calls, [])
+        self.assertEqual(plan["mode"], "mark")
+        self.assertEqual(plan["anchor"], "o15")
+        self.assertIn("Store old result", plan["answer"])
+        self.assertNotIn("Delete entry", plan["answer"])
+        self.assertValidPlan(plan)
+
+        # "this step" resolves to the step the user actually selected.
+        plan = stream_plan(client, {"question": "What does the current step do?", "blocks": CACHE_BLOCKS,
+                                    "prior": prior, "now": 100.0, "session_id": "s1", "followup": True})
+        self.assertEqual(client.calls, [])
+        self.assertEqual(plan["mode"], "mark")
+        self.assertEqual(plan["anchor"], "o15")
+        self.assertIn("Store old result", plan["answer"])
+        self.assertValidPlan(plan)
+
+        # Without event_order the original stepper order still applies.
+        plan = stream_plan(client, {"question": "What does step 2 do?", "blocks": CACHE_BLOCKS,
+                                    "prior": self._prior(), "now": 100.0, "session_id": "s1"})
+        self.assertEqual(plan["anchor"], "o20")
+        self.assertIn("Delete entry", plan["answer"])
+        self.assertValidPlan(plan)
+
+        # The legacy "order" string form (what the current overlay sends)
+        # reconciles the swap the same way.
+        legacy = self._prior(controls={"step": 2, "order": "read,write,drop"})
+        plan = stream_plan(client, {"question": "What does step 2 do?", "blocks": CACHE_BLOCKS,
+                                    "prior": legacy, "now": 100.0, "session_id": "s1"})
+        self.assertEqual(client.calls, [])
+        self.assertEqual(plan["mode"], "mark")
+        self.assertEqual(plan["anchor"], "o15")
+        self.assertIn("Store old result", plan["answer"])
+        self.assertValidPlan(plan)
+
+        # A non-permutation event_order is rejected at normalization and the
+        # original order is used instead.
+        bogus = self._prior(controls={"event_order": ["read", "drop"], "active_step": 2})
+        ctx = normalize_context({"question": "What does step 2 do?", "blocks": CACHE_BLOCKS,
+                                 "prior": bogus, "now": 100.0, "session_id": "s1"})
+        self.assertEqual(ctx["prior"]["controls"], {"active_step": 2})
+        plan = answer_followup("What does step 2 do?", ctx)
+        self.assertEqual(plan["anchor"], "o20")
+
+    def test_controls_allowlist_rejects_placement_and_unknown_keys(self):
+        prior = self._prior(controls={
+            "active_step": 2,
+            "event_order": ["read", "write", "drop"],
+            "selected_ids": ["read"],
+            "step_index": 1,
+            "selected_id": "drop",
+            # Placement- and pointer-looking keys: rejected whatever the value.
+            "x": 0.4, "y": 0.2, "w": 0.5, "h": 0.25,
+            "rect": "0.1,0.2,0.3,0.4", "pointer": "(0.5,0.5)",
+            "coordinates": [0.1, 0.2], "geometry": {"x": 1}, "client_x": 120,
+            # Unknown semantic keys: rejected too.
+            "play": "step 2", "bogus": 7, "row": 3, "variant": "b",
+        })
+        ctx = normalize_context({"question": "Why?", "blocks": CACHE_BLOCKS, "prior": prior, "now": 100.0})
+        controls = ctx["prior"]["controls"]
+        self.assertEqual(sorted(controls),
+                         ["active_step", "event_order", "selected_id", "selected_ids", "step_index"])
+        self.assertEqual(controls["event_order"], ["read", "write", "drop"])
+        payload = context_for_model(ctx)
+        dumped = json.dumps(payload)
+        self.assertNotIn('"pointer":', dumped)
+        self.assertNotIn('"coordinates":', dumped)
+        self.assertNotIn('"play":', dumped)
+        self.assertNotIn('"row":', dumped)
+
+        # Values must reference the active plan: bad ranges and unknown ids drop.
+        bad = self._prior(controls={"active_step": 9, "step": 0,
+                                    "event_order": ["read", "drop"],
+                                    "selected_ids": ["nonexistent"]})
+        ctx = normalize_context({"question": "Why?", "blocks": CACHE_BLOCKS, "prior": bad, "now": 100.0})
+        self.assertEqual(ctx["prior"]["controls"], {})
 
     def test_followup_rejects_missing_expired_and_foreign_context(self):
         client = FakeStreamClient(return_value=MARK_JSON)
@@ -810,6 +1188,128 @@ class AdapterAndSafetyTests(PlannerTestBase):
         self.assertEqual(plan, SCENE_PLAN)
         self.assertValidPlan(plan)
         self.assertGreaterEqual(len(prefixes), 4)
+
+    def test_rich_nexus_adapter_streams_incrementally_with_delayed_final_chunk(self):
+        # Regression (HIGH #8): production used to buffer the whole response
+        # before parsing, so the first revision only appeared after upstream
+        # finished.  Here the final record is deliberately delayed; revisions
+        # must already have been emitted before it arrives.
+        class FakeStreamingNexus:
+            def __init__(self, records, prefixes):
+                self.records = records
+                self.prefixes = prefixes
+                self.prefixes_before_last = None
+                self.first_prefix_at = None
+                self.last_record_at = None
+                self.closed = False
+                self.request = None
+
+            def stream_post(self, body):
+                self.request = json.loads(body.decode("utf-8"))
+                try:
+                    for i, record in enumerate(self.records):
+                        if i == len(self.records) - 1:
+                            # The final record is still "in flight": it is
+                            # handed over only after a deliberate delay, once
+                            # every earlier record was consumed.
+                            self.prefixes_before_last = list(self.prefixes)
+                            self.first_prefix_at = (
+                                self.first_prefix_at
+                                or (self.prefixes and time.perf_counter())
+                            )
+                            time.sleep(0.05)
+                            self.last_record_at = time.perf_counter()
+                        yield record
+                finally:
+                    self.closed = True
+
+        pieces = split_text(SCENE_JSON, 23)
+        records = []
+        for i, piece in enumerate(pieces):
+            delta = ({"role": "assistant", "content": piece} if i == 0 else {"content": piece})
+            records.append(json.dumps({"choices": [{"delta": delta}]}))
+        records.append(json.dumps({
+            "choices": [{"delta": {}}],
+            "usage": {"prompt_tokens": 9, "completion_tokens": 40, "total_tokens": 49},
+        }))
+        prefixes = []
+        nexus = FakeStreamingNexus(records, prefixes)
+        adapter = RichNexusPlanClient(nexus)
+        plan = stream_plan(adapter, {"question": "How can a deleted entry come back?",
+                                     "blocks": CACHE_BLOCKS}, prefixes.append)
+        self.assertEqual(plan, SCENE_PLAN)
+        self.assertValidPlan(plan)
+        self.assertTrue(nexus.request["stream"])
+        # Revisions were validated and emitted BEFORE the final record arrived.
+        self.assertGreaterEqual(len(nexus.prefixes_before_last or []), 1)
+        for prefix in nexus.prefixes_before_last:
+            self.assertTrue(contract.validate_prefix(prefix, source_ids=SOURCE_IDS)["ok"])
+        self.assertLess(nexus.first_prefix_at, nexus.last_record_at)
+        # The transport was closed cleanly and usage came off the stream.
+        self.assertTrue(nexus.closed)
+        self.assertEqual(adapter.last_usage.get("total_tokens"), 49)
+
+    def test_rich_nexus_stream_post_yields_records_off_the_socket(self):
+        nexus = rich_nexus.RichNexus("test-key", timeout=1)
+        conn = _FakeSSEConn([
+            b": keep-alive comment\n",
+            b"event: payload\n",
+            b"data: {\"a\":\n",
+            b"data: 1}\n",
+            b"\r\n",                      # dispatch: one multi-line record
+            b"data: {\"b\":2}\n",
+            b"\n",
+            b"data: [DONE]\n",
+            b"\n",
+        ])
+        made = []
+
+        def factory():
+            made.append(1)
+            return conn
+
+        nexus._pool = queue.LifoQueue(maxsize=2)
+        nexus._new_conn = factory
+        records = list(nexus.stream_post(b"request-body"))
+        self.assertEqual(records, ['{"a":\n1}', '{"b":2}'])  # [DONE] skipped
+        self.assertEqual(made, [1])  # one connection, no retry
+        self.assertFalse(conn.closed)  # returned to the pool, still usable
+        self.assertEqual(nexus._pool.qsize(), 1)
+
+    def test_rich_nexus_stream_post_retries_only_before_first_record(self):
+        nexus = rich_nexus.RichNexus("test-key", timeout=1)
+        bad = _FakeSSEConn(fail_request=OSError("connect reset"))
+        good = _FakeSSEConn([b"data: {\"x\":1}\n", b"\n"])
+        conns = [bad, good]
+        made = []
+
+        def factory():
+            made.append(1)
+            return conns.pop(0) if conns else _FakeSSEConn(fail_request=AssertionError("no retry expected"))
+
+        nexus._pool = queue.LifoQueue(maxsize=2)
+        nexus._new_conn = factory
+        records = nexus.stream_post(b"request-body")
+        # First attempt failed before any output; the retry delivered record 1.
+        self.assertEqual(next(records), '{"x":1}')
+        # A failure AFTER the first delivered record must raise, never retry.
+        good.response.lines.append(OSError("socket died mid-stream"))
+        with self.assertRaises(OSError):
+            list(records)
+        self.assertTrue(good.closed)
+        self.assertEqual(len(made), 2)  # no third connection was opened
+
+    def test_rich_nexus_stream_post_closes_connection_on_caller_abort(self):
+        nexus = rich_nexus.RichNexus("test-key", timeout=1)
+        conn = _FakeSSEConn([b"data: {\"x\":1}\n", b"\n", b"data: {\"y\":2}\n", b"\n"])
+        nexus._pool = queue.LifoQueue(maxsize=2)
+        nexus._new_conn = lambda: conn
+        records = nexus.stream_post(b"request-body")
+        self.assertEqual(next(records), '{"x":1}')
+        self.assertFalse(conn.closed)
+        records.close()  # caller aborts mid-stream
+        self.assertTrue(conn.closed)
+        self.assertEqual(nexus._pool.qsize(), 0)  # never reused after an abort
 
     def test_no_network_access_in_planner_tests(self):
         def blocked(*args, **kwargs):

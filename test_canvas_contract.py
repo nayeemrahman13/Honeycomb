@@ -196,6 +196,102 @@ class ContractFixtureTest(unittest.TestCase):
         self.assertEqual(js_out["operationsDetail"], c.OPERATIONS)
 
 
+class MatrixOwnershipTests(unittest.TestCase):
+    """Matrix row-group ownership: matrix owns the row group, mask/select are
+    its annotations (see the module docstring in canvas_contract.py)."""
+
+    NODES = [
+        {"id": "t1", "op": "node", "label": "Token 1"},
+        {"id": "t2", "op": "node", "label": "Token 2"},
+        {"id": "t3", "op": "node", "label": "Token 3"},
+        {"id": "x", "op": "node", "label": "Outside"},
+    ]
+    MATRIX = {"id": "grid", "op": "matrix", "label": "Causal attention", "refs": ["t1", "t2", "t3"]}
+    MASK = {"id": "msk", "op": "mask", "label": "Future columns unavailable", "refs": ["t2", "t3"]}
+    ROW = {"id": "row", "op": "select", "label": "Change row", "refs": ["t2"]}
+
+    def _plan(self, *extra):
+        return {
+            "v": 1,
+            "mode": "scene",
+            "answer": "Token 3 cannot see token 4.",
+            "anchor": "o1",
+            "basis": "source",
+            "parts": [dict(p) for p in self.NODES] + [dict(p) for p in extra],
+        }
+
+    def test_orphan_mask_rejected(self):
+        # A mask with no owning matrix passes refs checks but is an orphan:
+        # complete plans must reject it at the contract layer.
+        result = c.validate_plan(self._plan(self.MASK))
+        self.assertFalse(result["ok"])
+        self.assertEqual([e["code"] for e in result["errors"]], ["INVALID_REFS"])
+        self.assertEqual(result["errors"][0]["path"], "parts[4].refs")
+        self.assertIn("must belong to a matrix", result["errors"][0]["message"])
+        self.assertIn("msk", result["errors"][0]["message"])
+
+    def test_mask_with_labels_outside_every_matrix_rejected(self):
+        mask = {"id": "msk", "op": "mask", "label": "Mixed", "refs": ["t1", "x"]}
+        result = c.validate_plan(self._plan(self.MATRIX, mask))
+        self.assertFalse(result["ok"])
+        self.assertEqual([e["code"] for e in result["errors"]], ["INVALID_REFS"])
+
+    def test_matrix_with_annotations_accepted(self):
+        result = c.validate_plan(self._plan(self.MATRIX, self.MASK, self.ROW))
+        self.assertTrue(result["ok"], result["errors"])
+        self.assertTrue(result["complete"])
+        ops = [p["op"] for p in result["plan"]["parts"]]
+        self.assertEqual(ops[-3:], ["matrix", "mask", "select"])
+
+    def test_highlight_select_without_matrix_accepted(self):
+        # A select that references no matrix labels is a standalone highlight
+        # and needs no owning matrix.
+        result = c.validate_plan(self._plan({"id": "hl", "op": "select", "label": "Look here", "refs": ["x"]}))
+        self.assertTrue(result["ok"], result["errors"])
+
+    def test_partial_select_rejected(self):
+        # Some refs label a matrix, others do not: ambiguous ownership.
+        partial = {"id": "mix", "op": "select", "label": "Mixed", "refs": ["t1", "x"]}
+        result = c.validate_plan(self._plan(self.MATRIX, partial))
+        self.assertFalse(result["ok"])
+        self.assertEqual([e["code"] for e in result["errors"]], ["INVALID_REFS"])
+        self.assertIn("partially overlaps", result["errors"][0]["message"])
+
+    def test_select_across_two_matrices_rejected(self):
+        grid_b = {"id": "grid_b", "op": "matrix", "label": "Other", "refs": ["t3", "x"]}
+        spread = {"id": "spread", "op": "select", "label": "Two grids", "refs": ["t2", "x"]}
+        result = c.validate_plan(self._plan(self.MATRIX, grid_b, spread))
+        self.assertFalse(result["ok"])
+        self.assertEqual([e["code"] for e in result["errors"]], ["INVALID_REFS"])
+
+    def test_prefix_defers_orphan_mask_to_final_plan(self):
+        # The owning matrix may stream after its annotations: a prefix keeps
+        # the orphan mask pending, the final plan rejects it.
+        prefix = {"v": 1, "mode": "scene", "answer": "No.", "anchor": "o1", "basis": "source",
+                  "parts": [dict(p) for p in self.NODES] + [dict(self.MASK)]}
+        result = c.validate_prefix(prefix)
+        self.assertTrue(result["ok"], result["errors"])
+
+    def test_final_scene_update_rejects_orphan_mask(self):
+        def update(final):
+            return {
+                "v": 1,
+                "request_id": "r1",
+                "scene_id": "s1",
+                "rev": 2,
+                "final": final,
+                "plan": self._plan(self.MASK),
+                "variants": [],
+            }
+
+        result = c.validate_scene_update(update(True))
+        self.assertFalse(result["ok"])
+        self.assertEqual([e["code"] for e in result["errors"]], ["INVALID_REFS"])
+        self.assertEqual(result["errors"][0]["path"], "plan.parts[4].refs")
+        # Non-final frames stream the same plan without rejecting it.
+        self.assertTrue(c.validate_scene_update(update(False))["ok"])
+
+
 class ContractApiTest(unittest.TestCase):
     def test_registry_arities_and_effects(self):
         self.assertEqual(

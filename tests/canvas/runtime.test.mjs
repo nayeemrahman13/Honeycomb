@@ -94,7 +94,8 @@ test("sanitizeSvg rejects script, foreignObject, handlers and external URLs", ()
     ['<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/x.png"/></svg>', "EXTERNAL_URL"],
     ['<svg xmlns="http://www.w3.org/2000/svg"><a xlink:href="javascript:alert(1)"><text>x</text></a></svg>', "EXTERNAL_URL"],
     ['<svg xmlns="http://www.w3.org/2000/svg"><rect fill="url(https://evil.example/p)"/></svg>', "EXTERNAL_URL"],
-    ['<svg xmlns="http://www.w3.org/2000/svg"><style>@import url(https://evil.example/x.css);</style></svg>', "EXTERNAL_URL"],
+    // <style> elements are rejected outright (regression #20).
+    ['<svg xmlns="http://www.w3.org/2000/svg"><style>@import url(https://evil.example/x.css);</style></svg>', "BLOCKED_TAG"],
     ['<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg"></svg>', "FORBIDDEN_MARKUP"],
     ['<div><svg></svg></div>', "NOT_SVG"],
     ["<svg></svg><script>x</script>", "BLOCKED_TAG"],
@@ -111,6 +112,54 @@ test("sanitizeSvg rejects script, foreignObject, handlers and external URLs", ()
   }
   assert.equal(runtime.sanitizeSvg(null).ok, false);
   assert.equal(runtime.sanitizeSvg("").ok, false);
+});
+
+test("regression #20: sanitizer validates root and descendants against allowlists", () => {
+  // <style> elements are rejected outright, even with benign content.
+  assert.equal(runtime.sanitizeSvg('<svg xmlns="http://www.w3.org/2000/svg"><style>rect{fill:red}</style></svg>').ok, false);
+  assert.ok(
+    runtime
+      .sanitizeSvg('<svg xmlns="http://www.w3.org/2000/svg"><style>rect{fill:red}</style></svg>')
+      .errors.some((e) => e.code === "BLOCKED_TAG")
+  );
+  // Non-local href / xlink:href references are rejected.
+  for (const svg of [
+    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><a xlink:href="https://evil.example/x"><text>x</text></a></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg"><use href="https://evil.example/f"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg"><rect fill="url(https://evil.example/p)"/></svg>',
+  ]) {
+    const res = runtime.sanitizeSvg(svg);
+    assert.equal(res.ok, false, "expected reject for: " + svg);
+    assert.ok(res.errors.some((e) => e.code === "EXTERNAL_URL"), JSON.stringify(res.errors));
+  }
+  // Local fragment references survive.
+  assert.equal(
+    runtime.sanitizeSvg('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="#glyph"/><a href="#sec"><text>x</text></a></svg>').ok,
+    true
+  );
+  // Disallowed attributes on the root element are rejected.
+  for (const [svg, code] of [
+    ['<svg xmlns="http://www.w3.org/2000/svg" tabindex="1"></svg>', "DISALLOWED_ATTR"],
+    ['<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>', "EVENT_HANDLER"],
+    ['<svg xmlns="http://www.w3.org/2000/svg" bogus="1"></svg>', "DISALLOWED_ATTR"],
+  ]) {
+    const res = runtime.sanitizeSvg(svg);
+    assert.equal(res.ok, false, "expected reject for: " + svg);
+    assert.ok(res.errors.some((e) => e.code === code), JSON.stringify(res.errors));
+  }
+  // Disallowed descendant tags/attributes are rejected.
+  assert.equal(runtime.sanitizeSvg('<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div>x</div></foreignObject></svg>').ok, false);
+  assert.ok(
+    runtime.sanitizeSvg('<svg xmlns="http://www.w3.org/2000/svg"><image src="https://evil.example/x.png"/></svg>').errors.some((e) => e.code === "DISALLOWED_TAG")
+  );
+  assert.ok(
+    runtime.sanitizeSvg('<svg xmlns="http://www.w3.org/2000/svg"><rect bogus="1"/></svg>').errors.some((e) => e.code === "DISALLOWED_ATTR")
+  );
+  // Root must be a single complete <svg> element.
+  assert.equal(runtime.sanitizeSvg('<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg><rect/>').ok, false);
+  assert.equal(runtime.sanitizeSvg('leading text <svg xmlns="http://www.w3.org/2000/svg"></svg>').ok, false);
+  // Supported markup (root attrs, defs, marker, data-*) still passes.
+  assert.equal(runtime.sanitizeSvg(SVG_WIDE).ok, true);
 });
 
 /* ====================================================================== */
@@ -1124,6 +1173,253 @@ test("DOM: matrix row selection masks later columns with text and aria markers",
     assert.equal(networkCalls(), 0);
     canvas.dispose();
   });
+});
+
+test("regression #14: matrix owns the row-group; mask/select annotations join it (causal mask)", () => {
+  const causalPlan = {
+    v: 1,
+    mode: "scene",
+    answer: "Token 3 cannot see tokens 4 and 5.",
+    anchor: "o14",
+    basis: "illustration",
+    parts: [
+      { id: "t1", op: "node", effect: "none", label: "Token 1", refs: [], sources: ["o14"] },
+      { id: "t2", op: "node", effect: "none", label: "Token 2", refs: [], sources: ["o14"] },
+      { id: "t3", op: "node", effect: "none", label: "Token 3", refs: [], sources: ["o14"] },
+      { id: "t4", op: "node", effect: "none", label: "Token 4", refs: [], sources: ["o15"] },
+      { id: "t5", op: "node", effect: "none", label: "Token 5", refs: [], sources: ["o15"] },
+      { id: "m", op: "matrix", effect: "none", label: "Causal mask", refs: ["t1", "t2", "t3", "t4", "t5"], sources: ["o14"] },
+      { id: "k", op: "mask", effect: "none", label: "Masked out", refs: ["t4", "t5"], sources: ["o14"] },
+      { id: "s3", op: "select", effect: "none", label: "Row: Token 3", refs: ["t3"], sources: ["o14"] },
+    ],
+  };
+  let state = runtime.createRuntimeState();
+  const res = apply(
+    state,
+    update({ rev: 1, final: false, plan: causalPlan, variants: [variant("wide", SVG_WIDE)] })
+  );
+  assert.equal(res.accepted, true, JSON.stringify(res.errors || []));
+  state = res.state;
+
+  // Row selection initializes from the select annotation, owned by the matrix.
+  assert.equal(state.scenes.s1.selectedRow, "t3");
+  assert.equal(state.scenes.s1.selectedRowPartId, "m");
+
+  // Unavailable-token computation derives from the OWNING matrix: selecting
+  // t3 must report t4/t5 masked/unavailable (not "no unavailable tokens").
+  let o = runtime.computeOutcome(state);
+  assert.equal(o.mask.partId, "m");
+  assert.equal(o.mask.ownerOp, "matrix");
+  assert.equal(o.mask.selectPartId, "s3");
+  assert.deepEqual(o.mask.maskPartIds, ["k"]);
+  assert.equal(o.mask.rowIndex, 2);
+  assert.deepEqual(o.mask.unavailable, ["t4", "t5"]);
+  assert.match(o.summary, /Row 3 selected/);
+  assert.match(o.summary, /Unavailable columns: Token 4, Token 5/);
+
+  // Radio-group behavior derives from the owning matrix too.
+  state = runtime.reduceEvent(state, { type: "select_row", partId: "m", rowId: "t1" });
+  o = runtime.computeOutcome(state);
+  assert.deepEqual(o.mask.unavailable, ["t2", "t3", "t4", "t5"]);
+  // A select action that arrived via an annotation still resolves to the matrix.
+  state = runtime.reduceEvent(state, { type: "select_row", partId: "s3", rowId: "t3" });
+  assert.equal(state.scenes.s1.selectedRowPartId, "m");
+  o = runtime.computeOutcome(state);
+  assert.deepEqual(o.mask.unavailable, ["t4", "t5"]);
+
+  // Final revisions preserve the selection and the action-dependent
+  // row highlighting.
+  assert.equal(state.scenes.s1.lastAction.type, "select_row");
+  const res2 = apply(
+    state,
+    update({ rev: 2, final: true, plan: causalPlan, variants: [variant("wide", SVG_WIDE)] })
+  );
+  assert.equal(res2.accepted, true);
+  state = res2.state;
+  assert.equal(state.scenes.s1.selectedRow, "t3");
+  assert.equal(state.scenes.s1.selectedRowPartId, "m");
+  assert.equal(state.scenes.s1.lastAction.type, "select_row");
+  o = runtime.computeOutcome(state);
+  assert.deepEqual(o.mask.unavailable, ["t4", "t5"]);
+  assert.match(o.summary, /Unavailable columns: Token 4, Token 5/);
+});
+
+const SVG_CAUSAL =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">' +
+  '<g data-part-id="t1" data-sources="o14"><rect x="0" y="0" width="10" height="10"/></g>' +
+  '<g data-part-id="t2" data-sources="o14"><rect x="10" y="0" width="10" height="10"/></g>' +
+  '<g data-part-id="t3" data-sources="o14"><rect x="20" y="0" width="10" height="10"/></g>' +
+  '<g data-part-id="t4" data-sources="o15"><rect x="30" y="0" width="10" height="10"/></g>' +
+  '<g data-part-id="t5" data-sources="o15"><rect x="40" y="0" width="10" height="10"/></g>' +
+  '<g data-part-id="m" data-sources="o14"><rect x="0" y="20" width="50" height="50"/></g>' +
+  '<g data-part-id="k" data-sources="o14"><rect x="0" y="80" width="50" height="10"/></g>' +
+  '<g data-part-id="s3" data-sources="o14"><rect x="0" y="100" width="50" height="10"/></g>' +
+  "</svg>";
+
+test("DOM regression #14: causal-mask controls agree; selecting t3 reports t4/t5 unavailable", () => {
+  withNoNetwork((networkCalls) => {
+    const { host } = makeHost();
+    const { adapters, calls } = makeAdapters();
+    const canvas = runtime.createCanvas(host, adapters);
+    const causalPlan = {
+      v: 1,
+      mode: "scene",
+      answer: "Token 3 cannot see tokens 4 and 5.",
+      anchor: "o14",
+      basis: "illustration",
+      parts: [
+        { id: "t1", op: "node", effect: "none", label: "Token 1", refs: [], sources: ["o14"] },
+        { id: "t2", op: "node", effect: "none", label: "Token 2", refs: [], sources: ["o14"] },
+        { id: "t3", op: "node", effect: "none", label: "Token 3", refs: [], sources: ["o14"] },
+        { id: "t4", op: "node", effect: "none", label: "Token 4", refs: [], sources: ["o15"] },
+        { id: "t5", op: "node", effect: "none", label: "Token 5", refs: [], sources: ["o15"] },
+        { id: "m", op: "matrix", effect: "none", label: "Causal mask", refs: ["t1", "t2", "t3", "t4", "t5"], sources: ["o14"] },
+        { id: "k", op: "mask", effect: "none", label: "Masked out", refs: ["t4", "t5"], sources: ["o14"] },
+        { id: "s3", op: "select", effect: "none", label: "Row: Token 3", refs: ["t3"], sources: ["o14"] },
+      ],
+    };
+    const res = canvas.accept(
+      update({ rev: 1, final: false, plan: causalPlan, variants: [variant("wide", SVG_CAUSAL)] })
+    );
+    assert.equal(res.accepted, true, JSON.stringify(res.errors || []));
+    let card = byClass(host, "hc-canvas-card")[0];
+
+    // ONE row group (owned by the matrix), not three independent groups.
+    assert.equal(byClass(card, "hc-canvas-rows").length, 1);
+    const rows = byClass(card, "hc-canvas-row");
+    assert.equal(rows.length, 5);
+    // Selection initialized from the select annotation.
+    assert.equal(rows[2].getAttribute("aria-checked"), "true");
+    assert.equal(rows[2].getAttribute("data-part-id"), "m");
+
+    // The outcome reflects that t4/t5 are masked/unavailable.
+    assert.match(byClass(card, "hc-canvas-mask-note")[0].textContent, /Row 3 selected \(Token 3\)/);
+    assert.match(byClass(card, "hc-canvas-mask-note")[0].textContent, /Unavailable columns: Token 4, Token 5/);
+    const t4 = findOne(card, (n) => n.getAttribute && n.getAttribute("data-part-id") === "t4" && n.localName === "g");
+    assert.equal(t4.getAttribute("data-unavailable"), "true");
+    const t5 = findOne(card, (n) => n.getAttribute && n.getAttribute("data-part-id") === "t5" && n.localName === "g");
+    assert.ok(t5.classList.contains("hc-canvas-part-unavailable"));
+    const selAnn = findOne(card, (n) => n.getAttribute && n.getAttribute("data-part-id") === "s3" && n.localName === "g");
+    assert.equal(selAnn.getAttribute("data-selected"), "true");
+    const firstHl = calls.source[calls.source.length - 1];
+    assert.equal(firstHl.meta.kind, "row");
+
+    // Radio behavior derives from the owning matrix: t1 -> all later masked.
+    byClass(card, "hc-canvas-row")[0].click();
+    card = byClass(host, "hc-canvas-card")[0];
+    assert.match(
+      byClass(card, "hc-canvas-mask-note")[0].textContent,
+      /Unavailable columns: Token 2, Token 3, Token 4, Token 5/
+    );
+
+    // A final revision preserves the selection and row highlighting.
+    const res2 = canvas.accept(
+      update({ rev: 2, final: true, plan: causalPlan, variants: [variant("wide", SVG_CAUSAL)] })
+    );
+    assert.equal(res2.accepted, true);
+    card = byClass(host, "hc-canvas-card")[0];
+    assert.equal(byClass(card, "hc-canvas-row")[0].getAttribute("aria-checked"), "true");
+    assert.match(
+      byClass(card, "hc-canvas-mask-note")[0].textContent,
+      /Unavailable columns: Token 2, Token 3, Token 4, Token 5/
+    );
+    const hl = calls.source[calls.source.length - 1];
+    assert.equal(hl.meta.kind, "row");
+    assert.equal(networkCalls(), 0);
+    canvas.dispose();
+  });
+});
+
+test("DOM regression #13c: pin fallback rect matches rendered/hit bounds and is expandable", () => {
+  const { host } = makeHost();
+  const pinRect = { x: 200, y: 300, w: 220, h: 64 };
+  const { adapters } = makeAdapters({
+    solveLayout(viewport, obstacles, scenes) {
+      return scenes.map((sc) => ({
+        scene_id: sc.scene_id,
+        layout: "pin",
+        pin: true,
+        expandable: true,
+        rect: pinRect
+      }));
+    },
+  });
+  const canvas = runtime.createCanvas(host, adapters);
+  canvas.accept(
+    update({ rev: 1, final: true, plan: plan(), variants: [variant("wide", SVG_WIDE)] })
+  );
+  let card = byClass(host, "hc-canvas-card")[0];
+  assert.ok(card.classList.contains("is-pin"));
+  // The compact box IS the reported rect; content clips inside it.
+  assert.equal(card.style.left, "200px");
+  assert.equal(card.style.top, "300px");
+  assert.equal(card.style.width, "220px");
+  assert.equal(card.style.height, "64px");
+  assert.equal(card.getAttribute("data-placement"), "pin");
+
+  // Simulate browser layout: the native hit rect reported to the host equals
+  // the pin rect (no content overflow beyond the reported bounds).
+  card._rect = { left: 200, top: 300, x: 200, y: 300, width: 220, height: 64, right: 420, bottom: 364 };
+  const geometry = canvas.updateGeometry({});
+  const reported = geometry.rects.find((r) => r.scene_id === "s1");
+  assert.deepEqual(reported, { scene_id: "s1", x: 200, y: 300, w: 220, h: 64 });
+
+  // Expandable: the toggle grows the card to readable size at the same origin.
+  const toggle = findOne(card, (n) => n.getAttribute && n.getAttribute("data-hc-action") === "toggle_pin");
+  assert.ok(toggle, "pin card must offer an expand toggle");
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  toggle.click();
+  assert.equal(canvas.getState().scenes.s1.pinExpanded, true);
+  card = byClass(host, "hc-canvas-card")[0];
+  assert.equal(card.getAttribute("data-pin-expanded"), "true");
+  assert.equal(card.style.left, "200px");
+  assert.equal(card.style.top, "300px");
+  assert.equal(card.style.width, "", "expanded card sizes to content, not the pin rect");
+  assert.equal(card.style.height, "");
+  const toggleAfter = findOne(card, (n) => n.getAttribute && n.getAttribute("data-hc-action") === "toggle_pin");
+  assert.equal(toggleAfter.getAttribute("aria-expanded"), "true");
+
+  // Collapsing restores the compact, bounds-matching rect.
+  toggleAfter.click();
+  card = byClass(host, "hc-canvas-card")[0];
+  assert.equal(canvas.getState().scenes.s1.pinExpanded, false);
+  assert.equal(card.style.width, "220px");
+  assert.equal(card.style.height, "64px");
+  canvas.dispose();
+});
+
+test("DOM regression #13d: drag destinations are revalidated against hard obstacles", () => {
+  const { doc, host } = makeHost();
+  const { adapters } = makeAdapters({
+    getObstacles: () => [{ x: 600, y: 200, w: 200, h: 200, kind: "selection" }],
+  });
+  const canvas = runtime.createCanvas(host, adapters);
+  canvas.accept(
+    update({ rev: 1, final: true, plan: plan(), variants: [variant("wide", SVG_WIDE)] })
+  );
+  const card = byClass(host, "hc-canvas-card")[0];
+  card._rect = { left: 100, top: 100, x: 100, y: 100, width: 320, height: 160, right: 420, bottom: 260 };
+  const head = byClass(card, "hc-canvas-head")[0];
+  head.dispatchEvent(makeEvent("pointerdown", { clientX: 100, clientY: 100, button: 0 }));
+
+  // Clear destination is accepted.
+  doc.dispatch("pointermove", { clientX: 150, clientY: 130 });
+  assert.equal(card.style.left, "150px");
+  assert.equal(card.style.top, "130px");
+
+  // Destination landing on the protected selection is rejected; the card
+  // stays at its last valid position.
+  doc.dispatch("pointermove", { clientX: 550, clientY: 250 });
+  assert.equal(card.style.left, "150px", "drag must be clamped off the selection");
+  assert.equal(card.style.top, "130px", "drag must be clamped off the selection");
+  assert.deepEqual(canvas.getState().scenes.s1.drag, { x: 150, y: 130 });
+
+  // Moving clear of the obstacle again is accepted.
+  doc.dispatch("pointermove", { clientX: 60, clientY: 60 });
+  assert.equal(card.style.left, "60px");
+  assert.equal(card.style.top, "60px");
+  doc.dispatch("pointerup", {});
+  canvas.dispose();
 });
 
 test("DOM: focus is preserved across revisions and never stays inside the SVG", () => {

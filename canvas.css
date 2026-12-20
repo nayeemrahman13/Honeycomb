@@ -62,11 +62,52 @@
 .hc-canvas-card.is-pin {
   width: auto;
   max-width: 280px;
+  /* Never shrink below readable size, and never let content overflow the
+   * reported hit rect: excess content scrolls inside the box instead. */
+  min-width: 180px;
+  min-height: 48px;
   padding: 8px 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .hc-canvas-card.is-dock {
   width: min(360px, calc(100vw - 32px));
+  min-width: 120px;
+  min-height: 32px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* Expanded pin/dock fallback: readable full-size card at the same origin. */
+.hc-canvas-card.is-pin[data-pin-expanded="true"],
+.hc-canvas-card.is-dock[data-pin-expanded="true"] {
+  width: min(420px, calc(100vw - 32px));
+  max-width: min(420px, calc(100vw - 32px));
+  height: auto;
+  max-height: calc(100vh - 120px);
+  overflow: auto;
+}
+
+/* Dock-hosted handoff (solver returned no rect): the existing dock UI
+ * presents the scene, so the floating card stays out of the way. */
+.hc-canvas-card.is-dock[data-dock-hosted="true"] {
+  display: none;
+}
+
+/* Expand/collapse control for compact pin and dock fallbacks. Hidden unless
+ * the card is actually placed as a compact fallback. */
+.hc-canvas-pin-toggle {
+  display: none;
+  min-height: 22px;
+  padding: 1px 8px;
+  font-size: 10.5px;
+  margin-left: 6px;
+}
+
+.hc-canvas-card.is-pin .hc-canvas-pin-toggle,
+.hc-canvas-card.is-dock .hc-canvas-pin-toggle {
+  display: inline-flex;
 }
 
 .hc-canvas-head {

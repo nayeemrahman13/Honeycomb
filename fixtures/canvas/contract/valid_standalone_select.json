@@ -1,0 +1,33 @@
+{
+  "name": "valid_standalone_select",
+  "kind": "plan",
+  "input": {
+    "v": 1,
+    "mode": "scene",
+    "answer": "Look at the far token.",
+    "anchor": "o1",
+    "basis": "source",
+    "parts": [
+      { "id": "t1", "op": "node", "label": "Token 1" },
+      { "id": "t2", "op": "node", "label": "Token 2" },
+      { "id": "t3", "op": "node", "label": "Token 3" },
+      { "id": "x", "op": "node", "label": "Outside" },
+      {
+        "id": "grid",
+        "op": "matrix",
+        "label": "Causal attention",
+        "refs": ["t1", "t2", "t3"]
+      },
+      {
+        "id": "hl",
+        "op": "select",
+        "label": "Look here",
+        "refs": ["x"]
+      }
+    ]
+  },
+  "expect": {
+    "ok": true,
+    "complete": true
+  }
+}

@@ -90,17 +90,26 @@ test('dock fallback when even a pin would obscure content', () => {
   assert.equal(p.kind, 'dock');
   assert.equal(p.dock, true);
   assert.equal(p.layout, 'dock');
-  assertInside(p.rect, viewport);
+  // Nothing readable fits: the scene is handed back to the dock UI instead
+  // of floating over protected content.
+  assert.equal(p.rect, null);
 });
 
 test('dock fallback sits above a dock obstacle when one is present', () => {
   const viewport = { width: 640, height: 480 };
+  // Source covers the top; only a 40px-tall strip above the dock stays free
+  // (too short for even a 48px pin, but enough for a dock-hosted chip).
+  const source = { x: 0, y: 44, w: 640, h: 324, kind: 'source' };
   const dock = { x: 180, y: 420, w: 280, h: 48, kind: 'dock' };
-  const p = solveLayout(viewport, { rects: [{ x: 0, y: 0, w: 640, h: 480, kind: 'source' }], dock }, [
+  const p = solveLayout(viewport, { rects: [source, dock], dock }, [
     { scene_id: 's1', width: 300, height: 180 },
   ])[0];
   assert.equal(p.kind, 'dock');
-  assert.ok(p.rect.y + p.rect.h <= dock.y);
+  assert.equal(p.dock, true);
+  assert.ok(p.rect, 'expected a dock-hosted rect');
+  assert.ok(p.rect.y + p.rect.h <= dock.y, 'dock fallback must sit above the dock');
+  assert.equal(rectsOverlap(p.rect, source, 0), false, 'dock fallback overlaps protected content');
+  assertInside(p.rect, viewport);
 });
 
 test('stable positions when content is added', () => {
@@ -259,6 +268,82 @@ test('handles empty or degenerate inputs without throwing', () => {
   assert.equal(noVp.length, 1);
   assert.equal(noVp[0].rect, null);
   assert.deepEqual(solveLayout({ width: 800, height: 600 }, null, [{ id: 'x', width: 300, height: 200 }]).length, 1);
+});
+
+test('regression #13a: fully protected viewport never overlaps the selection', () => {
+  // Reproduces the review case: a fully protected 1280x800 viewport used to
+  // return a 420x350 free-floating dock fallback at (430,438) covering the
+  // selection. Now the solver must never return a rect over the selection.
+  const viewport = { width: 1280, height: 800 };
+  const selection = { x: 12, y: 44, w: 1256, h: 744, kind: 'selection' };
+  const p = solveLayout(viewport, [selection], [
+    { scene_id: 's1', width: 420, height: 350, anchorRect: { x: 400, y: 400, w: 200, h: 40 } },
+  ])[0];
+  if (p.rect) {
+    assert.equal(rectsOverlap(p.rect, selection, 0), false, 'placement covers the protected selection');
+  } else {
+    assert.equal(p.kind, 'dock', 'null rect is only valid for the dock fallback');
+    assert.equal(p.dock, true);
+  }
+  assert.equal(p.kind, 'dock');
+  assert.equal(p.rect, null, 'fully protected viewport must hand placement back to the dock');
+});
+
+test('regression #13a2: fully protected viewport with a dock never overlaps the selection', () => {
+  const viewport = { width: 1280, height: 800 };
+  const selection = { x: 12, y: 44, w: 1256, h: 652, kind: 'selection' };
+  const dock = { x: 520, y: 740, w: 240, h: 48, kind: 'dock' };
+  const p = solveLayout(viewport, [selection, dock], [
+    { scene_id: 's1', width: 420, height: 350 },
+  ])[0];
+  assert.ok(p.rect || p.kind === 'dock', 'solver must return a rect or a dock handoff');
+  if (p.rect) {
+    assert.equal(rectsOverlap(p.rect, selection, 0), false, 'placement covers the selection');
+    if (p.kind !== 'dock') {
+      assert.equal(rectsOverlap(p.rect, dock, 0), false, 'non-dock placement overlaps the dock');
+    }
+  }
+});
+
+test('regression #13b: many preceding obstacles still reserve the selection', () => {
+  // 40px grid tiling the viewport except one pocket; the selection obstacle
+  // arrives LAST (beyond the old 400-obstacle cap, which used to drop it).
+  const viewport = { width: 1280, height: 800 };
+  const pocket = { x: 500, y: 300, w: 300, h: 200 };
+  const obstacles = [];
+  for (let cy = 0; cy < 800; cy += 40) {
+    for (let cx = 0; cx < 1280; cx += 40) {
+      const cell = { x: cx, y: cy, w: 40, h: 40 };
+      const insidePocket = cell.x >= 520 && cell.x + 40 <= 800 && cell.y >= 320 && cell.y + 40 <= 480;
+      if (!insidePocket) obstacles.push({ ...cell, kind: 'protected' });
+    }
+  }
+  const selection = { ...pocket, kind: 'selection' };
+  obstacles.push(selection);
+  assert.ok(obstacles.length > 400, 'test must exceed the obstacle cap');
+  const p = solveLayout(viewport, obstacles, [
+    { scene_id: 's1', width: 300, height: 200, anchorRect: { x: 560, y: 380, w: 160, h: 40 } },
+  ])[0];
+  if (p.rect) {
+    assert.equal(rectsOverlap(p.rect, selection, 0), false, 'placement covers the dropped-by-cap selection');
+  } else {
+    assert.equal(p.kind, 'dock', 'null rect is only valid for the dock fallback');
+  }
+});
+
+test('regression #13c: pin fallback is flagged expandable and never exceeds readable bounds', () => {
+  const viewport = { width: 640, height: 480 };
+  const obstacles = [
+    { x: 0, y: 44, w: 640, h: 236, kind: 'source' },
+    { x: 0, y: 400, w: 640, h: 80, kind: 'source' },
+  ];
+  const p = solveLayout(viewport, obstacles, [
+    { scene_id: 's1', width: 300, height: 200, anchorRect: { x: 40, y: 60, w: 120, h: 30 } },
+  ])[0];
+  assert.equal(p.kind, 'pin');
+  assert.equal(p.expandable, true, 'pin fallback must be expandable');
+  assert.ok(p.rect.w >= Layout.DEFAULTS.pinMinW, 'pin must not shrink below readable width');
+  assert.ok(p.rect.h >= Layout.DEFAULTS.pinMinH, 'pin must not shrink below readable height');
 });
 
 test('UMD: browser global exposes HoneycombCanvasLayout', () => {

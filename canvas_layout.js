@@ -38,12 +38,16 @@
     menuBar: 44,
     gap: 12,
     maxCandidates: 260,
+    maxObstacles: 400,
     gridCols: 12,
     gridRows: 8,
     pinMaxW: 280,
     pinMinW: 180,
     pinMaxH: 96,
     pinMinH: 48,
+    dockStrip: 140,
+    dockMinW: 120,
+    dockMinH: 32,
     leaderEpsilon: 0.5
   };
 
@@ -59,6 +63,16 @@
     manual: true,
     userMoved: true,
     card: true
+  };
+
+  // Critical protection obstacles. These are reserved BEFORE any list-size
+  // limits are applied, so the placement search can never return a rect
+  // overlapping them no matter how many obstacles precede them in the input.
+  var CRITICAL_KINDS = {
+    selection: true,
+    anchor: true,
+    source: true,
+    protected: true
   };
 
   // Obstacle kinds that are avoided when possible but may be overlapped.
@@ -218,8 +232,20 @@
         }
       }
     }
-    // Clamp obstacle list to something sane.
-    if (hard.length > 400) hard = hard.slice(0, 400);
+    // Reserve critical protection obstacles (selection/anchor/source/
+    // protected) first, then clamp the rest to something sane. Critical
+    // obstacles are never dropped by the cap, so the search can never
+    // place over them regardless of input order or volume.
+    var critical = [];
+    var other = [];
+    for (var r = 0; r < hard.length; r++) {
+      if (CRITICAL_KINDS[hard[r].kind]) critical.push(hard[r]);
+      else other.push(hard[r]);
+    }
+    hard = critical.concat(other);
+    if (hard.length > DEFAULTS.maxObstacles) {
+      hard = critical.concat(other.slice(0, Math.max(0, DEFAULTS.maxObstacles - critical.length)));
+    }
     if (soft.length > 100) soft = soft.slice(0, 100);
     return { hard: hard, soft: soft };
   }
@@ -469,21 +495,119 @@
     return best;
   }
 
-  function dockFallback(scene, w, h, vp, dockObstacle) {
-    var dw = Math.min(w, vp.width - vp.margin * 2);
-    var dh = h;
-    var x = Math.round(vp.left + (vp.right - vp.left - dw) / 2);
-    var y = Math.round(vp.bottom - dh);
+  /* Obstacles a dock-hosted card must still avoid: every hard obstacle
+   * except dock geometry itself (the fallback is hosted relative to it). */
+  function hardExceptDock(hard, dockObstacle) {
+    var out = [];
+    for (var i = 0; i < hard.length; i++) {
+      if (hard[i].kind === 'dock') continue;
+      if (dockObstacle && hard[i] === dockObstacle) continue;
+      out.push(hard[i]);
+    }
+    return out;
+  }
+
+  /* Deterministic scan for a dw x dh free rect inside a zone. */
+  function freeRectInZone(zone, dw, dh, avoid) {
+    var step = 8;
+    var maxX = zone.x + zone.w - dw;
+    var maxY = zone.y + zone.h - dh;
+    if (maxX < zone.x - 0.5 || maxY < zone.y - 0.5) return null;
+    var ys = [];
+    for (var y = maxY; y >= zone.y; y -= step) ys.push(Math.round(y));
+    if (ys[ys.length - 1] > zone.y) ys.push(Math.round(zone.y));
+    var xs = [];
+    for (var x = zone.x; x <= maxX + 0.5; x += step) xs.push(Math.round(x));
+    for (var yi = 0; yi < ys.length; yi++) {
+      for (var xi = 0; xi < xs.length; xi++) {
+        var rect = { x: xs[xi], y: ys[yi], w: dw, h: dh };
+        var ok = true;
+        for (var a = 0; a < avoid.length; a++) {
+          if (rectsOverlap(rect, avoid[a], 2)) { ok = false; break; }
+        }
+        if (ok) return rect;
+      }
+    }
+    return null;
+  }
+
+  /* Try to fit a dock-hosted card inside one zone, shrinking from the
+   * natural size down to a compact dock chip, never overlapping `avoid`. */
+  function dockRectInZone(zone, w, h, avoid) {
+    if (!(zone.w > 0) || !(zone.h > 0)) return null;
+    var relevant = [];
+    for (var i = 0; i < avoid.length; i++) {
+      if (rectsOverlap(avoid[i], zone, 0)) relevant.push(avoid[i]);
+    }
+    var minW = Math.min(DEFAULTS.dockMinW, Math.round(zone.w));
+    var minH = Math.min(DEFAULTS.dockMinH, Math.round(zone.h));
+    var fullW = Math.min(Math.round(w), Math.round(zone.w));
+    var fullH = Math.min(Math.round(h), Math.round(zone.h));
+    if (fullW < minW || fullH < minH) return null;
+    var sizes = [];
+    for (var dh = fullH; dh >= minH; dh -= 8) sizes.push([fullW, dh]);
+    for (var dw = fullW - 16; dw >= minW; dw -= 16) sizes.push([dw, minH]);
+    sizes.push([minW, minH]);
+    var seen = {};
+    for (var s = 0; s < sizes.length; s++) {
+      var sw = Math.max(minW, Math.round(sizes[s][0]));
+      var sh = Math.max(minH, Math.round(sizes[s][1]));
+      var key = sw + 'x' + sh;
+      if (seen[key]) continue;
+      seen[key] = true;
+      var rect = freeRectInZone(zone, sw, sh, relevant);
+      if (rect) return rect;
+    }
+    return null;
+  }
+
+  /* Genuine dock-hosted fallback: placed relative to the dock obstacle,
+   * sized to fit, and never overlapping hard obstacles. When nothing
+   * readable fits near the dock either, the rect is null: the scene is
+   * handed back to the existing dock UI instead of floating over
+   * protected content. */
+  function dockFallback(scene, w, h, vp, dockObstacle, hard, placed) {
+    var avoid = hardExceptDock(hard, dockObstacle);
+    for (var p = 0; p < placed.length; p++) avoid.push(placed[p]);
+    var zones = [];
     if (dockObstacle) {
-      var above = Math.round(dockObstacle.y - dh - vp.gap);
-      if (above >= vp.top) y = above;
-      else y = vp.top;
+      // Strip directly above the dock, aligned with its horizontal extent.
+      var zx = Math.max(vp.left, dockObstacle.x);
+      var zw = Math.min(vp.right, dockObstacle.x + dockObstacle.w) - zx;
+      var zy = vp.top;
+      var zh = dockObstacle.y - vp.gap - zy;
+      if (zw > 0 && zh > 0) zones.push({ x: zx, y: zy, w: zw, h: zh });
+      // The dock's own rect (last resort: hosted inside the dock itself).
+      zones.push({ x: dockObstacle.x, y: dockObstacle.y, w: dockObstacle.w, h: dockObstacle.h });
+    } else {
+      // No dock geometry reported: treat the bottom strip as the dock zone.
+      var stripH = Math.min(DEFAULTS.dockStrip, vp.bottom - vp.top);
+      zones.push({ x: vp.left, y: vp.bottom - stripH, w: vp.right - vp.left, h: stripH });
+    }
+    for (var z = 0; z < zones.length; z++) {
+      var rect = dockRectInZone(zones[z], w, h, avoid);
+      if (rect) {
+        return {
+          kind: 'dock',
+          dock: true,
+          expandable: true,
+          layout: 'dock',
+          rect: rect,
+          leader: null,
+          occlusion: 0,
+          leaderLen: 0,
+          crossings: 0,
+          motion: 0,
+          reason: dockObstacle ? 'dock-hosted' : 'dock-fallback'
+        };
+      }
     }
     return {
       kind: 'dock',
       dock: true,
+      expandable: true,
       layout: 'dock',
-      rect: { x: x, y: y, w: dw, h: dh },
+      rect: null,
       leader: null,
       occlusion: 0,
       leaderLen: 0,
@@ -628,13 +752,14 @@
         continue;
       }
 
-      // 4. Pin fallback in a clear area.
+      // 4. Pin fallback in a clear area (expandable once placed).
       var pin = findPin(scene, vp, hard, soft, placed, anchor, prev, leaders);
       if (pin) {
         placements.push({
           scene_id: sid,
           kind: 'pin',
           pin: true,
+          expandable: true,
           layout: 'pin',
           rect: pin.rect,
           pinPoint: pin.pinPoint,
@@ -646,16 +771,18 @@
         continue;
       }
 
-      // 5. Dock fallback: hand placement back to the existing dock area.
-      var dock = dockFallback(scene, w, h, vp, dockObstacle);
+      // 5. Dock fallback: hosted relative to the dock, never floating over
+      // protected content. rect === null means the dock UI hosts the scene.
+      var dock = dockFallback(scene, w, h, vp, dockObstacle, hard, placed);
       placements.push({
         scene_id: sid,
         kind: 'dock',
         dock: true,
+        expandable: true,
         layout: 'dock',
         rect: dock.rect,
         leader: null,
-        reason: 'dock-fallback'
+        reason: dock.reason
       });
     }
 
@@ -671,6 +798,10 @@
     overlapArea: overlapArea,
     normalizeViewport: normalizeViewport,
     sceneAnchorRect: sceneAnchorRect,
-    sceneSize: sceneSize
+    sceneSize: sceneSize,
+    // Obstacle classification (shared contract with canvas_runtime.js).
+    HARD_KINDS: HARD_KINDS,
+    SOFT_KINDS: SOFT_KINDS,
+    CRITICAL_KINDS: CRITICAL_KINDS
   };
 });

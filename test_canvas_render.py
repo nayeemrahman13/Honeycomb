@@ -1,12 +1,15 @@
 """Tests for canvas_render.compile_variants (Worker C · SVG compilation)."""
 
 import copy
+import json
 import math
+import os
 import re
 import unittest
 import xml.etree.ElementTree as ET
 
 import svg_lint
+import canvas_contract
 from canvas_render import (
     ANSWER_W,
     CanvasRenderError,
@@ -16,6 +19,9 @@ from canvas_render import (
     compile_variants,
     validate_plan,
 )
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+EVAL_FIXTURE_DIR = os.path.join(ROOT, 'fixtures', 'canvas', 'eval')
 
 SVG_NS = '{http://www.w3.org/2000/svg}'
 NUM_RE = re.compile(r'[-+]?\d*\.?\d+')
@@ -452,6 +458,90 @@ class MatrixMaskTests(unittest.TestCase):
             self.assertEqual(list(r), [])
             for attr in ('data-value', 'data-weight', 'opacity', 'fill-opacity'):
                 self.assertNotIn(attr, r.attrib)
+
+
+class MatrixOwnershipTests(unittest.TestCase):
+    """Matrix owns the interactive row group; mask/select are its annotations
+    (see canvas_contract.py and the canvas_render.py module docstring)."""
+
+    def test_orphan_mask_rejected(self):
+        plan = mask_plan()
+        plan['parts'] = [p for p in plan['parts'] if p['op'] != 'matrix']
+        with self.assertRaisesRegex(CanvasRenderError, 'must belong to a matrix'):
+            compile_variants(plan, 'attn-3')
+
+    def test_partial_select_rejected(self):
+        # Some refs label the matrix, others do not: ambiguous ownership.
+        plan = mask_plan()
+        plan['parts'][-1] = {'id': 'mix', 'op': 'select', 'label': 'Mixed', 'refs': ['t1', 't9x'], 'sources': []}
+        plan['parts'].insert(4, {'id': 't9x', 'op': 'node', 'label': 'Outside', 'refs': [], 'sources': []})
+        with self.assertRaisesRegex(CanvasRenderError, 'partially overlaps matrix labels'):
+            compile_variants(plan, 'attn-3')
+
+    def test_select_must_reference_nodes(self):
+        plan = mask_plan()
+        plan['parts'][-1] = {'id': 'row', 'op': 'select', 'label': 'Row', 'refs': ['att'], 'sources': []}
+        with self.assertRaisesRegex(CanvasRenderError, 'select may only reference nodes'):
+            compile_variants(plan, 'attn-3')
+
+    def test_highlight_select_without_matrix_still_renders(self):
+        # A select referencing no matrix labels is a standalone highlight.
+        plan = mask_plan()
+        plan['parts'] = [p for p in plan['parts'] if p['op'] not in ('matrix', 'mask')]
+        variants = compile_variants(plan, 'attn-3')
+        _assert_clean(self, variants)
+        root = ET.fromstring(variants[0]['svg'])
+        sel = _part_groups(root)['row']
+        self.assertNotIn('data-matrix', sel.attrib)
+        self.assertEqual(sel.attrib.get('data-target'), 't3')
+
+    def test_rendered_svg_exposes_owner_mapping(self):
+        variants = compile_variants(mask_plan('t3', ('t4',)), 'attn-3')
+        _assert_clean(self, variants)
+        for v in variants:
+            root = ET.fromstring(v['svg'])
+            groups = _part_groups(root)
+            mat = groups['att']
+            # Matrix group declares the row group and lists its annotations.
+            self.assertEqual(mat.attrib['data-op'], 'matrix')
+            self.assertEqual(mat.attrib.get('data-annotations'), 'msk row')
+            # Each annotation names its owning matrix.
+            self.assertEqual(groups['msk'].attrib['data-matrix'], 'att')
+            self.assertEqual(groups['msk'].attrib['data-op'], 'mask')
+            self.assertEqual(groups['row'].attrib['data-matrix'], 'att')
+            self.assertEqual(groups['row'].attrib['data-role'], 'row')
+            self.assertEqual(groups['row'].attrib['data-target'], 't3')
+
+    def test_matrix_without_annotations_omits_attribute(self):
+        plan = mask_plan()
+        plan['parts'] = [p for p in plan['parts'] if p['op'] not in ('mask', 'select')]
+        variants = compile_variants(plan, 'attn-3')
+        _assert_clean(self, variants)
+        root = ET.fromstring(variants[0]['svg'])
+        mat = _part_groups(root)['att']
+        self.assertNotIn('data-annotations', mat.attrib)
+
+    def test_causal_mask_eval_fixtures_compile(self):
+        for name in ('causal-mask.json', 'causal-mask-shuffled.json'):
+            with self.subTest(fixture=name):
+                with open(os.path.join(EVAL_FIXTURE_DIR, name), 'r', encoding='utf-8') as fh:
+                    case = json.load(fh)
+                source_ids = [b['id'] for b in case['source_blocks']]
+                finals = [e for e in case['streams']['candidate_reference']['events']
+                          if e.get('type') == 'scene_update' and e.get('final')]
+                self.assertEqual(len(finals), 1)
+                plan = finals[0]['plan']
+                # The fixture plan is contract-valid with ownership enforced.
+                chk = canvas_contract.validate_plan(plan, source_ids=source_ids, verified_crop=True)
+                self.assertTrue(chk['ok'], chk['errors'])
+                variants = compile_variants(plan, case['id'], source_ids=source_ids)
+                _assert_clean(self, variants)
+                root = ET.fromstring(variants[0]['svg'])
+                groups = _part_groups(root)
+                self.assertEqual(groups['grid'].attrib.get('data-annotations'), 'mask rows')
+                self.assertEqual(groups['mask'].attrib['data-matrix'], 'grid')
+                self.assertEqual(groups['rows'].attrib['data-matrix'], 'grid')
+                self.assertEqual(groups['rows'].attrib.get('data-role'), 'row')
 
 
 class GraphCycleTests(unittest.TestCase):

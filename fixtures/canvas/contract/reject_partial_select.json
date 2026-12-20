@@ -1,0 +1,33 @@
+{
+  "name": "reject_partial_select",
+  "kind": "plan",
+  "input": {
+    "v": 1,
+    "mode": "scene",
+    "answer": "Token 3 cannot see token 4.",
+    "anchor": "o1",
+    "basis": "source",
+    "parts": [
+      { "id": "t1", "op": "node", "label": "Token 1" },
+      { "id": "t2", "op": "node", "label": "Token 2" },
+      { "id": "t3", "op": "node", "label": "Token 3" },
+      { "id": "x", "op": "node", "label": "Outside" },
+      {
+        "id": "grid",
+        "op": "matrix",
+        "label": "Causal attention",
+        "refs": ["t1", "t2", "t3"]
+      },
+      {
+        "id": "mix",
+        "op": "select",
+        "label": "Mixed",
+        "refs": ["t1", "x"]
+      }
+    ]
+  },
+  "expect": {
+    "ok": false,
+    "codes": ["INVALID_REFS"]
+  }
+}

@@ -98,6 +98,14 @@
       selectedStep: scene.selectedStep,
       selectedRow: scene.selectedRow,
       selectedRowPartId: scene.selectedRowPartId,
+      pinExpanded: !!scene.pinExpanded,
+      lastAction: scene.lastAction
+        ? {
+            type: scene.lastAction.type,
+            rowId: scene.lastAction.rowId || null,
+            partId: scene.lastAction.partId || null
+          }
+        : null,
       drag: scene.drag ? { x: scene.drag.x, y: scene.drag.y } : null,
       focusKey: scene.focusKey,
       status: scene.status,
@@ -206,17 +214,77 @@
     return { base: base, order: order };
   }
 
-  function findRowPart(partsById, rowId, partId) {
-    if (!rowId) return null;
-    if (partId) {
-      var p = partsById[partId];
-      if (p && ROW_OPS[p.op] && p.refs.indexOf(rowId) !== -1) return p;
-      return null;
+  /* Matrix ownership (shared contract with canvas_render.py / W5):
+   * a `matrix` part OWNS the row-group; `mask` and `select` parts whose refs
+   * are all contained in a matrix's refs are annotations of that matrix and
+   * join its group. Each matrix consumes at most one select annotation (the
+   * first unconsumed match, in part order); masks may annotate several
+   * matrices independently. Annotations that fit no matrix stay standalone. */
+  function deriveRowOwnership(parts) {
+    var matrices = [];
+    var masks = [];
+    var selects = [];
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      if (!p || !Array.isArray(p.refs)) continue;
+      if (p.op === "matrix") matrices.push(p);
+      else if (p.op === "mask") masks.push(p);
+      else if (p.op === "select") selects.push(p);
     }
-    var ids = Object.keys(partsById);
-    for (var i = 0; i < ids.length; i++) {
-      var cand = partsById[ids[i]];
-      if (ROW_OPS[cand.op] && cand.refs.indexOf(rowId) !== -1) return cand;
+    function fits(part, matrix) {
+      for (var i = 0; i < part.refs.length; i++) {
+        if (matrix.refs.indexOf(part.refs[i]) === -1) return false;
+      }
+      return part.refs.length > 0;
+    }
+    var ownerOf = {}; // annotation part id -> owning matrix part
+    var selectOf = {}; // matrix id -> its row-select annotation
+    var consumed = {};
+    for (var m = 0; m < matrices.length; m++) {
+      for (var s = 0; s < selects.length; s++) {
+        var sel = selects[s];
+        if (consumed[sel.id]) continue;
+        if (fits(sel, matrices[m])) {
+          selectOf[matrices[m].id] = sel;
+          ownerOf[sel.id] = matrices[m];
+          consumed[sel.id] = true;
+          break;
+        }
+      }
+    }
+    for (var k = 0; k < masks.length; k++) {
+      for (var mx = 0; mx < matrices.length; mx++) {
+        if (fits(masks[k], matrices[mx])) {
+          ownerOf[masks[k].id] = matrices[mx];
+          break;
+        }
+      }
+    }
+    return { matrices: matrices, ownerOf: ownerOf, selectOf: selectOf };
+  }
+
+  /* Resolve the part that OWNS a row group for `rowId`. With matrix
+   * ownership, the owning matrix is returned even when the request came from
+   * a mask/select annotation. Standalone annotations own themselves. */
+  function findRowPart(parts, rowId, partId) {
+    if (!rowId) return null;
+    var byId = indexParts(parts);
+    var own = deriveRowOwnership(parts);
+    if (partId) {
+      var p = byId[partId];
+      if (!p || !ROW_OPS[p.op]) return null;
+      var owner = p.op === "matrix" ? p : own.ownerOf[p.id] || p;
+      return owner.refs.indexOf(rowId) !== -1 ? owner : null;
+    }
+    // Matrices own their axis rows; standalone annotations follow.
+    for (var m = 0; m < own.matrices.length; m++) {
+      if (own.matrices[m].refs.indexOf(rowId) !== -1) return own.matrices[m];
+    }
+    for (var i = 0; i < parts.length; i++) {
+      var cand = parts[i];
+      if (!cand || !ROW_OPS[cand.op] || cand.op === "matrix") continue;
+      if (own.ownerOf[cand.id]) continue; // owned annotation: matrix already checked
+      if (Array.isArray(cand.refs) && cand.refs.indexOf(rowId) !== -1) return cand;
     }
     return null;
   }
@@ -374,7 +442,7 @@
     var currentEventId = step > 0 ? order[step - 1] : null;
     var mask = null;
     if (scene.selectedRow) {
-      var rowPart = findRowPart(partsById, scene.selectedRow, scene.selectedRowPartId);
+      var rowPart = findRowPart(scene.parts || [], scene.selectedRow, scene.selectedRowPartId);
       if (rowPart) {
         var rows = rowPart.refs.slice();
         var rowIndex = rows.indexOf(scene.selectedRow);
@@ -383,8 +451,21 @@
           var node = partsById[rid];
           return node && node.label ? node.label : rid;
         });
+        // Owning-matrix annotations (shared contract with the renderer).
+        var own = deriveRowOwnership(scene.parts || []);
+        var selPart = own.selectOf[rowPart.id] || null;
+        var maskPartIds = [];
+        Object.keys(own.ownerOf).forEach(function (annId) {
+          if (own.ownerOf[annId] === rowPart && annId !== selPart.id) {
+            var ann = partsById[annId];
+            if (ann && ann.op === "mask") maskPartIds.push(annId);
+          }
+        });
         mask = {
           partId: rowPart.id,
+          ownerOp: rowPart.op,
+          selectPartId: selPart ? selPart.id : null,
+          maskPartIds: maskPartIds,
           selectedRow: scene.selectedRow,
           rowIndex: rowIndex,
           rowLabel: rowLabels[rowIndex] || scene.selectedRow,
@@ -446,13 +527,19 @@
     var scene = sid ? state.scenes[sid] : null;
     if (!scene) return state;
     var next, ns, ord;
+    function withLastAction(seeked, actionType) {
+      if (seeked === state) return state;
+      var sc = seeked.scenes[sid];
+      if (sc) sc.lastAction = { type: actionType };
+      return seeked;
+    }
     switch (type) {
       case "step_forward":
-        return seek(state, scene.selectedStep + 1, sid);
+        return withLastAction(seek(state, scene.selectedStep + 1, sid), "step");
       case "step_backward":
-        return seek(state, scene.selectedStep - 1, sid);
+        return withLastAction(seek(state, scene.selectedStep - 1, sid), "step");
       case "rewind":
-        return seek(state, 0, sid);
+        return withLastAction(seek(state, 0, sid), "step");
       case "swap": {
         var swapPart = scene.partsById[action.partId];
         if (!swapPart || swapPart.op !== "swap" || swapPart.refs.length !== 2) return state;
@@ -472,18 +559,29 @@
         ns.baseEventOrder = ord.base;
         ns.eventOrder = ord.order;
         ns.selectedStep = clamp(ns.selectedStep, 0, ord.order.length);
+        ns.lastAction = { type: "swap" };
         next.scenes[sid] = ns;
         return next;
       }
       case "select_row": {
         var rowId = action.rowId || action.row;
-        var rowPart = findRowPart(scene.partsById, rowId, action.partId);
+        var rowPart = findRowPart(scene.parts, rowId, action.partId);
         if (!rowPart) return state;
         if (scene.selectedRow === rowId && scene.selectedRowPartId === rowPart.id) return state;
         next = cloneState(state);
         ns = cloneScene(scene);
         ns.selectedRow = rowId;
+        // The OWNING part (the matrix) owns the row-group, even when the
+        // click came from a mask/select annotation control.
         ns.selectedRowPartId = rowPart.id;
+        ns.lastAction = { type: "select_row", rowId: rowId, partId: rowPart.id };
+        next.scenes[sid] = ns;
+        return next;
+      }
+      case "toggle_pin": {
+        next = cloneState(state);
+        ns = cloneScene(scene);
+        ns.pinExpanded = !ns.pinExpanded;
         next.scenes[sid] = ns;
         return next;
       }
@@ -535,6 +633,7 @@
 
   var BLOCKED_TAGS = {
     script: true,
+    style: true, // no <style> elements / global stylesheet behavior, ever
     foreignobject: true,
     iframe: true,
     object: true,
@@ -552,6 +651,161 @@
     textarea: true,
     button: true,
     select: true
+  };
+  // Allowlist: only these element tags may appear (root and descendants).
+  var ALLOWED_TAGS = {
+    svg: true,
+    g: true,
+    defs: true,
+    symbol: true,
+    use: true,
+    title: true,
+    desc: true,
+    path: true,
+    rect: true,
+    circle: true,
+    ellipse: true,
+    line: true,
+    polyline: true,
+    polygon: true,
+    text: true,
+    tspan: true,
+    textpath: true,
+    a: true,
+    marker: true,
+    pattern: true,
+    clippath: true,
+    mask: true,
+    lineargradient: true,
+    radialgradient: true,
+    stop: true,
+    filter: true,
+    fegaussianblur: true,
+    feoffset: true,
+    feblend: true,
+    fecolormatrix: true,
+    fecomposite: true,
+    femerge: true,
+    femergenode: true,
+    animate: true,
+    animatetransform: true,
+    animatemotion: true,
+    set: true
+  };
+  // Allowlist: only these attributes may appear on any element (plus
+  // data-*, aria-* and local-fragment href/xlink:href references).
+  var ALLOWED_ATTRS = {
+    "id": true,
+    "class": true,
+    "style": true,
+    "role": true,
+    "xmlns": true,
+    "xmlns:xlink": true,
+    "xml:space": true,
+    "xml:lang": true,
+    "version": true,
+    "viewbox": true,
+    "preserveaspectratio": true,
+    "overflow": true,
+    "x": true,
+    "y": true,
+    "x1": true,
+    "y1": true,
+    "x2": true,
+    "y2": true,
+    "cx": true,
+    "cy": true,
+    "r": true,
+    "rx": true,
+    "ry": true,
+    "width": true,
+    "height": true,
+    "dx": true,
+    "dy": true,
+    "rotate": true,
+    "d": true,
+    "points": true,
+    "pathlength": true,
+    "textlength": true,
+    "lengthadjust": true,
+    "startoffset": true,
+    "transform": true,
+    "clip-path": true,
+    "clip-rule": true,
+    "mask": true,
+    "filter": true,
+    "marker-end": true,
+    "marker-start": true,
+    "marker-mid": true,
+    "markerunits": true,
+    "markerwidth": true,
+    "markerheight": true,
+    "refx": true,
+    "refy": true,
+    "orient": true,
+    "patternunits": true,
+    "patterncontentunits": true,
+    "patterntransform": true,
+    "gradientunits": true,
+    "gradienttransform": true,
+    "spreadmethod": true,
+    "offset": true,
+    "stop-color": true,
+    "stop-opacity": true,
+    "clippathunits": true,
+    "maskunits": true,
+    "maskcontentunits": true,
+    "fill": true,
+    "fill-opacity": true,
+    "fill-rule": true,
+    "stroke": true,
+    "stroke-width": true,
+    "stroke-opacity": true,
+    "stroke-dasharray": true,
+    "stroke-dashoffset": true,
+    "stroke-linecap": true,
+    "stroke-linejoin": true,
+    "stroke-miterlimit": true,
+    "opacity": true,
+    "color": true,
+    "display": true,
+    "visibility": true,
+    "font": true,
+    "font-family": true,
+    "font-size": true,
+    "font-weight": true,
+    "font-style": true,
+    "font-variant": true,
+    "text-anchor": true,
+    "text-decoration": true,
+    "dominant-baseline": true,
+    "alignment-baseline": true,
+    "baseline-shift": true,
+    "letter-spacing": true,
+    "word-spacing": true,
+    "paint-order": true,
+    "shape-rendering": true,
+    "text-rendering": true,
+    "image-rendering": true,
+    "color-rendering": true,
+    "pointer-events": true,
+    "vector-effect": true,
+    "attributename": true,
+    "attributetype": true,
+    "from": true,
+    "to": true,
+    "by": true,
+    "values": true,
+    "dur": true,
+    "begin": true,
+    "end": true,
+    "repeatcount": true,
+    "calcmode": true,
+    "keytimes": true,
+    "keysplines": true,
+    "additive": true,
+    "accumulate": true,
+    "type": true
   };
   var URL_ATTRS = {
     href: true,
@@ -590,6 +844,70 @@
     return false;
   }
 
+  function isAllowedAttrName(name) {
+    if (ALLOWED_ATTRS[name]) return true;
+    if (name.indexOf("data-") === 0) return true;
+    if (name.indexOf("aria-") === 0) return true;
+    return false;
+  }
+
+  // The whole document must be a single <svg> root element (prolog and
+  // leading comments allowed), so the root and only the root is validated
+  // as such — no trailing sibling markup.
+  var WHOLE_SVG_RE = /^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<svg[^>]*\/>\s*$|<svg[\s>][\s\S]*<\/svg\s*>\s*$)/i;
+
+  function validateSvgTagsAndAttrs(svgString, errors) {
+    var tagRe = /<\s*(\/?)\s*([A-Za-z_][-A-Za-z0-9_:.]*)([^>]*)>/g;
+    var m;
+    while ((m = tagRe.exec(svgString))) {
+      var closing = m[1] === "/";
+      var tag = m[2].toLowerCase();
+      var local = tag.indexOf(":") !== -1 ? tag.slice(tag.indexOf(":") + 1) : tag;
+      if (BLOCKED_TAGS[local]) {
+        errors.push(svgError("BLOCKED_TAG", "blocked element: " + m[2]));
+      } else if (!ALLOWED_TAGS[local]) {
+        errors.push(svgError("DISALLOWED_TAG", "element is not allowed: " + m[2]));
+      }
+      if (closing) continue;
+      var attrStr = m[3];
+      var attrRe = /([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+      var am;
+      while ((am = attrRe.exec(attrStr))) {
+        var name = am[1].toLowerCase();
+        var value = am[2] !== undefined ? am[2] : am[3];
+        if (name.indexOf("on") === 0) {
+          errors.push(svgError("EVENT_HANDLER", "event handler attribute is not allowed: " + am[1]));
+          continue;
+        }
+        if (name === "tabindex" || name === "focusable") {
+          errors.push(svgError("DISALLOWED_ATTR", "focus attribute is not allowed: " + am[1]));
+          continue;
+        }
+        if (URL_ATTRS[name]) {
+          // References are restricted to local fragments (#id).
+          if (!isSafeLocalUrl(value)) {
+            errors.push(svgError("EXTERNAL_URL", "external URL is not allowed in " + am[1]));
+          }
+          continue;
+        }
+        if (!isAllowedAttrName(name)) {
+          errors.push(svgError("DISALLOWED_ATTR", "attribute is not allowed: " + am[1]));
+          continue;
+        }
+        if (containsUnsafeUrl(value)) {
+          errors.push(svgError("EXTERNAL_URL", "unsafe URL or CSS in attribute " + am[1]));
+          continue;
+        }
+        if ((local === "animate" || local === "set" || local === "animatetransform") && name === "attributename") {
+          var target = String(value).toLowerCase();
+          if (target.indexOf("href") !== -1 || target.indexOf("on") === 0) {
+            errors.push(svgError("FORBIDDEN_MARKUP", "animation may not target " + value));
+          }
+        }
+      }
+    }
+  }
+
   /* Validate untrusted SVG markup. Returns {ok, svg, errors}. */
   function sanitizeSvg(svgString) {
     if (!isString(svgString)) {
@@ -608,58 +926,13 @@
     if (/<\?\s*xml-stylesheet/i.test(svgString)) {
       errors.push(svgError("FORBIDDEN_MARKUP", "xml-stylesheet processing instructions are not allowed"));
     }
-    if (!/^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(svgString)) {
-      errors.push(svgError("NOT_SVG", "markup must start with an <svg> root element"));
+    if (!WHOLE_SVG_RE.test(svgString)) {
+      errors.push(svgError("NOT_SVG", "markup must be a single complete <svg> root element"));
     }
-    var styleRe = /<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi;
-    var sm;
-    while ((sm = styleRe.exec(svgString))) {
-      if (containsUnsafeUrl(sm[1])) {
-        errors.push(svgError("EXTERNAL_URL", "unsafe URL or CSS in <style>"));
-      }
+    if (/<style\b/i.test(svgString)) {
+      errors.push(svgError("BLOCKED_TAG", "<style> elements are not allowed"));
     }
-    if (!/<\/svg>\s*$/i.test(svgString) && !/\/>\s*$/.test(svgString)) {
-      errors.push(svgError("NOT_SVG", "markup must contain a complete <svg> element"));
-    }
-    var tagRe = /<\s*(\/?)\s*([A-Za-z_][-A-Za-z0-9_:.]*)([^>]*)>/g;
-    var m;
-    while ((m = tagRe.exec(svgString))) {
-      var closing = m[1] === "/";
-      var tag = m[2].toLowerCase();
-      var local = tag.indexOf(":") !== -1 ? tag.slice(tag.indexOf(":") + 1) : tag;
-      if (BLOCKED_TAGS[local]) {
-        errors.push(svgError("BLOCKED_TAG", "blocked element: " + m[2]));
-        continue;
-      }
-      if (closing) continue;
-      var attrStr = m[3];
-      var attrRe = /([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
-      var am;
-      while ((am = attrRe.exec(attrStr))) {
-        var name = am[1].toLowerCase();
-        var value = am[2] !== undefined ? am[2] : am[3];
-        if (name.indexOf("on") === 0) {
-          errors.push(svgError("EVENT_HANDLER", "event handler attribute is not allowed: " + am[1]));
-          continue;
-        }
-        if (URL_ATTRS[name]) {
-          if (!isSafeLocalUrl(value)) {
-            errors.push(svgError("EXTERNAL_URL", "external URL is not allowed in " + am[1]));
-          }
-          continue;
-        }
-        if (containsUnsafeUrl(value)) {
-          errors.push(svgError("EXTERNAL_URL", "unsafe URL or CSS in attribute " + am[1]));
-          continue;
-        }
-        if ((local === "animate" || local === "set") && name === "attributename") {
-          var target = String(value).toLowerCase();
-          if (target.indexOf("href") !== -1 || target.indexOf("on") === 0) {
-            errors.push(svgError("FORBIDDEN_MARKUP", "animation may not target " + value));
-          }
-        }
-      }
-    }
+    validateSvgTagsAndAttrs(svgString, errors);
     if (errors.length) return { ok: false, svg: null, errors: errors };
     return { ok: true, svg: svgString, errors: [] };
   }
@@ -808,6 +1081,8 @@
       selectedStep: 0,
       selectedRow: null,
       selectedRowPartId: null,
+      pinExpanded: false,
+      lastAction: null,
       drag: scene ? scene.drag : null,
       focusKey: scene ? scene.focusKey : null,
       status: status,
@@ -961,12 +1236,25 @@
     var selectedRow = prev ? prev.selectedRow : null;
     var selectedRowPartId = prev ? prev.selectedRowPartId : null;
     if (selectedRow) {
-      var rp = findRowPart(partsById, selectedRow, selectedRowPartId);
+      var rp = findRowPart(parts, selectedRow, selectedRowPartId);
       if (!rp) {
         selectedRow = null;
         selectedRowPartId = null;
       } else {
         selectedRowPartId = rp.id;
+      }
+    }
+    if (!selectedRow) {
+      // Row selection initializes from the owning matrix's select annotation.
+      var ownership = deriveRowOwnership(parts);
+      for (var oi = 0; oi < ownership.matrices.length; oi++) {
+        var mx = ownership.matrices[oi];
+        var selAnn = ownership.selectOf[mx.id];
+        if (selAnn && selAnn.refs.length === 1 && mx.refs.indexOf(selAnn.refs[0]) !== -1) {
+          selectedRow = selAnn.refs[0];
+          selectedRowPartId = mx.id;
+          break;
+        }
       }
     }
     var selectedStep = prev ? clamp(prev.selectedStep, 0, ord.order.length) : 0;
@@ -1011,6 +1299,14 @@
       selectedStep: selectedStep,
       selectedRow: selectedRow,
       selectedRowPartId: selectedRowPartId,
+      pinExpanded: prev ? !!prev.pinExpanded : false,
+      lastAction: prev && prev.lastAction
+        ? {
+            type: prev.lastAction.type,
+            rowId: prev.lastAction.rowId || null,
+            partId: prev.lastAction.partId || null
+          }
+        : null,
       drag: prev && prev.drag ? { x: prev.drag.x, y: prev.drag.y } : null,
       focusKey: prev ? prev.focusKey : null,
       status: status,
@@ -1224,44 +1520,46 @@
   }
 
   function hardenSvgElement(root) {
+    function cleanAttrs(node, tag) {
+      var attrs = getAttrs(node);
+      for (var a = 0; a < attrs.length; a++) {
+        var attr = attrs[a];
+        var rawName = attr.name || attr.nodeName || "";
+        var name = rawName.toLowerCase();
+        var value = attr.value;
+        if (name === "tabindex" || name === "focusable" || name.indexOf("on") === 0) {
+          node.removeAttribute(rawName);
+        } else if (URL_ATTRS[name] && !isSafeLocalUrl(value)) {
+          node.removeAttribute(rawName);
+        } else if (!isAllowedAttrName(name)) {
+          node.removeAttribute(rawName);
+        } else if (containsUnsafeUrl(value)) {
+          node.removeAttribute(rawName);
+        } else if (
+          (tag === "animate" || tag === "set" || tag === "animatetransform") &&
+          name === "attributename"
+        ) {
+          var target = String(value).toLowerCase();
+          if (target.indexOf("href") !== -1 || target.indexOf("on") === 0) detach(node);
+        }
+      }
+    }
     function walk(node) {
       var kids = childrenOf(node).slice();
       for (var i = 0; i < kids.length; i++) {
         var child = kids[i];
         if (!child || typeof child.setAttribute !== "function") continue;
         var tag = localNameOf(child);
-        if (BLOCKED_TAGS[tag]) {
+        if (BLOCKED_TAGS[tag] || !ALLOWED_TAGS[tag]) {
           detach(child);
           continue;
         }
-        var attrs = getAttrs(child);
-        for (var a = 0; a < attrs.length; a++) {
-          var attr = attrs[a];
-          var rawName = attr.name || attr.nodeName || "";
-          var name = rawName.toLowerCase();
-          var value = attr.value;
-          if (name === "tabindex") {
-            child.removeAttribute(rawName);
-          } else if (name.indexOf("on") === 0) {
-            child.removeAttribute(rawName);
-          } else if (URL_ATTRS[name] && !isSafeLocalUrl(value)) {
-            child.removeAttribute(rawName);
-          } else if (containsUnsafeUrl(value)) {
-            child.removeAttribute(rawName);
-          } else if ((tag === "animate" || tag === "set") && name === "attributename") {
-            var target = String(value).toLowerCase();
-            if (target.indexOf("href") !== -1 || target.indexOf("on") === 0) detach(child);
-          }
-        }
+        cleanAttrs(child, tag);
         child.setAttribute("focusable", "false");
         walk(child);
       }
     }
-    var rootAttrs = getAttrs(root);
-    for (var r = 0; r < rootAttrs.length; r++) {
-      var rn = (rootAttrs[r].name || "").toLowerCase();
-      if (rn.indexOf("on") === 0 || rn === "tabindex") root.removeAttribute(rootAttrs[r].name);
-    }
+    cleanAttrs(root, localNameOf(root));
     walk(root);
     root.setAttribute("aria-hidden", "true");
     root.setAttribute("focusable", "false");
@@ -1311,12 +1609,13 @@
       var add = [];
       var isCurrent = pid === outcome.currentEventId;
       var partDef = scene.partsById[pid];
+      var isSelectAnn = !!(outcome.mask && outcome.mask.selectPartId && pid === outcome.mask.selectPartId);
       if (isCurrent) add.push("hc-canvas-part-active");
       if (executed[pid]) add.push("hc-canvas-part-executed");
       if (partDef && partDef.op === "event" && !executed[pid] && !isCurrent) {
         add.push("hc-canvas-part-pending");
       }
-      if (pid === scene.selectedRow) add.push("hc-canvas-part-selected");
+      if (pid === scene.selectedRow || isSelectAnn) add.push("hc-canvas-part-selected");
       if (unavailable[pid]) add.push("hc-canvas-part-unavailable");
       if (add.length) {
         var cls = node.getAttribute("class") || "";
@@ -1324,7 +1623,7 @@
       }
       if (isCurrent) node.setAttribute("data-active", "true");
       if (unavailable[pid]) node.setAttribute("data-unavailable", "true");
-      if (pid === scene.selectedRow) node.setAttribute("data-selected", "true");
+      if (pid === scene.selectedRow || isSelectAnn) node.setAttribute("data-selected", "true");
     });
     svg.setAttribute("data-step", String(outcome.step));
     if (scene.selectedRow) svg.setAttribute("data-selected-row", scene.selectedRow);
@@ -1343,7 +1642,14 @@
         kind: "mark"
       };
     }
-    if (action && action.type === "select_row" && outcome.mask) {
+    // Row highlighting is action-dependent and must survive final revisions:
+    // use the live action when present, else the scene's remembered action,
+    // else the initial selection from the select annotation.
+    var rowAction = false;
+    if (action) rowAction = action.type === "select_row";
+    else if (scene.lastAction) rowAction = scene.lastAction.type === "select_row";
+    else rowAction = !!outcome.mask;
+    if (rowAction && outcome.mask) {
       var control = scene.partsById[outcome.mask.partId];
       var rowPart = scene.partsById[outcome.mask.selectedRow];
       var src =
@@ -1588,14 +1894,25 @@
           wrap.appendChild(btn);
         })(parts[s]);
       }
+      // Row groups follow the matrix-ownership contract: a matrix OWNS the
+      // row-group and its mask/select annotations join it, so one radiogroup
+      // is emitted per owning matrix (labels/refs come from the matrix).
+      // Standalone mask/select annotations keep their own group.
+      var rowOwnership = deriveRowOwnership(parts);
+      var emittedGroups = {};
       for (var m = 0; m < parts.length; m++) {
-        if (!ROW_OPS[parts[m].op]) continue;
-        (function (part) {
+        var rowPartInput = parts[m];
+        if (!ROW_OPS[rowPartInput.op]) continue;
+        var groupOwner =
+          rowPartInput.op === "matrix" ? rowPartInput : rowOwnership.ownerOf[rowPartInput.id] || rowPartInput;
+        if (emittedGroups[groupOwner.id]) continue;
+        emittedGroups[groupOwner.id] = true;
+        (function (owner) {
           var group = mk(doc, "div", "hc-canvas-rows", {
             role: "radiogroup",
-            "aria-label": part.label || "Select row"
+            "aria-label": owner.label || "Select row"
           });
-          for (var r = 0; r < part.refs.length; r++) {
+          for (var r = 0; r < owner.refs.length; r++) {
             (function (rowId) {
               var node = scene.partsById[rowId];
               var label = node && node.label ? node.label : rowId;
@@ -1610,20 +1927,20 @@
                   "aria-checked": checked ? "true" : "false",
                   "aria-label": "Select row " + label,
                   "data-hc-action": "select_row",
-                  "data-part-id": part.id,
+                  "data-part-id": owner.id,
                   "data-row-id": rowId,
-                  "data-hc-focus-key": part.id + ":row:" + rowId
+                  "data-hc-focus-key": owner.id + ":row:" + rowId
                 },
                 label
               );
               btn.addEventListener("click", function () {
-                dispatch({ type: "select_row", partId: part.id, rowId: rowId, sceneId: scene.scene_id });
+                dispatch({ type: "select_row", partId: owner.id, rowId: rowId, sceneId: scene.scene_id });
               });
               group.appendChild(btn);
-            })(part.refs[r]);
+            })(owner.refs[r]);
           }
           wrap.appendChild(group);
-        })(parts[m]);
+        })(groupOwner);
       }
       if (!childrenOf(wrap).length) return null;
       return wrap;
@@ -1799,6 +2116,59 @@
       el.setAttribute("data-placement", "drag");
     }
 
+    /* Hard obstacles for drag revalidation: everything the placement solver
+     * treats as hard (any kind except the soft pointer/soft kinds), plus
+     * sibling canvas cards. Mirrors canvas_layout.js HARD_KINDS/SOFT_KINDS. */
+    function dragHardObstacles(exceptSceneId) {
+      var out = [];
+      var src = [];
+      if (typeof ad.getObstacles === "function") {
+        try {
+          src = ad.getObstacles() || [];
+        } catch (_e) {
+          src = [];
+        }
+      }
+      for (var i = 0; i < src.length; i++) {
+        var o = src[i];
+        if (!isObject(o)) continue;
+        var kind = isString(o.kind) ? o.kind : "";
+        if (kind === "pointer" || kind === "soft") continue;
+        var r = normalizeRect(o);
+        if (!r || !isFiniteNumber(r.w) || !isFiniteNumber(r.h)) continue;
+        out.push({ x: r.x, y: r.y, w: r.w, h: r.h });
+      }
+      var sids = Object.keys(sceneEls);
+      for (var s = 0; s < sids.length; s++) {
+        if (sids[s] === exceptSceneId) continue;
+        var el = sceneEls[sids[s]];
+        var rr = el && typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+        if (!rr || !(rr.width > 1) || !(rr.height > 1)) continue;
+        out.push({
+          x: rr.left != null ? rr.left : rr.x || 0,
+          y: rr.top != null ? rr.top : rr.y || 0,
+          w: rr.width,
+          h: rr.height
+        });
+      }
+      return out;
+    }
+
+    function rectOverlapsAny(rect, obstacles) {
+      for (var i = 0; i < obstacles.length; i++) {
+        var o = obstacles[i];
+        if (
+          rect.x < o.x + o.w &&
+          rect.x + rect.w > o.x &&
+          rect.y < o.y + o.h &&
+          rect.y + rect.h > o.y
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     function startDrag(sceneId, card, ev) {
       var startX = Number(ev.clientX);
       var startY = Number(ev.clientY);
@@ -1808,6 +2178,13 @@
       var origY = parseFloat(card.style.top);
       if (!isFinite(origX)) origX = rect ? rect.left || rect.x || 0 : 0;
       if (!isFinite(origY)) origY = rect ? rect.top || rect.y || 0 : 0;
+      var dragW = rect && isFiniteNumber(rect.width) && rect.width > 0 ? rect.width : 0;
+      var dragH = rect && isFiniteNumber(rect.height) && rect.height > 0 ? rect.height : 0;
+      // Revalidate drag destinations against hard obstacles (selection,
+      // source, dock, controls, sibling cards). Captured once per drag.
+      var hardObstacles = dragW > 0 && dragH > 0 ? dragHardObstacles(sceneId) : [];
+      var startOverlaps = rectOverlapsAny({ x: origX, y: origY, w: dragW, h: dragH }, hardObstacles);
+      var lastAllowed = { x: origX, y: origY };
       var moved = false;
       if (typeof card.setPointerCapture === "function" && ev.pointerId != null) {
         try {
@@ -1816,14 +2193,27 @@
           /* ignore */
         }
       }
+      function destinationAllowed(nx, ny) {
+        if (!hardObstacles.length) return true;
+        var cand = { x: nx, y: ny, w: dragW, h: dragH };
+        if (!rectOverlapsAny(cand, hardObstacles)) return true;
+        // The drag began on a hard obstacle (e.g. legacy overlap): allow any
+        // move so the user can escape, but never deeper onto obstacles.
+        return startOverlaps;
+      }
       function onMove(mv) {
         if (!mv) return;
         var x = Number(mv.clientX);
         var y = Number(mv.clientY);
         if (!isFinite(x) || !isFinite(y)) return;
-        moved = true;
         var nx = origX + (x - startX);
         var ny = origY + (y - startY);
+        if (!destinationAllowed(nx, ny)) {
+          // Reject the destination: the card stays at its last valid spot.
+          return;
+        }
+        moved = true;
+        lastAllowed = { x: nx, y: ny };
         state = reduceEvent(state, { type: "drag", sceneId: sceneId, x: nx, y: ny });
         var sc = state.scenes[sceneId];
         if (sc) applyDragPosition(sc);
@@ -1914,7 +2304,7 @@
         return state;
       }
       if (action.type === "focus") return state;
-      if (scene && ["step_forward", "step_backward", "rewind", "seek", "step", "swap", "select_row"].includes(action.type)) {
+      if (scene && ["step_forward", "step_backward", "rewind", "seek", "step", "swap", "select_row", "toggle_pin"].includes(action.type)) {
         call("onLocalInteraction", { request_id: scene.request_id, type: action.type });
       }
       render();
@@ -2086,6 +2476,38 @@
       return out;
     }
 
+    /* Pin/dock fallbacks are expandable: a compact toggle lets the user grow
+     * the card to readable size. Injected at placement time (buildCard does
+     * not know the placement kind yet). */
+    function ensurePinToggle(el, scene, dispatchFn) {
+      var existing = null;
+      traverse(el, function (n) {
+        if (existing) return;
+        if (n.getAttribute && n.getAttribute("data-hc-action") === "toggle_pin") existing = n;
+      });
+      if (existing) {
+        existing.setAttribute("aria-expanded", scene.pinExpanded ? "true" : "false");
+        return;
+      }
+      var toggle = mk(
+        doc,
+        "button",
+        "hc-canvas-btn hc-canvas-pin-toggle" + (scene.pinExpanded ? " is-expanded" : ""),
+        {
+          type: "button",
+          "aria-expanded": scene.pinExpanded ? "true" : "false",
+          "aria-label": scene.pinExpanded ? "Collapse card" : "Expand card",
+          "data-hc-action": "toggle_pin",
+          "data-hc-focus-key": "pin-toggle"
+        },
+        scene.pinExpanded ? "Collapse" : "Expand"
+      );
+      toggle.addEventListener("click", function () {
+        dispatchFn({ type: "toggle_pin", sceneId: scene.scene_id });
+      });
+      el.appendChild(toggle);
+    }
+
     function applyPlacements(placements) {
       var byId = {};
       for (var i = 0; i < placements.length; i++) byId[placements[i].scene_id] = placements[i];
@@ -2097,11 +2519,30 @@
         if (!el || !sc) continue;
         var pl = byId[sid] || null;
         if (pl && pl.layout) el.setAttribute("data-layout", pl.layout);
+        var isPin = !!(pl && pl.pin);
+        var isDock = !!(pl && pl.dock);
         if (el.classList) {
-          if (pl && pl.pin) el.classList.add("is-pin");
+          if (isPin) el.classList.add("is-pin");
           else el.classList.remove("is-pin");
-          if (pl && pl.dock) el.classList.add("is-dock");
+          if (isDock) el.classList.add("is-dock");
           else el.classList.remove("is-dock");
+        }
+        // Dock handoff with no rect: the existing dock UI hosts the scene;
+        // the floating card is hidden so it cannot cover protected content.
+        if (isDock && !pl.rect && !sc.drag) {
+          el.style.display = "none";
+          el.setAttribute("data-placement", "dock");
+          el.setAttribute("data-dock-hosted", "true");
+          continue;
+        }
+        el.style.display = "";
+        el.setAttribute("data-dock-hosted", "false");
+        var compact = (isPin || isDock) && sc.pinExpanded !== true;
+        if (isPin || isDock) {
+          el.setAttribute("data-pin-expanded", sc.pinExpanded === true ? "true" : "false");
+          ensurePinToggle(el, sc, dispatch);
+        } else {
+          el.setAttribute("data-pin-expanded", "false");
         }
         var rect = null;
         var mode = "none";
@@ -2110,13 +2551,24 @@
           mode = "drag";
         } else if (pl && pl.rect) {
           rect = pl.rect;
-          mode = "solved";
+          mode = isDock ? "dock" : isPin ? "pin" : "solved";
         }
         if (rect) {
           el.style.left = Math.round(rect.x) + "px";
           el.style.top = Math.round(rect.y) + "px";
-          if (isFiniteNumber(rect.w)) el.style.width = Math.round(rect.w) + "px";
-          if (isFiniteNumber(rect.h)) el.style.height = Math.round(rect.h) + "px";
+          if (compact) {
+            // Reported hit rect must equal the rendered bounds: the compact
+            // box is the placement rect and content clips/scrolls inside it.
+            el.style.width = isFiniteNumber(rect.w) ? Math.round(rect.w) + "px" : "";
+            el.style.height = isFiniteNumber(rect.h) ? Math.round(rect.h) + "px" : "";
+          } else if (sc.pinExpanded === true && (isPin || isDock)) {
+            // Expanded fallback cards size to content at the placed origin.
+            el.style.width = "";
+            el.style.height = "";
+          } else {
+            el.style.width = isFiniteNumber(rect.w) ? Math.round(rect.w) + "px" : "";
+            el.style.height = isFiniteNumber(rect.h) ? Math.round(rect.h) + "px" : "";
+          }
           el.setAttribute("data-placement", mode);
         }
       }

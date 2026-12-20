@@ -279,6 +279,96 @@
     return { ok: ok, errors: errors, blocks: ok ? normalized : null };
   }
 
+  function stringRefList(value) {
+    if (!isArray(value) || value.length === 0) return false;
+    for (var i = 0; i < value.length; i++) {
+      if (!isString(value[i])) return false;
+    }
+    return true;
+  }
+
+  function refSet(refs) {
+    var set = Object.create(null);
+    for (var i = 0; i < refs.length; i++) set[refs[i]] = true;
+    return set;
+  }
+
+  function isRefSubset(subset, superset) {
+    for (var key in subset) {
+      if (!has(superset, key)) return false;
+    }
+    return true;
+  }
+
+  function refsIntersectSet(refs, set) {
+    for (var i = 0; i < refs.length; i++) {
+      if (has(set, refs[i])) return true;
+    }
+    return false;
+  }
+
+  /* Matrix row-group ownership: a matrix owns the interactive row group; a
+   * mask must belong to the first matrix (in part order) whose refs contain
+   * all of its refs; a select is either a row annotation of one matrix (all
+   * refs label it) or a standalone highlight (no ref labels any matrix).
+   * Partial overlap is ambiguous and rejected. When requireComplete is false
+   * (streamed prefixes) an unowned annotation is accepted because its owning
+   * matrix may stream later; final plan validation rejects true orphans. */
+  function checkMatrixOwnership(parts, errors, requireComplete) {
+    var matrixLabels = []; // {id, refs:Set} in part order
+    var labelUnion = Object.create(null);
+    for (var m = 0; m < parts.length; m++) {
+      var mpart = parts[m];
+      if (!isObject(mpart) || mpart.op !== "matrix") continue;
+      var mrefs = mpart.refs;
+      if (stringRefList(mrefs)) {
+        var mset = refSet(mrefs);
+        matrixLabels.push({ id: mpart.id, refs: mset });
+        for (var u = 0; u < mrefs.length; u++) {
+          labelUnion[mrefs[u]] = true;
+        }
+      }
+    }
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i];
+      if (!isObject(part)) continue;
+      var op = part.op;
+      if (op !== "mask" && op !== "select") continue;
+      var refs = part.refs;
+      if (!stringRefList(refs)) continue; // arity/type errors are already reported above
+      var refset = refSet(refs);
+      var owner = null;
+      for (var k = 0; k < matrixLabels.length; k++) {
+        if (isRefSubset(refset, matrixLabels[k].refs)) {
+          owner = matrixLabels[k].id;
+          break;
+        }
+      }
+      if (owner !== null) continue;
+      if (op === "mask") {
+        if (requireComplete) {
+          err(
+            errors,
+            "INVALID_REFS",
+            "parts[" + i + "].refs",
+            "mask " + part.id + " must belong to a matrix: refs must label its rows and columns"
+          );
+        }
+      } else if (refsIntersectSet(refs, labelUnion)) {
+        // Select partially overlaps matrix labels: neither a clean row
+        // annotation nor a clean standalone highlight.
+        if (requireComplete) {
+          err(
+            errors,
+            "INVALID_REFS",
+            "parts[" + i + "].refs",
+            "select " + part.id + " partially overlaps matrix labels: refs must all label one matrix or none"
+          );
+        }
+      }
+    }
+  }
+
   function validatePlanInternal(plan, sourceIds, verifiedCrop, requireComplete) {
     var errors = [];
     var pendingRefs = [];
@@ -608,6 +698,8 @@
           sources: sourcesValue.slice()
         });
       }
+
+      checkMatrixOwnership(parts, errors, requireComplete);
     }
 
     var ok = errors.length === 0;
