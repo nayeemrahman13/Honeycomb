@@ -1164,13 +1164,13 @@ class TestReviewFixes(unittest.TestCase):
             def close(self):
                 self.closed = True
 
-        orig = nbs.SwarmNexusClient
-        nbs.SwarmNexusClient = _BoomClient
+        orig = nbs.NexusClient
+        nbs.NexusClient = _BoomClient
         try:
             with self.assertRaises(RuntimeError):
                 nbs.run_build_swarm()
         finally:
-            nbs.SwarmNexusClient = orig
+            nbs.NexusClient = orig
         self.assertTrue(_BoomClient.last.closed)
 
     def test_build_swarm_offline_report_written(self):
@@ -1207,20 +1207,20 @@ class TestReviewFixes(unittest.TestCase):
                     "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2, "tok_per_s": 1.0,
                 }
 
-        orig_client = nbs.SwarmNexusClient
+        orig_client = nbs.NexusClient
         orig_cap = nbs.capture_local_macos_screen
         orig_root = nbs.ROOT
         import contextlib
         import io
         with tempfile.TemporaryDirectory() as td:
-            nbs.SwarmNexusClient = _FakeBuildClient
+            nbs.NexusClient = _FakeBuildClient
             nbs.capture_local_macos_screen = lambda **k: (_ for _ in ()).throw(RuntimeError("no screen"))
             nbs.ROOT = Path(td)
             try:
                 with contextlib.redirect_stdout(io.StringIO()):
                     report = nbs.run_build_swarm()
             finally:
-                nbs.SwarmNexusClient = orig_client
+                nbs.NexusClient = orig_client
                 nbs.capture_local_macos_screen = orig_cap
                 nbs.ROOT = orig_root
             out = Path(td) / "swarm_eval_report.json"

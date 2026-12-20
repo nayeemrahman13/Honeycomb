@@ -21,12 +21,15 @@ from rich_nexus import RESPONSE_FORMAT as RICH_RESPONSE_FORMAT, SYSTEM_PROMPT as
 from svg_lint import lint_svg
 from swarm_engine import (
     SCREEN_VISION_SCHEMA,
-    SwarmNexusClient,
+    NexusClient,
     _image_part,
     _strict_schema,
     capture_local_macos_screen,
     validate_vision_map,
 )
+
+# Legacy name kept as an alias.
+SwarmNexusClient = NexusClient
 
 ROOT = Path(__file__).resolve().parent
 
@@ -123,7 +126,7 @@ def _read_snippet(rel_path: str, max_chars: int = 9000) -> str:
 
 
 def run_build_swarm() -> dict:
-    client = SwarmNexusClient(timeout=35, pool_size=32)
+    client = NexusClient(timeout=35, pool_size=32)
     try:
         t_all0 = time.perf_counter()
         prewarm_n = client.prewarm(24)

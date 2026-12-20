@@ -273,7 +273,7 @@ class FriendlyLessonErrorTests(unittest.TestCase):
 class SwarmClientGuardTests(unittest.TestCase):
     def _client(self, guard, new_conn):
         import swarm_engine
-        c = swarm_engine.SwarmNexusClient(key="test-key")
+        c = swarm_engine.NexusClient(key="test-key")
         c._guard = guard
         c._new_conn = new_conn
         return c
@@ -282,7 +282,7 @@ class SwarmClientGuardTests(unittest.TestCase):
         import swarm_engine
         g = ProviderAttemptGuard(3)
         with patch.object(rich_nexus, "_DEFAULT_GUARD", g):
-            c = swarm_engine.SwarmNexusClient(key="test-key")
+            c = swarm_engine.NexusClient(key="test-key")
             self.assertIs(c._guard, g)
 
     def test_swarm_post_429_single_send_then_refused(self):
