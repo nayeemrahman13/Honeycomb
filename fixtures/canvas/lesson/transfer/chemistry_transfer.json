@@ -1,0 +1,106 @@
+{
+ "flagship": "chemistry_hydrogen_bond.json",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Hydrogen fluoride: F-H. Fluorine holds the partial negative charge.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "A hydrogen bond needs the H pointed at the lone-pair side of F.",
+   "x": 0.22,
+   "y": 0.34,
+   "w": 0.5,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "transfer_question": "Does a hydrogen bond form at 185 degrees? At 150?",
+ "expected": {
+  "param": "angle",
+  "probe": 185,
+  "check_expr": "angle >= 170 && angle <= 190",
+  "check_value": 1,
+  "counter_probe": 150,
+  "counter_value": 0
+ },
+ "input": {
+  "v": 2,
+  "subject": "Hydrogen bonding in HF",
+  "depth": "simulation",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "Same idea, new molecule: in F-H, fluorine is the negative end and hydrogen the positive end.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "path",
+      "id": "mol1",
+      "d": "M 77 64 C 77 56 103 56 103 64 C 103 72 77 72 77 64 Z M 100 74 L 118 94 M 113 98 C 113 94 127 94 127 98 C 127 102 113 102 113 98 Z",
+      "stroke": 1,
+      "width": 2,
+      "label": "F-H"
+     },
+     {
+      "t": "note",
+      "target": "mol1",
+      "text": "Schematic: not to scale.",
+      "style": "margin"
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "caption": "Rotate the neighbor. In HF the favorable window is narrower than in water.",
+    "basis": "illustration",
+    "elements": [
+     {
+      "t": "path",
+      "id": "mol2",
+      "d": "M 287 64 C 287 56 313 56 313 64 C 313 72 287 72 287 64 Z M 290 74 L 272 96 M 263 100 C 263 96 277 96 277 100 C 277 104 263 104 263 100 Z",
+      "stroke": 2,
+      "width": 2,
+      "rotate": "angle"
+     },
+     {
+      "t": "path",
+      "id": "hbond",
+      "d": "M 128 96 L 282 72",
+      "stroke": 3,
+      "width": 2,
+      "when": "angle >= 170 && angle <= 190"
+     }
+    ],
+    "interaction": {
+     "kind": "drag",
+     "id": "x1",
+     "prompt": "Rotate the molecule.",
+     "param": "angle",
+     "min": 0,
+     "max": 360,
+     "step": 5,
+     "unit": "°",
+     "readouts": [
+      {
+       "label": "aligned (1 = yes)",
+       "expr": "angle >= 170 && angle <= 190"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

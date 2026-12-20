@@ -1,0 +1,210 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "A price ceiling is a legal maximum price. Set below equilibrium, it makes quantity demanded exceed quantity supplied: a shortage.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "In this market, demand is P = 140 - 2Q and supply is P = 20 + 2Q, so equilibrium is $80 at 30 units.",
+   "x": 0.22,
+   "y": 0.34,
+   "w": 0.5,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Price ceilings and shortages",
+  "depth": "simulation",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "What you circled: a price ceiling — a legal maximum. The interesting question is where it sits relative to equilibrium.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w1",
+      "text": "Price ceiling: a legal maximum price.",
+      "style": "ink",
+      "mark": "underline"
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "caption": "The market on your page: demand P = 140 - 2Q, supply P = 20 + 2Q. They cross at $80 and 30 units.",
+    "basis": "source",
+    "sources": [
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "plot",
+      "id": "p1",
+      "x": {
+       "min": 0,
+       "max": 60,
+       "label": "quantity"
+      },
+      "y": {
+       "min": 0,
+       "max": 160,
+       "label": "price"
+      },
+      "curves": [
+       {
+        "expr": "140 - 2*x",
+        "label": "demand"
+       },
+       {
+        "expr": "20 + 2*x",
+        "label": "supply"
+       }
+      ],
+      "points": [
+       {
+        "x": "30",
+        "y": "80",
+        "label": "equilibrium $80"
+       }
+      ],
+      "hlines": [
+       {
+        "at": "P",
+        "label": "ceiling",
+        "style": "dashed"
+       }
+      ],
+      "vlines": [
+       {
+        "at": "(140 - P) / 2",
+        "label": "Qd"
+       },
+       {
+        "at": "(P - 20) / 2",
+        "label": "Qs"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "caption": "The dashed line is the ceiling. A ceiling only bites when it sits below the crossing point.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "note",
+      "target": "p1",
+      "text": "Equilibrium: $80, 30 units. Above $80 a ceiling changes nothing.",
+      "style": "margin"
+     }
+    ]
+   },
+   {
+    "id": "b4",
+    "caption": "Drag the ceiling. Watch quantity demanded, quantity supplied, and the gap between them.",
+    "basis": "illustration",
+    "elements": [
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Ceiling binds: buyers want more than sellers will supply at that price.",
+      "style": "badge",
+      "when": "P < 80"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Not binding: above $80 the market still clears at equilibrium.",
+      "style": "margin",
+      "when": "P >= 80"
+     }
+    ],
+    "interaction": {
+     "kind": "drag",
+     "id": "x1",
+     "prompt": "Drag the price ceiling.",
+     "param": "P",
+     "min": 0,
+     "max": 160,
+     "step": 5,
+     "unit": "$",
+     "readouts": [
+      {
+       "label": "quantity demanded",
+       "expr": "(140 - P) / 2"
+      },
+      {
+       "label": "quantity supplied",
+       "expr": "(P - 20) / 2"
+      },
+      {
+       "label": "shortage",
+       "expr": "max((140 - P) / 2 - (P - 20) / 2, 0)"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b5",
+    "caption": "One sentence: a ceiling stops binding the moment it rises past equilibrium — above $80 the shortage readout is zero.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w2",
+      "text": "Binding below $80. Free above it.",
+      "style": "accent"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b2",
+    "text": "Demand P = 140 - 2Q and supply P = 20 + 2Q are given in the selection; equilibrium $80/30 follows from them.",
+    "basis": "source",
+    "sources": [
+     "o2"
+    ]
+   },
+   {
+    "beat": "b4",
+    "text": "Shortage = Qd - Qs, clamped at zero; all three readouts are computed locally from the curves you circled.",
+    "basis": "source",
+    "sources": [
+     "o2"
+    ]
+   }
+  ],
+  "expandable": [
+   "Price floors",
+   "Rent control over time"
+  ]
+ }
+}

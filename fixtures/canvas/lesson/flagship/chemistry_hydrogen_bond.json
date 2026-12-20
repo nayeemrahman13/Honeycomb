@@ -1,0 +1,182 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Hydrogen bonding in water: each water molecule can form hydrogen bonds with up to four neighbors.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "Within a molecule, O-H bonds are covalent. Between molecules, the attraction between a partial positive H and a partial negative O is a hydrogen bond.",
+   "x": 0.22,
+   "y": 0.34,
+   "w": 0.5,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Hydrogen bonding in water",
+  "depth": "simulation",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "Here's one water molecule from your page: one oxygen, two hydrogens, joined by covalent bonds (the solid lines).",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "path",
+      "id": "mol1",
+      "d": "M 77 64 C 77 56 103 56 103 64 C 103 72 77 72 77 64 Z M 80 74 L 62 96 M 100 74 L 118 94 M 53 100 C 53 96 67 96 67 100 C 67 104 53 104 53 100 Z M 113 98 C 113 94 127 94 127 98 C 127 102 113 102 113 98 Z",
+      "stroke": 1,
+      "width": 2,
+      "label": "H2O"
+     },
+     {
+      "t": "note",
+      "target": "mol1",
+      "text": "Schematic: bent geometry simplified, not to scale.",
+      "style": "margin"
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "caption": "A second molecule approaches. Which way it faces decides whether a hydrogen bond can form.",
+    "basis": "illustration",
+    "elements": [
+     {
+      "t": "path",
+      "id": "mol2",
+      "d": "M 287 64 C 287 56 313 56 313 64 C 313 72 287 72 287 64 Z M 290 74 L 272 96 M 310 74 L 328 94 M 263 100 C 263 96 277 96 277 100 C 277 104 263 104 263 100 Z M 323 98 C 323 94 337 94 337 98 C 337 102 323 102 323 98 Z",
+      "stroke": 2,
+      "width": 2,
+      "rotate": "angle"
+     },
+     {
+      "t": "path",
+      "id": "hbond",
+      "d": "M 128 96 L 282 72",
+      "stroke": 3,
+      "width": 2,
+      "when": "angle >= 140 && angle <= 220"
+     },
+     {
+      "t": "note",
+      "target": "mol2",
+      "text": "Partial charges: O pulls electrons in (negative end), H ends up positive.",
+      "style": "badge"
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "caption": "Two different links: solid = covalent bond inside a molecule; dashed = hydrogen bond between molecules, an attraction of partial charges.",
+    "basis": "source",
+    "sources": [
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w1",
+      "text": "Covalent: shared electrons. Hydrogen bond: attraction between partial charges.",
+      "style": "ink"
+     }
+    ]
+   },
+   {
+    "id": "b4",
+    "caption": "Rotate the second molecule. The dashed hydrogen bond appears only when a positive H faces a negative O.",
+    "basis": "illustration",
+    "elements": [
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Favorable alignment: an H of one molecule points at the O of the other.",
+      "style": "badge",
+      "when": "angle >= 140 && angle <= 220"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "No hydrogen bond here: the partial charges face away from each other.",
+      "style": "margin",
+      "when": "angle < 140 || angle > 220"
+     }
+    ],
+    "interaction": {
+     "kind": "drag",
+     "id": "x1",
+     "prompt": "Rotate the molecule.",
+     "param": "angle",
+     "min": 0,
+     "max": 360,
+     "step": 5,
+     "unit": "°",
+     "readouts": [
+      {
+       "label": "aligned (1 = yes)",
+       "expr": "angle >= 140 && angle <= 220"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b5",
+    "caption": "That's the difference: a covalent bond holds one molecule together; a hydrogen bond is the weaker attraction between two.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w2",
+      "text": "Covalent bond: within. Hydrogen bond: between.",
+      "style": "accent"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "The page states O-H bonds inside a molecule are covalent.",
+    "basis": "source",
+    "sources": [
+     "o2"
+    ]
+   },
+   {
+    "beat": "b2",
+    "text": "Molecule sketches are illustrative only; geometry is simplified and not to scale.",
+    "basis": "illustration"
+   },
+   {
+    "beat": "b4",
+    "text": "Whether a bond forms at a given angle is an illustration of the alignment rule, not a measured energy.",
+    "basis": "illustration"
+   }
+  ],
+  "expandable": [
+   "Why ice is less dense than water",
+   "How many hydrogen bonds per molecule"
+  ]
+ }
+}

@@ -1,0 +1,137 @@
+{
+ "flagship": "econ_price_ceiling.json",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Demand here is P = 90 - 3Q; supply is P = 10 + Q, so equilibrium is $30 at 20 units.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "The city sets a rent ceiling of $70.",
+   "x": 0.22,
+   "y": 0.34,
+   "w": 0.5,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "transfer_question": "At a $70 ceiling in this market, is there a shortage?",
+ "expected": {
+  "param": "P",
+  "probe": 70,
+  "check_expr": "max((90 - P) / 3 - (P - 10), 0)",
+  "check_value": 0
+ },
+ "input": {
+  "v": 2,
+  "subject": "A ceiling that does not bind",
+  "depth": "simulation",
+  "anchor": "o2",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "New market, same tool: demand P = 90 - 3Q, supply P = 10 + Q. Where do they cross?",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "plot",
+      "id": "p1",
+      "x": {
+       "min": 0,
+       "max": 30,
+       "label": "quantity"
+      },
+      "y": {
+       "min": 0,
+       "max": 100,
+       "label": "price"
+      },
+      "curves": [
+       {
+        "expr": "90 - 3*x",
+        "label": "demand"
+       },
+       {
+        "expr": "10 + x",
+        "label": "supply"
+       }
+      ],
+      "points": [
+       {
+        "x": "20",
+        "y": "30",
+        "label": "equilibrium $30"
+       }
+      ],
+      "hlines": [
+       {
+        "at": "P",
+        "label": "ceiling",
+        "style": "dashed"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "caption": "The ceiling is $70 — above the crossing point. Drag it and watch the shortage readout.",
+    "basis": "illustration",
+    "elements": [
+     {
+      "t": "note",
+      "id": "n1",
+      "target": "$caption",
+      "text": "Ceiling binds: buyers want more than sellers supply.",
+      "style": "badge",
+      "when": "P < 30"
+     },
+     {
+      "t": "note",
+      "id": "n2",
+      "target": "$caption",
+      "text": "Not binding: the market clears at $30 anyway.",
+      "style": "margin",
+      "when": "P >= 30"
+     }
+    ],
+    "interaction": {
+     "kind": "drag",
+     "id": "x1",
+     "prompt": "Drag the ceiling.",
+     "param": "P",
+     "min": 0,
+     "max": 100,
+     "step": 5,
+     "start": 70,
+     "unit": "$",
+     "readouts": [
+      {
+       "label": "quantity demanded",
+       "expr": "(90 - P) / 3"
+      },
+      {
+       "label": "quantity supplied",
+       "expr": "P - 10"
+      },
+      {
+       "label": "shortage",
+       "expr": "max((90 - P) / 3 - (P - 10), 0)"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

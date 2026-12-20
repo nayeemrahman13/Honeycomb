@@ -1,0 +1,212 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Scene 4. The courier enters and lays a letter on the table. (Earlier, unseen by the family, he swapped it in the stairwell.)",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "MARCOS: She sealed it herself, hours before the wedding. Everything I asked for is in her hand.",
+   "x": 0.22,
+   "y": 0.34,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o3",
+   "text": "ELENA: And every word of it is true. (She presses the letter to her chest.)",
+   "x": 0.22,
+   "y": 0.38,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o4",
+   "text": "The courier looks away.",
+   "x": 0.22,
+   "y": 0.42,
+   "w": 0.5,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2",
+  "o3",
+  "o4"
+ ],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Dramatic irony in the letter scene",
+  "depth": "relationship",
+  "anchor": "o3",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "The line you circled is the hinge of the scene: Elena swears the letter is true — and we watched it become a lie.",
+    "basis": "source",
+    "sources": [
+     "o3"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w1",
+      "text": "ELENA: And every word of it is true.",
+      "style": "ink",
+      "mark": "underline"
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "caption": "The scene, line by line. Who knows what at each moment is the whole game.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2",
+     "o3",
+     "o4"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "t1",
+      "text": "The courier lays a letter on the table."
+     },
+     {
+      "t": "text",
+      "id": "t2",
+      "text": "MARCOS: Everything I asked for is in her hand."
+     },
+     {
+      "t": "text",
+      "id": "t3",
+      "text": "ELENA: And every word of it is true."
+     },
+     {
+      "t": "text",
+      "id": "t4",
+      "text": "The courier looks away."
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "caption": "Two ledgers run side by side: what the audience saw, and what each character believes.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "note",
+      "target": "t1",
+      "text": "Audience: he swapped the letter in the stairwell — we saw it happen before this scene.",
+      "style": "margin"
+     },
+     {
+      "t": "note",
+      "target": "t2",
+      "text": "Marcos: believes the seal proves her intent.",
+      "style": "margin"
+     },
+     {
+      "t": "note",
+      "target": "t3",
+      "text": "Elena: still certain she sealed her own words.",
+      "style": "margin"
+     },
+     {
+      "t": "note",
+      "target": "t4",
+      "text": "The courier: the only character who holds both truths.",
+      "style": "margin"
+     }
+    ]
+   },
+   {
+    "id": "b4",
+    "caption": "Walk the lines. The divergence you're looking for is between the audience's ledger and Elena's.",
+    "basis": "interpretation",
+    "elements": [
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Each stop shows what the audience knows versus what that character knows.",
+      "style": "margin"
+     }
+    ],
+    "interaction": {
+     "kind": "step",
+     "id": "x1",
+     "prompt": "Move through the scene.",
+     "steps": [
+      {
+       "label": "The letter arrives — but we know more than they do.",
+       "highlight": [
+        "t1"
+       ]
+      },
+      {
+       "label": "Marcos reads the seal as proof.",
+       "highlight": [
+        "t2"
+       ]
+      },
+      {
+       "label": "Elena's certainty IS the irony: our knowledge diverged.",
+       "highlight": [
+        "t3"
+       ]
+      },
+      {
+       "label": "The courier's glance acknowledges the gap.",
+       "highlight": [
+        "t4"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "b5",
+    "caption": "That gap — audience ahead of character — is dramatic irony. The play never says whether Marcos learns the truth; hold that open.",
+    "basis": "interpretation",
+    "elements": [
+     {
+      "t": "text",
+      "id": "w2",
+      "text": "Dramatic irony: we know what she doesn't — yet.",
+      "style": "accent"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b3",
+    "text": "The swap happened before this scene, per the stage direction in the selection.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ]
+   },
+   {
+    "beat": "b5",
+    "text": "Whether Marcos knows is genuinely unresolved by these lines — a reading, not a plot fact.",
+    "basis": "interpretation"
+   }
+  ],
+  "expandable": [
+   "Stage directions as evidence",
+   "Tragic irony vs comic irony"
+  ]
+ }
+}

@@ -1,0 +1,464 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Grouped-query attention (GQA): a compromise between multi-head attention (MHA) and multi-query attention (MQA).",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "GQA uses 8 query heads but only 2 key/value heads: each KV head serves 4 query heads.",
+   "x": 0.22,
+   "y": 0.34,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o3",
+   "text": "The KV cache during decoding stores keys and values per KV head, so its size scales with the number of KV heads, not query heads.",
+   "x": 0.22,
+   "y": 0.38,
+   "w": 0.5,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2",
+  "o3"
+ ],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Grouped-query attention",
+  "depth": "architecture",
+  "anchor": "o2",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "What you circled: grouped-query attention. Query heads are the cheap part; key/value heads are what you pay to cache.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w1",
+      "text": "GQA: many query heads, few key/value heads.",
+      "style": "ink",
+      "mark": "underline"
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "caption": "Eight query heads. While decoding, every one of them wants keys and values to attend with.",
+    "basis": "source",
+    "sources": [
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "node",
+      "id": "q1",
+      "label": "Q1",
+      "shape": "pill",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "q2",
+      "label": "Q2",
+      "shape": "pill",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "q3",
+      "label": "Q3",
+      "shape": "pill",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "q4",
+      "label": "Q4",
+      "shape": "pill",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "q5",
+      "label": "Q5",
+      "shape": "pill",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "q6",
+      "label": "Q6",
+      "shape": "pill",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "q7",
+      "label": "Q7",
+      "shape": "pill",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "q8",
+      "label": "Q8",
+      "shape": "pill",
+      "tone": 0
+     }
+    ],
+    "interaction": {
+     "kind": "value",
+     "id": "x1",
+     "prompt": "Change the number of KV heads (query heads stay 8).",
+     "param": "kv",
+     "options": [
+      {
+       "value": 2,
+       "label": "2 KV heads"
+      },
+      {
+       "value": 1,
+       "label": "1 KV head"
+      },
+      {
+       "value": 8,
+       "label": "8 KV heads"
+      }
+     ],
+     "readouts": [
+      {
+       "label": "KV vectors cached per token",
+       "expr": "kv * 64"
+      },
+      {
+       "label": "cache size vs full MHA",
+       "expr": "kv / 8"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b3",
+    "caption": "The paper's setting: 2 KV heads, each shared by 4 query heads.",
+    "basis": "source",
+    "sources": [
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "node",
+      "id": "k1",
+      "label": "KV1",
+      "shape": "box",
+      "tone": 2,
+      "when": "kv == 2"
+     },
+     {
+      "t": "node",
+      "id": "k2",
+      "label": "KV2",
+      "shape": "box",
+      "tone": 2,
+      "when": "kv == 2"
+     },
+     {
+      "t": "link",
+      "from": "q1",
+      "to": "k1",
+      "style": "solid",
+      "when": "kv == 2"
+     },
+     {
+      "t": "link",
+      "from": "q2",
+      "to": "k1",
+      "style": "solid",
+      "when": "kv == 2"
+     },
+     {
+      "t": "link",
+      "from": "q3",
+      "to": "k1",
+      "style": "solid",
+      "when": "kv == 2"
+     },
+     {
+      "t": "link",
+      "from": "q4",
+      "to": "k1",
+      "style": "solid",
+      "when": "kv == 2"
+     },
+     {
+      "t": "link",
+      "from": "q5",
+      "to": "k2",
+      "style": "solid",
+      "when": "kv == 2"
+     },
+     {
+      "t": "link",
+      "from": "q6",
+      "to": "k2",
+      "style": "solid",
+      "when": "kv == 2"
+     },
+     {
+      "t": "link",
+      "from": "q7",
+      "to": "k2",
+      "style": "solid",
+      "when": "kv == 2"
+     },
+     {
+      "t": "link",
+      "from": "q8",
+      "to": "k2",
+      "style": "solid",
+      "when": "kv == 2"
+     }
+    ]
+   },
+   {
+    "id": "b4",
+    "caption": "At 8 KV heads you're back to full multi-head attention: every query head caches its own keys and values.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "node",
+      "id": "kv8_1",
+      "label": "KV1",
+      "shape": "box",
+      "tone": 2,
+      "when": "kv == 8"
+     },
+     {
+      "t": "node",
+      "id": "kv8_2",
+      "label": "KV2",
+      "shape": "box",
+      "tone": 2,
+      "when": "kv == 8"
+     },
+     {
+      "t": "node",
+      "id": "kv8_3",
+      "label": "KV3",
+      "shape": "box",
+      "tone": 2,
+      "when": "kv == 8"
+     },
+     {
+      "t": "node",
+      "id": "kv8_4",
+      "label": "KV4",
+      "shape": "box",
+      "tone": 2,
+      "when": "kv == 8"
+     },
+     {
+      "t": "node",
+      "id": "kv8_5",
+      "label": "KV5",
+      "shape": "box",
+      "tone": 2,
+      "when": "kv == 8"
+     },
+     {
+      "t": "node",
+      "id": "kv8_6",
+      "label": "KV6",
+      "shape": "box",
+      "tone": 2,
+      "when": "kv == 8"
+     },
+     {
+      "t": "node",
+      "id": "kv8_7",
+      "label": "KV7",
+      "shape": "box",
+      "tone": 2,
+      "when": "kv == 8"
+     },
+     {
+      "t": "node",
+      "id": "kv8_8",
+      "label": "KV8",
+      "shape": "box",
+      "tone": 2,
+      "when": "kv == 8"
+     },
+     {
+      "t": "link",
+      "from": "q1",
+      "to": "kv8_1",
+      "style": "solid",
+      "when": "kv == 8"
+     },
+     {
+      "t": "link",
+      "from": "q2",
+      "to": "kv8_2",
+      "style": "solid",
+      "when": "kv == 8"
+     },
+     {
+      "t": "link",
+      "from": "q3",
+      "to": "kv8_3",
+      "style": "solid",
+      "when": "kv == 8"
+     },
+     {
+      "t": "link",
+      "from": "q4",
+      "to": "kv8_4",
+      "style": "solid",
+      "when": "kv == 8"
+     },
+     {
+      "t": "link",
+      "from": "q5",
+      "to": "kv8_5",
+      "style": "solid",
+      "when": "kv == 8"
+     },
+     {
+      "t": "link",
+      "from": "q6",
+      "to": "kv8_6",
+      "style": "solid",
+      "when": "kv == 8"
+     },
+     {
+      "t": "link",
+      "from": "q7",
+      "to": "kv8_7",
+      "style": "solid",
+      "when": "kv == 8"
+     },
+     {
+      "t": "link",
+      "from": "q8",
+      "to": "kv8_8",
+      "style": "solid",
+      "when": "kv == 8"
+     }
+    ]
+   },
+   {
+    "id": "b5",
+    "caption": "At 1 KV head it's multi-query attention: the whole layer caches one set. Watch the cache readout while you switch.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "node",
+      "id": "kv1",
+      "label": "KV",
+      "shape": "box",
+      "tone": 3,
+      "when": "kv == 1"
+     },
+     {
+      "t": "link",
+      "from": "q1",
+      "to": "kv1",
+      "style": "solid",
+      "when": "kv == 1"
+     },
+     {
+      "t": "link",
+      "from": "q2",
+      "to": "kv1",
+      "style": "solid",
+      "when": "kv == 1"
+     },
+     {
+      "t": "link",
+      "from": "q3",
+      "to": "kv1",
+      "style": "solid",
+      "when": "kv == 1"
+     },
+     {
+      "t": "link",
+      "from": "q4",
+      "to": "kv1",
+      "style": "solid",
+      "when": "kv == 1"
+     },
+     {
+      "t": "link",
+      "from": "q5",
+      "to": "kv1",
+      "style": "solid",
+      "when": "kv == 1"
+     },
+     {
+      "t": "link",
+      "from": "q6",
+      "to": "kv1",
+      "style": "solid",
+      "when": "kv == 1"
+     },
+     {
+      "t": "link",
+      "from": "q7",
+      "to": "kv1",
+      "style": "solid",
+      "when": "kv == 1"
+     },
+     {
+      "t": "link",
+      "from": "q8",
+      "to": "kv1",
+      "style": "solid",
+      "when": "kv == 1"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Query heads, head dimension and layers stay fixed — only the KV head count moves.",
+      "style": "margin"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b3",
+    "text": "The paper's illustrative configuration is 8 query heads sharing 2 key/value heads.",
+    "basis": "source",
+    "sources": [
+     "o2"
+    ]
+   },
+   {
+    "beat": "b5",
+    "text": "Cache size scales with the number of KV heads; query-head count and dimensions are fixed.",
+    "basis": "source",
+    "sources": [
+     "o3"
+    ]
+   }
+  ],
+  "expandable": [
+   "KV cache size formula",
+   "Why MQA loses quality"
+  ]
+ }
+}

@@ -1,0 +1,2044 @@
+{
+ "selections": [
+  {
+   "id": "math-01",
+   "discipline": "mathematics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Solve 5x - 7 = 18",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "math-02",
+   "discipline": "mathematics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The derivative of x^2 is 2x",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "math-03",
+   "discipline": "mathematics",
+   "kind": "ask",
+   "question": "Explain this to me.",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "A triangle has angles 30 and 60 degrees",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "math-04",
+   "discipline": "mathematics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "log(100) = 2 because 10^2 = 100",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "math-05",
+   "discipline": "mathematics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The Pythagorean theorem: a^2 + b^2 = c^2",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "math-06",
+   "discipline": "mathematics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Compound interest: A = P(1 + r)^t",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "math-07",
+   "discipline": "mathematics",
+   "kind": "ask",
+   "question": "Why is this true?",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The integral of 1/x is ln|x| + C",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "math-08",
+   "discipline": "mathematics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "2^10 = 1024",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "math-09",
+   "discipline": "mathematics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The quadratic formula root: x = (7 + 1) / 2",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "math-10",
+   "discipline": "mathematics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "A fair die shows each face with probability 1/6",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "chem-01",
+   "discipline": "chemistry",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Water boils at 100 C at 1 atm",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "chem-02",
+   "discipline": "chemistry",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "NaCl dissolves: Na+ and Cl- separate in water",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "chem-03",
+   "discipline": "chemistry",
+   "kind": "ask",
+   "question": "Explain this to me.",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Avogadro's number: 6.02e23 particles per mole",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "chem-04",
+   "discipline": "chemistry",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Le Chatelier: equilibrium shifts to oppose a change",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "chem-05",
+   "discipline": "chemistry",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "pH = -log10([H+])",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "chem-06",
+   "discipline": "chemistry",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Isotopes differ only in neutrons",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "chem-07",
+   "discipline": "chemistry",
+   "kind": "ask",
+   "question": "Explain this to me.",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Catalysts lower the activation energy",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "chem-08",
+   "discipline": "chemistry",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The mole ratio in 2H2 + O2 -> 2H2O",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "chem-09",
+   "discipline": "chemistry",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Electronegativity increases up and to the right",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "chem-10",
+   "discipline": "chemistry",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Ideal gas law: PV = nRT",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "phys-01",
+   "discipline": "physics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "F = ma",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "phys-02",
+   "discipline": "physics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Kinetic energy: KE = (1/2)mv^2",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "phys-03",
+   "discipline": "physics",
+   "kind": "ask",
+   "question": "Explain this to me.",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Light bends entering glass at an angle",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "phys-04",
+   "discipline": "physics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Ohm's law: V = IR",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "phys-05",
+   "discipline": "physics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Entropy tends to increase in closed systems",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "phys-06",
+   "discipline": "physics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "A satellite orbits at constant speed",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "phys-07",
+   "discipline": "physics",
+   "kind": "ask",
+   "question": "Why is this true?",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "E = mc^2",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "phys-08",
+   "discipline": "physics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Momentum is conserved in collisions",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "phys-09",
+   "discipline": "physics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Snell's law: n1 sin(a1) = n2 sin(a2)",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "phys-10",
+   "discipline": "physics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Waves superpose: crests add, crest and trough cancel",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "comp-01",
+   "discipline": "computer science",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Grouped-query attention: 8 query heads share 2 KV heads",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "comp-02",
+   "discipline": "computer science",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "A hash table gives O(1) average lookup",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "comp-03",
+   "discipline": "computer science",
+   "kind": "ask",
+   "question": "How does this work?",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "TCP retransmits on timeout",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "comp-04",
+   "discipline": "computer science",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Quicksort averages O(n log n)",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "comp-05",
+   "discipline": "computer science",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Causal attention masks future positions",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "comp-06",
+   "discipline": "computer science",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "FlashAttention tiles the multiplication into SRAM",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "comp-07",
+   "discipline": "computer science",
+   "kind": "ask",
+   "question": "Explain this to me.",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "A binary search needs a sorted array",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "comp-08",
+   "discipline": "computer science",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Mutexes serialize access to shared state",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "comp-09",
+   "discipline": "computer science",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Moir\u00e9 patterns appear when grids alias",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "comp-10",
+   "discipline": "computer science",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The CAP theorem: consistency, availability, partition tolerance",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "econ-01",
+   "discipline": "economics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "A price ceiling below equilibrium causes a shortage",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "econ-02",
+   "discipline": "economics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Demand slopes down; supply slopes up",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "econ-03",
+   "discipline": "economics",
+   "kind": "ask",
+   "question": "Explain this to me.",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Opportunity cost is the best forgone alternative",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "econ-04",
+   "discipline": "economics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "GDP counts final goods only",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "econ-05",
+   "discipline": "economics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Money velocity: MV = PQ",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "econ-06",
+   "discipline": "economics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Comparative advantage drives trade",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "econ-07",
+   "discipline": "economics",
+   "kind": "ask",
+   "question": "Why is this true?",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Elasticity measures response to price",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "econ-08",
+   "discipline": "economics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "A tariff raises the domestic price",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "econ-09",
+   "discipline": "economics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Unemployment counts those seeking work",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "econ-10",
+   "discipline": "economics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Compound growth: small rates compound greatly",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "biol-01",
+   "discipline": "biology",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "DNA replicates semi-conservatively",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "biol-02",
+   "discipline": "biology",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Enzymes lower activation energy",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "biol-03",
+   "discipline": "biology",
+   "kind": "ask",
+   "question": "Predict what happens next.",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Osmosis moves water across a membrane",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "biol-04",
+   "discipline": "biology",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Mendel's law of segregation",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "biol-05",
+   "discipline": "biology",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "ATP powers cellular work",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "biol-06",
+   "discipline": "biology",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Natural selection needs variation, heredity, and differential survival",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "biol-07",
+   "discipline": "biology",
+   "kind": "ask",
+   "question": "Why is this true?",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Photosynthesis: 6CO2 + 6H2O -> C6H12O6 + 6O2",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "biol-08",
+   "discipline": "biology",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Neurons fire via sodium-potassium gradients",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "biol-09",
+   "discipline": "biology",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "mRNA vaccines deliver instructions, not protein",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "biol-10",
+   "discipline": "biology",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Carrying capacity limits population growth",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "lite-01",
+   "discipline": "literature",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "ELENA: And every word of it is true. (She sealed a different letter hours earlier.)",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "lite-02",
+   "discipline": "literature",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The green light at the end of Daisy's dock",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "lite-03",
+   "discipline": "literature",
+   "kind": "ask",
+   "question": "Why is this true?",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "A narrator insists he is not mad",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "lite-04",
+   "discipline": "literature",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The gardener buried the ledger beneath the rose bush",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "lite-05",
+   "discipline": "literature",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Iago speaks aside to the audience",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "lite-06",
+   "discipline": "literature",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The whale is white, and the crew cannot look away",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "lite-07",
+   "discipline": "literature",
+   "kind": "ask",
+   "question": "Why is this true?",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Austen opens with a universal truth that is not true",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "lite-08",
+   "discipline": "literature",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The bell tolls while the poet asks for whom",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "lite-09",
+   "discipline": "literature",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The scarlet letter changes meaning over time",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "lite-10",
+   "discipline": "literature",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Woolf shifts between minds mid-sentence",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "hist-01",
+   "discipline": "history",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The Treaty of Versailles imposed reparations in 1919",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "hist-02",
+   "discipline": "history",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The printing press reached Venice by 1469",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "hist-03",
+   "discipline": "history",
+   "kind": "ask",
+   "question": "Explain this to me.",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The New Deal created Social Security in 1935",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "hist-04",
+   "discipline": "history",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Constantinople fell in 1453",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "hist-05",
+   "discipline": "history",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The Marshall Plan spent 13 billion dollars",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "hist-06",
+   "discipline": "history",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The Magna Carta bound the king to law",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "hist-07",
+   "discipline": "history",
+   "kind": "ask",
+   "question": "Explain this to me.",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The Silk Road carried more than silk",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "hist-08",
+   "discipline": "history",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The Reconquista ended in 1492",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "hist-09",
+   "discipline": "history",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Smallpox devastated the Americas after contact",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "hist-10",
+   "discipline": "history",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The Berlin Wall fell in one night",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "phil-01",
+   "discipline": "philosophy",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Descartes: I think, therefore I am",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "phil-02",
+   "discipline": "philosophy",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The trolley problem: one life versus five",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "phil-03",
+   "discipline": "philosophy",
+   "kind": "ask",
+   "question": "Check this claim.",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Kant's categorical imperative",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "phil-04",
+   "discipline": "philosophy",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Plato's cave: shadows on the wall",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "phil-05",
+   "discipline": "philosophy",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Occam's razor: prefer the simpler theory",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "phil-06",
+   "discipline": "philosophy",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Free will versus determinism",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "phil-07",
+   "discipline": "philosophy",
+   "kind": "ask",
+   "question": "When does this apply?",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The ship of Theseus, plank by plank",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "phil-08",
+   "discipline": "philosophy",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Hume: induction cannot be justified inductively",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "phil-09",
+   "discipline": "philosophy",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Searle's Chinese room",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "phil-10",
+   "discipline": "philosophy",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Phenomenology begins with the bracket",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "stat-01",
+   "discipline": "statistics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Correlation is not causation",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "stat-02",
+   "discipline": "statistics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "A 95 percent confidence interval is not 95 percent probable",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "stat-03",
+   "discipline": "statistics",
+   "kind": "ask",
+   "question": "Why is this true?",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The p-value is the probability of data this extreme under H0",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "stat-04",
+   "discipline": "statistics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The central limit theorem applies to sample means",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "stat-05",
+   "discipline": "statistics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Simpson's paradox: aggregated and split tables disagree",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "stat-06",
+   "discipline": "statistics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Regression to the mean in test scores",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "stat-07",
+   "discipline": "statistics",
+   "kind": "ask",
+   "question": "Explain this to me.",
+   "blank_circle": false,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Bayes: P(A|B) = P(B|A)P(A) / P(B)",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": false
+  },
+  {
+   "id": "stat-08",
+   "discipline": "statistics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Selection bias in a survey of readers",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    },
+    {
+     "id": "o2",
+     "text": "The chapter continues on the next page.",
+     "x": 0.22,
+     "y": 0.36,
+     "w": 0.4,
+     "h": 0.02
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "stat-09",
+   "discipline": "statistics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "The standard error shrinks with the square root of n",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  },
+  {
+   "id": "stat-10",
+   "discipline": "statistics",
+   "kind": "circle",
+   "question": "",
+   "blank_circle": true,
+   "blocks": [
+    {
+     "id": "o1",
+     "text": "Survivorship bias in WWII bomber armor",
+     "x": 0.22,
+     "y": 0.3,
+     "w": 0.52,
+     "h": 0.025
+    }
+   ],
+   "held_out": true
+  }
+ ]
+}

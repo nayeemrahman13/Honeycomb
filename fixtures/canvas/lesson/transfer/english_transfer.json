@@ -1,0 +1,119 @@
+{
+ "flagship": "english_dramatic_irony.json",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Scene 2. (In the garden the night before, the gardener buried the ledger beneath the rose bush.)",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "INES: The ledger is safe in my desk. I counted every page myself.",
+   "x": 0.22,
+   "y": 0.34,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o3",
+   "text": "MARCUS: Then the accounts will hold. The gardener nods and walks away.",
+   "x": 0.22,
+   "y": 0.38,
+   "w": 0.5,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2",
+  "o3"
+ ],
+ "verified_crop": true,
+ "transfer_question": "Which line first shows the audience knowing more than Ines?",
+ "expected": {
+  "step_index": 1,
+  "highlight_target": "t2"
+ },
+ "input": {
+  "v": 2,
+  "subject": "Irony in the ledger scene",
+  "depth": "relationship",
+  "anchor": "o2",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "Another scene, same gap to find: who knows what, and when.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2",
+     "o3"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "t1",
+      "text": "The gardener buried the ledger beneath the rose bush."
+     },
+     {
+      "t": "text",
+      "id": "t2",
+      "text": "INES: The ledger is safe in my desk."
+     },
+     {
+      "t": "text",
+      "id": "t3",
+      "text": "MARCUS: Then the accounts will hold."
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "caption": "Walk the lines. The divergence is not where it was last time.",
+    "basis": "interpretation",
+    "elements": [
+     {
+      "t": "note",
+      "target": "t2",
+      "text": "Ines believes the desk copy is the ledger; the audience saw the real one buried.",
+      "style": "margin"
+     },
+     {
+      "t": "note",
+      "target": "t3",
+      "text": "Marcus trusts her report — his knowledge inherits her error.",
+      "style": "margin"
+     }
+    ],
+    "interaction": {
+     "kind": "step",
+     "id": "x1",
+     "prompt": "Move through the scene.",
+     "steps": [
+      {
+       "label": "Night before: the audience alone sees the burial.",
+       "highlight": [
+        "t1"
+       ]
+      },
+      {
+       "label": "Ines reports a desk she believes in — divergence begins.",
+       "highlight": [
+        "t2"
+       ]
+      },
+      {
+       "label": "Marcus builds on her claim: the gap propagates.",
+       "highlight": [
+        "t3"
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

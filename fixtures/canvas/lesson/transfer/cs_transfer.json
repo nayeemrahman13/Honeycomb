@@ -1,0 +1,103 @@
+{
+ "flagship": "cs_grouped_query_attention.json",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "A variant uses 8 query heads with 4 key/value heads.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "Each KV head therefore serves 2 query heads.",
+   "x": 0.22,
+   "y": 0.34,
+   "w": 0.5,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "transfer_question": "With 4 KV heads, what fraction of full MHA's cache is stored?",
+ "expected": {
+  "param": "kv",
+  "probe": 4,
+  "check_expr": "kv / 8",
+  "check_value": 0.5
+ },
+ "input": {
+  "v": 2,
+  "subject": "GQA with 4 KV heads",
+  "depth": "architecture",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "Same architecture, new configuration: 8 query heads, 4 key/value heads.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "text",
+      "id": "w1",
+      "text": "8 query heads share 4 KV heads.",
+      "mark": "underline"
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "caption": "Predict the cache before you switch: how does storage scale?",
+    "basis": "source",
+    "sources": [
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Head dimension 64: each KV head caches 64 keys + 64 values per token.",
+      "style": "margin"
+     }
+    ],
+    "interaction": {
+     "kind": "value",
+     "id": "x1",
+     "prompt": "Try the KV head counts.",
+     "param": "kv",
+     "options": [
+      {
+       "value": 4,
+       "label": "4 KV heads"
+      },
+      {
+       "value": 2,
+       "label": "2 KV heads"
+      },
+      {
+       "value": 8,
+       "label": "8 KV heads"
+      }
+     ],
+     "readouts": [
+      {
+       "label": "KV vectors cached per token",
+       "expr": "kv * 64"
+      },
+      {
+       "label": "cache size vs full MHA",
+       "expr": "kv / 8"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

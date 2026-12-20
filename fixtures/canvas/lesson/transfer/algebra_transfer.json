@@ -1,0 +1,156 @@
+{
+ "flagship": "algebra_balance_scale.json",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Solve: 3x + 5 = 20",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.5,
+   "h": 0.02
+  },
+  {
+   "id": "o2",
+   "text": "Check your answer by substitution.",
+   "x": 0.22,
+   "y": 0.34,
+   "w": 0.5,
+   "h": 0.02
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "transfer_question": "Now solve 3x + 5 = 20 and check your answer.",
+ "expected": {
+  "param": "xg",
+  "probe": 5,
+  "check_expr": "3*xg + 5 == 20",
+  "check_value": 1
+ },
+ "input": {
+  "v": 2,
+  "subject": "Solving 3x + 5 = 20",
+  "depth": "simulation",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "caption": "A new equation, same rule: whatever you do to one side, do to the other.",
+    "basis": "source",
+    "sources": [
+     "o1"
+    ],
+    "elements": [
+     {
+      "t": "equation",
+      "id": "e1",
+      "expression": "3x + 5 = 20",
+      "highlight": [
+       "+ 5"
+      ]
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "caption": "Remove 5 from both sides, then split both sides into 3 equal groups.",
+    "basis": "illustration",
+    "elements": [
+     {
+      "t": "equation",
+      "id": "e2",
+      "expression": "3x = 15"
+     },
+     {
+      "t": "equation",
+      "id": "e3",
+      "expression": "x = 5"
+     }
+    ],
+    "interaction": {
+     "kind": "step",
+     "id": "x1",
+     "prompt": "Step through the moves.",
+     "steps": [
+      {
+       "label": "Start: both sides weigh 20.",
+       "highlight": [
+        "e1"
+       ]
+      },
+      {
+       "label": "Remove 5 from BOTH sides.",
+       "reveal": [
+        "e2"
+       ],
+       "highlight": [
+        "e2"
+       ]
+      },
+      {
+       "label": "Split both sides into 3 groups.",
+       "reveal": [
+        "e3"
+       ],
+       "highlight": [
+        "e3"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "b3",
+    "caption": "Check by substitution: put x = 5 back into the original.",
+    "basis": "illustration",
+    "elements": [
+     {
+      "t": "equation",
+      "id": "e4",
+      "expression": "3(5) + 5 = 20"
+     }
+    ],
+    "interaction": {
+     "kind": "value",
+     "id": "x2",
+     "prompt": "Substitute a candidate value for x.",
+     "param": "xg",
+     "options": [
+      {
+       "value": 5,
+       "label": "x = 5"
+      },
+      {
+       "value": 6,
+       "label": "x = 6"
+      }
+     ],
+     "readouts": [
+      {
+       "label": "left side",
+       "expr": "3*xg + 5"
+      },
+      {
+       "label": "equals 20? (1 = yes)",
+       "expr": "3*xg + 5 == 20"
+      }
+     ]
+    }
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "The equation and the both-sides rule come verbatim from the new selection.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ]
+   }
+  ]
+ }
+}
