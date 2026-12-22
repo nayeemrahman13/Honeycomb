@@ -416,6 +416,51 @@ def _quick_writer_mode():
     return "direct"
 
 
+def _adaptive_thinking_enabled():
+    return (_flag_enabled("HONEYCOMB_ADAPTIVE_THINKING")
+            and inference.PROVIDER == "modal"
+            and _quick_writer_mode() == "brief" and not _offline_mode())
+
+
+def _jev_enabled():
+    if not _adaptive_thinking_enabled() or not _flag_enabled("HONEYCOMB_JEV_THINKING"):
+        return False
+    import jev_thinking
+    return bool(jev_thinking.api_key())
+
+
+_ROUTE_LOCK = threading.Lock()
+_ROUTE_COUNTS = {}
+
+
+def _record_route(source, low):
+    key = source + ("_low" if low else "_none")
+    with _ROUTE_LOCK:
+        _ROUTE_COUNTS[key] = _ROUTE_COUNTS.get(key, 0) + 1
+    return low
+
+
+def _needs_low_effort(planner, context):
+    if planner.quick_writer_mode(context) != "brief":
+        return False
+    if not _jev_enabled() or not planner.verified_crop(context):
+        return _record_route("local", planner.quick_needs_reasoning(context))
+
+    payload = planner.quick_brief_context_for_model(context)
+    local = planner.quick_local_effort(payload)
+    if local is not None:
+        return _record_route("local", local)
+    if not any(b["text"].strip() for b in payload["blocks"]):
+        return _record_route("local", planner.quick_needs_reasoning(context))
+
+    import jev_thinking
+    decision = jev_thinking.decide(
+        payload, jev_thinking.api_key(), _provider_guard())
+    if decision is None:
+        return _record_route("fallback", planner.quick_needs_reasoning(context))
+    return _record_route("jev", decision)
+
+
 def _canvas_negotiated(payload):
     """True only when the server switch is on AND the request opted in (v1)."""
     if not _canvas_flag_on():
@@ -538,6 +583,11 @@ def _get_lesson_client(context):
     lesson_planner = _get_lesson_modules()["planner"]
     max_tokens = lesson_planner.MAX_OUTPUT_TOKENS
     if lesson_planner.quick_explain_enabled(context):
+        if _adaptive_thinking_enabled() and _needs_low_effort(lesson_planner, context):
+            return planner.RichNexusPlanClient(
+                _get_nexus(), model=_lesson_model(), reasoning_effort="low",
+                max_tokens=lesson_planner.QUICK_REASONING_MAX_TOKENS,
+            )
         max_tokens = lesson_planner.quick_output_token_cap(context)
     return planner.RichNexusPlanClient(_get_nexus(), model=_lesson_model(), max_tokens=max_tokens)
 
@@ -1841,6 +1891,13 @@ class Handler(BaseHTTPRequestHandler):
                 health["quick_explain"] = True
                 if _quick_writer_mode() == "brief":
                     health["quick_writer"] = "brief"
+                    if _adaptive_thinking_enabled():
+                        health["adaptive_thinking"] = True
+                        with _ROUTE_LOCK:
+                            health["thinking_routes"] = dict(_ROUTE_COUNTS)
+                        if _jev_enabled():
+                            health["jev_thinking"] = True
+                            health["jev_local_first"] = True
             if _offline_mode():
                 health["offline"] = True
             if _warm_connection_enabled():
@@ -2779,7 +2836,6 @@ class Handler(BaseHTTPRequestHandler):
                 traceback.print_exc()
 
         try:
-            client = _get_lesson_client(ctx)
             ls_mod = _get_lesson_stream()
             fn = getattr(ls_mod, "stream_lesson_canvas", None) if ls_mod is not None else None
             if fn is None:
@@ -2793,6 +2849,7 @@ class Handler(BaseHTTPRequestHandler):
             # The newest request in a session owns its prior.
             if session_key:
                 _CANVAS_SESSIONS.claim(session_key, rid)
+            client = _get_lesson_client(ctx)
             result = fn(
                 ctx, emit, client=client, request_id=rid, lesson_id=lesson_id,
                 on_final=_commit,

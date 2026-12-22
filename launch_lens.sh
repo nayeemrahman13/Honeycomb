@@ -41,12 +41,15 @@ Options:
   --quick-brief     Enable the experimental compact Quick Explain brief writer
                     (implies --quick-explain --canvas-v2; sets
                     HONEYCOMB_QUICK_WRITER=brief)
+  --adaptive-thinking  Use low reasoning for selected tasks (requires --modal, implies --quick-brief)
+  --jev-thinking   Route locally first. Send uncertain questions and selected text to Jev via OpenRouter
+                   (implies --adaptive-thinking, requires --modal and OPENROUTER_API_KEY)
   -h, --help        Show this help
 
 Environment variables (equivalent to the flags):
   HONEYCOMB_PORT, HONEYCOMB_SIMPLE_DOCK=1, HONEYCOMB_CANVAS=1,
   HONEYCOMB_CANVAS_V2=1, HONEYCOMB_CANVAS_OFFLINE=1, HONEYCOMB_QUICK_EXPLAIN=1,
-  HONEYCOMB_QUICK_WRITER=brief, HONEYCOMB_QUICK_BRIEF=1
+  HONEYCOMB_QUICK_WRITER=brief, HONEYCOMB_QUICK_BRIEF=1, HONEYCOMB_ADAPTIVE_THINKING=1
 
 Rollout notes:
   - The launcher reuses an existing server on the chosen port ONLY when its
@@ -108,6 +111,14 @@ while [[ $# -gt 0 ]]; do
       export HONEYCOMB_CANVAS_V2=1
       shift
       ;;
+    --jev-thinking)
+      export HONEYCOMB_JEV_THINKING=1
+      shift
+      ;;
+    --adaptive-thinking)
+      export HONEYCOMB_ADAPTIVE_THINKING=1
+      shift
+      ;;
     --quick-brief)
       export HONEYCOMB_QUICK_WRITER=brief
       export HONEYCOMB_QUICK_EXPLAIN=1
@@ -129,6 +140,21 @@ done
 # to the legacy routes (which would use the live model).
 if [[ "${HONEYCOMB_CANVAS_OFFLINE:-}" == "1" ]]; then
   export HONEYCOMB_CANVAS=1
+fi
+
+if [[ "${HONEYCOMB_JEV_THINKING:-}" == "1" ]]; then
+  if ! (cd "$ROOT_DIR" && "$PYTHON_BIN" -c 'import jev_thinking; raise SystemExit(not jev_thinking.api_key())'); then
+    echo "Jev thinking requires OPENROUTER_API_KEY in the environment or project .env." >&2
+    exit 2
+  fi
+  export HONEYCOMB_ADAPTIVE_THINKING=1
+fi
+if [[ "${HONEYCOMB_ADAPTIVE_THINKING:-}" == "1" ]]; then
+  if [[ "${HONEYCOMB_PROVIDER:-}" != "modal" || "${HONEYCOMB_CANVAS_OFFLINE:-}" == "1" ]]; then
+    echo "Adaptive thinking requires live --modal." >&2
+    exit 2
+  fi
+  export HONEYCOMB_QUICK_WRITER=brief
 fi
 
 # Quick Explain is a v2 Circle mode: never enable it without Canvas v2.
@@ -203,6 +229,15 @@ for env_key, field in checks:
 # Never let a default launch silently reuse a Quick Explain server.
 if os.environ.get("HC_NEED_QUICK_EXPLAIN") != "1" and data.get("quick_explain") is True:
     print("ERR server has quick_explain enabled but this launch did not request it")
+    raise SystemExit(1)
+if (os.getenv("HONEYCOMB_ADAPTIVE_THINKING", "").lower() in ("1", "true", "yes", "on")) != (data.get("adaptive_thinking") is True):
+    print("ERR server adaptive_thinking setting differs from this launch")
+    raise SystemExit(1)
+if (os.getenv("HONEYCOMB_JEV_THINKING", "").lower() in ("1", "true", "yes", "on")) != (data.get("jev_thinking") is True):
+    print("ERR server jev_thinking setting differs from this launch")
+    raise SystemExit(1)
+if data.get("jev_thinking") and not data.get("jev_local_first"):
+    print("ERR server lacks local-first Jev routing")
     raise SystemExit(1)
 need_writer = os.environ.get("HC_NEED_QUICK_WRITER", "").strip().lower()
 got_writer = data.get("quick_writer")

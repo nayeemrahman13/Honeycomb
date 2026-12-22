@@ -63,6 +63,7 @@ MAX_OUTPUT_TOKENS = 2400
 QUICK_MAX_OUTPUT_TOKENS = 350
 QUICK_GEOMETRY_MAX_OUTPUT_TOKENS = 600
 QUICK_BRIEF_MAX_OUTPUT_TOKENS = 350
+QUICK_REASONING_MAX_TOKENS = 1500  # includes reasoning and the final brief
 QUICK_WRITERS = ("direct", "brief")
 
 
@@ -1497,9 +1498,16 @@ def _source_quote(ctx, limit):
     if not blocks:
         return "", []
     block = blocks[0]
-    text = _clip(block.get("text") or "", limit)
-    if not text:
+    raw = (block.get("text") or "").strip()
+    if not raw:
         return "", []
+    if len(raw) <= limit:
+        text = raw
+    else:
+        cut = raw[:limit - 1]
+        if " " in cut and raw[limit - 1] != " ":
+            cut = cut.rsplit(" ", 1)[0]
+        text = (cut.rstrip(" ,;:-") or raw[:limit - 1]) + "…"
     return text, [block["id"]]
 
 
@@ -1827,6 +1835,47 @@ def _quick_representation_spec(ctx):
         return {"kind": "artwork",
                 "reason": "vector cutaway: pure layered SVG instead of a raster illustration"}
     return spec
+
+
+_DERIVATION_TASK = re.compile(r"\b(derive|prove|show that|from (?:the )?first principles)\b", re.I)
+_PROBABILITY_TASK = re.compile(r"\b(how likely|probability|odds|chances?)\b", re.I)
+_CONDITION = re.compile(r"\b(given|among|conditional on|if|knowing that)\b", re.I)
+
+
+_SIMPLE_REQUEST = re.compile(
+    r"(?:what (?:does|do) .{1,80}? mean(?: here| in this (?:context|passage))?"
+    r"|(?:define|meaning of|what (?:is|are)|explain briefly|explain simply) "
+    r"[a-z][a-z '-]{0,55}?)"
+    r"[?.!]?(?: explain simply[.!]?)?", re.I,
+)
+
+
+def quick_local_effort(payload):
+    """Return True for low, False for none, None when Jev should decide."""
+    question = payload["question"].strip()
+    task = question or " ".join(b["text"] for b in payload["blocks"]).strip()
+    if _SIMPLE_REQUEST.fullmatch(task) and not re.search(
+            r"\b(and|why|how|if|given|probability|odds|total|difference|ratio)\b", task, re.I):
+        return False
+    if _DERIVATION_TASK.search(task):
+        return True
+    return None
+
+
+def quick_needs_reasoning(ctx):
+    """Conservative English routing over the brief writer's bounded selection."""
+    if quick_writer_mode(ctx) != "brief":
+        return False
+    payload = quick_brief_context_for_model(ctx)
+    question = payload["question"].strip()
+    passage = " ".join(b["text"] for b in payload["blocks"])
+    # A typed question takes precedence over tasks quoted in the selection.
+    task = question or passage
+    if re.search(r"\b(define|meaning of|what does .+ mean)\b", task, re.I):
+        return False
+    if _DERIVATION_TASK.search(task):
+        return True
+    return bool(_PROBABILITY_TASK.search(task) and _CONDITION.search(task))
 
 
 def quick_output_token_cap(ctx):

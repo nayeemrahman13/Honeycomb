@@ -235,6 +235,56 @@ class QuickExplainIntegrationTest(LessonHTTPTestBase):
         server._CANVAS_CLIENT_OVERRIDE = self.client
         self.assertIs(server._get_lesson_client(geometry), self.client)
 
+    @mock.patch.dict(os.environ, HONEYCOMB_ADAPTIVE_THINKING="1", HONEYCOMB_QUICK_WRITER="brief")
+    @mock.patch.object(server.inference, "PROVIDER", "modal")
+    def test_adaptive_budget_and_health(self):
+        self._enable_quick()
+        server._get_nexus = lambda: object()
+        ctx = self._quick_ctx()
+        ctx["flags"]["quick_writer"] = "brief"
+        ctx["question"] = "Derive the velocity from the limit."
+        self.assertTrue(json.loads(self._req("GET", "/api/health")[1])["adaptive_thinking"])
+
+        def budget():
+            req = server._get_lesson_client(ctx).build_request([])
+            return req["reasoning_effort"], req["max_tokens"]
+
+        self.assertEqual(budget(), ("low", 1500))
+        with mock.patch.object(server.inference, "PROVIDER", "nexus"):
+            self.assertEqual(budget(), ("none", 350))
+        with mock.patch.dict(os.environ, HONEYCOMB_ADAPTIVE_THINKING="0"):
+            self.assertEqual(budget(), ("none", 350))
+            self.assertNotIn("adaptive_thinking", json.loads(self._req("GET", "/api/health")[1]))
+        ctx["question"] = "What does current mean?"
+        self.assertEqual(budget(), ("none", 350))
+        ctx["question"] = "Prove the identity"
+        ctx["followup"] = True
+        self.assertEqual(budget(), ("none", lesson_planner.MAX_OUTPUT_TOKENS))
+        ctx["followup"] = False
+        ctx["flags"]["quick_writer"] = "direct"
+        self.assertEqual(budget(), ("none", lesson_planner.quick_output_token_cap(ctx)))
+
+    def test_adaptive_uses_selection_and_reader_intent(self):
+        ctx = self._quick_ctx()
+        ctx["flags"]["quick_writer"] = "brief"
+        ctx["blocks"] = [dict(SOURCE_BLOCKS[0], text="Prove the identity")]
+        for text, question, expected in [
+            ("current", "", False),
+            ("Prove the identity", "What does prove mean?", False),
+            ("10 parts", "Given a flag, how likely is a fault?", True),
+            ("Prove the identity", "", True),
+            ("Rae ate 1/3 and Ali ate 1/4.", "Who ate more?", False),
+            ("A held 8 and B held 4.", "What does more mean?", False),
+            ("The revolt followed.", "Which event caused it?", False),
+            ("Some parts fail.", "How likely is a fault?", False),
+            ("Walk three east and four north.", "How far apart?", False),
+            ("Calculate the charge.", "What does charge mean?", False),
+        ]:
+            with self.subTest(text=text, question=question):
+                ctx["selection"]["ocr_blocks"] = [dict(SOURCE_BLOCKS[0], text=text)]
+                ctx["question"] = question
+                self.assertEqual(lesson_planner.quick_needs_reasoning(ctx), expected)
+
     # ---------- stream guarantees ----------
     def test_quick_stream_never_dispatches_images_even_malicious(self):
         self._enable_quick()
