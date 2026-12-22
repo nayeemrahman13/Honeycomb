@@ -358,12 +358,14 @@
     // "s" and never assume a topic word — and keep the authored label
     // intact when it already agrees with the count.
     function singularOf(label) {
+      if (/\bchildren$/i.test(label)) return label.slice(0, -3);
       if (/ies$/i.test(label)) return label.slice(0, -3) + "y";
       if (/(ss|us)es$/i.test(label)) return label.slice(0, -2);
       if (/s$/i.test(label) && !/(ss|us|is)$/i.test(label)) return label.slice(0, -1);
       return label;
     }
     function pluralOf(label) {
+      if (/\bchild(?:ren)?$/i.test(label)) return singularOf(label) + "ren";
       if (/[^aeiou]y$/i.test(label)) return label.slice(0, -1) + "ies";
       if (/s$/i.test(label)) return /ss$/i.test(label) ? label + "es" : label;
       if (/(x|z|ch|sh)$/i.test(label)) return label + "es";
@@ -3431,12 +3433,15 @@
           break;
         case "label": {
           var txt = obj.label || "";
+          // Reserve label space before increasing type on narrow comparison cards.
+          var room = /^lbl_/.test(obj.id) ? obj.x - 5 : /^val_/.test(obj.id) ? sw - obj.x - 5 : sw - 12;
+          var barSize = isBarsStage ? clamp(14 * room / Math.max(1, state.measure(txt, 14, true)), 10, 14) : 11;
           if (isBarsStage && /^lbl_/.test(obj.id)) {
-            art = '<text y="3.5" text-anchor="end" font-family="' + FONT + '" font-size="10.4" font-weight="600" fill="' + state.ink + '">' + esc(txt) + "</text>";
+            art = '<text y="3.5" text-anchor="end" font-family="' + FONT + '" font-size="' + barSize + '" font-weight="600" fill="' + state.ink + '">' + esc(txt) + "</text>";
           } else if (isBarsStage && /^val_/.test(obj.id)) {
-            art = '<text y="3.5" text-anchor="start" font-family="' + FONT + '" font-size="10.2" font-weight="700" fill="' + state.ink + '">' + esc(txt) + "</text>";
+            art = '<text y="3.5" text-anchor="start" font-family="' + FONT + '" font-size="' + barSize + '" font-weight="700" fill="' + state.ink + '">' + esc(txt) + "</text>";
           } else if (isBarsStage && obj.id === "bars_unit") {
-            art = '<text y="3.5" text-anchor="middle" font-family="' + FONT + '" font-size="10.2" font-weight="700" fill="' + state.inkSoft + '">' + esc(txt) + "</text>";
+            art = '<text y="3.5" text-anchor="middle" font-family="' + FONT + '" font-size="' + barSize + '" font-weight="700" fill="' + state.inkSoft + '">' + esc(txt) + "</text>";
           } else {
             var lw = state.measure(txt, 11, false) + 10;
             art = '<rect x="' + (-lw / 2).toFixed(1) + '" y="-9" width="' + lw.toFixed(1) + '" height="17" rx="5" fill="' + paperBg + '" fill-opacity="0.88"/>' +
@@ -4835,8 +4840,47 @@
       }
     }
 
+    // Evaluate declarative caption_states against the current interaction state.
+    function resolveCaption(beat, params) {
+      var states = beat && Array.isArray(beat.caption_states) ? beat.caption_states : null;
+      if (!states || !states.length) return beat.caption;
+      var env = {};
+      var inter = beat.interaction;
+      if (inter && inter.param) {
+        if (typeof inter.start === "number" && isFinite(inter.start)) {
+          env[inter.param] = inter.start;
+        } else if (Array.isArray(inter.options) && inter.options.length && typeof inter.options[0].value === "number") {
+          env[inter.param] = inter.options[0].value;
+        }
+      }
+      Object.keys(params || {}).forEach(function (k) { env[k] = params[k]; });
+      var allowed = {};
+      Object.keys(env).forEach(function (k) { allowed[k] = true; });
+      if (inter && inter.param) allowed[inter.param] = true;
+      var chosen = null;
+      for (var i = 0; i < states.length; i++) {
+        var st = states[i];
+        if (!st || typeof st.text !== "string") continue;
+        if (!st.when) { chosen = st; break; }
+        var cond = evalExprString(st.when, env, allowed);
+        if (cond) { chosen = st; break; }
+      }
+      if (!chosen) return beat.caption;
+      var failed = false;
+      var rendered = chosen.text.replace(/\{\{([^}]+)\}\}/g, function (_m, rawExpr) {
+        var val = evalExprString(String(rawExpr).trim(), env, allowed);
+        if (typeof val !== "number" || !isFinite(val)) { failed = true; return ""; }
+        return Math.abs(val) < 1e-9 ? "0" : String(Number(val.toFixed(2)));
+      });
+      return failed ? beat.caption : rendered;
+    }
+
     function paintBeat(beat, ls, view, reduced, plan) {
       plan = plan || quickLessonPlan(ls);
+      var hasReactiveCaption = Array.isArray(beat.caption_states) && beat.caption_states.length > 0;
+      if (hasReactiveCaption) {
+        beat = Object.assign({}, beat, { caption: resolveCaption(beat, view.params || {}) });
+      }
       var el = cardBeatEls[beat.id];
       var isNew = false;
       if (!el) {
@@ -4860,6 +4904,7 @@
         el.setAttribute("data-caption", beat.caption || "");
         var cap = ensureChild(el, "caption", "hc-lesson-caption");
         var terms = Array.isArray(beat.terms) ? beat.terms : [];
+        if (beat.interaction && hasReactiveCaption) cap.setAttribute("aria-live", "polite");
         cap.innerHTML = "";
         var captionText = beat.caption || "";
         var matchedWords = {};

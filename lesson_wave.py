@@ -124,10 +124,20 @@ def build_wave_superposition_lesson(a1=1.0, a2=1.0, phase=0.0, cycles=1.0,
          "y": {"min": -bound, "max": bound, "label": "sum height"},
          "curves": [{"expr": exprs["sum"], "label": "sum = wave 1 + wave 2"}]},
     ]
+    amp_tok = "{{" + exprs["amplitude"] + "}}"
     beat = {
         "id": "b1", "caption": caption,
         "basis": "illustration",
         "elements": elements,
+        "caption_states": [
+            {"when": "phase == 0 || phase == 1",
+             "text": "Peaks line up. The combined wave reaches amplitude %s." % amp_tok},
+            {"when": "abs(phase - 0.5) < 0.001",
+             "text": ("Half a turn apart, peaks meet troughs and the waves cancel (amplitude 0)."
+                      if equal else
+                      "Half a turn apart, peaks meet troughs, leaving amplitude %s." % amp_tok)},
+            {"text": "Peaks are offset by {{phase}} turn. The combined wave has amplitude %s." % amp_tok},
+        ],
         "interaction": {
             "kind": "drag", "id": "x_phase", "prompt": "Slide wave 2's phase.",
             "param": "phase", "min": 0.0, "max": 1.0, "step": phase_step,

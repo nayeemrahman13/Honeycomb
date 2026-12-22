@@ -261,11 +261,12 @@ def _rebuild(beat, lesson, ctx):
     new_inter["readouts"] = [{"label": "solute on left", "expr": counts[0]},
                              {"label": "solute on right", "expr": param},
                              {"label": "difference (right-left)", "expr": "%s - %s" % (param, left_txt)}]
-    return dict(beat, elements=elements, interaction=new_inter)
+    base = {k: v for k, v in beat.items() if k != "caption_states"}
+    return dict(base, elements=elements, interaction=new_inter)
 
 
 def _strip(beat, ctx=None):
-    nb = {k: v for k, v in beat.items() if k != "interaction"}
+    nb = {k: v for k, v in beat.items() if k not in ("interaction", "caption_states")}
     cap = beat.get("caption")
     if not (isinstance(cap, str) and (_VERB_RE.search(cap) or _DIRECTION_RE.search(cap))):
         return nb

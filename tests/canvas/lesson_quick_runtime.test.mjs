@@ -1224,3 +1224,169 @@ test("neutral quick contrast storyboard uses dual diamond/circle encoding and co
   assert.ok(svg.includes('stroke-dasharray="5 3"'));
   assert.equal(svg.includes('height="26"'), false, "no empty 26px header bar");
 });
+
+test("DOM: resolveCaption updates caption_states declaratively and sets aria-live", () => {
+  function runCase(lesson, check) {
+    withFakeDom((dom) => {
+      const canvas = makeCanvas(dom, { isQuickExplain: () => true });
+      assert.equal(canvas.accept(envelope(lesson, 1)).accepted, true);
+      dom.flushRaf(16);
+      check(dom, canvas.getElement(), canvas);
+      canvas.dispose();
+    });
+  }
+
+  // 1. split: KV heads
+  const kvLesson = {
+    v: 2, subject: "KV split", anchor: "o1",
+    beats: [{
+      id: "b1", caption: "Opening KV caption.", basis: "source", sources: ["o1"],
+      elements: [{
+        t: "partition", id: "pt", items: 8, itemLabel: "query heads", groupLabel: "KV heads",
+        groups: { param: "g", start: 2, choices: [1, 2, 4, 8] },
+        readouts: [{ label: "per group", expr: "8 / g" }],
+      }],
+      caption_states: [
+        { when: "g == 1", text: "Share 8 query heads with 1 KV head. Each KV head gets 8." },
+        { text: "Share 8 query heads among {{g}} KV heads. Each KV head gets {{8 / g}}." },
+      ],
+    }],
+  };
+  runCase(kvLesson, (dom, el) => {
+    const cap = el.querySelector(".hc-lesson-caption");
+    assert.equal(cap.getAttribute("aria-live"), "polite");
+    assert.equal(cap.textContent, "Share 8 query heads among 2 KV heads. Each KV head gets 4.");
+    const btn1 = el.querySelectorAll("button").find((b) => (b.textContent || "").trim() === "1 KV head");
+    assert.ok(btn1, "1 KV head button exists");
+    btn1.dispatchEvent({ type: "click" });
+    dom.flushRaf(32);
+    assert.equal(el.querySelector(".hc-lesson-caption").textContent, "Share 8 query heads with 1 KV head. Each KV head gets 8.");
+  });
+
+  // 2. osmosis (sugar)
+  const osmLesson = {
+    v: 2, subject: "Osmosis", anchor: "o1",
+    beats: [{
+      id: "b1", caption: "Initial sugar caption.", basis: "illustration", sources: ["o1"],
+      elements: [{
+        t: "particles", id: "pt1",
+        compartments: [{ id: "left", label: "left compartment", tone: 0 }, { id: "right", label: "right compartment", tone: 1 }],
+        membrane: { style: "selective", pores: 4, label: "semipermeable" },
+        species: [
+          { id: "w", label: "water", radius: 4, tone: 0, crosses: true, counts: ["11", "11"], speed: "1.2" },
+          { id: "s", label: "solute", radius: 7, tone: 2, crosses: false, counts: ["2", "S"], speed: "0.7" },
+        ],
+        flux: { expr: "(S > 2) - (S < 2)", label: "net water movement" },
+      }],
+      caption_states: [
+        { when: "S == 2", text: "Both sides have equal sugar (2). Water crosses equally both ways, with no net flow." },
+        { when: "S > 2", text: "Only water can cross (sugar cannot). Net water moves from left to right toward more sugar ({{S}} vs 2)." },
+        { text: "Only water can cross (sugar cannot). Net water moves from right to left toward more sugar (2 vs {{S}})." },
+      ],
+      interaction: { kind: "drag", id: "x1", prompt: "Drag solute.", param: "S", min: 0, max: 10, step: 1, start: 10 },
+    }],
+  };
+  runCase(osmLesson, (dom, el) => {
+    assert.ok(el.querySelector(".hc-lesson-caption").textContent.includes("left to right toward more sugar (10 vs 2)"));
+    const range = el.querySelectorAll("input").find((i) => i.type === "range" || i.getAttribute("type") === "range");
+    assert.ok(range, "osmosis range slider exists");
+    range.value = "2"; range.dispatchEvent({ type: "input" });
+    dom.flushRaf(32);
+    assert.ok(el.querySelector(".hc-lesson-caption").textContent.includes("equal sugar (2)"));
+    range.value = "0"; range.dispatchEvent({ type: "input" });
+    dom.flushRaf(48);
+    assert.ok(el.querySelector(".hc-lesson-caption").textContent.includes("right to left toward more sugar (2 vs 0)"));
+  });
+
+  // 3. wave_amp custom labels
+  const ampLesson = {
+    v: 2, subject: "Wave amp", anchor: "o1",
+    beats: [{
+      id: "b1", caption: "Red is taller.", basis: "illustration", sources: ["o1"],
+      elements: [{
+        t: "plot", id: "amplitudes",
+        x: { min: 0, max: 1, label: "time" }, y: { min: -3.4, max: 3.4, label: "displacement" },
+        curves: [{ expr: "ratio*sin(12.566370614359172*x)", label: "Red wave" }, { expr: "sin(12.566370614359172*x)", label: "Blue wave", style: "dashed" }],
+      }],
+      caption_states: [
+        { when: "abs(ratio - 1) < 0.001", text: "Red wave and Blue wave have equal amplitude." },
+        { when: "abs(ratio - 2) < 0.001", text: "Red wave has twice the amplitude of Blue wave." },
+        { text: "Red wave has {{ratio}}× the amplitude of Blue wave." },
+      ],
+      interaction: { kind: "drag", id: "amplitude_ratio", prompt: "Drag ratio.", param: "ratio", min: 0.5, max: 3, step: 0.5, start: 2 },
+    }],
+  };
+  runCase(ampLesson, (dom, el) => {
+    assert.equal(el.querySelector(".hc-lesson-caption").textContent, "Red wave has twice the amplitude of Blue wave.");
+    const range = el.querySelectorAll("input").find((i) => i.type === "range" || i.getAttribute("type") === "range");
+    assert.ok(range, "wave_amp range slider exists");
+    range.value = "1"; range.dispatchEvent({ type: "input" });
+    dom.flushRaf(32);
+    assert.equal(el.querySelector(".hc-lesson-caption").textContent, "Red wave and Blue wave have equal amplitude.");
+    range.value = "3"; range.dispatchEvent({ type: "input" });
+    dom.flushRaf(48);
+    assert.equal(el.querySelector(".hc-lesson-caption").textContent, "Red wave has 3× the amplitude of Blue wave.");
+  });
+
+  // 4. static lesson without caption_states stays untouched
+  const plainLesson = {
+    v: 2, subject: "Plain", anchor: "o1",
+    beats: [{
+      id: "b1", caption: "Original static caption.", basis: "source", sources: ["o1"],
+      elements: [{ t: "note", id: "n1", target: "$caption", text: "Note.", style: "margin" }],
+    }],
+  };
+  runCase(plainLesson, (_dom, el) => {
+    const cap = el.querySelector(".hc-lesson-caption");
+    assert.equal(cap.textContent, "Original static caption.");
+    assert.equal(cap.getAttribute("aria-live"), null);
+  });
+});
+
+test("DOM: threshold slider updates both artwork pointer transform/when and caption_states", () => {
+  withFakeDom((dom) => {
+    const lesson = {
+      v: 2, subject: "CC threshold", anchor: "o1",
+      beats: [{
+        id: "b1", caption: "CC holds up to 42%, then breaks.", basis: "source", sources: ["o1"],
+        elements: [{
+          t: "artwork", id: "threshold_axis", width: 320, height: 134, bg: "none",
+          shapes: [
+            { kind: "rect", x: 24, y: 58, w: 114.24, h: 22, rx: 4, fill: 0, opacity: 0.72, stroke: "none" },
+            { kind: "rect", x: 138.24, y: 58, w: 157.76, h: 22, rx: 4, fill: 1, opacity: 0.72, stroke: "none" },
+            { kind: "circle", id: "ptr_lo", cx: 24, cy: 69, r: 7, fill: 0, stroke: "#FFFFFF", stroke_width: 2, when: "v <= 42", dx: "v * 2.72" },
+            { kind: "circle", id: "ptr_hi", cx: 24, cy: 69, r: 7, fill: 1, stroke: "#FFFFFF", stroke_width: 2, when: "v > 42", dx: "v * 2.72" },
+          ],
+        }],
+        caption_states: [
+          { when: "v <= 42", text: "At {{v}}% (≤ 42%): CC holds." },
+          { text: "At {{v}}% (> 42%): CC breaks." },
+        ],
+        interaction: {
+          kind: "drag", id: "threshold_v", param: "v", min: 0, max: 100, step: 1, start: 21, unit: "%",
+          prompt: "Drag Damage across 42%.", readouts: [{ label: "Damage", expr: "v" }],
+        },
+      }],
+    };
+    const canvas = makeCanvas(dom, { isQuickExplain: () => true });
+    assert.equal(canvas.accept(envelope(lesson, 1)).accepted, true);
+    dom.flushRaf(16);
+    const el = canvas.getElement();
+    assert.equal(el.querySelector(".hc-lesson-caption").textContent, "At 21% (≤ 42%): CC holds.");
+    const svg1 = rt.renderBeatSvg(lesson.beats[0], { params: { v: 21 }, gated: {}, visible: { threshold_axis: true }, highlighted: {} }, { cardWidth: 320, quick: true }).svg;
+    assert.ok(svg1.includes('data-shape-id="ptr_lo"'));
+    assert.ok(!svg1.includes('data-shape-id="ptr_hi"'));
+    assert.ok(svg1.includes("translate(57.12 0.00)"));
+
+    const range = el.querySelectorAll("input").find((i) => i.type === "range" || i.getAttribute("type") === "range");
+    assert.ok(range, "threshold range slider exists");
+    range.value = "60"; range.dispatchEvent({ type: "input" });
+    dom.flushRaf(32);
+    assert.equal(el.querySelector(".hc-lesson-caption").textContent, "At 60% (> 42%): CC breaks.");
+    const svg2 = rt.renderBeatSvg(lesson.beats[0], { params: { v: 60 }, gated: {}, visible: { threshold_axis: true }, highlighted: {} }, { cardWidth: 320, quick: true }).svg;
+    assert.ok(!svg2.includes('data-shape-id="ptr_lo"'));
+    assert.ok(svg2.includes('data-shape-id="ptr_hi"'));
+    assert.ok(svg2.includes("translate(163.20 0.00)"));
+    canvas.dispose();
+  });
+});

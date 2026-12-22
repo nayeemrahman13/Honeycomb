@@ -45,6 +45,7 @@ LIMITS = {
     "max_beats": 12,
     "max_elements": 24,
     "max_caption": 280,
+    "max_caption_states": 6,
     "max_text": 200,
     "max_label": 64,
     "max_sublabel": 32,
@@ -811,7 +812,7 @@ def _validate_art_path_d(d):
 # ---------------------------------------------------------------------------
 
 _LESSON_KEYS = ["v", "subject", "depth", "anchor", "beats", "claims", "expandable"]
-_BEAT_KEYS = ["id", "caption", "basis", "sources", "elements", "interaction", "predict", "aha", "depth_tier", "terms"]
+_BEAT_KEYS = ["id", "caption", "basis", "sources", "elements", "interaction", "predict", "aha", "caption_states", "depth_tier", "terms"]
 _ELEM_COMMON = ["t", "id", "when", "tone"]
 _ELEM_KEYS = {
     "text": _ELEM_COMMON + ["text", "style", "mark"],
@@ -891,6 +892,38 @@ def _check_expr_field(errors, value, path, allowed_params):
             _err(errors, code, path, item["message"])
         return None
     return value
+
+
+def _validate_caption_template(errors, text, path, allowed_params):
+    ok = True
+    i = 0
+    while True:
+        open_idx = text.find("{{", i)
+        close_idx = text.find("}}", i)
+        if close_idx != -1 and (open_idx == -1 or close_idx < open_idx):
+            _err(errors, "INVALID_EXPR", path, "unmatched '}}' in caption template")
+            return False
+        if open_idx == -1:
+            return ok
+        end_idx = text.find("}}", open_idx + 2)
+        if end_idx == -1:
+            _err(errors, "INVALID_EXPR", path, "unterminated '{{' in caption template")
+            return False
+        inner = text[open_idx + 2:end_idx]
+        if "{{" in inner:
+            _err(errors, "INVALID_EXPR", path, "nested '{{' in caption template")
+            ok = False
+        elif not inner.strip():
+            _err(errors, "INVALID_EXPR", path, "empty '{{}}' in caption template")
+            ok = False
+        else:
+            res = compile_expr(inner.strip(), allowed_params)
+            if not res["ok"]:
+                ok = False
+                for item in res["errors"]:
+                    code = "UNKNOWN_PARAM" if item["code"] == "UNKNOWN_PARAM" else "INVALID_EXPR"
+                    _err(errors, code, path, item["message"])
+        i = end_idx + 2
 
 
 def _check_data_url(errors, value, path):
@@ -2915,6 +2948,45 @@ def _validate_lesson(lesson, source_ids=None, verified_crop=False, require_compl
                     aha_text = _check_short_text(errors, aha["text"], apath, "text", LIMITS["max_aha"], "TEXT_TOO_LONG")
                 if aha_when is not None and aha_text is not None:
                     norm_aha = {"when": aha_when, "text": aha_text}
+        norm_caption_states = []
+        if "caption_states" in beat and beat["caption_states"] is not None:
+            cstates = beat["caption_states"]
+            cspath_root = bpath + ".caption_states"
+            if not _is_array(cstates):
+                _err(errors, "INVALID_TYPE", cspath_root, "caption_states must be an array")
+            elif len(cstates) < 1 or len(cstates) > LIMITS["max_caption_states"]:
+                _err(errors, "INVALID_VALUE", cspath_root,
+                     "caption_states must have 1..%d items" % LIMITS["max_caption_states"])
+            else:
+                for ci, st in enumerate(cstates):
+                    cspath = "%s[%d]" % (cspath_root, ci)
+                    if not _is_object(st):
+                        _err(errors, "INVALID_TYPE", cspath, "caption state must be an object")
+                        continue
+                    for key in st.keys():
+                        if key not in ("when", "text"):
+                            _err(errors, "EXTRA_FIELD", cspath + "." + str(key), "unknown field: %s" % key)
+                    st_ok = True
+                    st_when = None
+                    if "when" in st and st["when"] is not None:
+                        st_when = _check_expr_field(errors, st["when"], cspath + ".when", declared_params)
+                        if st_when is None:
+                            st_ok = False
+                    st_text = None
+                    if "text" not in st:
+                        _err(errors, "MISSING_FIELD", cspath + ".text", "missing field: text")
+                        st_ok = False
+                    else:
+                        st_text = _check_short_text(errors, st["text"], cspath, "text", LIMITS["max_caption"], "CAPTION_TOO_LONG")
+                        if st_text is None:
+                            st_ok = False
+                        elif not _validate_caption_template(errors, st_text, cspath + ".text", declared_params):
+                            st_ok = False
+                    if st_ok:
+                        entry = {"text": st_text}
+                        if st_when is not None:
+                            entry["when"] = st_when
+                        norm_caption_states.append(entry)
         norm_depth_tier = None
         if "depth_tier" in beat and beat["depth_tier"] is not None:
             if not _is_string(beat["depth_tier"]) or beat["depth_tier"] not in DEPTH_TIERS:
@@ -2975,6 +3047,8 @@ def _validate_lesson(lesson, source_ids=None, verified_crop=False, require_compl
             norm_beat["predict"] = norm_predict
         if norm_aha is not None:
             norm_beat["aha"] = norm_aha
+        if norm_caption_states:
+            norm_beat["caption_states"] = norm_caption_states
         if norm_depth_tier is not None:
             norm_beat["depth_tier"] = norm_depth_tier
         if norm_terms:

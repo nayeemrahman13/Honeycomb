@@ -36,6 +36,7 @@
     max_beats: 12,
     max_elements: 24,
     max_caption: 280,
+    max_caption_states: 6,
     max_text: 200,
     max_label: 64,
     max_sublabel: 32,
@@ -703,7 +704,7 @@
   /* ---------------- lesson validation ---------------- */
 
   var LESSON_KEYS = ["v", "subject", "depth", "anchor", "beats", "claims", "expandable"];
-  var BEAT_KEYS = ["id", "caption", "basis", "sources", "elements", "interaction", "predict", "aha", "depth_tier", "terms"];
+  var BEAT_KEYS = ["id", "caption", "basis", "sources", "elements", "interaction", "predict", "aha", "caption_states", "depth_tier", "terms"];
   var ELEM_COMMON = ["t", "id", "when", "tone"];
   var ELEM_KEYS = {
     text: ELEM_COMMON.concat(["text", "style", "mark"]),
@@ -791,6 +792,43 @@
       return null;
     }
     return value;
+  }
+
+  function validateCaptionTemplate(errors, text, path, allowedParams) {
+    var ok = true;
+    var i = 0;
+    while (true) {
+      var openIdx = text.indexOf("{{", i);
+      var closeIdx = text.indexOf("}}", i);
+      if (closeIdx !== -1 && (openIdx === -1 || closeIdx < openIdx)) {
+        err(errors, "INVALID_EXPR", path, "unmatched '}}' in caption template");
+        return false;
+      }
+      if (openIdx === -1) return ok;
+      var endIdx = text.indexOf("}}", openIdx + 2);
+      if (endIdx === -1) {
+        err(errors, "INVALID_EXPR", path, "unterminated '{{' in caption template");
+        return false;
+      }
+      var inner = text.slice(openIdx + 2, endIdx);
+      if (inner.indexOf("{{") !== -1) {
+        err(errors, "INVALID_EXPR", path, "nested '{{' in caption template");
+        ok = false;
+      } else if (!inner.trim()) {
+        err(errors, "INVALID_EXPR", path, "empty '{{}}' in caption template");
+        ok = false;
+      } else {
+        var res = compileExpr(inner.trim(), allowedParams);
+        if (!res.ok) {
+          ok = false;
+          res.errors.forEach(function (item) {
+            var code = item.code === "UNKNOWN_PARAM" ? "UNKNOWN_PARAM" : "INVALID_EXPR";
+            err(errors, code, path, item.message);
+          });
+        }
+      }
+      i = endIdx + 2;
+    }
   }
 
   function checkDataUrl(errors, value, path) {
@@ -3078,6 +3116,51 @@
           }
         }
       }
+      var normCaptionStates = [];
+      if ("caption_states" in beat && beat.caption_states !== null && beat.caption_states !== undefined) {
+        var cstates = beat.caption_states;
+        var csRoot = bpath + ".caption_states";
+        if (!Array.isArray(cstates)) {
+          err(errors, "INVALID_TYPE", csRoot, "caption_states must be an array");
+        } else if (cstates.length < 1 || cstates.length > LIMITS.max_caption_states) {
+          err(errors, "INVALID_VALUE", csRoot,
+            "caption_states must have 1.." + LIMITS.max_caption_states + " items");
+        } else {
+          for (var csi = 0; csi < cstates.length; csi++) {
+            var st = cstates[csi];
+            var csPath = csRoot + "[" + csi + "]";
+            if (!isPlainObject(st)) {
+              err(errors, "INVALID_TYPE", csPath, "caption state must be an object");
+              continue;
+            }
+            Object.keys(st).forEach(function (key) {
+              if (["when", "text"].indexOf(key) < 0) {
+                err(errors, "EXTRA_FIELD", csPath + "." + key, "unknown field: " + key);
+              }
+            });
+            var stOk = true;
+            var stWhen = null;
+            if ("when" in st && st.when !== null && st.when !== undefined) {
+              stWhen = checkExprField(errors, st.when, csPath + ".when", declaredParams);
+              if (stWhen === null) stOk = false;
+            }
+            var stText = null;
+            if (!("text" in st)) {
+              err(errors, "MISSING_FIELD", csPath + ".text", "missing field: text");
+              stOk = false;
+            } else {
+              stText = checkShortText(errors, st.text, csPath, "text", LIMITS.max_caption, "CAPTION_TOO_LONG");
+              if (stText === null) stOk = false;
+              else if (!validateCaptionTemplate(errors, stText, csPath + ".text", declaredParams)) stOk = false;
+            }
+            if (stOk) {
+              var entry = { text: stText };
+              if (stWhen !== null) entry.when = stWhen;
+              normCaptionStates.push(entry);
+            }
+          }
+        }
+      }
       var normDepthTier = null;
       if ("depth_tier" in beat && beat.depth_tier !== null && beat.depth_tier !== undefined) {
         if (typeof beat.depth_tier !== "string" || DEPTH_TIERS.indexOf(beat.depth_tier) < 0) {
@@ -3137,6 +3220,7 @@
       if (normInter !== null) normBeat.interaction = normInter;
       if (normPredict !== null) normBeat.predict = normPredict;
       if (normAha !== null) normBeat.aha = normAha;
+      if (normCaptionStates.length) normBeat.caption_states = normCaptionStates;
       if (normDepthTier !== null) normBeat.depth_tier = normDepthTier;
       if (normTerms.length) normBeat.terms = normTerms;
       normBeats.push(normBeat);
