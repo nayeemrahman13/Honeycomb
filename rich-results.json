@@ -339,6 +339,7 @@
         },
         {
           "name": "ANC Off",
+          "hide_interference": true,
           "summary": "Anti-noise disabled; ambient sound reaches the ear unaltered for full awareness."
         }
       ],

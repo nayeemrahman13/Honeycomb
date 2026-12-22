@@ -221,6 +221,7 @@ def _render_rich_card(idx, entry, featured=False):
         mode_sim_flags = [False, True]
 
     initial_sim = 'on' if (mode_sim_flags and mode_sim_flags[0]) else 'off'
+    hide_interference = ' data-hide-interference' if modes and modes[0].get('hide_interference') else ''
 
     # Controls bar: Mode switcher + Simulate button (if not covered by modes) + Play/Pause
     controls_parts = []
@@ -362,7 +363,7 @@ def _render_rich_card(idx, entry, featured=False):
         f'{subtitle_html}'
         f'{controls_html}'
         f'{mode_caption_html}'
-        f'<div class="svg-stage" data-role="svg-stage" data-mode="0" data-sim="{initial_sim}" '
+        f'<div class="svg-stage" data-role="svg-stage" data-mode="0" data-sim="{initial_sim}"{hide_interference} '
         f'data-theme="{html.escape(theme)}">{stage_inner}</div>'
         f'{pills_html}'
         f'{detail_html}'
@@ -378,6 +379,7 @@ def _render_rich_card(idx, entry, featured=False):
                 'name': str(m.get('name', '')),
                 'summary': str(m.get('summary', '')),
                 'sim': bool(mode_sim_flags[mi]) if mi < len(mode_sim_flags) else False,
+                'hideInterference': bool(m.get('hide_interference')),
             }
             for mi, m in enumerate(modes[:2])
         ],
@@ -1138,6 +1140,11 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     max-width: 460px;
     height: auto;
     display: block;
+  }}
+
+  .svg-stage[data-hide-interference] [data-role="wave-inv"],
+  .svg-stage[data-hide-interference] [data-role="wave-sum"] {{
+    display: none;
   }}
 
   /* Clickable SVG steps */
@@ -1952,13 +1959,15 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
 
   function setMode(cardEl, modeIdx) {{
     const info = DATA[cardEl.dataset.cardId];
+    const mode = info?.modes?.[modeIdx];
     const stage = cardEl.querySelector('[data-role="svg-stage"]');
     cardEl.removeAttribute('data-instant');
     if (stage) {{
       stage.setAttribute('data-mode', String(modeIdx));
-      if (info && info.modes && info.modes[modeIdx]) {{
+      stage.toggleAttribute('data-hide-interference', Boolean(mode?.hideInterference));
+      if (mode) {{
         if (info.hasSim) {{
-          stage.setAttribute('data-sim', info.modes[modeIdx].sim ? 'on' : 'off');
+          stage.setAttribute('data-sim', mode.sim ? 'on' : 'off');
         }}
       }}
     }}
@@ -1969,11 +1978,11 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     const cap = cardEl.querySelector('[data-role="mode-caption"]');
     const tag = cardEl.querySelector('[data-role="mode-tag"]');
     const txt = cardEl.querySelector('[data-role="mode-text"]');
-    if (cap && info && info.modes && info.modes[modeIdx]) {{
+    if (cap && mode) {{
       cap.classList.add('is-swapping');
       setTimeout(() => {{
-        if (tag) tag.textContent = info.modes[modeIdx].name;
-        if (txt) txt.textContent = info.modes[modeIdx].summary;
+        if (tag) tag.textContent = mode.name;
+        if (txt) txt.textContent = mode.summary;
         cap.classList.remove('is-swapping');
       }}, 70);
     }}

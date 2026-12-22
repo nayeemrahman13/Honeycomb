@@ -371,6 +371,36 @@ class TestReviewRegressions(unittest.TestCase):
                 self.assertEqual({payload['steps'][int(i)]['label']: int(x) for i, x in pins},
                                  expected[row['term']])
 
+    @unittest.skipUnless(shutil.which('node'), 'Node is needed for the ANC mode test')
+    def test_gallery_anc_off_hides_interference_until_reenabled(self):
+        script = r"""
+        const assert = require('node:assert/strict');
+        const s = require('node:fs').readFileSync('gallery.html', 'utf8');
+        const start = s.indexOf('  function setMode(');
+        const modeCode = s.slice(start, s.indexOf('  function toggleSim(', start));
+        const cardId = /data-card-id="(rich-\d+)"[^>]*>[\s\S]*?<h3>Active noise cancellation<\/h3>/.exec(
+          s.split('<article').find(part => part.includes('<h3>Active noise cancellation</h3>'))
+        )[1];
+        const dataStart = s.indexOf('  const DATA = ');
+        const dataEnd = s.indexOf(';\n', dataStart);
+        const modes = JSON.parse(s.slice(dataStart + '  const DATA = '.length, dataEnd))[cardId].modes;
+        const attrs = new Map();
+        const stage = {
+          setAttribute: (key, value) => attrs.set(key, value),
+          toggleAttribute: (key, enabled) => enabled ? attrs.set(key, '') : attrs.delete(key),
+        };
+        const card = { dataset: {cardId}, removeAttribute() {}, querySelector: selector =>
+          selector.includes('svg-stage') ? stage : null, querySelectorAll: () => [] };
+        const setMode = new Function('DATA', modeCode + 'return setMode;')({[cardId]: {modes}});
+        setMode(card, 1);
+        assert.equal(modes[1].name, 'ANC Off');
+        assert.equal(attrs.has('data-hide-interference'), true);
+        assert.match(s, /\.svg-stage\[data-hide-interference\] \[data-role="wave-inv"\],\s*\.svg-stage\[data-hide-interference\] \[data-role="wave-sum"\]\s*\{\s*display: none;/);
+        setMode(card, 0);
+        assert.equal(attrs.has('data-hide-interference'), false);
+        """
+        subprocess.run(['node', '-e', script], check=True, cwd=Path(__file__).resolve().parent)
+
     def test_pooled_comparison_charts_the_explicit_team_rates(self):
         rows = json.loads(Path(__file__).with_name('new-results.json').read_text())
         for row, (left, right) in zip(
