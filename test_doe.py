@@ -355,6 +355,19 @@ class TestReviewRegressions(unittest.TestCase):
         self.assertNotIn(b'A (pooled)', svg)
         self.assertNotIn(b'\x01', svg)
 
+    def test_pooled_comparison_charts_the_explicit_team_rates(self):
+        rows = json.loads(Path(__file__).with_name('new-results.json').read_text())
+        for row, (left, right) in zip(
+            (r for r in rows if 'paradox' in r['term'].lower()),
+            [(b'A: 29/110', b'B: 81/110'), (b'A: 58/110', b'B: 74/110')],
+            strict=True,
+        ):
+            with self.subTest(check=row['check']):
+                svg = svg_for('COMPARE', row['term'], row['items'])
+                self.assertIn(left, svg)
+                self.assertIn(right, svg)
+                self.assertNotIn(b'Within groups:', svg.split(b'PROPORTIONAL SCALE')[1])
+
     def test_svg_security_allowlist(self):
         svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" '
                'viewBox="0 0 10 10" role="img" aria-labelledby="title desc">'

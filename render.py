@@ -1,6 +1,7 @@
 """High-speed pure-Python stdlib SVG renderer v3 with Emil Design-Eng polish & interactive hooks."""
 from functools import lru_cache
 from math import isfinite
+import re
 from iso_bench import _XML_ESC, iso_mechanism_rig, iso_states_console, iso_thermal_rig
 from iso_rigs_extra import iso_circuit_rig, iso_stack_rig, iso_wave_rig
 
@@ -208,12 +209,24 @@ def _find_key_number(text):
     return best
 
 
+_LABELED_RATE = re.compile(r'\b((?:Team\s+)?[A-Z]):?\s+(\d+/\d+)(?=\s|[;,.]|$)')
+
+
 def _extract_compare_pair(fields):
     """Extract a comparable pair (label1, val1, raw1, label2, val2, raw2) or None."""
     if len(fields) < 2:
         return None
     t0, b0 = fields[0]
     t1, b1 = fields[1]
+
+    if t0.lower().startswith('within') and t1.lower().startswith(('overall', 'pooled')):
+        rates = _LABELED_RATE.findall(b1)
+        if len(rates) == 2 and rates[0][0] != rates[1][0]:
+            (label0, raw0), (label1, raw1) = rates
+            p0, p1 = _parse_num_token(raw0), _parse_num_token(raw1)
+            if p0 and p1 and 0 < p0[0] <= 1 and 0 < p1[0] <= 1:
+                return label0, p0[0], raw0, label1, p1[0], raw1
+        return None
 
     n0 = _find_key_number(b0)
     n1 = _find_key_number(b1)
