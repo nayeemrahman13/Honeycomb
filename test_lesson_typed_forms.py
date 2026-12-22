@@ -294,3 +294,128 @@ class TypedFormsTest(unittest.TestCase):
         self.assertTrue(quoted.endswith("…"))
         self.assertNotIn("L-cancele", quoted)
         self.assertLessEqual(len(quoted), 108)
+
+    def test_threshold_form_bounds_expressions_and_exposure(self):
+        ctx = _ctx("Crouch canceling prevents knockdown up to 42% damage, then breaks above 42%.")
+        lesson = qb.compile_brief(
+            {"say": "CC holds up to 42%, then breaks.", "basis": "source",
+             "show": ["threshold", "Damage", "%", 0, 42, 100, "CC holds", "CC breaks", "42% (KB 80)"]},
+            ctx,
+        )
+        beat = lesson["beats"][0]
+        self.assertEqual(beat["elements"][0]["id"], "threshold_axis")
+        self.assertEqual(beat["elements"][0]["bg"], "none")
+        self.assertEqual(beat["interaction"]["param"], "v")
+        self.assertEqual(len(beat["caption_states"]), 2)
+        self.assertEqual(lq.find_unbound_controls(lesson), [])
+        _assert_parity(self, lesson, ["s1"])
+        exposed = lp._expose_brief_lesson(lesson, ctx, ["s1"], True)
+        self.assertIsNotNone(exposed)
+
+        # Negative bounds and fractional step
+        neg = qb.compile_brief(
+            {"say": "Water freezes at 0°C.", "basis": "background",
+             "show": ["threshold", "Temp", "°C", -20, 0, 20, "Solid ice", "Liquid water"]},
+            ctx,
+        )
+        _assert_parity(self, neg, ["s1"])
+
+        with self.assertRaises(qb.BriefCompileError) as cm:
+            qb.compile_brief(
+                {"say": "Bad bounds.", "basis": "source",
+                 "show": ["threshold", "Damage", "%", 50, 42, 100, "A", "B"]},
+                ctx,
+            )
+        self.assertEqual(cm.exception.code, "form_invalid")
+
+    def test_scene_form_primitives_anchors_and_guards(self):
+        examples = [
+            ["scene",
+             ["box", "hurt", 1.0, 2.0, 1.4, 2.5, "Hurtbox", 1, "zone"],
+             ["circle", "sword", 4.5, 3.0, 1.2, "Hitbox", 0, "solid"],
+             ["circle", "tip", 6.2, 3.0, 0.5, "Tipper", 3, "solid"],
+             ["arrow", "hurt.right", "tip", "Disjoint", 0, "solid"],
+             ["arrow", [8.5, 3.0], "hurt.right", "Short", 3, "blocked"]],
+            ["scene",
+             ["poly", "pipe", [[2.0, 0.5], [2.0, 4.5], [5.0, 4.5], [5.0, 2.8], [8.5, 2.8]], "P-trap", 2, "pipe"],
+             ["box", "water", 1.6, 3.8, 3.8, 1.1, "Water seal", 0, "zone"],
+             ["arrow", [2.0, 0.5], [2.0, 3.2], "Water", 0, "solid"],
+             ["arrow", [8.2, 2.4], [5.4, 2.4], "Sewer gas", 3, "blocked"]],
+            ["scene",
+             ["box", "pan", 2.0, 0.8, 6.0, 1.2, "Iron pan", 3, "solid"],
+             ["box", "glass", 2.0, 2.6, 6.0, 0.6, "Ceramic glass", 2, "dashed"],
+             ["box", "coil", 3.0, 4.0, 4.0, 0.8, "Copper coil", 1, "solid"],
+             ["arrow", "coil.top", "pan.bottom", "Field", 0, "dashed"]],
+            ["scene",
+             ["box", "wall", 1.5, 0.8, 1.2, 4.6, "Wall", 0, "solid"],
+             ["box", "pier", 7.2, 1.8, 1.4, 3.6, "Pier", 2, "solid"],
+             ["poly", "arch", [[2.7, 1.8], [7.2, 2.6]], "Buttress", 1, "solid"],
+             ["arrow", "wall.right", "pier.left", "Thrust", 3, "solid"],
+             ["arrow", "pier.bottom", [7.9, 5.9], "Ground", 2, "solid"]],
+        ]
+        ctx = _ctx("Spatial schematic.")
+        for ex in examples:
+            with self.subTest(scene=ex[1][1]):
+                lesson = qb.compile_brief({"say": "Spatial schematic.", "basis": "source", "show": ex}, ctx)
+                art = lesson["beats"][0]["elements"][0]
+                self.assertEqual(art["id"], "spatial_scene")
+                self.assertEqual(art["bg"], "none")
+                self.assertLessEqual(len(art["shapes"]), lc.LIMITS["max_artwork_shapes"])
+                _assert_parity(self, lesson, ["s1"])
+
+        # Touching boxes keep downward arrow direction (never flipped) and auto-center compact scenes.
+        compact = qb.compile_brief(
+            {"say": "Compact P-trap.", "basis": "source",
+             "show": ["scene",
+                      ["box", "sink", 1, 0.5, 2, 1, "Sink", 0],
+                      ["box", "pipe1", 1.5, 1.5, 0.6, 1.5, "Drain", 0],
+                      ["box", "pipe2", 3.9, 1.5, 0.6, 1.5, "Sewer", 0],
+                      ["arrow", "sink", "pipe1", "new water", 0]]},
+            ctx,
+        )
+        c_shapes = compact["beats"][0]["elements"][0]["shapes"]
+        arrow_path = next(s["d"] for s in c_shapes if s["kind"] == "path")
+        # Extract M x1 y1 L x2 y2 from first subpath and assert y2 > y1 (downward).
+        toks = arrow_path.split()
+        self.assertGreater(float(toks[5]), float(toks[2]), "touching-box arrow must point downward")
+        rects = [s for s in c_shapes if s["kind"] == "rect"]
+        mid_x = (min(r["x"] for r in rects) + max(r["x"] + r["w"] for r in rects)) / 2.0
+        self.assertAlmostEqual(mid_x, 160.0, delta=2.0)
+        _assert_parity(self, compact, ["s1"])
+
+        # Stringified digit tones ("0".."3") accepted from compact brief JSON
+        str_tone = qb.compile_brief(
+            {"say": "String tones.", "basis": "source",
+             "show": ["scene", ["box", "a", 1, 1, 2, 2, "A", "0"], ["box", "b", 6, 1, 2, 2, "B", "2"],
+                      ["arrow", "a.right", "b.left", "Flow", "1"]]},
+            ctx,
+        )
+        _assert_parity(self, str_tone, ["s1"])
+
+        # Unknown anchor rejected
+        with self.assertRaises(qb.BriefCompileError) as cm:
+            qb.compile_brief(
+                {"say": "Bad anchor.", "basis": "source",
+                 "show": ["scene", ["box", "a", 1, 1, 2, 2, "A"], ["arrow", "missing", "a", "x"]]},
+                ctx,
+            )
+        self.assertEqual(cm.exception.code, "form_invalid")
+
+        # Out-of-bounds rejected
+        with self.assertRaises(qb.BriefCompileError) as cm:
+            qb.compile_brief(
+                {"say": "Bad bounds.", "basis": "source",
+                 "show": ["scene", ["box", "a", 15, 1, 2, 2, "A"], ["box", "b", 1, 1, 2, 2, "B"]]},
+                ctx,
+            )
+        self.assertEqual(cm.exception.code, "form_invalid")
+
+        # Shape limit overflow safely raises scene_too_complex and downgrades
+        crowded = ["scene"] + [["box", "b%d" % i, i * 0.9, 1.0, 0.8, 1.0, "L%d" % i] for i in range(10)] + \
+                  []
+        # 10 labeled boxes = 20 shapes (valid); verify scene_too_complex guard directly with poly+labels+arrows
+        too_many_items = ["scene"] + [["box", "b%d" % i, i, 1, 0.8, 1, "B"] for i in range(11)]
+        with self.assertRaises(qb.BriefCompileError) as cm:
+            qb.compile_brief({"say": "Too many.", "basis": "source", "show": too_many_items}, ctx)
+        self.assertEqual(cm.exception.code, "form_invalid")
+

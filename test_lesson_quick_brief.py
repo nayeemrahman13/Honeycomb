@@ -209,6 +209,22 @@ class AllFormsParityTest(unittest.TestCase):
                 ]},
                 _ctx("Two waves share the same frequency. Wave A has twice the amplitude of wave B."),
             ),
+            "threshold": (
+                {"say": "Crouch cancel holds up to 42% damage, then breaks above 42%.", "basis": "source", "show": [
+                    "threshold", "Damage", "%", 0, 42, 100, "CC holds", "CC breaks"
+                ]},
+                _ctx("Crouch canceling prevents knockdown up to 42% damage and breaks above 42%."),
+            ),
+            "scene": (
+                {"say": "The flying buttress redirects outward vault thrust down into the pier.", "basis": "source", "show": [
+                    "scene",
+                    ["box", "wall", 1.5, 1.0, 1.2, 4.0, "Wall", 0, "solid"],
+                    ["box", "pier", 7.0, 2.0, 1.5, 3.0, "Pier", 2, "solid"],
+                    ["poly", "arch", [[2.7, 2.0], [7.0, 2.6]], "Buttress", 1, "solid"],
+                    ["arrow", "wall.right", "pier.left", "Thrust", 3, "solid"],
+                ]},
+                _ctx("A flying buttress catches outward thrust and carries it down into an outer pier."),
+            ),
         }
 
     def test_all_eleven_forms_compile_and_match_js_contract(self):
