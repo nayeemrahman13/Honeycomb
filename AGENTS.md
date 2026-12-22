@@ -1,0 +1,3 @@
+# Honeycomb response preference
+
+End each exchange with a Honeycomb-generated summary of what changed and the performance delta. Use `render-review/updates/brief.py` from the repository root. Every closing Honeycomb card must include a relevant Honeycomb-rendered diagram (never bare `plain` text alone): use `--pair` when comparable measurements exist, or `--show-json` to visualize the structure, breakdown, or object analyzed. Link the generated card and give its conclusion in text. Label supplied results, replays and new measurements distinctly. If no comparable run exists, say performance was not measured (or record a labeled new baseline). Never report a projected improvement as a measured one. Keep private source text and credentials out of summaries.
