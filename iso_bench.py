@@ -40,9 +40,9 @@ _XML_ESC = str.maketrans({
     '<': '&lt;',
     '>': '&gt;',
     '"': '&quot;',
-    "'": '&apos;',
-    **{chr(c): None for c in range(0x20) if c not in (0x09, 0x0A, 0x0D)},
+    "'": '&#39;',
     **{c: None for c in range(0xD800, 0xE000)},
+    **{chr(i): None for i in range(32) if i not in (9, 10, 13)},
     0xFFFE: None,
     0xFFFF: None,
 })

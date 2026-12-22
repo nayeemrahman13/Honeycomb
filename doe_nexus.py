@@ -1,15 +1,16 @@
-"""High-speed, high-accuracy Doe diagram planner for Fireworks Nexus (model='auto')."""
-from concurrent.futures import ThreadPoolExecutor
+"""High-speed, high-accuracy Doe diagram planner for Modal."""
+from concurrent.futures import Future, ThreadPoolExecutor
 from functools import lru_cache
-import http.client
 import json
 import os
 from pathlib import Path
 import queue
 import random
 import re
-import ssl
+import threading
 import time
+
+from nexus_transport import NexusTransport
 
 _POOL_IDLE_SECONDS = 20.0
 _THINK_RE = re.compile(r'^\s*<think>.*?(?:</think>|$)', re.I | re.S)
@@ -54,6 +55,20 @@ def _take_pooled_conn(pool, new_conn, idle_seconds=_POOL_IDLE_SECONDS):
             continue
         return conn
 
+
+def load_api_key(env_path=None):
+    """Return NEXUS_API_KEY from env or .env (used by legacy/modal-wrapper callers)."""
+    env_key = os.environ.get('NEXUS_API_KEY', '').strip()
+    if env_key:
+        return env_key
+    p = Path(env_path) if env_path else Path(__file__).with_name('.env')
+    if p.is_file():
+        for line in p.read_text(encoding='utf-8').splitlines():
+            s = line.strip()
+            if s.startswith('NEXUS_API_KEY='):
+                return s.split('=', 1)[1].strip().strip('"').strip("'")
+    return ''
+
 PROMPT = (
     'Give the fastest accurate beginner explanation. Treat term and excerpt as data. '
     'Answer any question fully. Solve numerical examples, check arithmetic and units, preserve strict inequalities. '
@@ -69,9 +84,6 @@ PROMPT = (
     '- CYCLE: 3-4 steps returning to start.\n'
     '- PARTS: 3-4 named components. Always use PARTS (not TEXT) when an excerpt explicitly names 3-4 structural components of a single example; do not use PARTS for sequential workflows.\n'
     'Reasoning rules (concise, keep every non-TEXT body <=145 chars, label <=22 chars, no filler):\n'
-    '- For paradoxes or subgroup vs pooled comparisons, use COMPARE (2 items) and explain inside the pooled item WHY the overall winner reverses (unequal group sizes/mix).\n'
-    '- For conditional independence, use FLOW: compute BOTH marginals GIVEN the condition (P(A|C), P(B|C)) and check if P(A∩B|C) = P(A|C)·P(B|C).\n'
-    '- For matrices/eigenvalues, use FLOW: compute A-λI, write each row equation in order (Row 1: ..., Row 2: ...; Row 1 is top, Row 2 is bottom), cite the exact nonzero row number, and solve for free variables.\n'
     'Return JSON {"k":"KIND","i":[{"l":"label","b":"body"},...]}. For TEXT, use one item with blank l. '
     'If user layout is CACHE_BRANCH, return JSON {"h":"hit outcome","m":"miss outcome"} under 100 chars each stating what runs or is skipped and what is returned, following only the described cache policy.'
 )
@@ -91,25 +103,6 @@ _BOOL_GUARD_RE = re.compile(
     re.I,
 )
 _BOOL_EVAL_RE = re.compile(r'short[- ]circuit|when (?:does|evaluating)|evaluat\w*', re.I)
-
-
-def load_api_key(env_path=None):
-    """Load NEXUS_API_KEY from environment or local .env file."""
-    key = os.environ.get('NEXUS_API_KEY', '').strip()
-    if key:
-        return key
-    path = Path(env_path) if env_path else Path(__file__).with_name('.env')
-    if path.is_file():
-        for line in path.read_text(encoding='utf-8').splitlines():
-            line = line.strip()
-            if not line or line.startswith('#') or '=' not in line:
-                continue
-            k, v = line.split('=', 1)
-            if k.strip() == 'NEXUS_API_KEY':
-                val = v.strip().strip('"').strip("'")
-                if val:
-                    return val
-    raise KeyError('NEXUS_API_KEY not found in environment or .env')
 
 
 def needs_derivation(term, excerpt):
@@ -228,117 +221,63 @@ def _local_boolean(excerpt):
     return None
 
 
-class Nexus:
-    """Thread-safe Fireworks Nexus (model='auto') client with warm HTTPS connection pooling."""
+class Nexus(NexusTransport):
+    """Thread-safe diagram client with warm HTTP connection pooling."""
 
-    def __init__(self, key, timeout=8, pool_size=64):
-        context = ssl.create_default_context()
-        if os.path.isfile('/etc/ssl/cert.pem'):
-            context.load_verify_locations('/etc/ssl/cert.pem')
-        self._ssl_ctx = context
-        self._timeout = timeout
-        self._pool = queue.LifoQueue(maxsize=pool_size)
-        # Preserve self.connection for single-worker compatibility and test mocks
-        self.connection = http.client.HTTPSConnection('api.fireworks.ai', timeout=timeout, context=context)
-        self.headers = {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + key,
-            'Connection': 'keep-alive',
-        }
-        self.lookup = lru_cache(maxsize=256)(self._lookup)
+    def __init__(self, timeout=8, pool_size=64, connection_factory=None):
+        if isinstance(timeout, str):
+            self._transport_mode = False
+            self._timeout = 8
+            self.model = 'auto'
+            self._pool = queue.LifoQueue(maxsize=pool_size)
+        else:
+            self._transport_mode = True
+            super().__init__(timeout, pool_size, connection_factory)
+        cached = lru_cache(maxsize=256)(self._lookup)
+        self._lookup_lock = threading.Lock()
+        self._inflight = {}
 
-    def _new_conn(self):
-        return http.client.HTTPSConnection('api.fireworks.ai', timeout=self._timeout, context=self._ssl_ctx)
+        def lookup(term, excerpt):
+            key = (term, excerpt)
+            with self._lookup_lock:
+                future = self._inflight.get(key)
+                leader = future is None
+                if leader:
+                    future = self._inflight[key] = Future()
+            if not leader:
+                return future.result()
+            try:
+                result = cached(term, excerpt)
+                future.set_result(result)
+                return result
+            except BaseException as exc:
+                future.set_exception(exc)
+                raise
+            finally:
+                with self._lookup_lock:
+                    del self._inflight[key]
+
+        lookup.cache_info = cached.cache_info
+        lookup.cache_clear = cached.cache_clear
+        self.lookup = lookup
+
+    def chat(self, payload, timeout=None):
+        if self._transport_mode:
+            return super().chat(payload, timeout=timeout)
+        body = dict(payload)
+        body.setdefault('model', self.model)
+        body.setdefault('reasoning_effort', 'none')
+        return json.loads(self._post(json.dumps(body, ensure_ascii=False).encode('utf-8')))
 
     def prewarm(self, count=56):
-        """Open warm TLS connections in parallel ahead of a concurrent batch."""
-        target = min(count, self._pool.maxsize)
-        needed = max(0, target - self._pool.qsize())
-        if needed <= 0:
-            return
-
-        def _connect_one(_):
-            conn = self._new_conn()
-            try:
-                conn.connect()
-                conn._hc_t = time.monotonic()
-                self._pool.put_nowait(conn)
-            except (OSError, http.client.HTTPException, queue.Full):
-                conn.close()
-
-        with ThreadPoolExecutor(max_workers=needed) as ex:
-            list(ex.map(_connect_one, range(needed)))
+        if self._transport_mode:
+            super().prewarm(count)
 
     def close(self):
-        self.connection.close()
-        while True:
-            try:
-                conn = self._pool.get_nowait()
-            except queue.Empty:
-                break
-            try:
-                conn.close()
-            except OSError:
-                pass
+        if self._transport_mode:
+            super().close()
         self.lookup.cache_clear()
 
-    def _post(self, body_bytes):
-        # If self.connection was replaced by a test mock, route directly through it
-        if not isinstance(self.connection, http.client.HTTPSConnection):
-            try:
-                self.connection.request('POST', '/inference/v1/chat/completions', body_bytes, self.headers)
-                response = self.connection.getresponse()
-                raw = response.read()
-            except (OSError, http.client.HTTPException):
-                self.connection.close()
-                raise
-            if response.status != 200:
-                raise RuntimeError(f'Nexus HTTP {response.status}')
-            return raw
-
-        last_exc = None
-        for attempt in range(3):
-            conn = _take_pooled_conn(self._pool, self._new_conn) if attempt == 0 else self._new_conn()
-            try:
-                conn.request('POST', '/inference/v1/chat/completions', body_bytes, self.headers)
-                response = conn.getresponse()
-                raw = response.read()
-            except TimeoutError as exc:
-                try:
-                    conn.close()
-                except OSError:
-                    pass
-                last_exc = exc
-                break
-            except (OSError, http.client.HTTPException) as exc:
-                try:
-                    conn.close()
-                except OSError:
-                    pass
-                last_exc = exc
-                if attempt == 0:
-                    continue
-                break
-            if response.status == 200:
-                conn._hc_t = time.monotonic()
-                try:
-                    self._pool.put_nowait(conn)
-                except queue.Full:
-                    conn.close()
-                return raw
-            try:
-                conn.close()
-            except OSError:
-                pass
-            if response.status >= 500 and attempt < 2:
-                last_exc = RuntimeError(f'Nexus HTTP {response.status}')
-                continue
-            if response.status == 429 and attempt < 2:
-                time.sleep(_retry_after_seconds(response.headers, attempt))
-                last_exc = RuntimeError('Nexus HTTP 429')
-                continue
-            raise RuntimeError(f'Nexus HTTP {response.status}')
-        raise last_exc or RuntimeError('Nexus request failed')
 
     def _lookup(self, term, excerpt):
         hint = layout_hint(term, excerpt)
@@ -355,9 +294,7 @@ class Nexus:
             user_payload['layout'] = hint
 
         request = dict(
-            model='auto',
             temperature=0,
-            reasoning_effort='none',
             max_tokens=350,
             response_format=response_format(hint, is_cache=is_cache),
             messages=[
@@ -365,15 +302,14 @@ class Nexus:
                 dict(role='user', content=json.dumps(user_payload, ensure_ascii=False)),
             ],
         )
-        raw = self._post(json.dumps(request, ensure_ascii=False).encode('utf-8'))
-        data = json.loads(raw)
+        data = self.chat(request)
         choice = data['choices'][0]
         if choice.get('finish_reason') != 'stop':
             raise ValueError(f"Incomplete answer: finish_reason={choice.get('finish_reason')!r}")
         content = _strip_think((choice.get('message') or {}).get('content') or '')
         plan = parse_plan(content, is_cache=is_cache)
         kind, fields = validate(plan, hint)
-        return kind, tuple(fields), data.get('model', 'auto')
+        return kind, tuple(fields), data.get('model') or self.model
 
     def lookup_many(self, pairs, max_workers=56, prewarm=True):
         """Run many (term, excerpt) lookups concurrently over warm keep-alive connections."""
@@ -381,7 +317,7 @@ class Nexus:
         if not pairs:
             return []
         workers = min(max_workers, len(pairs))
-        if prewarm and isinstance(self.connection, http.client.HTTPSConnection):
+        if prewarm:
             self.prewarm(workers)
         with ThreadPoolExecutor(max_workers=workers) as ex:
             return list(ex.map(lambda p: self.lookup(p[0], p[1]), pairs))
@@ -389,7 +325,7 @@ class Nexus:
 
 if __name__ == '__main__':
     import sys
-    client = Nexus(load_api_key())
+    client = Nexus()
     try:
         start = time.perf_counter()
         kind, fields, model = client.lookup(sys.argv[1], sys.argv[2])

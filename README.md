@@ -1,9 +1,11 @@
 # Honeycomb Lens — Screen-Reading, Screen-Painting & Computer-Use Fireworks Nexus Swarm
 
-**Built for the Fireworks Ultra-Fast Buildathon (Indie Track · Nexus Auto Open-Weights Only).**
+Honeycomb turns the empty negative space beside technical articles into interactive diagrams using a **2-stage Decision Model**, **hands-free voice control**, a **Modal-hosted LLM**, and a **zero-dependency Python SVG compiler**.
 
 > **180-char Project Overview:**
 > Honeycomb reads any live screen with Apple Vision + a parallel Fireworks Nexus `model="auto"` multimodal swarm, then paints interactive isometric diagrams & ink over empty space.
+
+Instead of asking the LLM to write full SVG markup, Honeycomb requests a small JSON diagram plan and compiles it to interactive SVG locally.
 
 Honeycomb Lens turns **any live app on your desktop** (Preview PDFs, arXiv papers, VS Code, Safari, Keynote, YouTube, Terminal) into an interactive, quiet visual workspace:
 1. **Reads your live screen** (`ScreenCaptureKit` excluding its own overlay window + on-device Apple `Vision` OCR + local negative-space map + **Fireworks Nexus `model="auto"` Multimodal Vision**).
@@ -14,9 +16,10 @@ Honeycomb Lens turns **any live app on your desktop** (Preview PDFs, arXiv paper
 
 ## Quickstart (Zero `pip install`, Pure Python 3 Stdlib + Native Swift 6)
 
-1. Put your Fireworks Nexus key in `.env` (gitignored) or export `NEXUS_API_KEY`:
+1. Export the base URL and served model name of your Modal deployment:
    ```bash
-   echo 'NEXUS_API_KEY=your_nexus_key_here' > .env
+   export MODAL_LLM_BASE_URL=https://your-modal-app.modal.run
+   export MODAL_LLM_MODEL=your-served-model-name
    ```
 
 2. **Hero Mode — Native macOS Transparent Desktop Overlay** (floats over ANY app with click-through & global hotkeys):
@@ -38,8 +41,14 @@ Honeycomb Lens turns **any live app on your desktop** (Preview PDFs, arXiv paper
    - **http://127.0.0.1:8765** — Interactive Tufte Negative-Space Marginalia Reader + Voice Companion + Live Raw-SVG vs Honeycomb Race.
    - **http://127.0.0.1:8765/gallery** — Offline gallery of rich isometric benchtop rigs & 56 benchmark cases.
 
+The base URL may include a path prefix and an optional trailing `/v1`; do not include `/chat/completions`. HTTPS is required except for loopback HTTP endpoints at `127.0.0.1`, `[::1]`, or `localhost`. If the endpoint expects Bearer authentication, set `MODAL_LLM_API_KEY` in the server environment; otherwise leave it unset. The endpoint must support OpenAI-compatible chat completions, SSE streaming, and `response_format.type="json_schema"` (as provided by vLLM structured outputs). The health endpoint checks configuration without contacting Modal.
+
 4. **Chrome Extension (Any Webpage — Wikipedia, arXiv, Substack, MDN)**:
-   - Keep `python3 server.py` running on `127.0.0.1:8765`, open `chrome://extensions` → **Developer mode** → **Load unpacked** → select `extension/`.
+   - Keep `python3 server.py` running locally on `127.0.0.1:8765`.
+   - Open `chrome://extensions` → **Developer mode** → **Load unpacked** → select `extension/`.
+   - Copy Honeycomb's extension ID. Generate a unique pairing token with `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. Restart the server with `HONEYCOMB_EXTENSION_ID` and `HONEYCOMB_EXTENSION_TOKEN` set in its environment, then save the same token in the extension popup. The built-in reader does not need pairing; the server only binds to loopback.
+   - Visit any article, click the Honeycomb icon → **Illustrate Negative Space** (or highlight any phrase / use the floating Voice Push-to-Talk pill).
+   - Article text, selections, and voice transcripts are sent to the configured provider endpoint when generating a diagram. Chrome's speech recognition may also use a remote service.
 
 5. **Run the 26-Agent Fireworks Nexus Build, Audit & Stress-Benchmark Swarm**:
    ```bash
@@ -57,8 +66,10 @@ Honeycomb Lens turns **any live app on your desktop** (Preview PDFs, arXiv paper
 | `macos/HoneycombLens.swift` + `launch_lens.sh` | **Native macOS Swift 6 Transparent Desktop Overlay**: multi-monitor `ScreenCaptureKit` capture (excluding self while staying visible to QuickTime/Loom screen recordings via `sharingType = .readOnly`), on-device Apple `Vision` OCR, local 24×14 negative-space grid, ink PNG compositing, ~33 Hz click-through `NSWindow` + `WKWebView`, Carbon global hotkeys, Live Watch OCR diffing, and `CGEvent` computer-use actuator (when Accessibility is granted). |
 | `overlay.html` + `screen.html` | **4-Layer Painting Canvas & Live Telemetry UI**: architectural SVG ink/brackets/curved Bezier leader arrows, freehand ink & lasso `<canvas>`, draggable interactive 4-tone isometric cards, animated Autopilot cursor, and live parallel worker telemetry HUD. |
 | `nexus_build_swarm.py` | **26-Agent Fireworks Nexus Audit & Stress-Benchmark Swarm**: audits Honeycomb's own Python/Swift/JS files in parallel (catching real bugs such as `CGEvent` cursor positioning & SSE error handling), stress-tests 16 diagram scenarios + live screen vision, and writes `swarm_eval_report.json`. |
+| `decision.py` | **2-Stage Decision Model**: Stage 1 scores up to 200 paragraphs and allocates non-overlapping negative-space slots; Stage 2 selects concepts, generates diagrams concurrently, and resolves voice locally for controls or via the configured provider for diagrams. |
+| `doe_nexus.py` / `rich_nexus.py` / `nexus_transport.py` | Shared bounded keep-alive transport, Modal chat completions (`MODAL_LLM_BASE_URL` / `MODAL_LLM_MODEL`), Fireworks legacy key mode, structured JSON output, and a local Boolean short-circuit fast path. |
 | `render.py` + `iso_bench.py` + `iso_rigs_extra.py` + `svg_lint.py` | **Zero-Dependency Microsecond SVG Compiler & 8-Rule Quality Gate**: compiles 6 4-tone isometric benchtop rigs + classic layouts locally with 0 `svg_lint` violations in the saved stress run, plus `pure_object_svg` for borderless floating 3D sculptures and progressive `rig_frame → rig_step` streaming assembly. |
-| `server.py` + `decision.py` + `reader.html` + `extension/` | Pure stdlib `ThreadingHTTPServer` with thread-safe chunked SSE streaming, 2-stage negative-space decision model, Tufte reader, voice companion, and MV3 Chrome extension. |
+| `server.py` + `reader.html` + `extension/` | Pure stdlib `ThreadingHTTPServer` with thread-safe chunked SSE streaming, optional `HONEYCOMB_EXTENSION_ID` / `HONEYCOMB_EXTENSION_TOKEN` pairing, CSP-protected reader, 2-stage negative-space decision model, voice companion, and MV3 Chrome extension (`Shadow DOM` isolation + shared `diagram-controls.js`). |
 
 ---
 
@@ -66,12 +77,15 @@ Honeycomb Lens turns **any live app on your desktop** (Preview PDFs, arXiv paper
 
 Run offline tests and live benchmarks yourself:
 ```bash
-python3 -m unittest -v                  # offline unit tests (test_doe.py + test_swarm.py; no API key needed)
+python3 -m unittest -v                  # offline unit tests (no API key needed)
 python3 nexus_build_swarm.py            # 26-agent live Fireworks Nexus model="auto" audit + stress swarm
-python3 benchmark.py > new-results.json # 56-case live Fireworks Nexus model="auto" benchmark
+python3 benchmark.py > new-results.json # 56-case live benchmark (configured Modal model or Nexus)
+python3 benchmark.py heldout_cases.json # Separate evaluation cases; layout checked automatically
+python3 rich_nexus.py > rich-results.json # 10 rich everyday/science topics on the configured model
+python3 studio.py                       # Regenerate offline gallery.html
 ```
 
-The table below reports only what is stored in the committed result files. Timing definitions matter:
+The table below reports only what is stored in the committed result files (historical runs — rerun for current measurements; the harness does not automatically score factual accuracy). Timing definitions matter:
 - **Wall time** is elapsed time measured around a concurrent batch.
 - **Estimated sequential time** is the sum of individual agent/call latencies; it is not a separately measured sequential run, and any speedup computed from it is an estimate.
 - **Prewarm** is excluded from benchmark timers (see notes). Prewarm duration is not saved in the result files.

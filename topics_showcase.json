@@ -17,12 +17,12 @@
   [
     "active noise cancellation",
     "Explain how active noise-cancelling headphones reduce steady background noise: external microphones sample ambient sound, a DSP chip generates a 180-degree phase-inverted anti-noise wave, and speakers combine it with the noise so destructive interference cancels the hum.",
-    "FLOW"
+    "WAVE"
   ],
   [
     "induction stove",
     "Explain how an induction cooktop boils water rapidly while the ceramic glass stays relatively cool: alternating current in a copper coil creates an oscillating magnetic field that induces swirling eddy currents inside a ferromagnetic iron or steel pan, heating the pan directly through electrical resistance.",
-    "MECHANISM"
+    "CIRCUIT"
   ],
   [
     "mRNA vaccine",
@@ -47,6 +47,6 @@
   [
     "electric guitar pickup",
     "Explain how a magnetic electric guitar pickup converts a plucked steel string into an audio signal: permanent magnets magnetize pole pieces and the ferromagnetic string, string vibration disturbs the magnetic field, and thousands of fine copper coil turns induce a tiny AC voltage via electromagnetic induction sent to the amplifier.",
-    "MECHANISM"
+    "CIRCUIT"
   ]
 ]

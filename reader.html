@@ -58,7 +58,7 @@ button,input,textarea,select{font-family:var(--sans);color:inherit}
 button{cursor:pointer;border:none;background:none}
 :focus-visible{outline:2px solid var(--accent-2);outline-offset:2px;border-radius:6px}
 
-/* ---------- Header & Nexus Auto HUD ---------- */
+/* ---------- Header & model HUD ---------- */
 .topbar{
   position:sticky;top:0;z-index:60;
   background:rgba(246,244,239,.9);
@@ -726,7 +726,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     <details class="hud-disclosure" id="hudDetails">
       <summary><span class="hud-dot" id="hudDot"></span><span>Run details</span></summary>
       <div class="hud" id="hud" aria-live="polite">
-        <span class="hud-chip">model <b>auto</b></span>
+        <span class="hud-chip"><b id="hudModel">Modal</b></span>
         <span class="hud-chip">Open Weights</span>
         <span class="hud-chip">wall <b id="hudWall">—</b></span>
         <span class="hud-chip">svg <b id="hudSvg">—</b></span>
@@ -758,6 +758,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
           <div class="article-kicker" id="articleKicker">Essay · 01</div>
           <h1 class="article-title" id="articleTitle"></h1>
           <p class="article-dek" id="articleDek"></p>
+          <button type="button" class="btn" id="analyzeArticleBtn">Analyze Article</button>
           <div class="article-rule"></div>
         </div>
         <div class="prose" id="prose"></div>
@@ -770,7 +771,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   <section class="view" id="view-paste">
     <div class="panel">
       <h2>Paste Any Article</h2>
-      <p class="hint">Paste technical prose, documentation, or an essay separated by blank lines. Honeycomb measures your viewport negative space and populates interactive isometric marginalia via Fireworks Nexus.</p>
+      <p class="hint">Paste technical prose, documentation, or an essay separated by blank lines. Honeycomb measures your viewport negative space and uses the configured Modal model to generate interactive isometric marginalia.</p>
       <div class="field-row" style="margin-top:0;margin-bottom:10px">
         <input type="text" id="pasteTitle" placeholder="Article title (optional)" value="Custom Technical Excerpt" style="flex:1 1 280px">
       </div>
@@ -785,7 +786,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   <section class="view" id="view-race">
     <div class="panel">
       <h2>Live Race: Raw LLM SVG XML vs. Honeycomb</h2>
-      <p class="hint">Races both approaches concurrently on Fireworks Nexus and validates both outputs with <code>svg_lint.lint_svg()</code>. The Honeycomb pane is live: click its stages to inspect them.</p>
+      <p class="hint">Runs both approaches concurrently on the configured Modal model and validates both outputs with <code>svg_lint.lint_svg()</code>. The Honeycomb pane is live: click its stages to inspect them.</p>
       <div class="chips" id="racePresets" style="margin-bottom:12px">
         <button type="button" class="chip" data-race-preset="0">Preset: Heat Pump</button>
         <button type="button" class="chip" data-race-preset="1">Preset: Garbage Disposal</button>
@@ -801,12 +802,14 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
 
       <div class="race-grid">
         <div class="race-col">
-          <h3><span>Raw LLM SVG XML</span></h3>
+          <h3><span>Raw LLM SVG XML</span><span class="badge">Modal</span></h3>
+          <div class="race-stats" id="raceRawStats"></div>
           <div class="race-stage" id="raceRawStage"><button type="button" class="race-run-prompt" data-race-run>▶ Run Live Race to compare</button></div>
           <ul class="race-viols" id="raceRawViols" hidden></ul>
         </div>
         <div class="race-col">
-          <h3><span>Honeycomb (Nexus + render.py)</span></h3>
+          <h3><span>Honeycomb (Modal + render.py)</span><span class="badge">Modal</span></h3>
+          <div class="race-stats" id="raceHcStats"></div>
           <div class="race-stage svg-stage" id="raceHcStage" data-sim="off" data-mode="0"><button type="button" class="race-run-prompt" data-race-run>▶ Run Live Race to compare</button></div>
           <ul class="race-viols" id="raceHcViols" hidden></ul>
         </div>
@@ -849,6 +852,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   </div>
 </div>
 
+<script src="/diagram-controls.js"></script>
 <script>
 (() => {
   'use strict';
@@ -919,7 +923,9 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     cardSeq: 0,
     figSeq: 0,
     observer: null,
-    analyzing: false,
+    articleRequests: new Set(),
+    articleVersion: 0,
+    analysis: null,
     recognition: null,
     listening: false,
     selectedText: '',
@@ -1049,15 +1055,22 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   }
 
   function renderArticle(art) {
-    state.cards.forEach(disposeCard);
-    state.cards.clear();
+    state.articleVersion++;
+    state.articleRequests.forEach(controller => controller.abort());
+    state.articleRequests.clear();
+    state.analysis = null;
+    state.activeParagraphId = 'p-0';
+    selExplainBtn.classList.remove('is-open');
+    setBusy(false);
+    clearArticleCards();
     state.figSeq = 0;
     marginTrack.innerHTML = '';
-    updateVoiceChips();
+    if (typeof updateVoiceChips === 'function') updateVoiceChips();
 
     articleKicker.textContent = art.kicker || 'Article';
     articleTitle.textContent = art.title || 'Untitled';
     articleDek.textContent = art.dek || '';
+    voiceStatus.textContent = '';
     prose.innerHTML = '';
 
     art.paragraphs.forEach((text, i) => {
@@ -1131,16 +1144,18 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   /* ---------- Analyze Page (Negative-Space Decision Model) ---------- */
   function collectParagraphs() {
     const proseTop = prose.getBoundingClientRect().top;
+    const viewportOffset = Math.max(0, -proseTop);
     return $$('.para', prose).map(el => {
       const r = el.getBoundingClientRect();
       return {
         id: el.dataset.pid,
-        text: (el.querySelector('p') || el).textContent.trim(),
+        text: (el.querySelector('p') || el).textContent.trim().slice(0, 1200),
         top: Math.round(r.top - proseTop),
         height: Math.round(r.height),
         in_viewport: r.bottom > 0 && r.top < window.innerHeight
       };
-    });
+    }).sort((a, b) => Number(b.in_viewport) - Number(a.in_viewport) ||
+      Math.abs(a.top - viewportOffset) - Math.abs(b.top - viewportOffset)).slice(0, 200);
   }
 
   function showSkeletons(count) {
@@ -1153,9 +1168,19 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     }
   }
 
+  function clearArticleCards() {
+    state.cards.forEach(card => {
+      clearCardTimer(card);
+      card.el.remove();
+    });
+    state.cards.clear();
+  }
+
   async function analyzeCurrentArticle() {
-    if (state.analyzing) return;
-    state.analyzing = true;
+    const controller = new AbortController();
+    if (state.analysis) state.analysis.abort();
+    state.analysis = controller;
+    state.articleRequests.add(controller);
     setBusy(true);
     const marginPx = measureMarginPx();
     const paragraphs = collectParagraphs();
@@ -1163,20 +1188,21 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
 
     try {
       const resp = await fetch('/api/analyze-page', {
+        signal: controller.signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ paragraphs, margin_px: marginPx, max_slots: 4 })
       });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       const data = await resp.json();
+      if (controller.signal.aborted) return;
       marginTrack.innerHTML = '';
-      state.cards.forEach(disposeCard);
-      state.cards.clear();
+      clearArticleCards();
 
       const diagrams = Array.isArray(data.diagrams) ? data.diagrams : [];
       diagrams.forEach(d => mountCard(d));
       layoutMarginCards();
-      updateVoiceChips();
+      if (typeof updateVoiceChips === 'function') updateVoiceChips();
 
       const st = data.stats || {};
       updateHud({
@@ -1188,12 +1214,16 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
         marginTrack.innerHTML = '<div class="margin-empty">No diagrams selected for this excerpt yet. Click <b>Stream Diagram</b> on any paragraph to draw one.</div>';
       }
     } catch (err) {
+      if (controller.signal.aborted) return;
       marginTrack.innerHTML = '<div class="margin-empty">Backend offline or busy — click "Stream Diagram" on any paragraph to retry.</div>';
       hudDot.classList.add('off');
       toast('Analyze error: ' + err.message);
     } finally {
-      state.analyzing = false;
-      setBusy(false);
+      state.articleRequests.delete(controller);
+      if (state.analysis === controller) {
+        state.analysis = null;
+        setBusy(state.articleRequests.size > 0);
+      }
     }
   }
 
@@ -1204,10 +1234,8 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     return /motor|run|spin|active|flow|grind|simulate|live/.test(t);
   }
 
-  function hasWaveRig(theme, svgStr, stage) {
-    return theme === 'wave'
-      || /wave-inv|wave-sum|phase-readout/.test(svgStr || '')
-      || Boolean(stage && stage.querySelector('[data-role="wave-inv"], .wave-inv'));
+  function hasWaveRig(stage) {
+    return Boolean(stage.querySelector('[data-role="wave-inv"][data-plot]'));
   }
 
   function createCardShell(d, id, pid) {
@@ -1264,7 +1292,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       state.cards.delete(id);
       el.remove();
       layoutMarginCards();
-      updateVoiceChips();
+      if (typeof updateVoiceChips === 'function') updateVoiceChips();
     });
     head.appendChild(closeBtn);
     el.appendChild(head);
@@ -1353,6 +1381,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     stage.dataset.sim = 'off';
     stage.classList.remove('is-reveal', 'is-settled');
     stage.innerHTML = svgStr || '';
+    honeycombControls.scopeLabels(stage.querySelector('svg'));
 
     // "Why here" margin note + hero marking
     const oldWhy = el.querySelector('.why-note');
@@ -1437,7 +1466,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     }
 
     // Phase Shift slider for WAVE rigs
-    if (hasWaveRig(theme, svgStr, stage)) {
+    if (hasWaveRig(stage)) {
       const phaseRow = document.createElement('div');
       phaseRow.className = 'phase-row';
       const lbl = document.createElement('label');
@@ -1678,27 +1707,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     if (slider) slider.value = String(rec.phase);
     const ro = rec.el.querySelector('.phase-readout');
     if (ro) ro.textContent = rec.phase + '°';
-    const svgRo = rec.stage.querySelector('[data-role="phase-readout"]');
-    if (svgRo) svgRo.textContent = `PHASE ${rec.phase}°`;
-
-    const inv = rec.stage.querySelector('[data-role="wave-inv"], .wave-inv');
-    const sum = rec.stage.querySelector('[data-role="wave-sum"], .wave-sum');
-    if (!inv && !sum) return;
-
-    const phi = (rec.phase * Math.PI) / 180;
-    const x0 = 56, w = 280, yInv = 112, ySum = 166, A = 18, k = (4 * Math.PI) / w;
-    const build = (cy, fn) => {
-      let d = '';
-      for (let i = 0; i <= 56; i++) {
-        const dx = (w * i) / 56;
-        const x = x0 + dx;
-        const y = cy - fn(dx);
-        d += (i === 0 ? 'M' : 'L') + x.toFixed(1) + ' ' + y.toFixed(1) + ' ';
-      }
-      return d.trim();
-    };
-    if (inv) inv.setAttribute('d', build(yInv, dx => A * Math.sin(k * dx + phi)));
-    if (sum) sum.setAttribute('d', build(ySum, dx => 0.5 * A * (Math.sin(k * dx) + Math.sin(k * dx + phi))));
+    honeycombControls.drawPhase(rec.stage, rec.phase);
   }
 
   function wireCard(rec) {
@@ -1810,6 +1819,8 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   }
 
   async function streamExplain(pid, term, excerpt) {
+    const controller = new AbortController();
+    state.articleRequests.add(controller);
     setBusy(true);
     const streamId = 'stream-' + pid + '-' + (++state.cardSeq);
     const placeholder = mountCard({
@@ -1818,7 +1829,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       term: term || 'Streaming…',
       kind: 'FLOW',
       theme: 'general',
-      subtitle: 'Streaming live from Fireworks Nexus…',
+      subtitle: 'Streaming live from Modal…',
       items: [],
       svg_inline: ''
     }, streamId);
@@ -1834,6 +1845,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
 
     try {
       const resp = await fetch('/api/stream-explain', {
+        signal: controller.signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ term, excerpt }),
@@ -1850,25 +1862,30 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       let dataLines = [];
 
       const flush = () => {
-        if (isStale()) return;
-        if (!dataLines.length) return;
+        if (isStale() || controller.signal.aborted || !dataLines.length) return;
         const raw = dataLines.join('\n');
         dataLines = [];
         let payload;
         try { payload = JSON.parse(raw); } catch { return; }
         if (evName === 'frame') {
-          if (payload.svg) setStageSvgQuiet(placeholder.stage, payload.svg, null);
+          if (payload.svg) {
+            setStageSvgQuiet(placeholder.stage, payload.svg, null);
+            honeycombControls.scopeLabels(placeholder.stage.querySelector('svg'));
+          }
           placeholder.stage.dataset.theme = payload.theme || 'general';
           placeholder.stage.dataset.sim = 'off';
           if (kindPill) { kindPill.className = 'pill kind'; kindPill.textContent = String(payload.kind || 'FLOW').toUpperCase(); }
           placeholder.titleEl.textContent = payload.term || term || placeholder.term;
           placeholder.kickerEl.textContent = `FIG. ${String(placeholder.figNo).padStart(2, '0')} · ${cardPlateLabel(payload.svg || '', payload.kind || 'FLOW', payload.theme || 'general')}`;
           placeholder.detailTitle.textContent = payload.subtitle || term;
-          placeholder.detailBody.textContent = 'Streaming steps from Fireworks Nexus…';
+          placeholder.detailBody.textContent = 'Streaming steps from Modal…';
           scheduleLayout();
         } else if (evName === 'item') {
           const stepIdx = Math.max(0, Number(payload.items_so_far || 1) - 1);
-          if (payload.svg) setStageSvgQuiet(placeholder.stage, payload.svg, stepIdx);
+          if (payload.svg) {
+            setStageSvgQuiet(placeholder.stage, payload.svg, stepIdx);
+            honeycombControls.scopeLabels(placeholder.stage.querySelector('svg'));
+          }
           if (payload.item) {
             placeholder.detailTitle.textContent = `${stepIdx + 1}. ${payload.item.label || ''}`;
             placeholder.detailBody.textContent = payload.item.body || '';
@@ -1921,14 +1938,15 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       }
       flush();
     } catch (err) {
-      if (!isStale() && !(err && err.name === 'AbortError')) {
+      if (!isStale() && !controller.signal.aborted && !(err && err.name === 'AbortError')) {
         toast('Stream failed: ' + (err && err.message ? err.message : String(err)));
         placeholder.detailBody.textContent = 'Stream error: ' + (err && err.message ? err.message : String(err));
       }
     } finally {
-      if (streamReader && isStale()) { try { streamReader.cancel(); } catch (_e) { /* ignore */ } }
+      if (streamReader && (isStale() || controller.signal.aborted)) { try { streamReader.cancel(); } catch (_e) { /* ignore */ } }
+      state.articleRequests.delete(controller);
       if (placeholder.streamCtrl === ctrl) placeholder.streamCtrl = null;
-      setBusy(false);
+      if (!controller.signal.aborted) setBusy(state.articleRequests.size > 0);
     }
   }
 
@@ -1995,18 +2013,8 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   }
 
   function executeVoiceControl(res) {
-    let cmd = res.command;
+    const cmd = honeycombControls.canonicalCommand(res.command, res.value);
     const val = res.value;
-    // Normalize decision.py structured commands (mode / state / step_delta)
-    if (cmd === 'mode' && typeof val === 'string') {
-      if (val === 'cooling' || val === 'heating') cmd = val;
-      else if (val === 'motor_on') cmd = 'run_motor';
-      else if (val === 'cutaway') cmd = 'stop_motor';
-    } else if (cmd === 'state' && typeof val === 'string') {
-      cmd = val;
-    } else if (cmd === 'step_delta') {
-      cmd = Number(val) < 0 ? 'prev' : 'next';
-    }
     let card = null;
     if (cmd === 'cooling' || cmd === 'heating') {
       card = findTargetCard(res.target_id, c => c.theme === 'thermal' || /heat|cool/i.test(c.term));
@@ -2063,6 +2071,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   async function sendVoice(transcript) {
     const q = String(transcript || '').trim();
     if (!q) return;
+    const articleVersion = state.articleVersion;
     setBusy(true);
     voiceStatus.textContent = `Resolving "${q}"…`;
     const active = getActiveParagraphObj();
@@ -2081,6 +2090,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       const res = await resp.json();
+      if (articleVersion !== state.articleVersion) return;
       if (res.action === 'control') {
         executeVoiceControl(res);
         voiceStatus.textContent = `Control (${res.latency_ms ?? 0}ms): ${res.command}`;
@@ -2095,10 +2105,11 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
         toast(`Anchored "${d.term || 'diagram'}" beside ${d.paragraph_id}`);
       }
     } catch (err) {
+      if (articleVersion !== state.articleVersion) return;
       toast('Voice error: ' + err.message);
       voiceStatus.textContent = 'Voice request failed';
     } finally {
-      setBusy(false);
+      if (articleVersion === state.articleVersion) setBusy(state.articleRequests.size > 0);
     }
   }
 
@@ -2327,6 +2338,24 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     return `Same idea — ${bits.join(', ')}.`;
   }
 
+  function showRaceImage(stage, svg) {
+    stage.replaceChildren();
+    if (!svg) {
+      const empty = document.createElement('span');
+      empty.className = 'margin-empty';
+      empty.textContent = 'No valid <svg> emitted';
+      stage.appendChild(empty);
+      return;
+    }
+    const image = document.createElement('img');
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    image.alt = 'Model-generated diagram';
+    image.style.maxWidth = '100%';
+    image.onload = image.onerror = () => URL.revokeObjectURL(url);
+    image.src = url;
+    stage.appendChild(image);
+  }
+
   async function runRace() {
     const term = $('#raceTerm').value.trim() || 'Heat pump';
     const excerpt = $('#raceExcerpt').value.trim();
@@ -2366,12 +2395,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
         [`${safeCount(raw.tokens)} tok`, ''],
         [`svg_lint: ${rawViolCount} violations`, rawViolCount === 0 ? 'ok' : 'bad'],
       ]);
-      setStageImage(
-        rawStage,
-        raw.svg,
-        `Raw model SVG diagram for ${term}`,
-        'No valid <svg> emitted'
-      );
+      showRaceImage($('#raceRawStage'), raw.svg);
       renderViolations($('#raceRawViols'), raw.violations);
 
       const hcViolCount = safeCount(hc.violation_count);
@@ -2386,6 +2410,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       hcStage.dataset.mode = '0';
       hcStage.dataset.sim = 'off';
       const mounted = setStageInline(hcStage, hc.svg, `Honeycomb diagram for ${term}`, 'No diagram emitted');
+      honeycombControls.scopeLabels(hcStage.querySelector('svg'));
       if (mounted) {
         revealStage(hcStage, () => {
           if (!REDUCED_MOTION && gen === state.raceGen) hcStage.dataset.sim = 'on';
@@ -2446,6 +2471,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       switchView(v, a);
     });
   });
+  $('#analyzeArticleBtn').addEventListener('click', analyzeCurrentArticle);
 
   prose.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-stream-pid]');
@@ -2549,9 +2575,10 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   initSpeech();
   renderArticle(ARTICLES[0]);
   fetch('/api/health').then(r => r.json()).then(h => {
-    if (!h.ok) hudDot.classList.add('off');
+    if (!h.ok || h.degraded) hudDot.classList.add('off');
+    if (h.model) $('#hudModel').textContent = h.model;
+    if (h.degraded) $('#hudModel').title = h.degraded;
   }).catch(() => hudDot.classList.add('off'));
-  if (!ASK_MODE) analyzeCurrentArticle();
 })();
 </script>
 <script src="/ask.js"></script>

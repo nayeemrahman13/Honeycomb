@@ -19,6 +19,19 @@ _JS_URI_RE = re.compile(r'j\s*a\s*v\s*a\s*s\s*c\s*r\s*i\s*p\s*t\s*:', re.IGNOREC
 _ILLEGAL_XML_CHARS_RE = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]')
 _URL_RE = re.compile(r'url\s*\(([^)]*)\)', re.IGNORECASE)
 _IMPORT_RE = re.compile(r'@import\b', re.IGNORECASE)
+_SAFE_TAGS = frozenset('svg g path rect circle ellipse polygon polyline line text tspan title desc defs use marker pattern linearGradient radialGradient stop'.split())
+_SAFE_ATTRS = frozenset('id class role aria-labelledby viewBox width height x y x1 y1 x2 y2 cx cy r rx ry d points transform fill fill-opacity stroke stroke-opacity stroke-width stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin opacity font-family font-size font-weight letter-spacing text-anchor dx dy href style color refX refY markerWidth markerHeight markerUnits orient marker-end marker-start marker-mid offset stop-color stop-opacity gradientUnits gradientTransform patternUnits patternTransform paint-order pathLength'.split())
+_SAFE_DATA = re.compile(r'data-[a-z][a-z0-9-]*')
+_FRAGMENT = re.compile(r'#[\w.-]+', re.ASCII)
+_LOCAL_URL = re.compile(r'url\(#[\w.-]+\)', re.ASCII)
+_PAINT = re.compile(
+    r'(?:[a-zA-Z]+|#[a-fA-F0-9]{3,8}|url\(#[\w.-]+\)(?:\s+(?:[a-zA-Z]+|#[a-fA-F0-9]{3,8}))?)',
+    re.ASCII,
+)
+_SAFE_STYLE = re.compile(
+    r'(?:transform-box:fill-box|transform-origin:(?:center|left center|0 0)|'
+    r'transform:(?:rotate\(-?\d+(?:\.\d+)?deg\)|scaleX\(\d+(?:\.\d+)?\)))'
+)
 
 _NUMERIC_ATTRS = frozenset({
     'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry',
@@ -199,9 +212,8 @@ def lint_svg(svg_bytes_or_str):
             if (el.text or '').strip():
                 has_desc_id = True
 
-        # 4. Security: no script/foreignObject/animation elements, no on*= handlers,
-        #    no javascript: URIs, no external href/src, no remote url() in style.
-        if local_lower in _FORBIDDEN_ELEMENTS:
+        # 4. Security: strict SVG element/attribute allowlist plus explicit URI/style/id checks.
+        if el.tag != f'{{{_SVG_NS}}}{local}' or local not in _SAFE_TAGS or local_lower in _FORBIDDEN_ELEMENTS:
             violations.append(f'security: forbidden <{local}> element')
 
         el_id = el.attrib.get('id')
@@ -214,21 +226,27 @@ def lint_svg(svg_bytes_or_str):
             ak_local = _local_name(attr_k)
             if _EVENT_ATTR_RE.match(ak_local):
                 violations.append(f'security: forbidden event handler attribute {ak_local!r} on <{local}>')
-            if _JS_URI_RE.search(attr_v):
+            elif _JS_URI_RE.search(attr_v):
                 violations.append(f'security: forbidden javascript: URI in {ak_local!r} on <{local}>')
-            if ak_local in ('href', 'src'):
-                val = attr_v.strip()
-                if val and not val.startswith('#'):
-                    violations.append(
-                        f'security: external/non-local reference {ak_local}={val[:60]!r} on <{local}>'
-                    )
-            if ak_local == 'style':
-                if _IMPORT_RE.search(attr_v):
-                    violations.append(f'security: @import in style attribute on <{local}>')
-                for um in _URL_RE.finditer(attr_v):
-                    target = um.group(1).strip().strip('"\'').strip()
-                    if target and not target.startswith('#'):
-                        violations.append(f'security: external url({target[:60]!r}) in style on <{local}>')
+            elif ak_local in ('href', 'src') and attr_v.strip() and not attr_v.strip().startswith('#'):
+                violations.append(
+                    f'security: external/non-local reference {ak_local}={attr_v.strip()[:60]!r} on <{local}>'
+                )
+            elif ak_local == 'style' and _IMPORT_RE.search(attr_v):
+                violations.append(f'security: @import in style attribute on <{local}>')
+            elif ak_local == 'style' and any(
+                (t := um.group(1).strip().strip('"\'').strip()) and not t.startswith('#')
+                for um in _URL_RE.finditer(attr_v)
+            ):
+                violations.append(f'security: external url() in style on <{local}>')
+            elif (attr_k != ak_local
+                    or (ak_local not in _SAFE_ATTRS and not _SAFE_DATA.fullmatch(ak_local))
+                    or (ak_local == 'href' and not _FRAGMENT.fullmatch(attr_v))
+                    or (ak_local in ('marker-end', 'marker-start', 'marker-mid') and not _LOCAL_URL.fullmatch(attr_v))
+                    or (ak_local in ('fill', 'stroke') and not _PAINT.fullmatch(attr_v))
+                    or (ak_local == 'style' and not all(
+                        _SAFE_STYLE.fullmatch(part) for part in attr_v.split(';')))):
+                violations.append(f'security: forbidden attribute {ak_local!r} on <{local}>')
 
             # 5. No NaN, None, inf in numeric attributes, geom attrs, style, or data-*
             if ak_local in _NUMERIC_ATTRS or ak_local in _GEOM_ATTRS or ak_local == 'style' or ak_local.startswith('data-'):

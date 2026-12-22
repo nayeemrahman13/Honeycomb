@@ -1,4 +1,4 @@
-"""Run with NEXUS_API_KEY set in env or .env. Output includes synthetic test data only."""
+"""Run with the Modal LLM environment configured. Output includes synthetic test data only."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -6,8 +6,12 @@ import statistics
 import sys
 import time
 
-from doe_nexus import Nexus, load_api_key
+from doe_nexus import Nexus
 from render import svg_for, svg_for_uncached
+
+
+def _stat(values, fn, digits, suffix):
+    return f'{fn(values):.{digits}f}{suffix}' if values else 'n/a'
 
 
 def _run_one(client, sample):
@@ -82,7 +86,9 @@ def _p50(values, fmt):
 if __name__ == '__main__':
     samples = json.loads(Path(__file__).with_name('cases.json').read_text(encoding='utf-8'))
     samples += json.loads(Path(__file__).with_name('proof_cases.json').read_text(encoding='utf-8'))
-    client = Nexus(load_api_key())
+    if len(sys.argv) > 1:
+        samples = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
+    client = Nexus()
     try:
         client.prewarm(min(56, len(samples)))
         t0 = time.perf_counter()
@@ -93,14 +99,13 @@ if __name__ == '__main__':
         secs = [r['seconds'] for r in rows if 'seconds' in r]
         reps = [r['repeat_ms'] for r in rows if 'repeat_ms' in r]
         svgs = [r['svg_us'] for r in rows if 'svg_us' in r]
-        cold_max = f'{max(secs):.3f}s' if secs else 'n/a'
+        print(json.dumps(rows, ensure_ascii=False, indent=2), flush=True)
         print(
             f'wall={wall:.3f}s | ok={ok}/{len(rows)} | layout={matches}/{len(rows)} | '
-            f'cold p50={_p50(secs, "{:.3f}s")} max={cold_max} | '
-            f'repeat_ms p50={_p50(reps, "{:.4f}ms")} | '
-            f'svg_uncached p50={_p50(svgs, "{:.1f}us")}',
+            f'cold p50={_stat(secs, statistics.median, 3, "s")} max={_stat(secs, max, 3, "s")} | '
+            f'repeat_ms p50={_stat(reps, statistics.median, 4, "ms")} | '
+            f'svg_uncached p50={_stat(svgs, statistics.median, 1, "us")}',
             file=sys.stderr,
         )
-        print(json.dumps(rows, ensure_ascii=False, indent=2))
     finally:
         client.close()

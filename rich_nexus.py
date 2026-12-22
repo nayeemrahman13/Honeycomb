@@ -1,4 +1,4 @@
-"""High-speed rich semantic diagram planner for Fireworks Nexus (model='auto')."""
+"""High-speed rich semantic diagram planner for Modal."""
 from concurrent.futures import ThreadPoolExecutor
 import http.client
 import inference
@@ -19,6 +19,7 @@ from doe_nexus import (
     _take_pooled_conn,
     load_api_key,
 )
+from nexus_transport import NexusTransport
 
 
 class ProviderAttemptBlockedError(RuntimeError):
@@ -156,6 +157,8 @@ KINDS = (
     'MECHANISM', 'STATES', 'CYCLE', 'FLOW', 'COMPARE', 'BRANCH', 'PARTS',
     'WAVE', 'CIRCUIT', 'STACK', 'CURVE',
 )
+ITEM_COUNTS = {kind: (3, 4) for kind in KINDS}
+ITEM_COUNTS.update(COMPARE=(2, 2), BRANCH=(3, 3))
 THEMES = ('thermal', 'bio', 'mechanical', 'wave', 'electro', 'compute', 'general')
 ICONS = (
     'heat', 'cold', 'motor', 'heart', 'drop', 'bolt',
@@ -189,13 +192,13 @@ SYSTEM_PROMPT = (
     '- subtitle: crisp 1-line hook (<=72 chars, complete phrase, no ellipsis, no trailing period).\n'
     '- why_here: one complete present-tense clause (30-70 chars, <=84 max) explaining why this visual explains the excerpt. Do NOT start with "Shows". Never end with an ellipsis or a period. Example: "heat moves through a closed loop, not a flame".\n'
     '- hero_step: 0-based index of the single focal item/step the eye should land on first.\n'
-    '- items: 3-4 concise steps/parts with:\n'
+    '- items: exactly two for COMPARE, three for BRANCH, three or four otherwise. Each item has:\n'
     '  * label: <=26 chars, complete words, no ellipsis\n'
     '  * body: <=140 chars, plain accurate language, complete sentence, no ellipsis; preserve key physical facts (e.g. explicitly state "no sharp blades" when a mechanism uses blunt impellers + stationary shredder ring, mention reversing valve & evaporation/condensation for heat pumps, mention torpor/temp/heart rate/metabolism drop & arousal for hibernation).\n'
     '  * icon: one of heat, cold, motor, heart, drop, bolt, wave, chip, clock, shield, spark, gear, check, scale, curve, sigma, arrow, stack. Match meaning: scale/coin for economics, curve/sigma for math, check for verification steps, stack for layers, arrow for transitions.\n'
     '  * stat: short metric/cue (<=22 chars, e.g. "37°C → 4°C", "180° inverted", "No sharp blades", or "")\n'
-    '- modes: 0-2 interactive toggles {name (<=18 chars), summary (<=90 chars)} ONLY when the topic has 2 clear operating/inspection modes (e.g. Heating vs Cooling for heat pump, Motor On vs Cutaway for garbage disposal); otherwise [].\n'
-    '- gauges: 0-3 telemetry gauges {label (<=18 chars), unit (<=10 chars), values} ONLY for STATES topics (e.g. Body Temp, Heart Rate, Metabolism for hibernation), where values has EXACTLY one integer 0-100 per item in items; otherwise [].'
+    '- modes: 0-2 interactive toggles {name (<=18 chars), summary (<=90 chars)} ONLY when the topic has 2 clear operating/inspection modes; otherwise [].\n'
+    '- gauges: 0-3 telemetry gauges {label (<=18 chars), unit (<=10 chars), values} ONLY for STATES topics, where values has EXACTLY one integer 0-100 per item in items; otherwise [].'
 )
 
 
@@ -247,7 +250,7 @@ def build_response_format():
             'hero_step': {'type': 'integer', 'minimum': 0, 'maximum': 3},
             'items': {
                 'type': 'array',
-                'minItems': 3,
+                'minItems': 2,
                 'maxItems': 4,
                 'items': item_schema,
             },
@@ -471,8 +474,9 @@ def validate_rich_plan(plan):
         subtitle = _trim(subtitle, 75)
 
     raw_items = plan.get('items')
-    if not isinstance(raw_items, list) or not (3 <= len(raw_items) <= 4):
-        raise ValueError(f'Expected 3-4 items, got {len(raw_items) if isinstance(raw_items, list) else type(raw_items).__name__}')
+    minimum, maximum = ITEM_COUNTS[kind]
+    if not isinstance(raw_items, list) or not minimum <= len(raw_items) <= maximum:
+        raise ValueError(f'Expected {minimum}–{maximum} items for {kind}')
     items = []
     for it in raw_items:
         if not isinstance(it, dict):
@@ -589,20 +593,23 @@ def validate_rich_plan(plan):
     }
 
 
-class RichNexus:
-    """Thread-safe Fireworks Nexus (model='auto') client with warm HTTPS pool."""
+class RichNexus(NexusTransport):
+    """Thread-safe rich diagram client with a warm HTTP pool."""
 
-    def __init__(self, key, timeout=12, pool_size=16, attempt_guard=None):
+    def __init__(self, key=None, timeout=12, pool_size=16, attempt_guard=None, connection_factory=None):
+        self.attempt_guard = attempt_guard if attempt_guard is not None else default_attempt_guard()
+        if key is None or connection_factory is not None:
+            self._transport_mode = True
+            super().__init__(timeout, pool_size, connection_factory)
+            return
+        self._transport_mode = False
+        self.model = inference.MODEL
         context = ssl.create_default_context()
         if os.path.isfile('/etc/ssl/cert.pem'):
             context.load_verify_locations('/etc/ssl/cert.pem')
         self._ssl_ctx = context
         self._timeout = timeout
         self._pool = queue.LifoQueue(maxsize=pool_size)
-        # Opt-in budget guard (see ProviderAttemptGuard). Defaults to the
-        # process-wide guard configured by HONEYCOMB_PROVIDER_ATTEMPT_LIMIT,
-        # which is disabled unless that env var is a positive integer.
-        self.attempt_guard = attempt_guard if attempt_guard is not None else default_attempt_guard()
         self.headers = {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer ' + inference.api_key(key),
@@ -627,12 +634,16 @@ class RichNexus:
     def _guard_allows_retry(self):
         return True if self.attempt_guard is None else self.attempt_guard.allows_retry()
 
-    def _new_conn(self):
+    def _new_conn(self, timeout=None):
+        if self._transport_mode:
+            return super()._new_conn(self._timeout if timeout is None else timeout)
         return http.client.HTTPSConnection(
             inference.HOST, timeout=self._timeout, context=self._ssl_ctx
         )
 
     def prewarm(self, count=10):
+        if self._transport_mode:
+            return super().prewarm(count)
         target = min(count, self._pool.maxsize)
         needed = max(0, target - self._pool.qsize())
         if needed <= 0:
@@ -651,6 +662,8 @@ class RichNexus:
             list(ex.map(_connect_one, range(needed)))
 
     def close(self):
+        if self._transport_mode:
+            return super().close()
         while True:
             try:
                 conn = self._pool.get_nowait()
@@ -661,7 +674,22 @@ class RichNexus:
             except OSError:
                 pass
 
-    def _post(self, body_bytes):
+    def chat(self, payload, timeout=None):
+        if self._transport_mode:
+            return super().chat(payload, timeout=timeout)
+        body = dict(payload)
+        body.setdefault('model', inference.MODEL)
+        body.setdefault('reasoning_effort', 'none')
+        return json.loads(self._post(json.dumps(body, ensure_ascii=False).encode('utf-8')))
+
+    def stream(self, payload, timeout=25):
+        if self._transport_mode:
+            return super().stream(payload, timeout=timeout)
+        raise RuntimeError('stream() requires transport mode (RichNexus() without legacy key)')
+
+    def _post(self, body_bytes, timeout=None):
+        if self._transport_mode:
+            return super()._post(body_bytes, timeout)
         last_exc = None
         for attempt in range(3):
             # Refuse BEFORE borrowing or opening a connection.
@@ -841,13 +869,11 @@ class RichNexus:
         raise last_exc or RuntimeError('Nexus request failed')
 
     def plan_topic(self, term, excerpt, expected_kind=None):
-        """Plan one rich topic via Fireworks Nexus (model='auto', reasoning_effort='none')."""
+        """Plan one rich topic via the configured Modal model."""
         # Never send expected_kind to the LLM!
         user_payload = {'term': term, 'excerpt': excerpt}
         request = {
-            'model': 'auto',
             'temperature': 0,
-            'reasoning_effort': 'none',
             'max_tokens': 520,
             'response_format': RESPONSE_FORMAT,
             'messages': [
@@ -856,9 +882,8 @@ class RichNexus:
             ],
         }
         t0 = time.perf_counter()
-        raw = self._post(json.dumps(request, ensure_ascii=False).encode('utf-8'))
+        data = self.chat(request)
         elapsed = time.perf_counter() - t0
-        data = json.loads(raw)
         choice = (data.get('choices') or [{}])[0]
         finish_reason = choice.get('finish_reason')
         if finish_reason != 'stop':
@@ -873,7 +898,7 @@ class RichNexus:
             'expected_kind': expected_kind,
             'ok': True,
             'finish_reason': finish_reason,
-            'model': data.get('model', ''),
+            'model': data.get('model') or self.model,
             'seconds': round(elapsed, 4),
             'prompt_tokens': int(usage.get('prompt_tokens', 0) or 0),
             'completion_tokens': int(usage.get('completion_tokens', 0) or 0),
@@ -907,8 +932,7 @@ class RichNexus:
         latencies = [r['seconds'] for r in results if r.get('ok')]
         ok_count = sum(1 for r in results if r.get('ok'))
         return {
-            'model_requested': 'auto',
-            'reasoning_effort': 'none',
+            'model_requested': self.model,
             'wall_seconds': round(wall, 4),
             'p50_seconds': round(statistics.median(latencies), 4) if latencies else None,
             'max_seconds': round(max(latencies), 4) if latencies else None,
@@ -924,7 +948,7 @@ class RichNexus:
 def main():
     topics_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).with_name('topics_showcase.json')
     topics = json.loads(topics_path.read_text(encoding='utf-8'))
-    client = RichNexus(load_api_key(), pool_size=max(16, len(topics)))
+    client = RichNexus(pool_size=max(16, len(topics)))
     try:
         report = client.run_showcase(topics)
     finally:

@@ -14,6 +14,7 @@ technical reference plate placed at ``x=20, y=top_y`` inside a 440px canvas:
 import math
 
 from iso_bench import (
+    _XML_ESC,
     _FONT_MONO,
     _FONT_SANS,
     _THEMES,
@@ -62,8 +63,15 @@ def _wave_path(x0, y0, w, h, amp, phase, cycles=2.0, steps=44):
     return ''.join(cmds)
 
 
+def _short_label(text, limit=11):
+    s = ' '.join(str(text or '').split())
+    if len(s) <= limit:
+        return s
+    return s[:limit - 1].rstrip() + '…'
+
+
 def _derive_wave_readout(term, fields):
-    """Content-derived phase readout (falls back to the classic damping line)."""
+    """Content-derived phase readout (falls back to an illustrative label)."""
     try:
         for item in fields or ():
             for s in (item[1] if len(item) > 1 else '', item[0] if item else ''):
@@ -75,7 +83,7 @@ def _derive_wave_readout(term, fields):
     t = term.strip().upper() if isinstance(term, str) else ''
     if t and any(k in t for k in ('WAVE', 'INTERFERE', 'PHASE', 'NOISE', 'SIGNAL', 'OSCILL', 'FREQ', 'SOUND', 'ACOUST', 'RESONAN')):
         return t[:22]
-    return 'Δφ = 155° · DAMPED'
+    return 'ILLUSTRATIVE PHASE'
 
 
 def _precompute_wave_body(theme_key):
@@ -154,7 +162,7 @@ def _precompute_wave_body(theme_key):
         f'stroke="#6096FF" stroke-width="1.8" stroke-linecap="round"/>'
     )
     parts.append(
-        f'<path data-part-step="1" data-role="wave-inv" d="{w_inv}" fill="none" '
+        f'<path data-part-step="1" data-role="wave-inv" data-plot="{wx} {ww} {wy + wh / 2} 22" d="{w_inv}" fill="none" '
         f'stroke="{accent}" stroke-width="1.7" stroke-dasharray="4 3" stroke-linecap="round"/>'
     )
     parts.append(
@@ -167,7 +175,7 @@ def _precompute_wave_body(theme_key):
     parts.append(
         '<g data-part-step="3">'
         '<rect x="100" y="150" width="152" height="16" rx="2.5" '
-        'fill="#181816" stroke="#3D3830" stroke-width="0.8"/>'
+        'fill="#181816" stroke="#4A473F" stroke-width="0.8"/>'
         '</g>'
     )
     # Two micro rotary knobs on bottom-right of faceplate (local 0,0 origin)
@@ -230,7 +238,7 @@ _CIRCUIT_PLATE = _build_plate_chrome(_CIRCUIT_H, 'PLATE 05 · FIELD &amp; COIL B
 
 
 def _derive_circuit_readout(term, fields):
-    """Content-derived field readout (falls back to the classic drive line)."""
+    """Content-derived field readout (falls back to an illustrative label)."""
     try:
         for item in fields or ():
             for s in (item[1] if len(item) > 1 else '', item[0] if item else ''):
@@ -242,7 +250,7 @@ def _derive_circuit_readout(term, fields):
     t = term.strip().upper() if isinstance(term, str) else ''
     if t and any(k in t for k in ('COIL', 'INDUCT', 'FIELD', 'VOLT', 'CURRENT', 'CIRCUIT', 'MAGNET', 'ELECTRO', 'SOLENOID', 'TRANSFORMER')):
         return t[:23]
-    return '12.0V · 42mT · 24kHz'
+    return 'ILLUSTRATIVE FIELD'
 
 
 def _precompute_circuit_body(theme_key):
@@ -325,7 +333,7 @@ def _precompute_circuit_body(theme_key):
     parts.append(
         '<g data-part-step="3">'
         '<rect x="134" y="192" width="132" height="19" rx="3.5" '
-        'fill="#181816" stroke="#3D3830" stroke-width="0.9"/>'
+        'fill="#181816" stroke="#4A473F" stroke-width="0.9"/>'
         '</g>'
     )
 
@@ -334,30 +342,37 @@ def _precompute_circuit_body(theme_key):
 
 _CIRCUIT_BODIES = {k: _precompute_circuit_body(k) for k in _THEMES_ALL}
 
-_CIRCUIT_PINS = (
-    (174,  74,  92,  62,  76, 'end'),    # 0: Floating steel target plate (top-left)
-    (244,  98, 308,  68, 324, 'start'),  # 1: Magnetic flux rings (top-right)
-    (168, 128,  92, 132,  76, 'end'),    # 2: Copper induction coil (mid-left)
-    (254, 154, 308, 152, 324, 'start'),  # 3: Bench drive / readout (bottom-right)
-)
+_CIRCUIT_PINS = {
+    'target': (174,  74,  92,  62,  76, 'end'),
+    'flux':   (244,  98, 308,  68, 324, 'start'),
+    'coil':   (168, 128,  92, 132,  76, 'end'),
+    'drive':  (254, 154, 308, 152, 324, 'start'),
+}
+_CIRCUIT_PINS_TUPLE = tuple(_CIRCUIT_PINS.values())
 _CIRCUIT_DEFAULTS = ('Steel Target', 'Flux Rings', 'Copper Coil', 'Field Drive')
 
 
-def iso_circuit_rig(top_y, fields, theme='electro', surface='light', hero_step=None, term=''):
+def iso_circuit_rig(top_y, fields, theme='electro', surface='light', hero_step=None, term='', roles=None):
     """Build isometric copper coil & magnetic field bench (400 x 220) at x=20, y=top_y."""
     theme = theme if isinstance(theme, str) else ''
     tkey = theme if theme in _THEMES_ALL else 'electro'
     accent, accent_lt = _THEMES_ALL[tkey][0], _THEMES_ALL[tkey][1]
-    labels = _extract_labels(fields, _CIRCUIT_DEFAULTS)
+    use_default_pins = roles is None
+    labels = _extract_labels(fields, _CIRCUIT_DEFAULTS) if use_default_pins else [label for label, _ in fields]
     esc = _XML_ESC
 
     out = [
         f'<g transform="translate(20,{top_y})" data-rig="circuit" data-theme="{tkey}">',
         _CIRCUIT_PLATE,
     ]
-    if _valid_hero(hero_step, _CIRCUIT_PINS):
-        hx, hy = _CIRCUIT_PINS[hero_step][:2]
-        out.append(_hero_halo(accent, hx, hy))
+    if use_default_pins:
+        if _valid_hero(hero_step, _CIRCUIT_PINS_TUPLE):
+            hx, hy = _CIRCUIT_PINS_TUPLE[hero_step][:2]
+            out.append(_hero_halo(accent, hx, hy))
+    elif isinstance(hero_step, int) and not isinstance(hero_step, bool) and 0 <= hero_step < len(roles):
+        pin = _CIRCUIT_PINS.get(roles[hero_step])
+        if pin is not None:
+            out.append(_hero_halo(accent, pin[0], pin[1]))
     out.append(_CIRCUIT_BODIES[tkey])
     out.append(
         f'<text data-role="field-readout" data-part-step="3" x="200" y="204.5" text-anchor="middle" '
@@ -365,7 +380,24 @@ def iso_circuit_rig(top_y, fields, theme='electro', surface='light', hero_step=N
         f'{_derive_circuit_readout(term, fields).translate(esc)}</text>'
     )
     add = out.append
-    _emit_pins(add, _CIRCUIT_PINS, labels, accent, surface=surface, hero_step=hero_step, size=10, wrap=14)
+    if use_default_pins:
+        _emit_pins(add, _CIRCUIT_PINS_TUPLE, labels, accent, surface=surface, hero_step=hero_step, size=10, wrap=14)
+    else:
+        for i, (lbl, role) in enumerate(zip(labels, roles)):
+            pin = _CIRCUIT_PINS.get(role)
+            if pin is None:
+                continue
+            tx, ty, px, py, lx, anchor = pin
+            short = _short_label(lbl, 11)
+            add(
+                f'<g class="hc-node" data-step="{i}" data-role="hotspot">'
+                f'<line x1="{tx}" y1="{ty}" x2="{px}" y2="{py}" stroke="#71706B" stroke-width="1" stroke-dasharray="2.5 2"/>'
+                f'<circle cx="{tx}" cy="{ty}" r="2.6" fill="{accent}"/>'
+                f'<rect x="{px - 10}" y="{py - 9.5}" width="20" height="19" rx="4" fill="#FFFFFF" stroke="{accent}" stroke-width="1.4"/>'
+                f'<text x="{px}" y="{py + 3.2}" text-anchor="middle" font-family="{_FONT_MONO}" font-size="9.0" font-weight="700" fill="#14130F">0{i + 1}</text>'
+                f'<text x="{lx}" y="{py + 3.2}" text-anchor="{anchor}" font-family="{_FONT_SANS}" font-size="9.0" font-weight="600" fill="#4A473F">{short.translate(esc)}</text>'
+                f'</g>'
+            )
     add('</g>')
     return ''.join(out), _CIRCUIT_H
 

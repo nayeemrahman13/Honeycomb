@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 
-from render import svg_for
+from render import svg_for, svg_with_label_prefix
 
 
 def _num(value, default=0.0):
@@ -60,6 +60,7 @@ def build_gallery(results_path, out_path):
                 # Strip XML declaration for inline HTML5 embedding
                 if svg_html.startswith('<?xml'):
                     svg_html = svg_html.split('?>', 1)[1]
+                svg_html = svg_with_label_prefix(svg_html, f'bench-{i}')
                 visual = f'<div class="svg-wrap">{svg_html}</div>'
                 rendered = True
             except Exception as exc:
@@ -152,7 +153,7 @@ def build_gallery(results_path, out_path):
 </style>
 </head>
 <body>
-<h1>Honeycomb — Fireworks Nexus SVG Gallery</h1>
+<h1>Honeycomb — Benchmark SVG Gallery</h1>
 <div class="sub">{len(rows)} cases · {diagram_count} rich diagrams · {matches}/{len(rows)} layout matches</div>
 <div class="grid">
 {''.join(cards)}
@@ -164,5 +165,5 @@ def build_gallery(results_path, out_path):
 
 if __name__ == '__main__':
     src = sys.argv[1] if len(sys.argv) > 1 else Path(__file__).with_name('new-results.json')
-    dst = sys.argv[2] if len(sys.argv) > 2 else Path(__file__).with_name('gallery.html')
+    dst = sys.argv[2] if len(sys.argv) > 2 else Path(__file__).with_name('benchmark-gallery.html')
     build_gallery(src, dst)

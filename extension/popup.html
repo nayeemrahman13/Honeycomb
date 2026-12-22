@@ -278,6 +278,9 @@
   <div class="card">
     <div class="section-label">Local Engine</div>
     <div class="backend-meta" id="backendMeta">127.0.0.1:8765 · Checking health…</div>
+    <p><label for="pairingToken">Pairing token</label>
+    <input id="pairingToken" type="password" autocomplete="off">
+    <button id="saveToken" type="button">Save</button></p>
     <div class="hint" id="offlineHint">
       <div class="hint-row">
         <span>Start the local server:</span>
@@ -307,6 +310,7 @@
   </div>
 
   <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
+  <p class="backend-meta">Article text, selections and voice transcripts are sent to the configured Modal endpoint for diagrams. Chrome speech recognition may use a remote service.</p>
 
   <script src="popup.js"></script>
 </body>

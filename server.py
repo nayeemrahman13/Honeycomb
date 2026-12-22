@@ -1,10 +1,12 @@
 """Honeycomb Marginalia Reader & Chrome Extension live streaming backend.
 
-Pure Python 3.14 stdlib (ThreadingHTTPServer). Fireworks defaults to Nexus Auto.
-Canvas v2 supports a pinned Fireworks lesson model.
+Pure Python stdlib (ThreadingHTTPServer). Supports Fireworks Nexus Auto (including
+Canvas v2 pinned lesson models) and Modal chat completions.
 """
 import argparse
+import codecs
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import hmac
 import http.client
 import inference
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,6 +18,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import secrets
 import ssl
 import sys
 import threading
@@ -26,9 +29,12 @@ BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
+import decision
+import nexus_transport
 import render
 from ask import resolve_ask
 from rich_nexus import (
+    ITEM_COUNTS,
     KINDS,
     ProviderAttemptBlocked,
     ProviderAttemptBlockedError,
@@ -42,8 +48,8 @@ from rich_nexus import (
 )
 from svg_lint import lint_svg
 
-
 MAX_BODY_BYTES = 16 * 1024 * 1024  # 16 MB cap for JSON request bodies
+MAX_JSON_BODY_BYTES = 1_048_576  # 1 MB cap for non-screen JSON endpoints
 
 # Sentinel returned by _read_json() when Content-Length exceeds the cap.
 TOO_LARGE = object()
@@ -932,7 +938,14 @@ def _get_nexus():
     global _NEXUS_CLIENT
     with _NEXUS_LOCK:
         if _NEXUS_CLIENT is None:
-            _NEXUS_CLIENT = RichNexus(_load_key(), timeout=25, pool_size=16, attempt_guard=_provider_guard())
+            if "MODAL_LLM_BASE_URL" in os.environ or "MODAL_LLM_MODEL" in os.environ:
+                _NEXUS_CLIENT = RichNexus(
+                    timeout=25, pool_size=16, attempt_guard=_provider_guard()
+                )
+            else:
+                _NEXUS_CLIENT = RichNexus(
+                    _load_key(), timeout=25, pool_size=16, attempt_guard=_provider_guard()
+                )
         return _NEXUS_CLIENT
 
 
@@ -1316,6 +1329,9 @@ def _fireworks_stream(payload, api_key, timeout=90):
     return conn, _GuardedStreamResponse(resp, guard, rec)
 
 
+_ORIG_FIREWORKS_STREAM = _fireworks_stream
+
+
 class _GuardedStreamResponse:
     """Proxy for a streamed provider response: records stream_finished_at in
     the attempt ledger when the consumer reaches end-of-stream (or closes)."""
@@ -1669,30 +1685,56 @@ class Handler(BaseHTTPRequestHandler):
         return self.path.split("?", 1)[0]
 
     def _origin_ok(self, path=None):
-        origin = self.headers.get("Origin")
-        if origin is None:
+        origins = self.headers.get_all("Origin", [])
+        if len(origins) > 1:
+            return False
+        if not origins:
             # Native clients (URLSession, curl, the extension service worker on
             # some Chrome builds) send no Origin; browsers always send one on
             # cross-origin and POST requests, so web pages cannot get here.
             return True
+        origin = origins[0]
         path = path or self._route_path()
-        return _is_trusted_origin(origin, self._server_port(), screen=path in SCREEN_ENDPOINTS)
+        screen = path in SCREEN_ENDPOINTS
+        ext_origin = getattr(self.server, "extension_origin", None)
+        if ext_origin and origin.startswith("chrome-extension://"):
+            return origin == ext_origin and not screen
+        return _is_trusted_origin(origin, self._server_port(), screen=screen)
 
-    def _guard(self, check_origin):
-        """Reject DNS-rebinding hosts and untrusted origins. True = proceed."""
+    def _reject(self, code, message):
+        self.close_connection = True
+        self._json(code, {"error": message}, close=True)
+        return False
+
+    def _guard(self, check_origin, *, post=False):
+        """Reject DNS-rebinding hosts, untrusted origins, and unpaired extension POSTs."""
+        hosts = self.headers.get_all("Host", [])
         extra = getattr(self.server, "extra_hosts", ())
-        if not _is_allowed_host_header(self.headers.get("Host"), extra):
-            self._json(403, {"error": "forbidden host"}, close=True)
-            return False
-        if check_origin and not self._origin_ok():
-            self._json(403, {"error": "forbidden origin"}, close=True)
-            return False
+        if len(hosts) > 1 or not _is_allowed_host_header(hosts[0] if hosts else None, extra):
+            return self._reject(403, "Host not allowed")
+        if check_origin:
+            origins = self.headers.get_all("Origin", [])
+            if len(origins) > 1 or (origins and not self._origin_ok()):
+                return self._reject(403, "Origin not allowed")
+            token = getattr(self.server, "extension_token", None)
+            if post and token:
+                self_origin = f"http://{hosts[0].lower()}" if hosts else None
+                if origins != [self_origin]:
+                    auth = self.headers.get_all("Authorization", [])
+                    if (len(auth) != 1
+                            or not hmac.compare_digest(
+                                auth[0].encode(), f"Bearer {token}".encode()
+                            )):
+                        return self._reject(403, "Extension pairing token required")
         return True
 
     def _cors(self):
-        origin = self.headers.get("Origin", "")
-        if origin and self._origin_ok():
-            self.send_header("Access-Control-Allow-Origin", origin)
+        hosts = self.headers.get_all("Host", [])
+        origins = self.headers.get_all("Origin", [])
+        extra = getattr(self.server, "extra_hosts", ())
+        host_ok = len(hosts) <= 1 and _is_allowed_host_header(hosts[0] if hosts else None, extra)
+        if host_ok and len(origins) == 1 and self._origin_ok():
+            self.send_header("Access-Control-Allow-Origin", origins[0])
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
             self.send_header("Access-Control-Max-Age", "600")
@@ -1701,20 +1743,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
 
-    def _send(self, code, body, ctype="application/json; charset=utf-8", close=False):
+    def _send(self, code, body, ctype="application/json; charset=utf-8", headers=(), close=False):
         if isinstance(body, str):
             body = body.encode("utf-8")
         self.send_response(code)
         self._cors()
+        header_names = {name.lower() for name, _ in headers}
+        for name, value in headers:
+            self.send_header(name, value)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         if ctype.startswith("text/html"):
             self.send_header("X-Frame-Options", "DENY")
-            self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+            if "content-security-policy" not in header_names:
+                self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
         else:
             # API responses may carry screenshots / OCR text: never cache.
             self.send_header("Cache-Control", "no-store")
-        if close:
+        if close or self.close_connection:
             self.send_header("Connection", "close")
             self.close_connection = True
         self.end_headers()
@@ -1727,52 +1773,77 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj, ensure_ascii=False), close=close)
 
     def _read_json(self):
-        """Read and parse the JSON request body.
-
-        Returns {} for an empty body, None for malformed JSON, or TOO_LARGE
-        when Content-Length exceeds MAX_BODY_BYTES (without reading the body).
-        Raises _BodyError for framing the server cannot consume safely.
-        """
-        if self.headers.get("Transfer-Encoding"):
-            raise _BodyError(411, "chunked request bodies are not supported; send Content-Length")
-        raw_len = self.headers.get("Content-Length")
-        if raw_len is None or raw_len.strip() == "":
-            return {}
-        try:
-            length = int(raw_len.strip())
-        except ValueError:
-            raise _BodyError(400, "invalid Content-Length")
-        if length < 0:
-            raise _BodyError(400, "invalid Content-Length")
+        """Read and parse the JSON request body safely."""
+        if self.headers.get_all("Transfer-Encoding"):
+            self._reject(411, "chunked request bodies are not supported; send Content-Length")
+            return None
+        lengths = self.headers.get_all("Content-Length", [])
+        if len(lengths) > 1:
+            self._reject(400, "Expected one valid Content-Length")
+            return None
+        raw_len = lengths[0].strip() if lengths else ""
+        if not raw_len:
+            digits = ""
+            length = 0
+        else:
+            if not re.fullmatch(r"[0-9]+", raw_len):
+                self._reject(400, "Expected one valid Content-Length")
+                return None
+            digits = raw_len.lstrip("0")
+            length = int(digits or "0")
+        types = self.headers.get_all("Content-Type", [])
+        if types or length > 0:
+            if len(types) != 1 or self.headers.get_content_type() != "application/json":
+                self._reject(415, "Expected application/json")
+                return None
+        max_bytes = (
+            MAX_BODY_BYTES
+            if self._route_path() in SCREEN_ENDPOINTS
+            else min(MAX_BODY_BYTES, MAX_JSON_BODY_BYTES)
+        )
+        if len(digits) > 9 or length > max_bytes:
+            self._reject(413, f"Request body too large (max {max_bytes} bytes)")
+            return None
         if length == 0:
             return {}
-        if length > MAX_BODY_BYTES:
-            return TOO_LARGE
-        raw = self.rfile.read(length)
+        try:
+            raw = self.rfile.read(length)
+        except TimeoutError:
+            self._reject(408, "Request body timed out")
+            return None
         if len(raw) != length:
-            raise _BodyError(400, "incomplete request body")
+            self._reject(400, "incomplete request body")
+            return None
         try:
             data = json.loads(raw.decode("utf-8"))
-        except Exception:
+            if not isinstance(data, dict):
+                raise ValueError("expected a JSON object")
+            return data
+        except (ValueError, RecursionError):
+            self._reject(400, "Invalid JSON body")
             return None
-        if not isinstance(data, dict):
-            raise _BodyError(400, "JSON body must be an object")
-        return data
 
     def do_OPTIONS(self):
         if not self._guard(check_origin=True):
             return
-        self.send_response(204)
-        self._cors()
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+        self._send(204, b"", close=True)
 
     def _serve_html(self, filename):
         p = BASE_DIR / filename
         if not p.is_file():
             self._json(404, {"error": f"{filename} not found"})
             return
-        self._send(200, p.read_bytes(), "text/html; charset=utf-8")
+        body = p.read_bytes()
+        headers = ()
+        if filename == "reader.html":
+            nonce = secrets.token_urlsafe(24)
+            body = body.replace(b"<script>", f'<script nonce="{nonce}">'.encode())
+            headers = (("Content-Security-Policy",
+                        "default-src 'none'; "
+                        f"script-src 'self' 'nonce-{nonce}'; "
+                        "style-src 'unsafe-inline'; img-src 'self' blob: data:; "
+                        "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"),)
+        self._send(200, body, "text/html; charset=utf-8", headers)
 
     def _serve_static(self, filename, ctype):
         p = BASE_DIR / filename
@@ -1783,6 +1854,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if not self._guard(check_origin=False):
+            return
+        if (self.headers.get_all("Transfer-Encoding")
+                or self.headers.get_all("Content-Length", []) not in ([], ["0"])):
+            self._reject(400, "Unexpected request body")
             return
         path = self._route_path()
         if path == "/":
@@ -1817,11 +1892,36 @@ class Handler(BaseHTTPRequestHandler):
             self._serve_html("overlay.html")
         elif path == "/screen":
             self._serve_html("screen.html")
+        elif path == "/diagram-controls.js":
+            self._send(
+                200,
+                (BASE_DIR / "extension" / "diagram-controls.js").read_bytes(),
+                "text/javascript; charset=utf-8",
+            )
         elif path == "/api/health":
+            if _NEXUS_CLIENT is not None and getattr(_NEXUS_CLIENT, "model", None):
+                health_model = _NEXUS_CLIENT.model
+                degraded = None
+            elif "MODAL_LLM_BASE_URL" in os.environ or "MODAL_LLM_MODEL" in os.environ:
+                try:
+                    _, health_model, _ = nexus_transport._modal_config()
+                except ValueError as exc:
+                    health_model = None
+                    degraded = str(exc)
+                else:
+                    degraded = None
+            else:
+                health_model = inference.MODEL
+                degraded = None
             health = {
                 "ok": True,
-                "model": inference.MODEL,
-                "provider": inference.PROVIDER,
+                "model": health_model,
+                "provider": (
+                    "modal"
+                    if ("MODAL_LLM_BASE_URL" in os.environ or "MODAL_LLM_MODEL" in os.environ)
+                    else inference.PROVIDER
+                ),
+                "degraded": degraded,
                 "lesson_model": _lesson_model(),
                 "open_weights": True,
                 "has_decision": _get_decision() is not None,
@@ -1907,7 +2007,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "not found", "path": path})
 
     def do_POST(self):
-        if not self._guard(check_origin=True):
+        if not self._guard(check_origin=True, post=True):
             return
         path = self._route_path()
         routes = {
@@ -1935,38 +2035,24 @@ class Handler(BaseHTTPRequestHandler):
         fn = routes.get(path)
         if fn is None:
             # Body is not consumed: close so it can't be parsed as a new request.
-            self._json(404, {"error": "not found", "path": path}, close=True)
+            self._reject(404, "Not found")
             return
-        try:
-            payload = self._read_json()
-        except _BodyError as exc:
-            self._json(exc.code, {"error": exc.message}, close=True)
-            return
-        if payload is TOO_LARGE:
-            # Body not read: close the connection so the unread bytes
-            # don't corrupt the next request on a keep-alive connection.
-            self._json(
-                413,
-                {"error": f"request body too large (max {MAX_BODY_BYTES} bytes)"},
-                close=True,
-            )
-            return
+        payload = self._read_json()
         if payload is None:
-            self._json(400, {"error": "invalid JSON body"})
             return
         self._response_started = False
         try:
             fn(payload)
         except ConnectionError:
             self.close_connection = True
-        except Exception as exc:
+        except Exception:
             traceback.print_exc()
             if getattr(self, "_response_started", False):
                 # Headers already sent (SSE): can't send a second status line.
                 self.close_connection = True
                 return
             try:
-                self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
+                self._json(500, {"error": "Request failed"})
             except Exception:
                 self.close_connection = True
 
@@ -1998,20 +2084,27 @@ class Handler(BaseHTTPRequestHandler):
     def _h_analyze_page(self, payload):
         if self._offline_blocked_json():
             return
+        raw_paragraphs = payload.get("paragraphs", [])
+        margin_px = payload.get("margin_px", 360)
+        max_slots = payload.get("max_slots", 4)
+        if (type(margin_px) not in (int, float) or not 0 <= margin_px <= 100_000
+                or type(max_slots) is not int or not 1 <= max_slots <= 8
+                or not isinstance(raw_paragraphs, list)
+                or not all(_valid_paragraph(p) for p in raw_paragraphs)):
+            self._json(400, {"error": "Invalid paragraph list, margin_px or max_slots"})
+            return
         paragraphs = []
-        for p in _dict_list(payload.get("paragraphs"), 800):
+        for p in raw_paragraphs[:800]:
             p = dict(p)
             p["text"] = _clip_str(p.get("text"), 4000)
             paragraphs.append(p)
-        margin_px = _safe_int(payload.get("margin_px", 360), 360, lo=0, hi=10000)
-        max_slots = _safe_int(payload.get("max_slots", 4), 4, lo=1, hi=8)
         dec = _get_decision()
         if dec is not None and hasattr(dec, "analyze_article"):
             result = dec.analyze_article(
                 paragraphs,
                 margin_px=margin_px,
                 max_slots=max_slots,
-                api_key=_load_key(),
+                nexus=_get_nexus(),
             )
             if isinstance(result, dict):
                 for d in result.get("diagrams") or []:
@@ -2019,6 +2112,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, result)
             return
         result = _fallback_analyze_page(paragraphs, margin_px, max_slots)
+        for diagram in result["diagrams"]:
+            _normalize_diagram(diagram)
         self._json(200, result)
 
     # ---------------- POST /api/stream-explain ----------------
@@ -2027,14 +2122,19 @@ class Handler(BaseHTTPRequestHandler):
         if _offline_mode():
             self._offline_sse_error()
             return
-        term = _clip_str(payload.get("term"), 200).strip() or "Concept"
-        excerpt = _clip_str(payload.get("excerpt"), 3000).strip()
-        api_key = _load_key()
+        term = payload.get("term", "")
+        excerpt = payload.get("excerpt", "")
+        if not isinstance(term, str) or not isinstance(excerpt, str):
+            self._json(400, {"error": "Expected text term and excerpt"})
+            return
+        term = _clip_str(term, 200).strip() or "Concept"
+        excerpt = _clip_str(excerpt, 3000).strip()
+        use_legacy_stream = _fireworks_stream is not _ORIG_FIREWORKS_STREAM
+        nexus = None if use_legacy_stream else _get_nexus()
+        model_requested = inference.MODEL if use_legacy_stream else nexus.model
 
         req = {
-            "model": "auto",
             "stream": True,
-            "reasoning_effort": "none",
             "temperature": 0,
             "max_tokens": 560,
             "response_format": RESPONSE_FORMAT,
@@ -2068,7 +2168,8 @@ class Handler(BaseHTTPRequestHandler):
                     "icon": str(it.get("icon") or "spark"),
                     "stat": str(it.get("stat") or ""),
                 })
-            while len(padded) < 3:
+            minimum, maximum = ITEM_COUNTS[safe_kind]
+            while len(padded) < minimum:
                 padded.append({
                     "label": f"Stage {len(padded) + 1}",
                     "body": "Assembling detail…",
@@ -2086,7 +2187,7 @@ class Handler(BaseHTTPRequestHandler):
                 "gauges": [],
             }
             try:
-                inline, us, _ = _compile_svg(safe_kind, term, padded[:4], meta=meta)
+                inline, us, _ = _compile_svg(safe_kind, term, padded[:maximum], meta=meta)
                 return inline, us
             except Exception:
                 return "", 0.0
@@ -2095,86 +2196,99 @@ class Handler(BaseHTTPRequestHandler):
         frame_sent = False
         emitted_items = 0
         usage = {}
-        model_used = "auto"
+        model_used = model_requested
 
-        try:
-            conn, resp = _fireworks_stream(req, api_key)
-            try:
-                sse_buf = ""
-                while True:
-                    raw_chunk = resp.read(512)
-                    if not raw_chunk:
-                        break
-                    sse_buf += raw_chunk.decode("utf-8", "replace")
-                    while "\n" in sse_buf:
-                        line, sse_buf = sse_buf.split("\n", 1)
-                        line = line.strip()
-                        if not line.startswith("data:"):
-                            continue
-                        data_str = line[5:].strip()
-                        if not data_str or data_str == "[DONE]":
-                            continue
-                        try:
-                            ev = json.loads(data_str)
-                        except Exception:
-                            continue
-                        if ev.get("model"):
-                            model_used = ev["model"]
-                        if ev.get("usage"):
-                            usage = ev["usage"]
-                        choices = ev.get("choices") or []
-                        if not choices:
-                            continue
-                        piece = (choices[0].get("delta") or {}).get("content")
-                        if not piece:
-                            continue
-                        buf += piece
+        def _consume_chunk(read_chunk):
+            nonlocal buf, frame_sent, emitted_items, usage, model_used
+            sse_buf = ""
+            decoder = codecs.getincrementaldecoder("utf-8")("replace")
+            while True:
+                raw_chunk = read_chunk(4096)
+                sse_buf += decoder.decode(raw_chunk, final=not raw_chunk)
+                if not raw_chunk and sse_buf:
+                    sse_buf += "\n"
+                while "\n" in sse_buf:
+                    line, sse_buf = sse_buf.split("\n", 1)
+                    line = line.strip()
+                    if not line.startswith("data:"):
+                        continue
+                    data_str = line[5:].strip()
+                    if not data_str or data_str == "[DONE]":
+                        continue
+                    try:
+                        ev = json.loads(data_str)
+                    except Exception:
+                        continue
+                    if ev.get("model"):
+                        model_used = ev["model"]
+                    if ev.get("usage"):
+                        usage = ev["usage"]
+                    choices = ev.get("choices") or []
+                    if not choices:
+                        continue
+                    piece = (choices[0].get("delta") or {}).get("content")
+                    if not piece:
+                        continue
+                    buf += piece
 
-                        if not frame_sent:
-                            k = _extract_complete_json_string(buf, "kind")
-                            th = _extract_complete_json_string(buf, "theme")
-                            sub = _extract_complete_json_string(buf, "subtitle")
-                            if k and th and sub is not None:
-                                why = _extract_complete_json_string(buf, "why_here") or ""
-                                hero = _extract_partial_hero_step(buf)
-                                svg_skel, svg_us = compile_partial(k, th, sub, [], why, hero)
-                                emit("frame", {
-                                    "term": term,
-                                    "kind": k,
-                                    "theme": th,
-                                    "subtitle": sub,
-                                    "why_here": why,
-                                    "hero_step": hero,
-                                    "elapsed_ms": elapsed_ms(),
-                                    "svg": svg_skel,
-                                    "svg_us": svg_us,
-                                })
-                                frame_sent = True
-
-                        found_items = _extract_completed_items(buf)
-                        if len(found_items) > emitted_items:
-                            k = _extract_complete_json_string(buf, "kind") or "FLOW"
-                            th = _extract_complete_json_string(buf, "theme") or "general"
-                            sub = _extract_complete_json_string(buf, "subtitle") or term
+                    if not frame_sent:
+                        k = _extract_complete_json_string(buf, "kind")
+                        th = _extract_complete_json_string(buf, "theme")
+                        sub = _extract_complete_json_string(buf, "subtitle")
+                        if k and th and sub is not None:
                             why = _extract_complete_json_string(buf, "why_here") or ""
                             hero = _extract_partial_hero_step(buf)
-                            for idx in range(emitted_items, len(found_items)):
-                                svg_part, svg_us = compile_partial(
-                                    k, th, sub, found_items[:idx + 1], why, hero
-                                )
-                                emit("item", {
-                                    "index": idx,
-                                    "item": found_items[idx],
-                                    "items_so_far": idx + 1,
-                                    "why_here": why,
-                                    "hero_step": hero,
-                                    "elapsed_ms": elapsed_ms(),
-                                    "svg": svg_part,
-                                    "svg_us": svg_us,
-                                })
-                            emitted_items = len(found_items)
-            finally:
-                conn.close()
+                            svg_skel, svg_us = compile_partial(k, th, sub, [], why, hero)
+                            emit("frame", {
+                                "term": term,
+                                "kind": k,
+                                "theme": th,
+                                "subtitle": sub,
+                                "why_here": why,
+                                "hero_step": hero,
+                                "elapsed_ms": elapsed_ms(),
+                                "svg": svg_skel,
+                                "svg_us": svg_us,
+                            })
+                            frame_sent = True
+
+                    found_items = _extract_completed_items(buf)
+                    if len(found_items) > emitted_items:
+                        k = _extract_complete_json_string(buf, "kind") or "FLOW"
+                        th = _extract_complete_json_string(buf, "theme") or "general"
+                        sub = _extract_complete_json_string(buf, "subtitle") or term
+                        why = _extract_complete_json_string(buf, "why_here") or ""
+                        hero = _extract_partial_hero_step(buf)
+                        for idx in range(emitted_items, len(found_items)):
+                            svg_part, svg_us = compile_partial(
+                                k, th, sub, found_items[:idx + 1], why, hero
+                            )
+                            emit("item", {
+                                "index": idx,
+                                "item": found_items[idx],
+                                "items_so_far": idx + 1,
+                                "why_here": why,
+                                "hero_step": hero,
+                                "elapsed_ms": elapsed_ms(),
+                                "svg": svg_part,
+                                "svg_us": svg_us,
+                            })
+                        emitted_items = len(found_items)
+                if not raw_chunk:
+                    break
+
+        try:
+            if use_legacy_stream:
+                conn, resp = _fireworks_stream(
+                    dict(req, model=inference.MODEL), _load_key(), timeout=90
+                )
+                try:
+                    _consume_chunk(resp.read)
+                finally:
+                    conn.close()
+            else:
+                with nexus.stream(req) as read_chunk:
+                    _consume_chunk(read_chunk)
 
             parsed = json.loads(buf)
             plan = validate_rich_plan(parsed)
@@ -2197,15 +2311,15 @@ class Handler(BaseHTTPRequestHandler):
                 "svg_us": svg_us,
                 "wall_ms": elapsed_ms(),
                 "model": model_used,
-                "model_requested": "auto",
+                "model_requested": model_requested,
                 "prompt_tokens": int(usage.get("prompt_tokens", 0)),
                 "completion_tokens": int(usage.get("completion_tokens", 0)),
                 "total_tokens": int(usage.get("total_tokens", 0)),
             })
-        except Exception as exc:
+        except Exception:
             traceback.print_exc()
             try:
-                emit("error", {"error": f"{type(exc).__name__}: {exc}"})
+                emit("error", {"error": "Diagram generation failed"})
             except Exception:
                 pass
         finally:
@@ -2216,19 +2330,19 @@ class Handler(BaseHTTPRequestHandler):
     def _h_voice(self, payload):
         if self._offline_blocked_json():
             return
-        transcript = str(payload.get("transcript") or "").strip()
-        active_paragraph = payload.get("active_paragraph") or {}
-        existing_diagrams = payload.get("existing_diagrams") or []
-        if not transcript:
-            self._json(400, {"error": "empty transcript"})
+        transcript = payload.get("transcript")
+        active_paragraph = payload.get("active_paragraph", {})
+        existing_diagrams = payload.get("existing_diagrams", [])
+        if (not isinstance(transcript, str) or not transcript.strip()
+                or not _valid_paragraph(active_paragraph)
+                or not isinstance(existing_diagrams, list)
+                or not all(isinstance(d, dict) for d in existing_diagrams)):
+            self._json(400, {"error": "Invalid voice payload"})
             return
         dec = _get_decision()
         if dec is not None and hasattr(dec, "voice_resolve"):
             result = dec.voice_resolve(
-                transcript,
-                active_paragraph,
-                existing_diagrams=existing_diagrams,
-                api_key=_load_key(),
+                transcript, active_paragraph, existing_diagrams=existing_diagrams, get_nexus=_get_nexus
             )
             if isinstance(result, dict) and isinstance(result.get("diagram"), dict):
                 _normalize_diagram(result["diagram"])
@@ -2268,9 +2382,14 @@ class Handler(BaseHTTPRequestHandler):
     def _h_race(self, payload):
         if self._offline_blocked_json():
             return
-        term = str(payload.get("term") or "").strip() or "Heat pump"
-        excerpt = str(payload.get("excerpt") or "").strip()
-        api_key = _load_key()
+        term = payload.get("term", "")
+        excerpt = payload.get("excerpt", "")
+        if not isinstance(term, str) or not isinstance(excerpt, str):
+            self._json(400, {"error": "Expected text term and excerpt"})
+            return
+        term = term.strip() or "Heat pump"
+        excerpt = excerpt.strip()
+        client = _get_nexus()
 
         def run_raw():
             t0 = time.perf_counter()
@@ -2280,10 +2399,8 @@ class Handler(BaseHTTPRequestHandler):
                 'viewBox="0 0 440 320"> and end with </svg>. '
                 f"Illustrate '{term}' accurately based on this excerpt:\n{excerpt[:2500]}"
             )
-            resp = _fireworks_post(
+            resp = client.chat(
                 {
-                    "model": "auto",
-                    "reasoning_effort": "none",
                     "temperature": 0,
                     "max_tokens": 1600,
                     "messages": [
@@ -2291,7 +2408,6 @@ class Handler(BaseHTTPRequestHandler):
                         {"role": "user", "content": prompt},
                     ],
                 },
-                api_key,
             )
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 1)
             content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content", "")
@@ -2302,7 +2418,7 @@ class Handler(BaseHTTPRequestHandler):
             return {
                 "wall_ms": wall_ms,
                 "svg": raw_svg,
-                "model": resp.get("model", "auto"),
+                "model": resp.get("model") or client.model,
                 "prompt_tokens": int(usage.get("prompt_tokens", 0)),
                 "completion_tokens": int(usage.get("completion_tokens", 0)),
                 "tokens": int(usage.get("total_tokens", 0)),
@@ -2312,7 +2428,6 @@ class Handler(BaseHTTPRequestHandler):
 
         def run_honeycomb():
             t0 = time.perf_counter()
-            client = _get_nexus()
             plan = client.plan_topic(term, excerpt[:2500])
             svg_inline, svg_us, full_svg = _compile_svg(
                 plan["kind"],
@@ -2327,7 +2442,7 @@ class Handler(BaseHTTPRequestHandler):
                 "wall_ms": wall_ms,
                 "svg": svg_inline,
                 "svg_us": svg_us,
-                "model": plan.get("model", "auto"),
+                "model": plan.get("model") or client.model,
                 "prompt_tokens": int(plan.get("prompt_tokens", 0)),
                 "completion_tokens": int(plan.get("completion_tokens", 0)),
                 "tokens": int(plan.get("total_tokens", 0)),
@@ -3271,6 +3386,33 @@ class HoneycombServer(ThreadingHTTPServer):
     allowed_port = None
     extra_hosts = ()
 
+    def __init__(self, address, handler, *, extension_id=None, extension_token=None):
+        if address[0] not in ("127.0.0.1", "localhost", "::1"):
+            raise ValueError("Honeycomb only supports loopback binding")
+        if bool(extension_id) != bool(extension_token):
+            raise ValueError("Set both the extension ID and pairing token")
+        if extension_id and not re.fullmatch(r"[a-p]{32}", extension_id):
+            raise ValueError("Invalid Chrome extension ID")
+        self.extension_origin = f"chrome-extension://{extension_id}" if extension_id else None
+        self.extension_token = extension_token
+        super().__init__(address, handler)
+        port = self.server_address[1]
+        self.allowed_port = port
+        self.allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
+        if port == 80:
+            self.allowed_hosts.update(("127.0.0.1", "localhost", "[::1]"))
+
+
+def _valid_paragraph(paragraph):
+    return (
+        isinstance(paragraph, dict)
+        and isinstance(paragraph.get("text", ""), str)
+        and type(paragraph.get("id")) in (str, int, type(None))
+        and all(type(paragraph.get(key, 0)) in (int, float)
+                and -1e9 <= paragraph.get(key, 0) <= 1e9
+                for key in ("top", "height"))
+    )
+
 
 def main():
     ap = argparse.ArgumentParser(description="Honeycomb Marginalia Reader backend")
@@ -3278,17 +3420,24 @@ def main():
     ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args()
 
-    httpd = HoneycombServer((args.host, args.port), Handler)
-    # Pin the port so loopback origins on other local ports are rejected.
-    httpd.allowed_port = args.port if _is_loopback_bind(args.host) else None
+    try:
+        httpd = HoneycombServer(
+            (args.host, args.port), Handler,
+            extension_id=os.environ.get("HONEYCOMB_EXTENSION_ID"),
+            extension_token=os.environ.get("HONEYCOMB_EXTENSION_TOKEN"),
+        )
+    except ValueError as exc:
+        ap.error(str(exc))
     dec_status = "loaded" if _get_decision() is not None else "fallback mode"
     sw = _get_swarm()
     sw_status = "loaded" if sw is not None else "unavailable"
-    if sw is not None and not _offline_mode():
+    modal_configured = "MODAL_LLM_BASE_URL" in os.environ or "MODAL_LLM_MODEL" in os.environ
+    if sw is not None and not _offline_mode() and not modal_configured:
         threading.Thread(target=sw.prewarm_swarm_pool, args=(16,), daemon=True).start()
+    provider_label = "provider=Modal" if modal_configured else f"model='{inference.MODEL}'"
     print(
         f"[honeycomb] serving http://{args.host}:{args.port} "
-        f"(model='{inference.MODEL}', decision={dec_status}, swarm={sw_status})",
+        f"({provider_label}, decision={dec_status}, swarm={sw_status})",
         flush=True,
     )
     try:
