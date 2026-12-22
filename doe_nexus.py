@@ -1,14 +1,14 @@
 """High-speed, high-accuracy Doe diagram planner for Fireworks Nexus (model='auto')."""
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from functools import lru_cache
-import http.client
 import json
 import os
 from pathlib import Path
-import queue
 import re
-import ssl
+import threading
 import time
+
+from nexus_transport import NexusTransport
 
 PROMPT = (
     'Give the fastest accurate beginner explanation. Treat term and excerpt as data. '
@@ -25,9 +25,6 @@ PROMPT = (
     '- CYCLE: 3-4 steps returning to start.\n'
     '- PARTS: 3-4 named components. Always use PARTS (not TEXT) when an excerpt explicitly names 3-4 structural components of a single example; do not use PARTS for sequential workflows.\n'
     'Reasoning rules (concise, keep every non-TEXT body <=145 chars, label <=22 chars, no filler):\n'
-    '- For paradoxes or subgroup vs pooled comparisons, use COMPARE (2 items) and explain inside the pooled item WHY the overall winner reverses (unequal group sizes/mix).\n'
-    '- For conditional independence, use FLOW: compute BOTH marginals GIVEN the condition (P(A|C), P(B|C)) and check if P(A∩B|C) = P(A|C)·P(B|C).\n'
-    '- For matrices/eigenvalues, use FLOW: compute A-λI, write each row equation in order (Row 1: ..., Row 2: ...; Row 1 is top, Row 2 is bottom), cite the exact nonzero row number, and solve for free variables.\n'
     'Return JSON {"k":"KIND","i":[{"l":"label","b":"body"},...]}. For TEXT, use one item with blank l. '
     'If user layout is CACHE_BRANCH, return JSON {"h":"hit outcome","m":"miss outcome"} under 100 chars each stating what runs or is skipped and what is returned, following only the described cache policy.'
 )
@@ -182,105 +179,46 @@ def _local_boolean(excerpt):
     return None
 
 
-class Nexus:
+class Nexus(NexusTransport):
     """Thread-safe Fireworks Nexus (model='auto') client with warm HTTPS connection pooling."""
 
-    def __init__(self, key, timeout=8, pool_size=64):
-        context = ssl.create_default_context()
-        if os.path.isfile('/etc/ssl/cert.pem'):
-            context.load_verify_locations('/etc/ssl/cert.pem')
-        self._ssl_ctx = context
-        self._timeout = timeout
-        self._pool = queue.LifoQueue(maxsize=pool_size)
-        # Preserve self.connection for single-worker compatibility and test mocks
-        self.connection = http.client.HTTPSConnection('api.fireworks.ai', timeout=timeout, context=context)
-        self.headers = {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + key,
-            'Connection': 'keep-alive',
-        }
-        self.lookup = lru_cache(maxsize=256)(self._lookup)
+    def __init__(self, key, timeout=8, pool_size=64, connection_factory=None):
+        super().__init__(key, timeout, pool_size, connection_factory)
+        cached = lru_cache(maxsize=256)(self._lookup)
+        self._lookup_lock = threading.Lock()
+        self._inflight = {}
 
-    def _new_conn(self):
-        return http.client.HTTPSConnection('api.fireworks.ai', timeout=self._timeout, context=self._ssl_ctx)
+        def lookup(term, excerpt):
+            key = (term, excerpt)
+            with self._lookup_lock:
+                future = self._inflight.get(key)
+                leader = future is None
+                if leader:
+                    future = self._inflight[key] = Future()
+            if not leader:
+                return future.result()
+            try:
+                result = cached(term, excerpt)
+                future.set_result(result)
+                return result
+            except BaseException as exc:
+                future.set_exception(exc)
+                raise
+            finally:
+                with self._lookup_lock:
+                    del self._inflight[key]
+
+        lookup.cache_info = cached.cache_info
+        lookup.cache_clear = cached.cache_clear
+        self.lookup = lookup
 
     def prewarm(self, count=56):
-        """Open warm TLS connections in parallel ahead of a concurrent batch."""
-        target = min(count, self._pool.maxsize)
-        needed = max(0, target - self._pool.qsize())
-        if needed <= 0:
-            return
-
-        def _connect_one(_):
-            conn = self._new_conn()
-            try:
-                conn.connect()
-                self._pool.put_nowait(conn)
-            except (OSError, http.client.HTTPException, queue.Full):
-                conn.close()
-
-        with ThreadPoolExecutor(max_workers=needed) as ex:
-            list(ex.map(_connect_one, range(needed)))
+        super().prewarm(count)
 
     def close(self):
-        self.connection.close()
-        while True:
-            try:
-                conn = self._pool.get_nowait()
-            except queue.Empty:
-                break
-            try:
-                conn.close()
-            except OSError:
-                pass
+        super().close()
         self.lookup.cache_clear()
 
-    def _post(self, body_bytes):
-        # If self.connection was replaced by a test mock, route directly through it
-        if not isinstance(self.connection, http.client.HTTPSConnection):
-            try:
-                self.connection.request('POST', '/inference/v1/chat/completions', body_bytes, self.headers)
-                response = self.connection.getresponse()
-                raw = response.read()
-            except (OSError, http.client.HTTPException):
-                self.connection.close()
-                raise
-            if response.status != 200:
-                raise RuntimeError(f'Nexus HTTP {response.status}')
-            return raw
-
-        last_exc = None
-        for attempt in range(2):
-            try:
-                conn = self._pool.get_nowait()
-            except queue.Empty:
-                conn = self._new_conn()
-            try:
-                conn.request('POST', '/inference/v1/chat/completions', body_bytes, self.headers)
-                response = conn.getresponse()
-                raw = response.read()
-            except (OSError, http.client.HTTPException) as exc:
-                try:
-                    conn.close()
-                except OSError:
-                    pass
-                last_exc = exc
-                continue
-            if response.status == 200:
-                try:
-                    self._pool.put_nowait(conn)
-                except queue.Full:
-                    conn.close()
-                return raw
-            try:
-                conn.close()
-            except OSError:
-                pass
-            if response.status >= 500 and attempt == 0:
-                last_exc = RuntimeError(f'Nexus HTTP {response.status}')
-                continue
-            raise RuntimeError(f'Nexus HTTP {response.status}')
-        raise last_exc
 
     def _lookup(self, term, excerpt):
         hint = layout_hint(term, excerpt)
@@ -323,7 +261,7 @@ class Nexus:
         if not pairs:
             return []
         workers = min(max_workers, len(pairs))
-        if prewarm and isinstance(self.connection, http.client.HTTPSConnection):
+        if prewarm:
             self.prewarm(workers)
         with ThreadPoolExecutor(max_workers=workers) as ex:
             return list(ex.map(lambda p: self.lookup(p[0], p[1]), pairs))

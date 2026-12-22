@@ -1,18 +1,17 @@
 """High-speed rich semantic diagram planner for Fireworks Nexus (model='auto')."""
 from concurrent.futures import ThreadPoolExecutor
-import http.client
 import json
-import os
 from pathlib import Path
-import queue
-import ssl
 import statistics
 import sys
 import time
 
 from doe_nexus import load_api_key
+from nexus_transport import NexusTransport
 
-KINDS = ('MECHANISM', 'STATES', 'CYCLE', 'FLOW', 'COMPARE', 'BRANCH', 'PARTS')
+KINDS = ('MECHANISM', 'STATES', 'CYCLE', 'FLOW', 'COMPARE', 'BRANCH', 'PARTS', 'WAVE', 'CIRCUIT', 'STACK')
+ITEM_COUNTS = {kind: (3, 4) for kind in KINDS}
+ITEM_COUNTS.update(COMPARE=(2, 2), BRANCH=(3, 3))
 THEMES = ('thermal', 'bio', 'mechanical', 'wave', 'electro', 'compute', 'general')
 ICONS = (
     'heat', 'cold', 'motor', 'heart', 'drop', 'bolt',
@@ -28,16 +27,18 @@ SYSTEM_PROMPT = (
     '  * STATES: distinct physiological/physical stages where measurable telemetry shifts across stages\n'
     '  * CYCLE: closed repeating loop returning to start (e.g. refrigerant cycle)\n'
     '  * FLOW: ordered cause-and-effect, signal, biological, or physical sequence\n'
+    '  * WAVE / CIRCUIT / STACK: wave interference, electrical components, or layered architecture\n'
     '  * COMPARE / BRANCH / PARTS: only when comparing 2 cases, branching decisions, or static anatomy\n'
     '- theme: thermal | bio | mechanical | wave | electro | compute | general\n'
     '- subtitle: crisp 1-line hook (<=72 chars, no trailing period).\n'
-    '- items: 3-4 concise steps/parts with:\n'
+    '- items: exactly two for COMPARE, three for BRANCH, three or four otherwise. '
+    'For a four-item reversible vapor-compression cycle, order the steps as evaporator, compressor, condenser, valve.\n'
     '  * label: <=24 chars\n'
-    '  * body: <=140 chars, plain accurate language; preserve key physical facts (e.g. explicitly state "no sharp blades" when a mechanism uses blunt impellers + stationary shredder ring, mention reversing valve & evaporation/condensation for heat pumps, mention torpor/temp/heart rate/metabolism drop & arousal for hibernation).\n'
+    '  * body: <=140 chars, plain accurate language; preserve key facts.\n'
     '  * icon: one of heat, cold, motor, heart, drop, bolt, wave, chip, clock, shield, spark, gear\n'
     '  * stat: short metric/cue (<=22 chars, e.g. "37°C → 4°C", "180° inverted", "No sharp blades", or "")\n'
-    '- modes: 0-2 interactive toggles {name (<=18 chars), summary (<=90 chars)} ONLY when the topic has 2 clear operating/inspection modes (e.g. Heating vs Cooling for heat pump, Motor On vs Cutaway for garbage disposal); otherwise [].\n'
-    '- gauges: 0-3 telemetry gauges {label (<=18 chars), unit (<=10 chars), values} ONLY for STATES topics (e.g. Body Temp, Heart Rate, Metabolism for hibernation), where values has EXACTLY one integer 0-100 per item in items; otherwise [].'
+    '- modes: 0-2 interactive toggles {name (<=18 chars), summary (<=90 chars)} ONLY when the topic has 2 clear operating/inspection modes; otherwise [].\n'
+    '- gauges: 0-3 telemetry gauges {label (<=18 chars), unit (<=10 chars), values} ONLY for STATES topics, where values has EXACTLY one integer 0-100 per item in items; otherwise [].'
 )
 
 
@@ -87,7 +88,7 @@ def build_response_format():
             'subtitle': {'type': 'string'},
             'items': {
                 'type': 'array',
-                'minItems': 3,
+                'minItems': 2,
                 'maxItems': 4,
                 'items': item_schema,
             },
@@ -104,6 +105,13 @@ def build_response_format():
                 'items': gauge_schema,
             },
         },
+        'allOf': [
+            {
+                'if': {'properties': {'kind': {'const': kind}}},
+                'then': {'properties': {'items': {'minItems': minimum, 'maxItems': maximum}}},
+            }
+            for kind, (minimum, maximum) in ITEM_COUNTS.items()
+        ],
     }
     return {
         'type': 'json_schema',
@@ -142,8 +150,9 @@ def validate_rich_plan(plan):
         subtitle = _trim(subtitle, 75)
 
     raw_items = plan['items']
-    if not (3 <= len(raw_items) <= 4):
-        raise ValueError(f'Expected 3-4 items, got {len(raw_items)}')
+    minimum, maximum = ITEM_COUNTS[kind]
+    if not isinstance(raw_items, list) or not minimum <= len(raw_items) <= maximum:
+        raise ValueError(f'Expected {minimum}–{maximum} items for {kind}')
     items = []
     for it in raw_items:
         label = ' '.join(str(it['label']).strip().split())
@@ -202,88 +211,12 @@ def validate_rich_plan(plan):
     }
 
 
-class RichNexus:
+class RichNexus(NexusTransport):
     """Thread-safe Fireworks Nexus (model='auto') client with warm HTTPS pool."""
 
-    def __init__(self, key, timeout=12, pool_size=16):
-        context = ssl.create_default_context()
-        if os.path.isfile('/etc/ssl/cert.pem'):
-            context.load_verify_locations('/etc/ssl/cert.pem')
-        self._ssl_ctx = context
-        self._timeout = timeout
-        self._pool = queue.LifoQueue(maxsize=pool_size)
-        self.headers = {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + key,
-            'Connection': 'keep-alive',
-        }
+    def __init__(self, key, timeout=12, pool_size=16, connection_factory=None):
+        super().__init__(key, timeout, pool_size, connection_factory)
 
-    def _new_conn(self):
-        return http.client.HTTPSConnection(
-            'api.fireworks.ai', timeout=self._timeout, context=self._ssl_ctx
-        )
-
-    def prewarm(self, count=10):
-        target = min(count, self._pool.maxsize)
-        needed = max(0, target - self._pool.qsize())
-        if needed <= 0:
-            return
-
-        def _connect_one(_):
-            conn = self._new_conn()
-            try:
-                conn.connect()
-                self._pool.put_nowait(conn)
-            except (OSError, http.client.HTTPException, queue.Full):
-                conn.close()
-
-        with ThreadPoolExecutor(max_workers=needed) as ex:
-            list(ex.map(_connect_one, range(needed)))
-
-    def close(self):
-        while True:
-            try:
-                conn = self._pool.get_nowait()
-            except queue.Empty:
-                break
-            try:
-                conn.close()
-            except OSError:
-                pass
-
-    def _post(self, body_bytes):
-        last_exc = None
-        for attempt in range(2):
-            try:
-                conn = self._pool.get_nowait()
-            except queue.Empty:
-                conn = self._new_conn()
-            try:
-                conn.request('POST', '/inference/v1/chat/completions', body_bytes, self.headers)
-                response = conn.getresponse()
-                raw = response.read()
-            except (OSError, http.client.HTTPException) as exc:
-                try:
-                    conn.close()
-                except OSError:
-                    pass
-                last_exc = exc
-                continue
-            if response.status == 200:
-                try:
-                    self._pool.put_nowait(conn)
-                except queue.Full:
-                    conn.close()
-                return raw
-            try:
-                conn.close()
-            except OSError:
-                pass
-            if response.status >= 500 and attempt == 0:
-                last_exc = RuntimeError(f'Nexus HTTP {response.status}')
-                continue
-            raise RuntimeError(f'Nexus HTTP {response.status}: {raw[:200]!r}')
-        raise last_exc
 
     def plan_topic(self, term, excerpt, expected_kind=None):
         """Plan one rich topic via Fireworks Nexus (model='auto', reasoning_effort='none')."""

@@ -6,8 +6,15 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 45000) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const headers = new Headers(options.headers);
+    if (options.method === 'POST') {
+      const { hc_pairing_token: token } = await chrome.storage.local.get('hc_pairing_token');
+      if (!token) throw new Error('Set the pairing token in the Honeycomb popup');
+      headers.set('Authorization', `Bearer ${token}`);
+    }
     const response = await fetch(url, {
       ...options,
+      headers,
       signal: controller.signal,
     });
     if (!response.ok) {

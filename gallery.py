@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 
-from render import svg_for
+from render import svg_for, svg_with_label_prefix
 
 
 def build_gallery(results_path, out_path):
@@ -30,6 +30,7 @@ def build_gallery(results_path, out_path):
             # Strip XML declaration for inline HTML5 embedding
             if svg_html.startswith('<?xml'):
                 svg_html = svg_html.split('?>', 1)[1]
+            svg_html = svg_with_label_prefix(svg_html, f'bench-{i}')
             visual = f'<div class="svg-wrap">{svg_html}</div>'
         else:
             body = r['items'][0][1] if r.get('items') else r.get('error', '')
@@ -84,5 +85,5 @@ def build_gallery(results_path, out_path):
 
 if __name__ == '__main__':
     src = sys.argv[1] if len(sys.argv) > 1 else Path(__file__).with_name('new-results.json')
-    dst = sys.argv[2] if len(sys.argv) > 2 else Path(__file__).with_name('gallery.html')
+    dst = sys.argv[2] if len(sys.argv) > 2 else Path(__file__).with_name('benchmark-gallery.html')
     build_gallery(src, dst)

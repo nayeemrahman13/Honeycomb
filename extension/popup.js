@@ -82,7 +82,7 @@ async function ensureContentScript(tabId) {
   }
   await chrome.scripting.executeScript({
     target: { tabId },
-    files: ['content.js'],
+    files: ['diagram-controls.js', 'content.js'],
   });
   return true;
 }
@@ -194,6 +194,12 @@ async function copyCommand() {
 }
 
 async function init() {
+  $('saveToken').addEventListener('click', async () => {
+    const input = $('pairingToken');
+    await chrome.storage.local.set({ hc_pairing_token: input.value.trim() });
+    input.value = '';
+    setFeedback('Pairing token saved', 'ok');
+  });
   const prefs = await readPrefs();
   const highlightToggle = $('highlightToggle');
   const voiceToggle = $('voiceToggle');

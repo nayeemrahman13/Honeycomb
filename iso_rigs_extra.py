@@ -14,6 +14,7 @@ technical reference plate placed at ``x=20, y=top_y`` inside a 440px canvas:
 import math
 
 from iso_bench import (
+    _XML_ESC,
     _FONT_MONO,
     _FONT_SANS,
     _THEMES,
@@ -26,17 +27,6 @@ from iso_bench import (
     _pts,
     iso,
 )
-
-# ---------------------------------------------------------------------------
-# Fast XML escaping (includes single quote for full attribute/text safety)
-# ---------------------------------------------------------------------------
-_XML_ESC = str.maketrans({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-})
 
 # ---------------------------------------------------------------------------
 # Theme palettes (7-tuple matching iso_bench._THEMES + 'compute' theme)
@@ -145,7 +135,7 @@ def _precompute_wave_body(theme_key):
         f'stroke="#6096FF" stroke-width="1.8" stroke-linecap="round"/>'
     )
     parts.append(
-        f'<path data-role="wave-inv" d="{w_inv}" fill="none" '
+        f'<path data-role="wave-inv" data-plot="{wx} {ww} {wy + wh / 2} 22" d="{w_inv}" fill="none" '
         f'stroke="{accent}" stroke-width="1.7" stroke-dasharray="4 3" stroke-linecap="round"/>'
     )
     parts.append(
@@ -159,7 +149,7 @@ def _precompute_wave_body(theme_key):
         'fill="#181816" stroke="#4A473F" stroke-width="0.8"/>'
         f'<text data-role="phase-readout" x="176" y="161" text-anchor="middle" '
         f'font-family="{_FONT_MONO}" font-size="8.5" font-weight="700" fill="#6096FF">'
-        f'Δφ = 155° · DAMPED</text>'
+        f'ILLUSTRATIVE PHASE</text>'
     )
     # Two micro rotary knobs on bottom-right of faceplate (local 0,0 origin)
     for kx, rot in ((268, -30), (288, 35)):
@@ -288,7 +278,7 @@ def _precompute_circuit_body(theme_key):
         'fill="#181816" stroke="#4A473F" stroke-width="0.9"/>'
         f'<text data-role="field-readout" x="200" y="204.5" text-anchor="middle" '
         f'font-family="{_FONT_MONO}" font-size="8.8" font-weight="700" fill="#6096FF">'
-        f'12.0V · 42mT · 24kHz</text>'
+        f'ILLUSTRATIVE FIELD</text>'
     )
 
     return ''.join(parts)
@@ -296,20 +286,21 @@ def _precompute_circuit_body(theme_key):
 
 _CIRCUIT_BODIES = {k: _precompute_circuit_body(k) for k in _THEMES_ALL}
 
-_CIRCUIT_PINS = (
-    (174,  74,  92,  62,  76, 'end'),    # 0: Floating steel target plate (top-left)
-    (244,  98, 308,  68, 324, 'start'),  # 1: Magnetic flux rings (top-right)
-    (168, 128,  92, 132,  76, 'end'),    # 2: Copper induction coil (mid-left)
-    (254, 154, 308, 152, 324, 'start'),  # 3: Bench drive / readout (bottom-right)
-)
+_CIRCUIT_PINS = {
+    'target': (174,  74,  92,  62,  76, 'end'),
+    'flux':   (244,  98, 308,  68, 324, 'start'),
+    'coil':   (168, 128,  92, 132,  76, 'end'),
+    'drive':  (254, 154, 308, 152, 324, 'start'),
+}
 _CIRCUIT_DEFAULTS = ('Steel Target', 'Flux Rings', 'Copper Coil', 'Field Drive')
 
 
-def iso_circuit_rig(top_y, fields, theme='electro'):
+def iso_circuit_rig(top_y, fields, theme='electro', roles=None):
     """Build isometric copper coil & magnetic field bench (400 x 220) at x=20, y=top_y."""
     tkey = theme if theme in _THEMES_ALL else 'electro'
     accent = _THEMES_ALL[tkey][0]
-    labels = _extract_labels(fields, _CIRCUIT_DEFAULTS)
+    labels = _extract_labels(fields, _CIRCUIT_DEFAULTS) if roles is None else [label for label, _ in fields]
+    roles = _CIRCUIT_PINS if roles is None else roles
     esc = _XML_ESC
 
     out = [
@@ -318,8 +309,11 @@ def iso_circuit_rig(top_y, fields, theme='electro'):
         _CIRCUIT_BODIES[tkey],
     ]
     add = out.append
-    for i, lbl in enumerate(labels):
-        tx, ty, px, py, lx, anchor = _CIRCUIT_PINS[i]
+    for i, (lbl, role) in enumerate(zip(labels, roles)):
+        pin = _CIRCUIT_PINS.get(role)
+        if pin is None:
+            continue
+        tx, ty, px, py, lx, anchor = pin
         short = _short_label(lbl, 11)
         add(
             f'<g class="hc-node" data-step="{i}" data-role="hotspot">'

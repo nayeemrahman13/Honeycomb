@@ -26,7 +26,10 @@ Instead of making an LLM hand-write 600 lines of slow, fragile SVG XML (~12–25
 
 1. Keep `python3 server.py` running locally on `127.0.0.1:8765`.
 2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `extension/` folder.
-3. Visit any article, click the Honeycomb icon → **Illustrate Negative Space** (or highlight any phrase / use the floating Voice Push-to-Talk pill).
+3. Copy Honeycomb's extension ID. Generate a unique pairing token with `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. Restart the server with `HONEYCOMB_EXTENSION_ID` and `HONEYCOMB_EXTENSION_TOKEN` set in its environment, then save the same token in the extension popup. The built-in reader does not need pairing; the server only binds to loopback.
+4. Visit any article, click the Honeycomb icon → **Illustrate Negative Space** (or highlight any phrase / use the floating Voice Push-to-Talk pill).
+
+Article text, selections and voice transcripts are sent to Fireworks when generating a diagram. Chrome's speech recognition may also use a remote service.
 
 ---
 
@@ -34,8 +37,8 @@ Instead of making an LLM hand-write 600 lines of slow, fragile SVG XML (~12–25
 
 | Module | Role |
 |---|---|
-| `decision.py` | **2-Stage Decision Model**: Stage 1 (`< 1 ms` local) scores paragraph visualizability & allocates non-overlapping negative-space margin slots; Stage 2 (`Nexus Auto`) selects only concepts worth visualizing, fires them concurrently, and resolves voice commands (`< 0.01 ms` local controls or live Nexus margin diagrams). |
-| `doe_nexus.py` / `rich_nexus.py` | Thread-safe pre-warmed `LifoQueue` HTTPS keep-alive pool strictly on `model="auto"` (`reasoning_effort="none"`), static >256-token KV-cached prompt, compact strict `json_schema`, and `local-boolean` fast-path. |
+| `decision.py` | **2-Stage Decision Model**: Stage 1 scores up to 200 paragraphs and allocates non-overlapping negative-space slots; Stage 2 selects concepts, generates diagrams concurrently, and resolves voice locally for controls or through Nexus for diagrams. |
+| `doe_nexus.py` / `rich_nexus.py` / `nexus_transport.py` | Shared bounded HTTPS keep-alive transport, strictly on `model="auto"` (`reasoning_effort="none"`), structured JSON output, and a local Boolean short-circuit fast path. |
 | `render.py` + `iso_bench.py` + `iso_rigs_extra.py` | Zero-`ElementTree`, zero-`re` pure-Python SVG compiler with 6 4-tone isometric benchtop rigs (`MECHANISM` cutaway rotor, thermal reversible `CYCLE`, `STATES` dial-gauge telemetry console, `WAVE` interferometer with `0°–180°` phase control, `CIRCUIT` induction/coil bench, `STACK` layered compute rig) + 5 classic layouts (`FLOW`, `COMPARE`, `BRANCH`, `CYCLE`, `PARTS`). |
 | `svg_lint.py` | Zero-dependency 8-rule SVG quality gate (XML well-formedness, viewBox/bounds, a11y, security, font floor). |
 | `server.py` + `reader.html` | Stdlib `ThreadingHTTPServer` with live SSE `/api/stream-explain`, `/api/analyze-page`, `/api/voice`, and `/api/race` + Edward Tufte negative-space reader with Web Speech voice & Emil Design-Eng micro-interactions. |
@@ -46,8 +49,9 @@ Instead of making an LLM hand-write 600 lines of slow, fragile SVG XML (~12–25
 ## Reproducible Benchmarks & Verification
 
 ```bash
-python3 -m unittest -v                  # 18 offline unit, decision, MV3, and svg_lint tests
+python3 -m unittest -v                  # Offline tests
 python3 benchmark.py > new-results.json # 56-case live Fireworks Nexus model="auto" benchmark
+python3 benchmark.py heldout_cases.json # Separate evaluation cases; layout checked automatically
 python3 rich_nexus.py > rich-results.json # 10 rich everyday/science topics live on model="auto"
 python3 studio.py                       # Regenerate offline gallery.html
 ```
@@ -55,9 +59,11 @@ python3 studio.py                       # Regenerate offline gallery.html
 | Metric | Baseline (`results.json`) | Honeycomb (`model="auto"`) | Improvement |
 |---|---:|---:|---:|
 | **56-case cold batch wall-clock** | 62.25 s | **1.93 s** (0 errors, 0 429s) | **32.2× faster** |
-| **Layout + factual accuracy** | 53/56 layout, 55/56 factual | **56/56 layout & factual** | **100%** |
+| **Layout matches (original corpus)** | 53/56 | 56/56 | +3 matches |
 | **Classic SVG compile (uncached / cached)** | 85.10 µs | **15.74 µs / 0.085 µs** | **5.4× / 1,001× faster** |
 | **4-tone isometric rig compile** | — | **4.0–8.8 µs** per rig (**33.7 µs** full SVG) | ~30,000 rigs/sec |
 | **Cached diagram repeat (`repeat_ms`)** | 0.250 ms | **0.0021 ms** | **122× faster** |
 | **10 rich everyday topics (concurrent)** | — | **2.39 s total** (10/10 valid) | ~4.2 rich rigs/sec |
 | **SVG quality gate (`svg_lint.py`)** | — | **45/45 live SVGs pass (0 violations)** | 100% clean |
+
+The figures above are historical; rerun for current measurements. The harness does not automatically score factual accuracy. For a manual factual check, read each response against its case's `check` reference and source excerpt, and count a pass only if it includes the expected facts without contradictory or unsupported claims. Report the number of passes and the corpus used, separately from layout accuracy.

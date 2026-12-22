@@ -12,7 +12,7 @@ import statistics
 import sys
 import time
 
-from render import svg_for
+from render import svg_for, svg_with_label_prefix
 
 # Spotlight topics ordered first in the Interactive Showcase
 _FEATURED_TERMS = ('heat pump', 'hibernation', 'garbage disposal')
@@ -108,7 +108,7 @@ def _build_meta(entry, icons, stats):
     return meta
 
 
-def _render_svg_safe(kind, term, fields, meta=None):
+def _render_svg_safe(kind, term, fields, meta=None, label_prefix='diagram'):
     """Render SVG via render.svg_for with graceful fallback for legacy render.py."""
     t0 = time.perf_counter()
     raw = None
@@ -125,7 +125,7 @@ def _render_svg_safe(kind, term, fields, meta=None):
             raw = svg_for(fallback_kind, term, fields)
     elapsed_us = (time.perf_counter() - t0) * 1_000_000.0
     svg_str = _strip_xml_decl(raw.decode('utf-8') if isinstance(raw, bytes) else str(raw))
-    return svg_str, elapsed_us
+    return svg_with_label_prefix(svg_str, label_prefix), elapsed_us
 
 
 def _load_rich(rich_path):
@@ -174,10 +174,12 @@ def _render_rich_card(idx, entry, featured=False):
     card_id = f'rich-{idx}'
     term = str(entry.get('term', ''))
     title = _format_title(term)
-    kind = str(entry.get('kind', 'FLOW')).upper()
+    kind = str(entry.get('display_kind') or entry.get('kind', 'FLOW')).upper()
     ok = entry.get('ok', True)
     fields, steps, icons, stats = _normalize_items(entry.get('items', []))
     meta = _build_meta(entry, icons, stats)
+    if kind == 'CIRCUIT' and 'circuit_hotspots' in entry:
+        meta['circuit_roles'] = [entry['circuit_hotspots'].get(label) for label, _ in fields]
     theme = str(meta.get('theme') or 'general').lower()
     subtitle = str(meta.get('subtitle') or '')
     modes = meta.get('modes') or []
@@ -205,7 +207,7 @@ def _render_rich_card(idx, entry, featured=False):
             f'</div>'
         )
     else:
-        svg_html, svg_us = _render_svg_safe(kind, term, fields, meta=meta)
+        svg_html, svg_us = _render_svg_safe(kind, term, fields, meta=meta, label_prefix=card_id)
         stage_inner = svg_html
 
     has_spin = 'hc-spin' in svg_html
@@ -219,6 +221,7 @@ def _render_rich_card(idx, entry, featured=False):
         mode_sim_flags = [False, True]
 
     initial_sim = 'on' if (mode_sim_flags and mode_sim_flags[0]) else 'off'
+    hide_interference = ' data-hide-interference' if modes and modes[0].get('hide_interference') else ''
 
     # Controls bar: Mode switcher + Simulate button (if not covered by modes) + Play/Pause
     controls_parts = []
@@ -342,6 +345,7 @@ def _render_rich_card(idx, entry, featured=False):
     meta_html = f'<span class="card-metric">{" &middot; ".join(meta_bits)}</span>' if meta_bits else ''
 
     card_cls = 'studio-card is-featured' if featured else 'studio-card'
+    subtitle_html = f'<p class="card-sub">{html.escape(subtitle)}</p>' if subtitle else ''
     card_html = (
         f'<article class="{card_cls}" id="{card_id}" data-card-id="{card_id}" '
         f'data-kind="{html.escape(kind)}" data-theme="{html.escape(theme)}" '
@@ -356,10 +360,10 @@ def _render_rich_card(idx, entry, featured=False):
         f'<span class="kind-pill kind-{html.escape(kind.lower())}">{html.escape(kind)}</span>'
         f'</div>'
         f'</header>'
-        f'{f"<p class=\"card-sub\">{html.escape(subtitle)}</p>" if subtitle else ""}'
+        f'{subtitle_html}'
         f'{controls_html}'
         f'{mode_caption_html}'
-        f'<div class="svg-stage" data-role="svg-stage" data-mode="0" data-sim="{initial_sim}" '
+        f'<div class="svg-stage" data-role="svg-stage" data-mode="0" data-sim="{initial_sim}"{hide_interference} '
         f'data-theme="{html.escape(theme)}">{stage_inner}</div>'
         f'{pills_html}'
         f'{detail_html}'
@@ -375,6 +379,7 @@ def _render_rich_card(idx, entry, featured=False):
                 'name': str(m.get('name', '')),
                 'summary': str(m.get('summary', '')),
                 'sim': bool(mode_sim_flags[mi]) if mi < len(mode_sim_flags) else False,
+                'hideInterference': bool(m.get('hide_interference')),
             }
             for mi, m in enumerate(modes[:2])
         ],
@@ -407,7 +412,7 @@ def _render_bench_card(idx, row):
     fields, steps, _, _ = _normalize_items(row.get('items', []))
 
     if kind != 'TEXT' and fields:
-        svg_html, measured_us = _render_svg_safe(kind, term, fields, meta=None)
+        svg_html, measured_us = _render_svg_safe(kind, term, fields, label_prefix=card_id)
         svg_us = svg_us_saved if svg_us_saved is not None else measured_us
         stage_html = (
             f'<div class="svg-stage svg-stage-bench" data-role="svg-stage" data-mode="0" data-sim="off">'
@@ -1135,6 +1140,11 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     max-width: 460px;
     height: auto;
     display: block;
+  }}
+
+  .svg-stage[data-hide-interference] [data-role="wave-inv"],
+  .svg-stage[data-hide-interference] [data-role="wave-sum"] {{
+    display: none;
   }}
 
   /* Clickable SVG steps */
@@ -1949,13 +1959,15 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
 
   function setMode(cardEl, modeIdx) {{
     const info = DATA[cardEl.dataset.cardId];
+    const mode = info?.modes?.[modeIdx];
     const stage = cardEl.querySelector('[data-role="svg-stage"]');
     cardEl.removeAttribute('data-instant');
     if (stage) {{
       stage.setAttribute('data-mode', String(modeIdx));
-      if (info && info.modes && info.modes[modeIdx]) {{
+      stage.toggleAttribute('data-hide-interference', Boolean(mode?.hideInterference));
+      if (mode) {{
         if (info.hasSim) {{
-          stage.setAttribute('data-sim', info.modes[modeIdx].sim ? 'on' : 'off');
+          stage.setAttribute('data-sim', mode.sim ? 'on' : 'off');
         }}
       }}
     }}
@@ -1966,11 +1978,11 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
     const cap = cardEl.querySelector('[data-role="mode-caption"]');
     const tag = cardEl.querySelector('[data-role="mode-tag"]');
     const txt = cardEl.querySelector('[data-role="mode-text"]');
-    if (cap && info && info.modes && info.modes[modeIdx]) {{
+    if (cap && mode) {{
       cap.classList.add('is-swapping');
       setTimeout(() => {{
-        if (tag) tag.textContent = info.modes[modeIdx].name;
-        if (txt) txt.textContent = info.modes[modeIdx].summary;
+        if (tag) tag.textContent = mode.name;
+        if (txt) txt.textContent = mode.summary;
         cap.classList.remove('is-swapping');
       }}, 70);
     }}

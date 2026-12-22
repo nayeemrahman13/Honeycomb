@@ -13,8 +13,15 @@ _SVG_ROOT_TAG = f'{{{_SVG_NS}}}svg'
 
 _BAD_NUM_RE = re.compile(r'(?<![A-Za-z_])(?:NaN|None|Infinity|-?inf)(?![A-Za-z_])', re.IGNORECASE)
 _TRANSLATE_RE = re.compile(r'translate\(\s*([+-]?(?:\d+\.?\d*|\.\d+))(?:\s*[,\s]\s*([+-]?(?:\d+\.?\d*|\.\d+)))?\s*\)')
-_EVENT_ATTR_RE = re.compile(r'^on[a-z]+$', re.IGNORECASE)
-_JS_URI_RE = re.compile(r'j\s*a\s*v\s*a\s*s\s*c\s*r\s*i\s*p\s*t\s*:', re.IGNORECASE)
+_SAFE_TAGS = frozenset('svg g path rect circle ellipse polygon polyline line text tspan title desc defs use'.split())
+_SAFE_ATTRS = frozenset('id class role aria-labelledby viewBox width height x y x1 y1 x2 y2 cx cy r rx ry d points transform fill fill-opacity stroke stroke-opacity stroke-width stroke-dasharray stroke-linecap stroke-linejoin opacity font-family font-size font-weight letter-spacing text-anchor dx dy href style color'.split())
+_SAFE_DATA = re.compile(r'data-[a-z][a-z0-9-]*')
+_FRAGMENT = re.compile(r'#[\w.-]+', re.ASCII)
+_PAINT = re.compile(r'(?:[a-zA-Z]+|#[a-fA-F0-9]{3,8}|url\(#[\w.-]+\))', re.ASCII)
+_SAFE_STYLE = re.compile(
+    r'(?:transform-box:fill-box|transform-origin:(?:center|left center|0 0)|'
+    r'transform:(?:rotate\(-?\d+(?:\.\d+)?deg\)|scaleX\(\d+(?:\.\d+)?\)))'
+)
 
 _NUMERIC_ATTRS = frozenset({
     'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry',
@@ -156,16 +163,18 @@ def lint_svg(svg_bytes_or_str):
             if (el.text or '').strip():
                 has_desc_id = True
 
-        # 4. Security: zero <script> tags, zero javascript: or on*= event handlers
-        if local_lower == 'script':
-            violations.append('security: forbidden <script> element')
+        if el.tag != f'{{{_SVG_NS}}}{local}' or local not in _SAFE_TAGS:
+            violations.append(f'security: forbidden <{local}> element')
 
         for attr_k, attr_v in el.attrib.items():
             ak_local = _local_name(attr_k)
-            if _EVENT_ATTR_RE.match(ak_local):
-                violations.append(f'security: forbidden event handler attribute {ak_local!r} on <{local}>')
-            if _JS_URI_RE.search(attr_v):
-                violations.append(f'security: forbidden javascript: URI in {ak_local!r} on <{local}>')
+            if (attr_k != ak_local
+                    or (ak_local not in _SAFE_ATTRS and not _SAFE_DATA.fullmatch(ak_local))
+                    or (ak_local == 'href' and not _FRAGMENT.fullmatch(attr_v))
+                    or (ak_local in ('fill', 'stroke') and not _PAINT.fullmatch(attr_v))
+                    or (ak_local == 'style' and not all(
+                        _SAFE_STYLE.fullmatch(part) for part in attr_v.split(';')))):
+                violations.append(f'security: forbidden attribute {ak_local!r} on <{local}>')
 
             # 5. No NaN, None, inf in numeric attributes or path d / geom attrs
             if ak_local in _NUMERIC_ATTRS or ak_local in _GEOM_ATTRS:
