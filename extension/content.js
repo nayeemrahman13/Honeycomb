@@ -116,13 +116,11 @@ if (!window.__honeycombMarginaliaInit) {
     /* ------------------------------------------------------------------ */
 
     function ensureHost() {
-      let host = document.getElementById(HOST_ID);
-      if (host && host.shadowRoot) {
-        state.host = host;
-        state.shadow = host.shadowRoot;
+      if (state.host && state.shadow) {
+        if (!state.host.isConnected) document.documentElement.appendChild(state.host);
         return;
       }
-      host = document.createElement('div');
+      const host = document.createElement('div');
       host.id = HOST_ID;
       host.style.cssText = 'all: initial; position: fixed; inset: 0; z-index: 2147483000; pointer-events: none;';
       document.documentElement.appendChild(host);
@@ -1400,7 +1398,7 @@ if (!window.__honeycombMarginaliaInit) {
 
     async function sendVoiceTranscript(transcript) {
       const cleaned = String(transcript || '').trim();
-      if (!cleaned) return;
+      if (!state.prefs.voice || !cleaned) return;
       setVoiceStatus('Thinking…');
       try {
         const res = await chrome.runtime.sendMessage({
@@ -1424,6 +1422,7 @@ if (!window.__honeycombMarginaliaInit) {
     function buildVoicePill(parent) {
       const box = document.createElement('div');
       box.className = 'hc-voice';
+      box.classList.toggle('hc-hidden', !state.prefs.voice);
 
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
       const btn = document.createElement('button');
@@ -1578,8 +1577,8 @@ if (!window.__honeycombMarginaliaInit) {
       }
     }
 
-    ensureHost();
     await loadInitialPrefs();
+    ensureHost();
     extractParagraphs();
     setupIntersectionObserver();
 

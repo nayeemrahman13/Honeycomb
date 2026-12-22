@@ -464,6 +464,39 @@ class TestReviewRegressions(unittest.TestCase):
         args = [(data['command'], data['value'], expected) for data, expected in controls]
         subprocess.run(['node', '-e', script, json.dumps(args)], check=True, cwd=Path(__file__).resolve().parent)
 
+    @unittest.skipUnless(shutil.which('node'), 'Node is needed for the extension mount test')
+    def test_extension_mount_reuses_closed_root_and_honors_voice_preference(self):
+        script = r"""
+        const assert = require('node:assert/strict');
+        const s = require('node:fs').readFileSync('extension/content.js', 'utf8');
+        const read = (start, end) => s.slice(s.indexOf(start), s.indexOf(end));
+        const state = { prefs: { voice: false } }, mounted = [];
+        const document = {
+          documentElement: { appendChild(host) { host.isConnected = true; mounted.push(host); } },
+          getElementById: () => mounted[0],
+          createElement: () => ({
+            shadowRoot: null, style: {}, classList: { toggle(name, hidden) { this[name] = hidden; } },
+            appendChild() {}, addEventListener() {}, setAttribute() {},
+            attachShadow(options) { assert.equal(options.mode, 'closed'); return {}; },
+          }),
+        };
+        const setup = new Function('state', 'document', `
+          const HOST_ID = 'root', window = {};
+          const buildShadowDom = () => buildVoicePill(document.createElement('div'));
+          ${read('    function ensureHost(', '    function buildShadowDom(')}
+          ${read('    function buildVoicePill(', '    function applyPrefs(')}
+          return ensureHost;
+        `)(state, document);
+        setup();
+        const root = state.shadow, voice = state.voiceWrap;
+        setup();
+        assert.equal(mounted.length, 1);
+        assert.equal(state.shadow, root);
+        assert.equal(state.voiceWrap, voice);
+        assert.equal(voice.classList['hc-hidden'], true);
+        """
+        subprocess.run(['node', '-e', script], check=True, cwd=Path(__file__).resolve().parent)
+
     @unittest.skipUnless(shutil.which('node'), 'Node is needed for the reader request test')
     def test_reader_ignores_analysis_from_previous_article(self):
         script = r"""
