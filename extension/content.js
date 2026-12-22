@@ -21,7 +21,9 @@ if (!window.__honeycombMarginaliaInit) {
       drawerOpen: false,
       cards: new Map(), // id -> cardRecord
       paragraphs: new Map(),
+      paragraphIds: new WeakMap(),
       paragraphEls: new Map(), // id -> Element
+      nextParagraphId: 0,
       activeParagraphId: null,
       activeCardId: null,
       marginPx: 0,
@@ -654,13 +656,21 @@ if (!window.__honeycombMarginaliaInit) {
       return state.marginPx;
     }
 
+    function getParagraphId(el) {
+      let id = state.paragraphIds.get(el);
+      if (id === undefined) {
+        id = `hc-p-${state.nextParagraphId++}`;
+        state.paragraphIds.set(el, id);
+      }
+      return id;
+    }
+
     function extractParagraphs() {
       const article = findArticleContainer();
       state.articleEl = article;
       const nodes = article.querySelectorAll('p');
       const out = [];
       state.paragraphEls.clear();
-      let idx = 0;
       for (const p of nodes) {
         const text = (p.innerText || '').trim();
         if (text.length < 60) continue;
@@ -668,8 +678,7 @@ if (!window.__honeycombMarginaliaInit) {
         if (rect.width < 80 || rect.height < 10) continue;
         const cs = window.getComputedStyle(p);
         if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
-        const id = p.dataset.hcParaId || `hc-p-${idx}`;
-        p.dataset.hcParaId = id;
+        const id = getParagraphId(p);
         state.paragraphEls.set(id, p);
         out.push({
           id,
@@ -678,7 +687,6 @@ if (!window.__honeycombMarginaliaInit) {
           height: Math.round(rect.height),
           in_viewport: rect.bottom > 0 && rect.top < window.innerHeight,
         });
-        idx += 1;
       }
       state.paragraphs = new Map(out.map(p => [p.id, p]));
       if (!state.paragraphs.has(state.activeParagraphId)) {
@@ -696,7 +704,7 @@ if (!window.__honeycombMarginaliaInit) {
       const io = new IntersectionObserver(
         (entries) => {
           for (const entry of entries) {
-            const id = entry.target.dataset.hcParaId;
+            const id = state.paragraphIds.get(entry.target);
             if (!id) continue;
             if (entry.isIntersecting) {
               state.visibleParagraphIds.add(id);
@@ -720,7 +728,7 @@ if (!window.__honeycombMarginaliaInit) {
 
     function getActiveParagraph() {
       return state.paragraphs.get(state.activeParagraphId) || state.paragraphs.values().next().value ||
-        { id: 'hc-p-0', text: (document.body?.innerText || '').slice(0, 600), top: 0, height: 120 };
+        { id: 'hc-page', text: (document.body?.innerText || '').slice(0, 600), top: 0, height: 120 };
     }
 
     function getExistingDiagrams() {
@@ -1300,12 +1308,8 @@ if (!window.__honeycombMarginaliaInit) {
       let anchorEl = range.commonAncestorContainer;
       if (anchorEl.nodeType === Node.TEXT_NODE) anchorEl = anchorEl.parentElement;
       const pEl = anchorEl?.closest ? anchorEl.closest('p') : null;
-      let paraId = pEl?.dataset?.hcParaId || state.activeParagraphId || null;
-      if (pEl && !paraId) {
-        paraId = uid('hc-sel-p');
-        pEl.dataset.hcParaId = paraId;
-        state.paragraphEls.set(paraId, pEl);
-      }
+      const paraId = pEl ? getParagraphId(pEl) : state.activeParagraphId;
+      if (pEl) state.paragraphEls.set(paraId, pEl);
 
       showSelectionPill(text, rect, paraId);
     }

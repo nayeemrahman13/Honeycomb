@@ -381,9 +381,7 @@ class TestReviewRegressions(unittest.TestCase):
         const cardId = /data-card-id="(rich-\d+)"[^>]*>[\s\S]*?<h3>Active noise cancellation<\/h3>/.exec(
           s.split('<article').find(part => part.includes('<h3>Active noise cancellation</h3>'))
         )[1];
-        const dataStart = s.indexOf('  const DATA = ');
-        const dataEnd = s.indexOf(';\n', dataStart);
-        const modes = JSON.parse(s.slice(dataStart + '  const DATA = '.length, dataEnd))[cardId].modes;
+        const modes = JSON.parse(/<script id="studio-data" type="application\/json">([\s\S]*?)<\/script>/.exec(s)[1])[cardId].modes;
         const attrs = new Map();
         const stage = {
           setAttribute: (key, value) => attrs.set(key, value),
@@ -558,7 +556,8 @@ class TestReviewRegressions(unittest.TestCase):
           dataset: {},
           getBoundingClientRect: () => ({ top: i * 100, bottom: i * 100 + 70, height: 70, width: 200 }),
         }));
-        const state = { paragraphEls: new Map(), visibleParagraphIds: new Set() };
+        const state = { paragraphIds: new WeakMap(), nextParagraphId: 0,
+          paragraphEls: new Map(), visibleParagraphIds: new Set() };
         const create = new Function('state', 'paragraphs', `
           const window = { scrollY: 0, innerHeight: 150, getComputedStyle: () => ({}) };
           const findArticleContainer = () => ({ querySelectorAll: () => paragraphs });
@@ -566,7 +565,7 @@ class TestReviewRegressions(unittest.TestCase):
             constructor(callback) { this.callback = callback; }
             observe() {}
           }
-          ${s.slice(s.indexOf('    function extractParagraphs('), s.indexOf('    function getExistingDiagrams('))}
+          ${s.slice(s.indexOf('    function getParagraphId('), s.indexOf('    function getExistingDiagrams('))}
           return { extractParagraphs, setupIntersectionObserver, getActiveParagraph };
         `)(state, paragraphs);
         const payload = create.extractParagraphs();
@@ -576,6 +575,18 @@ class TestReviewRegressions(unittest.TestCase):
         state.intersectionObserver.callback([{ target: paragraphs[200], isIntersecting: true }]);
         assert.equal(create.getActiveParagraph().id, 'hc-p-200');
         assert.match(create.getActiveParagraph().text, /^paragraph 200 /);
+
+        const existing = paragraphs[1];
+        paragraphs.splice(1, 0, { ...existing, innerText: 'new '.repeat(60) });
+        create.extractParagraphs();
+        assert.equal(state.paragraphIds.get(existing), 'hc-p-1');
+        assert.equal(state.paragraphEls.get('hc-p-1'), existing);
+        assert.equal(state.paragraphs.size, 202);
+        const inserted = paragraphs.splice(1, 1)[0];
+        const replacement = { ...inserted };
+        paragraphs.splice(1, 0, replacement);
+        create.extractParagraphs();
+        assert.notEqual(state.paragraphIds.get(replacement), state.paragraphIds.get(inserted));
         """
         subprocess.run(['node', '-e', script], check=True, cwd=Path(__file__).resolve().parent)
 
