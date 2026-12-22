@@ -19,6 +19,7 @@ compile_brief_or_downgrade(record, ctx) -> (lesson dict, meta dict),
 local_quick_brief(ctx) -> record dict
 """
 
+import decimal
 import math
 import re
 
@@ -39,10 +40,15 @@ FORMS = (
     "waves",
     "cutaway",
     "osmosis",
+    "fraction",
+    "displacement",
+    "alignment",
+    "wave_amp",
     "ask",
 )
 BRIEF_BASES = ("source", "background", "interpretation")
 MAX_SAY = 140
+MAX_SAY_HARD = 200
 MAX_LABEL = 26
 MAX_DETAIL = 80
 MAX_EQUATION = 72
@@ -121,6 +127,20 @@ _NON_SELECTIVE_RE = re.compile(
     r"|permeable\s+to\s+(?:solute|salt|all|everything)",
     re.I,
 )
+_UNEQUAL_WHOLES_RE = re.compile(
+    r"\b(larger|smaller|bigger|different(?:-|\s+)sized|unequal)\b", re.I
+)
+_EQUAL_WHOLES_RE = re.compile(
+    r"\b(identical|same-?sized|equal-?(?:sized|length))\b", re.I
+)
+_CIRCULAR_UNIT_RE = re.compile(
+    r"\b(pizza|pie|cake|cookie|wheel|circle|tart|orange)s?\b", re.I
+)
+_ALIGNMENT_CONTEXT_RE = re.compile(
+    r"\b(moon|eclipse|sun|lunar|solar|orbit|shadow)\b", re.I
+)
+_CARDINAL_DIRS = ("east", "west", "north", "south")
+_ALIGNMENT_MODES = ("lunar_eclipse", "solar_eclipse", "new_moon", "full_moon")
 _GENERIC_LINK_LABELS = frozenset({"from", "to", "a", "b"})
 
 
@@ -141,15 +161,19 @@ Return exactly ONE JSON object on ONE line (no prose, no markdown, no code fence
 
 Use basis "source" only for supplied facts, "background" for outside knowledge, or "interpretation" for a reading. Keep drawn labels short (26 characters or fewer). Choose one show form:
 ["plain"] for a sentence alone (prefer when a drawing adds nothing)
-["ask"] if necessary context is missing or ambiguous; ask for that context in say
+["ask"] if necessary context is missing or ambiguous (including isolated words like "bank", "bat" or "current"); ask for that context in say
 ["order","step 1","step 2","step 3"] for 2-6 ordered steps
 ["contrast",["Listener or view 1","what they hear or hold"],["Listener or view 2","what they miss or hold"]] for two viewpoints (optional 3rd string "known" or "hidden" per panel, optional 4th string in show for a verbatim cited quote; NEVER reuse the same role label on both sides; for an aside, name audience vs other character directly and show the same line from both viewpoints; never invent quotes)
 ["shift",["Before","step 1","step 2",...],["Now","step 1","step 2",...]] for a before/after or A-vs-B pipeline/process change (EXACTLY 2-4 short steps per track, NEVER 5+, <=18 chars per step; optional 4th item ["Output tokens","tok",2338,610] ONLY when the source gives two comparable nonnegative numbers on the same unit & time window — replace label and unit with the actual measured name)
 ["bars","unit",["item",10],["other",20]] for 2-5 nonnegative comparable numbers on a shared zero scale ONLY when all items share the same unit AND time window (if time windows or frequencies are missing or mismatched, use ["ask"] or ["plain"])
-["link",["from","to"],["from","other"]] for 1-8 directed edges and at most 8 distinct labels (NEVER silently drop branches from a route or graph table to fit — use ["plain"] or ["ask"] instead)
+["fraction",["Rae",1,3],["Ali",1,4],"pizza"] for comparing two fractions (0 < num <= den <= 12) of equal-sized wholes (optional 4th whole unit name; omit or use ["ask"] if whole sizes differ or are unspecified)
+["displacement",3,"east",4,"north","blocks"] for two perpendicular cardinal legs (east|west and north|south, optional unit) showing walked path vs straight-line distance
+["alignment","lunar_eclipse"] for Sun-Earth-Moon geometry ("lunar_eclipse", "solar_eclipse", "new_moon", or "full_moon")
+["link",["from","to"],["from","other"]] for 1-8 directed edges and at most 8 distinct labels for abstract networks/routes ONLY (NEVER use link for 2D forces, reach/hitboxes, or physical structures; NEVER silently drop branches — use ["plain"] or ["ask"] instead)
 ["equation","equation as read"] for one expression up to 72 characters
 ["split",8,"query heads",2,"KV heads"] for 2-12 equal integer items divided evenly into a positive integer number of groups
-["waves",1,1,0.5] for two same-frequency sine waves (amplitudes in (0, 5], phase offset in [0, 1] turns); label illustrative choices
+["waves",1,1,0.5] for phase shift, interference, or sum of two same-frequency sine waves (amplitudes in (0, 5], phase offset in [0, 1] turns); label illustrative choices
+["wave_amp",2,"wave A","wave B"] for comparing amplitudes of two same-frequency waves (ratio in (0, 4], no phase shift or sum)
 ["cutaway","conduit"] for a volcanic cross-section focused on conduit, chamber or crater (ONLY for anatomy identification — NEVER for pressure, eruption or quantitative questions)
 ["osmosis",2,10] for two-compartment selective-membrane osmosis with integer left and right solute counts 0-20 (ONLY for selective/water-permeable membranes)
 
@@ -193,7 +217,7 @@ def _normalize_ctx(ctx):
 def _validate_head(record):
     if not isinstance(record, dict):
         raise BriefCompileError("invalid_record", "record must be an object")
-    say = _str_limit(record.get("say"), MAX_SAY, "say")
+    say = _str_limit(record.get("say"), MAX_SAY_HARD, "say")
     basis = record.get("basis")
     if basis not in BRIEF_BASES:
         raise BriefCompileError(
@@ -209,6 +233,391 @@ def _validate_head(record):
 
 def _norm_token(text):
     return " ".join(re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).split())
+
+
+def _singular_en(label):
+    if re.search(r"\bchildren$", label, re.I):
+        return label[:-3]
+    if re.search(r"ies$", label, re.I):
+        return label[:-3] + "y"
+    if re.search(r"(ss|us)es$", label, re.I):
+        return label[:-2]
+    if re.search(r"s$", label, re.I) and not re.search(r"(ss|us|is)$", label, re.I):
+        return label[:-1]
+    return label
+
+
+def _plural_en(label):
+    if re.search(r"\bchild(?:ren)?$", label, re.I):
+        return _singular_en(label) + "ren"
+    if re.search(r"[^aeiou]y$", label, re.I):
+        return label[:-1] + "ies"
+    if re.search(r"s$", label, re.I):
+        return label + "es" if re.search(r"ss$", label, re.I) else label
+    if re.search(r"(x|z|ch|sh)$", label, re.I):
+        return label + "es"
+    return label + "s"
+
+
+def _fmt_short_num(val):
+    if abs(val - round(val)) < 1e-9:
+        return str(int(round(val)))
+    return ("%g" % round(val, 2))
+
+
+def _clip_art_text(text):
+    clean = " ".join((text or "").split())
+    limit = lesson_contract.LIMITS["max_art_text"]
+    return clean if len(clean) <= limit else clean[:limit - 1].rstrip() + "…"
+
+
+def _compile_fraction(show, source_text):
+    if len(show) not in (3, 4):
+        raise BriefCompileError("form_invalid", "fraction takes two [label, num, den] pairs and optional unit")
+    unit_label = "whole"
+    if len(show) == 4 and show[3] is not None:
+        unit_label = _str_limit(show[3], MAX_LABEL, "fraction unit", code="form_invalid")
+    if _UNEQUAL_WHOLES_RE.search(source_text or "") and not _EQUAL_WHOLES_RE.search(source_text or ""):
+        raise BriefCompileError(
+            "unequal_wholes", "source indicates unequal wholes; cannot compare absolute amounts"
+        )
+    parsed = []
+    for idx, entry in enumerate(show[1:3]):
+        if not isinstance(entry, list) or len(entry) != 3:
+            raise BriefCompileError("form_invalid", "fraction item %d must be [label, num, den]" % (idx + 1))
+        label = _str_limit(entry[0], MAX_LABEL, "fraction label", code="form_invalid")
+        num, den = entry[1], entry[2]
+        if not (_is_int(num) and _is_int(den) and 0 < num <= den <= 12):
+            raise BriefCompileError("form_invalid", "fraction numerator/denominator must satisfy 0 < num <= den <= 12")
+        parsed.append((label, num, den))
+    if _norm_token(parsed[0][0]) == _norm_token(parsed[1][0]):
+        raise BriefCompileError("duplicate_roles", "fraction comparison must name two distinct items or people")
+
+    (la, n1, d1), (lb, n2, d2) = parsed
+    common = math.lcm(d1, d2)
+    eq1 = n1 * (common // d1)
+    eq2 = n2 * (common // d2)
+    shapes = []
+    is_circular = bool(_CIRCULAR_UNIT_RE.search(unit_label))
+    tones = (1, 0)
+
+    if is_circular:
+        r = 52.0
+        cy = 74.0
+        for idx, (cx, label, num, den, eq, tone) in enumerate([
+            (82.0, la, n1, d1, eq1, tones[0]),
+            (238.0, lb, n2, d2, eq2, tones[1]),
+        ]):
+            shapes.append({
+                "kind": "circle", "cx": cx, "cy": cy, "r": r,
+                "fill": "#8896AA", "opacity": 0.14, "stroke": "#8896AA", "stroke_width": 2.0,
+            })
+            if num == den:
+                shapes.append({
+                    "kind": "circle", "cx": cx, "cy": cy, "r": r,
+                    "fill": tone, "opacity": 0.84, "stroke": "none",
+                })
+            else:
+                def _pt(k, _cx=cx, _den=den):
+                    ang = math.tau * k / _den
+                    return _cx + r * math.sin(ang), cy - r * math.cos(ang)
+                sx0, sy0 = _pt(0)
+                ex0, ey0 = _pt(num)
+                large_arc = 1 if (num / den) > 0.5 else 0
+                shapes.append({
+                    "kind": "path",
+                    "d": "M %.2f %.2f L %.2f %.2f A %.2f %.2f 0 %d 1 %.2f %.2f Z" % (
+                        cx, cy, sx0, sy0, r, r, large_arc, ex0, ey0
+                    ),
+                    "fill": tone, "opacity": 0.84, "stroke": "none",
+                })
+            if common <= 24 and common != den:
+                faint = []
+                for k in range(common):
+                    if k % (common // den):
+                        ang = math.tau * k / common
+                        faint.append("M %.2f %.2f L %.2f %.2f" % (
+                            cx, cy, cx + (r - 1.0) * math.sin(ang), cy - (r - 1.0) * math.cos(ang)
+                        ))
+                if faint:
+                    shapes.append({
+                        "kind": "path", "d": " ".join(faint),
+                        "fill": "none", "stroke": "#6B7A90", "stroke_width": 1.0, "opacity": 0.42,
+                    })
+            if den > 1:
+                bold = []
+                for k in range(den):
+                    ang = math.tau * k / den
+                    bold.append("M %.2f %.2f L %.2f %.2f" % (
+                        cx, cy, cx + r * math.sin(ang), cy - r * math.cos(ang)
+                    ))
+                shapes.append({
+                    "kind": "path", "d": " ".join(bold),
+                    "fill": "none", "stroke": "#6B7A90", "stroke_width": 1.8,
+                })
+            shapes.append({
+                "kind": "text", "x": cx, "y": 152.0,
+                "text": _clip_art_text("%s · %d/%d" % (label, num, den)),
+                "anchor": "middle", "size": 13.0,
+            })
+            shapes.append({
+                "kind": "text", "x": cx, "y": 170.0,
+                "text": _clip_art_text("= %d/%d" % (eq, common)),
+                "anchor": "middle", "size": 12.0, "fill": tone,
+            })
+        art_h = 186.0
+    else:
+        sx = 24.0
+        sw = 272.0
+        sh = 28.0
+        for idx, (sy, label, num, den, eq, tone) in enumerate([
+            (34.0, la, n1, d1, eq1, tones[0]),
+            (98.0, lb, n2, d2, eq2, tones[1]),
+        ]):
+            shapes.append({
+                "kind": "text", "x": sx, "y": sy - 9.0,
+                "text": _clip_art_text("%s · %d/%d = %d/%d" % (label, num, den, eq, common)),
+                "anchor": "start", "size": 12.5,
+            })
+            shapes.append({
+                "kind": "rect", "x": sx, "y": sy, "w": sw, "h": sh, "rx": 4.0,
+                "fill": "#8896AA", "opacity": 0.14, "stroke": "#8896AA", "stroke_width": 1.5,
+            })
+            fill_w = round(sw * num / den, 2)
+            shapes.append({
+                "kind": "rect", "x": sx, "y": sy, "w": fill_w, "h": sh, "rx": 4.0,
+                "fill": tone, "opacity": 0.84, "stroke": "none",
+            })
+            if common <= 24 and common != den:
+                faint = []
+                for k in range(1, common):
+                    if k % (common // den):
+                        tx = sx + sw * k / common
+                        faint.append("M %.2f %.2f L %.2f %.2f" % (tx, sy, tx, sy + sh))
+                if faint:
+                    shapes.append({
+                        "kind": "path", "d": " ".join(faint),
+                        "fill": "none", "stroke": "#6B7A90", "stroke_width": 1.0, "opacity": 0.42,
+                    })
+            if den > 1:
+                bold = []
+                for k in range(1, den):
+                    tx = sx + sw * k / den
+                    bold.append("M %.2f %.2f L %.2f %.2f" % (tx, sy, tx, sy + sh))
+                shapes.append({
+                    "kind": "path", "d": " ".join(bold),
+                    "fill": "none", "stroke": "#6B7A90", "stroke_width": 1.8,
+                })
+        art_h = 154.0
+
+    return [{
+        "t": "artwork",
+        "id": "fraction_cmp",
+        "width": 320.0,
+        "height": art_h,
+        "bg": "none",
+        "shapes": shapes,
+    }]
+
+
+def _compile_displacement(show):
+    if len(show) not in (5, 6):
+        raise BriefCompileError("form_invalid", "displacement takes v1, dir1, v2, dir2 and optional unit")
+    v1, d1, v2, d2 = show[1], show[2], show[3], show[4]
+    if not (_is_num(v1) and _is_num(v2) and 0 < v1 <= 10000 and 0 < v2 <= 10000):
+        raise BriefCompileError("form_invalid", "displacement distances must be positive numbers <= 10000")
+    if not (isinstance(d1, str) and isinstance(d2, str)):
+        raise BriefCompileError("form_invalid", "displacement directions must be cardinal strings")
+    first_dir, second_dir = d1.strip().lower(), d2.strip().lower()
+    if first_dir not in _CARDINAL_DIRS or second_dir not in _CARDINAL_DIRS:
+        raise BriefCompileError("form_invalid", "displacement directions must be east, west, north or south")
+    legs = {first_dir: float(v1), second_dir: float(v2)}
+    horizontal = next((d for d in (first_dir, second_dir) if d in ("east", "west")), None)
+    vertical = next((d for d in (first_dir, second_dir) if d in ("north", "south")), None)
+    if not horizontal or not vertical:
+        raise BriefCompileError("form_invalid", "displacement requires one horizontal and one vertical leg")
+
+    w, h = legs[horizontal], legs[vertical]
+    disp_w, disp_h = w, h
+    not_to_scale = False
+    if max(disp_w, disp_h) / min(disp_w, disp_h) > 4.0:
+        not_to_scale = True
+        if disp_w < disp_h:
+            disp_w = 0.25 * disp_h
+        else:
+            disp_h = 0.25 * disp_w
+
+    scale = min(152.0 / disp_w, 114.0 / disp_h)
+    dx = disp_w * scale * (1.0 if horizontal == "east" else -1.0)
+    dy = disp_h * scale * (1.0 if vertical == "south" else -1.0)
+    cx0, cy0 = 160.0, 98.0
+    x, y = cx0 - dx / 2.0, cy0 - dy / 2.0
+    end_x, end_y = x + dx, y + dy
+    cx, cy = (end_x, y) if first_dir == horizontal else (x, end_y)
+    sx = -1.0 if cx > cx0 else 1.0
+    sy = -1.0 if cy > cy0 else 1.0
+
+    dist = math.hypot(w, h)
+    short_txt = str(int(round(dist))) if abs(dist - round(dist)) < 1e-9 else ("≈ %.2f" % dist)
+
+    # Keep endpoint labels slightly outward from the horizontal leg so Start/End never overlap the leg text.
+    start_anchor = "end" if x < cx0 else "start"
+    end_anchor = "end" if end_x < cx0 else "start"
+    start_y = max(16.0, min(186.0, y + (-11.0 if y < cy0 else 19.0)))
+    end_y_lbl = max(16.0, min(186.0, end_y + (-11.0 if end_y < cy0 else 19.0)))
+    horiz_lbl_y = max(16.0, min(186.0, cy - 15.0 * sy + 4.0))
+    vert_lbl_x = max(12.0, min(308.0, cx - 10.0 * sx))
+    vert_anchor = "end" if sx > 0 else "start"
+    hyp_lbl_x = max(18.0, min(302.0, cx0 + 13.0 * sx))
+    hyp_lbl_y = max(16.0, min(186.0, cy0 + 8.0 * sy))
+    hyp_anchor = "end" if sx < 0 else "start"
+
+    shapes = [
+        {"kind": "polygon", "points": [[round(x, 2), round(y, 2)], [round(cx, 2), round(cy, 2)], [round(end_x, 2), round(end_y, 2)]],
+         "fill": 0, "opacity": 0.14, "stroke": "none"},
+        {"kind": "polyline", "points": [[round(x, 2), round(y, 2)], [round(cx, 2), round(cy, 2)], [round(end_x, 2), round(end_y, 2)]],
+         "fill": "none", "stroke": 0, "stroke_width": 3.5},
+        {"kind": "polyline", "points": [
+            [round(cx + 11.0 * sx, 2), round(cy, 2)],
+            [round(cx + 11.0 * sx, 2), round(cy + 11.0 * sy, 2)],
+            [round(cx, 2), round(cy + 11.0 * sy, 2)],
+        ], "fill": "none", "stroke_width": 1.4},
+        {"kind": "line", "x1": round(x, 2), "y1": round(y, 2), "x2": round(end_x, 2), "y2": round(end_y, 2),
+         "dash": "dashed", "stroke": 1, "stroke_width": 3.0},
+        {"kind": "circle", "cx": round(x, 2), "cy": round(y, 2), "r": 5.0, "fill": 0},
+        {"kind": "circle", "cx": round(end_x, 2), "cy": round(end_y, 2), "r": 5.0, "fill": 1},
+        {"kind": "text", "x": round(x + (-5.0 if x < cx0 else 5.0), 2), "y": round(start_y, 2),
+         "text": "Start", "anchor": start_anchor, "size": 12.0},
+        {"kind": "text", "x": round(end_x + (-5.0 if end_x < cx0 else 5.0), 2), "y": round(end_y_lbl, 2),
+         "text": "End", "anchor": end_anchor, "size": 12.0},
+        {"kind": "text", "x": 160.0, "y": round(horiz_lbl_y, 2),
+         "text": _clip_art_text("%s %s" % (_fmt_short_num(w), horizontal)),
+         "anchor": "middle", "size": 12.5, "fill": 0},
+        {"kind": "text", "x": round(vert_lbl_x, 2), "y": 102.0,
+         "text": _clip_art_text("%s %s" % (_fmt_short_num(h), vertical)),
+         "anchor": vert_anchor, "size": 12.5, "fill": 0},
+        {"kind": "text", "x": round(hyp_lbl_x, 2), "y": round(hyp_lbl_y, 2),
+         "text": _clip_art_text(short_txt), "anchor": hyp_anchor, "size": 13.0, "fill": 1},
+    ]
+    if not_to_scale:
+        shapes.append({
+            "kind": "text", "x": 160.0, "y": 199.0, "text": "Not to scale",
+            "anchor": "middle", "size": 11.0, "fill": "#7E8FA6",
+        })
+    return [{
+        "t": "artwork",
+        "id": "displacement_route",
+        "width": 320.0,
+        "height": 208.0,
+        "bg": "none",
+        "shapes": shapes,
+    }]
+
+
+def _compile_alignment(show, ctx, source_text):
+    if len(show) != 2 or not isinstance(show[1], str) or show[1].strip() not in _ALIGNMENT_MODES:
+        raise BriefCompileError(
+            "alignment_declined", "alignment mode must be one of %s" % ", ".join(_ALIGNMENT_MODES)
+        )
+    mode = show[1].strip()
+    combined = (source_text + " " + (ctx.get("question") or "")).strip()
+    if not _ALIGNMENT_CONTEXT_RE.search(combined):
+        raise BriefCompileError("alignment_declined", "selection lacks Sun-Earth-Moon alignment context")
+
+    gold = "#FFCB72"
+    blue = "#458DF2"
+    earth_dark = "#193A69"
+    ink = "#F1F5FF"
+    muted = "#BCCDE4"
+    moon_red = "#DD8361"
+    moon_lit = "#E8E4DA"
+    moon_dark = "#2D384B"
+    ray_shapes = [
+        {"kind": "line", "x1": 74.0, "y1": y, "x2": 122.0, "y2": y, "stroke": gold, "stroke_width": 2.0}
+        for y in (58.0, 78.0, 98.0)
+    ]
+
+    if mode == "lunar_eclipse":
+        shapes = [
+            {"kind": "polygon", "points": [[155, 50], [308, 66], [308, 90], [155, 106]], "fill": "#080F1E"},
+            *ray_shapes,
+            {"kind": "circle", "cx": 42, "cy": 78, "r": 32, "fill": gold},
+            {"kind": "circle", "cx": 155, "cy": 78, "r": 28, "fill": blue},
+            {"kind": "path", "d": "M155 50 A28 28 0 0 1 155 106 Q130 78 155 50 Z", "fill": earth_dark},
+            {"kind": "circle", "cx": 253, "cy": 78, "r": 11, "fill": moon_red},
+            {"kind": "circle", "cx": 250, "cy": 75, "r": 3, "fill": "#AB5347"},
+            {"kind": "text", "x": 42, "y": 137, "text": "Sun", "anchor": "middle", "size": 14, "fill": gold},
+            {"kind": "text", "x": 155, "y": 137, "text": "Earth", "anchor": "middle", "size": 14, "fill": "#72D8FF"},
+            {"kind": "text", "x": 253, "y": 137, "text": "Moon", "anchor": "middle", "size": 14, "fill": ink},
+            {"kind": "text", "x": 236, "y": 26, "text": "Earth's shadow", "anchor": "middle", "size": 13, "fill": ink},
+            {"kind": "line", "x1": 230, "y1": 33, "x2": 218, "y2": 72, "stroke": ink, "stroke_width": 1.4},
+        ]
+    elif mode == "solar_eclipse":
+        shapes = [
+            {"kind": "polygon", "points": [[150, 67], [240, 73], [240, 83], [150, 89]], "fill": "#080F1E"},
+            *[
+                {"kind": "line", "x1": 74.0, "y1": y, "x2": 132.0, "y2": y, "stroke": gold, "stroke_width": 2.0}
+                for y in (64.0, 78.0, 92.0)
+            ],
+            {"kind": "circle", "cx": 40, "cy": 78, "r": 32, "fill": gold},
+            {"kind": "circle", "cx": 256, "cy": 78, "r": 28, "fill": blue},
+            {"kind": "path", "d": "M256 50 A28 28 0 0 1 256 106 Q232 78 256 50 Z", "fill": earth_dark},
+            {"kind": "circle", "cx": 229, "cy": 78, "r": 4.5, "fill": "#080F1E"},
+            {"kind": "circle", "cx": 150, "cy": 78, "r": 11, "fill": moon_lit},
+            {"kind": "path", "d": "M150 67 A11 11 0 0 1 150 89 Q142 78 150 67 Z", "fill": moon_dark},
+            {"kind": "text", "x": 40, "y": 137, "text": "Sun", "anchor": "middle", "size": 14, "fill": gold},
+            {"kind": "text", "x": 150, "y": 137, "text": "Moon", "anchor": "middle", "size": 14, "fill": ink},
+            {"kind": "text", "x": 256, "y": 137, "text": "Earth", "anchor": "middle", "size": 14, "fill": "#72D8FF"},
+            {"kind": "text", "x": 200, "y": 26, "text": "Moon's shadow", "anchor": "middle", "size": 13, "fill": ink},
+            {"kind": "line", "x1": 198, "y1": 33, "x2": 195, "y2": 73, "stroke": ink, "stroke_width": 1.4},
+        ]
+    elif mode == "new_moon":
+        shapes = [
+            *[
+                {"kind": "line", "x1": 74.0, "y1": y, "x2": 132.0, "y2": y, "stroke": gold, "stroke_width": 2.0}
+                for y in (58.0, 78.0, 98.0)
+            ],
+            {"kind": "circle", "cx": 40, "cy": 78, "r": 32, "fill": gold},
+            {"kind": "circle", "cx": 152, "cy": 78, "r": 14, "fill": moon_lit},
+            {"kind": "path", "d": "M152 64 A14 14 0 0 1 152 92 Z", "fill": moon_dark},
+            {"kind": "circle", "cx": 256, "cy": 78, "r": 28, "fill": blue},
+            {"kind": "path", "d": "M256 50 A28 28 0 0 1 256 106 Q232 78 256 50 Z", "fill": earth_dark},
+            {"kind": "text", "x": 40, "y": 137, "text": "Sun", "anchor": "middle", "size": 14, "fill": gold},
+            {"kind": "text", "x": 152, "y": 137, "text": "Moon", "anchor": "middle", "size": 14, "fill": ink},
+            {"kind": "text", "x": 256, "y": 137, "text": "Earth", "anchor": "middle", "size": 14, "fill": "#72D8FF"},
+            {"kind": "text", "x": 168, "y": 26, "text": "Dark side faces Earth", "anchor": "middle", "size": 12.5, "fill": ink},
+            {"kind": "line", "x1": 164, "y1": 33, "x2": 160, "y2": 65, "stroke": ink, "stroke_width": 1.4},
+        ]
+    else:  # full_moon
+        shapes = [
+            {"kind": "polygon", "points": [[155, 68], [308, 80], [308, 104], [155, 116]], "fill": "#080F1E", "opacity": 0.72},
+            {"kind": "line", "x1": 74.0, "y1": 52.0, "x2": 238.0, "y2": 52.0, "stroke": gold, "stroke_width": 1.6, "dash": "dashed"},
+            {"kind": "line", "x1": 74.0, "y1": 80.0, "x2": 122.0, "y2": 80.0, "stroke": gold, "stroke_width": 2.0},
+            {"kind": "line", "x1": 74.0, "y1": 100.0, "x2": 122.0, "y2": 100.0, "stroke": gold, "stroke_width": 2.0},
+            {"kind": "circle", "cx": 40, "cy": 78, "r": 32, "fill": gold},
+            {"kind": "circle", "cx": 155, "cy": 92, "r": 24, "fill": blue},
+            {"kind": "path", "d": "M155 68 A24 24 0 0 1 155 116 Q134 92 155 68 Z", "fill": earth_dark},
+            {"kind": "circle", "cx": 258, "cy": 52, "r": 13, "fill": moon_lit},
+            {"kind": "path", "d": "M258 39 A13 13 0 0 1 258 65 Z", "fill": moon_dark},
+            {"kind": "text", "x": 40, "y": 137, "text": "Sun", "anchor": "middle", "size": 14, "fill": gold},
+            {"kind": "text", "x": 155, "y": 137, "text": "Earth", "anchor": "middle", "size": 14, "fill": "#72D8FF"},
+            {"kind": "text", "x": 258, "y": 137, "text": "Moon", "anchor": "middle", "size": 14, "fill": ink},
+            {"kind": "text", "x": 236, "y": 24, "text": "Lit side faces Earth", "anchor": "middle", "size": 12.5, "fill": ink},
+            {"kind": "line", "x1": 244, "y1": 30, "x2": 250, "y2": 41, "stroke": ink, "stroke_width": 1.4},
+        ]
+
+    shapes.append({
+        "kind": "text", "x": 160, "y": 166, "text": "Not to scale",
+        "anchor": "middle", "size": 12, "fill": muted,
+    })
+    return [{
+        "t": "artwork",
+        "id": mode,
+        "width": 320.0,
+        "height": 180.0,
+        "bg": "slate",
+        "shapes": shapes,
+    }]
 
 
 def _extract_route_graph(text):
@@ -669,7 +1078,7 @@ def _compile_contrast(show, cited_texts):
     return [{"t": "storyboard", "id": "sb", "layout": "split", "panels": panels}]
 
 
-def _compile_local_elements(form, show, basis, source_text, cited_texts):
+def _compile_local_elements(form, show, basis, source_text, cited_texts, ctx=None):
     if form in ("plain", "ask"):
         return [{
             "t": "note",
@@ -745,6 +1154,12 @@ def _compile_local_elements(form, show, basis, source_text, cited_texts):
             for i, (a, b) in enumerate(edges)
         ]
         return elements
+    if form == "fraction":
+        return _compile_fraction(show, source_text)
+    if form == "displacement":
+        return _compile_displacement(show)
+    if form == "alignment":
+        return _compile_alignment(show, ctx, source_text)
     if form == "equation":
         if len(show) != 2:
             raise BriefCompileError("invalid_record", "equation takes exactly one expression")
@@ -870,6 +1285,96 @@ def _compile_cutaway(show, ctx, ids, verified, say, basis):
     return lesson
 
 
+def _compile_wave_amp(show, ctx, ids, verified, say, basis, source_text):
+    if len(show) not in (2, 4):
+        raise BriefCompileError("waves_declined", "wave_amp takes ratio and optional wave A, wave B labels")
+    ratio = show[1]
+    if not _is_num(ratio) or not (0.0 < float(ratio) <= 4.0):
+        raise BriefCompileError("waves_declined", "wave_amp ratio must be a number in (0, 4]")
+    ratio = float(ratio)
+    label_a = _str_limit(show[2], MAX_LABEL, "wave A label", code="waves_declined") if len(show) == 4 else "wave A"
+    label_b = _str_limit(show[3], MAX_LABEL, "wave B label", code="waves_declined") if len(show) == 4 else "wave B"
+    combined = (source_text + " " + (ctx.get("question") or "")).strip()
+    if not _WAVE_CONTEXT_RE.search(combined):
+        raise BriefCompileError("waves_declined", "selection lacks wave context")
+
+    max_r = max(3.0, float(math.ceil(ratio)))
+    if abs(ratio * 2.0 - round(ratio * 2.0)) < 1e-6:
+        step = 0.5
+    elif abs(ratio * 4.0 - round(ratio * 4.0)) < 1e-6:
+        step = 0.25
+    else:
+        step = 0.1
+        ratio = round(ratio, 1)
+        if ratio <= 0:
+            raise BriefCompileError("waves_declined", "wave_amp ratio must be positive")
+    min_r = 0.5 if ratio >= 0.5 else step
+    y_bound = round(max(3.2, max_r + 0.4), 1)
+
+    beat = {
+        "id": "b1",
+        "caption": say,
+        "basis": "illustration",
+        "elements": [
+            {
+                "t": "plot",
+                "id": "amplitudes",
+                "x": {"min": 0.0, "max": 1.0, "label": "time"},
+                "y": {"min": -y_bound, "max": y_bound, "label": "displacement"},
+                "curves": [
+                    {"expr": "ratio*sin(12.566370614359172*x)", "label": label_a},
+                    {"expr": "sin(12.566370614359172*x)", "label": label_b, "style": "dashed"},
+                ],
+            },
+            {
+                "t": "note",
+                "id": "wave_amp_note",
+                "target": "amplitudes",
+                "text": "Schematic example: equal scales and frequency.",
+                "style": "margin",
+            },
+        ],
+        "caption_states": [
+            {"when": "abs(ratio - 1) < 0.001",
+             "text": "%s and %s have equal amplitude. Both repeat at the same rate." % (label_a, label_b)},
+            {"when": "abs(ratio - 2) < 0.001",
+             "text": "%s has twice the amplitude of %s. Both repeat at the same rate." % (label_a, label_b)},
+            {"when": "abs(ratio - 0.5) < 0.001",
+             "text": "%s has half the amplitude of %s. Both repeat at the same rate." % (label_a, label_b)},
+            {"text": "%s has {{ratio}}× the amplitude of %s. Both repeat at the same rate." % (label_a, label_b)},
+        ],
+        "interaction": {
+            "kind": "drag",
+            "id": "amplitude_ratio",
+            "param": "ratio",
+            "min": min_r,
+            "max": max_r,
+            "step": step,
+            "start": ratio,
+            "unit": "×",
+            "prompt": "Change %s's amplitude relative to %s." % (label_a, label_b),
+            "readouts": [{"label": "ratio", "expr": "ratio"}],
+        },
+    }
+    if ids:
+        beat["sources"] = ids[:2]
+    claim = {"beat": "b1", "text": say, "basis": basis}
+    if basis == "source" and ids:
+        claim["sources"] = ids[:2]
+    lesson = {
+        "v": 2,
+        "subject": lp._clip_subject(say),
+        "depth": "relationship",
+        "beats": [beat],
+        "claims": [claim],
+    }
+    if verified:
+        lesson["anchor"] = "selection"
+    elif ids:
+        lesson["anchor"] = ids[0]
+    return lesson
+
+
 def _compile_osmosis(show, ctx, ids, verified, say, basis, source_text):
     if len(show) != 3:
         raise BriefCompileError("osmosis_declined", "osmosis takes integer left and right solute counts")
@@ -882,10 +1387,20 @@ def _compile_osmosis(show, ctx, ids, verified, say, basis, source_text):
             "osmosis_declined", "selection lacks selective-membrane osmosis context"
         )
     max_s = min(20, max(10, right, left * 2))
+    solute = "sugar" if re.search(r"\bsugar\b", source_text, re.I) else (
+        "salt" if re.search(r"\bsalt\b", source_text, re.I) else "solute"
+    )
     beat = {
         "id": "b1",
         "caption": say,
         "basis": "illustration",
+        "caption_states": [
+            {"when": "S == %d" % left,
+             "text": "Both sides have equal %s (%d). Water crosses equally both ways, with no net flow." % (solute, left)},
+            {"when": "S > %d" % left,
+             "text": "Only water can cross (%s cannot). Net water moves from left to right toward more %s ({{S}} vs %d)." % (solute, solute, left)},
+            {"text": "Only water can cross (%s cannot). Net water moves from right to left toward more %s (%d vs {{S}})." % (solute, solute, left)},
+        ],
         "elements": [
             {
                 "t": "particles",
@@ -1033,6 +1548,8 @@ def compile_brief(record, ctx):
 
     if form == "waves":
         lesson = _compile_waves(show, ctx, ids, verified, say, basis, source_text)
+    elif form == "wave_amp":
+        lesson = _compile_wave_amp(show, ctx, ids, verified, say, basis, source_text)
     elif form == "cutaway":
         lesson = _compile_cutaway(show, ctx, ids, verified, say, basis)
     elif form == "osmosis":
@@ -1040,13 +1557,24 @@ def compile_brief(record, ctx):
     elif form in ("plain", "ask"):
         lesson = _build_prose_lesson(say, basis, form, ctx, ids, verified)
     else:
-        elements = _compile_local_elements(form, show, basis, source_text, cited_texts)
+        elements = _compile_local_elements(form, show, basis, source_text, cited_texts, ctx=ctx)
         beat = {
             "id": "b1",
             "caption": say,
             "basis": basis,
             "elements": elements,
         }
+        if form == "split" and elements and elements[0].get("t") == "partition":
+            pt = elements[0]
+            items = pt["items"]
+            item_pl = _plural_en(pt["itemLabel"])
+            grp_sg = _singular_en(pt["groupLabel"])
+            grp_pl = _plural_en(pt["groupLabel"])
+            beat["caption_states"] = [
+                {"when": "g == 1",
+                 "text": "Share %d %s with 1 %s. Each %s gets %d." % (items, item_pl, grp_sg, grp_sg, items)},
+                {"text": "Share %d %s among {{g}} %s. Each %s gets {{%d / g}}." % (items, item_pl, grp_pl, grp_sg, items)},
+            ]
         if ids:
             beat["sources"] = ids[:2]
         claim = {"beat": "b1", "text": say, "basis": basis}

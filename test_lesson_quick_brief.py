@@ -185,6 +185,30 @@ class AllFormsParityTest(unittest.TestCase):
                 ]},
                 _ctx("Osmosis moves water across a semipermeable membrane toward higher solute concentration."),
             ),
+            "fraction": (
+                {"say": "Rae ate more: 1/3 is 4/12 and 1/4 is 3/12.", "basis": "source", "show": [
+                    "fraction", ["Rae", 1, 3], ["Ali", 1, 4], "pizza"
+                ]},
+                _ctx("Rae ate 1/3 of a pizza and Ali ate 1/4 of an identical pizza.", "Who ate more?"),
+            ),
+            "displacement": (
+                {"say": "Walking 3 east and 4 north covers 7 blocks, 5 blocks straight-line.", "basis": "source", "show": [
+                    "displacement", 3, "east", 4, "north", "blocks"
+                ]},
+                _ctx("Walk 3 blocks east and 4 blocks north.", "How far from the start?"),
+            ),
+            "alignment": (
+                {"say": "Earth sits between the Sun and Moon during a lunar eclipse.", "basis": "source", "show": [
+                    "alignment", "lunar_eclipse"
+                ]},
+                _ctx("During a lunar eclipse the Moon enters Earth's shadow.", "Show the alignment."),
+            ),
+            "wave_amp": (
+                {"say": "Wave A has twice the amplitude of wave B at the same frequency.", "basis": "source", "show": [
+                    "wave_amp", 2, "wave A", "wave B"
+                ]},
+                _ctx("Two waves share the same frequency. Wave A has twice the amplitude of wave B."),
+            ),
         }
 
     def test_all_eleven_forms_compile_and_match_js_contract(self):
