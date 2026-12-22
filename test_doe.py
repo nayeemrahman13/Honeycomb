@@ -18,6 +18,7 @@ from render import svg_for, svg_for_uncached
 from rich_nexus import ITEM_COUNTS, validate_rich_plan
 import server
 from svg_lint import lint_svg
+from studio import _render_rich_card
 
 
 class TestLookup(unittest.TestCase):
@@ -309,6 +310,19 @@ class TestReviewRegressions(unittest.TestCase):
     def items(n):
         return [{'label': f'Item {i}', 'body': 'Technical explanation',
                  'icon': 'spark', 'stat': f'Cue {i}'} for i in range(n)]
+
+    def test_saved_showcase_uses_topic_specific_layouts(self):
+        rows = json.loads(Path(__file__).with_name('rich-results.json').read_text())['results']
+        markers = {'active noise cancellation': 'data-role="wave-inv"',
+                   'induction stove': 'data-kind="CIRCUIT"',
+                   'electric guitar pickup': 'data-kind="CIRCUIT"',
+                   'MRI scanner': 'data-kind="FLOW"'}
+        for i, row in enumerate(rows):
+            if row['term'] in markers:
+                with self.subTest(term=row['term']):
+                    card, _ = _render_rich_card(i, row)
+                    self.assertIn(markers[row['term']], card)
+                    self.assertNotIn('data-role="rotor"', card)
 
     def test_rich_counts_and_rendered_items(self):
         for kind, (minimum, maximum) in ITEM_COUNTS.items():

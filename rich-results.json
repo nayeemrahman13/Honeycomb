@@ -293,6 +293,7 @@
     },
     {
       "term": "active noise cancellation",
+      "display_kind": "WAVE",
       "excerpt": "Explain how active noise-cancelling headphones reduce steady background noise: external microphones sample ambient sound, a DSP chip generates a 180-degree phase-inverted anti-noise wave, and speakers combine it with the noise so destructive interference cancels the hum.",
       "expected_kind": "FLOW",
       "ok": true,
@@ -372,6 +373,7 @@
     },
     {
       "term": "induction stove",
+      "display_kind": "CIRCUIT",
       "excerpt": "Explain how an induction cooktop boils water rapidly while the ceramic glass stays relatively cool: alternating current in a copper coil creates an oscillating magnetic field that induces swirling eddy currents inside a ferromagnetic iron or steel pan, heating the pan directly through electrical resistance.",
       "expected_kind": "MECHANISM",
       "ok": true,
@@ -494,6 +496,7 @@
     },
     {
       "term": "MRI scanner",
+      "display_kind": "FLOW",
       "excerpt": "Explain how an MRI scanner produces detailed soft-tissue images without ionizing radiation: a strong superconducting magnet aligns hydrogen protons in body water, a radiofrequency pulse tips them out of alignment, relaxing protons emit tissue-specific radio signals, and receiver coils reconstruct cross-sectional images.",
       "expected_kind": "FLOW",
       "ok": true,
@@ -677,6 +680,7 @@
     },
     {
       "term": "electric guitar pickup",
+      "display_kind": "CIRCUIT",
       "excerpt": "Explain how a magnetic electric guitar pickup converts a plucked steel string into an audio signal: permanent magnets magnetize pole pieces and the ferromagnetic string, string vibration disturbs the magnetic field, and thousands of fine copper coil turns induce a tiny AC voltage via electromagnetic induction sent to the amplifier.",
       "expected_kind": "MECHANISM",
       "ok": true,
