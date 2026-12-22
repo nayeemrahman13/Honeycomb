@@ -104,9 +104,11 @@ if (!window.__honeycombMarginaliaInit) {
       });
     }
 
-    function modeTriggersSim(modeName) {
-      const lower = String(modeName || '').toLowerCase();
-      return SIM_KEYWORDS.some((kw) => lower.includes(kw));
+    function modeTriggersSim(mode) {
+      const lower = String(mode?.name || mode || '').toLowerCase();
+      if (/cutaway|inspect|\boff\b|stop|static|pause/.test(lower)) return false;
+      const summary = String(mode?.summary || '').toLowerCase();
+      return SIM_KEYWORDS.some(kw => new RegExp(`\\b${kw}\\b`).test(lower + ' ' + summary));
     }
 
     /* ------------------------------------------------------------------ */
@@ -124,7 +126,7 @@ if (!window.__honeycombMarginaliaInit) {
       host.id = HOST_ID;
       host.style.cssText = 'all: initial; position: fixed; inset: 0; z-index: 2147483000; pointer-events: none;';
       document.documentElement.appendChild(host);
-      const shadow = host.attachShadow({ mode: 'open' });
+      const shadow = host.attachShadow({ mode: 'closed' });
       state.host = host;
       state.shadow = shadow;
       buildShadowDom(shadow);
@@ -646,7 +648,7 @@ if (!window.__honeycombMarginaliaInit) {
     }
 
     function measureNegativeSpace() {
-      const article = findArticleContainer();
+      const article = state.articleEl?.isConnected ? state.articleEl : findArticleContainer();
       state.articleEl = article;
       const rect = article.getBoundingClientRect();
       state.articleRect = rect;
@@ -680,12 +682,14 @@ if (!window.__honeycombMarginaliaInit) {
         });
         idx += 1;
       }
-      state.paragraphs = out;
+      const nearest = out.sort((a, b) => Number(b.in_viewport) - Number(a.in_viewport) ||
+        Math.abs(a.top - window.scrollY) - Math.abs(b.top - window.scrollY)).slice(0, 200);
+      state.paragraphs = nearest;
       if (out.length > 0 && !state.activeParagraphId) {
         const firstVis = out.find((p) => p.in_viewport) || out[0];
         state.activeParagraphId = firstVis.id;
       }
-      return out;
+      return nearest;
     }
 
     function setupIntersectionObserver() {
@@ -735,6 +739,7 @@ if (!window.__honeycombMarginaliaInit) {
           term: card.title,
           title: card.title,
           kind: card.kind,
+          theme: card.theme,
           paragraph_id: card.paragraphId || null,
         });
       }
@@ -761,28 +766,30 @@ if (!window.__honeycombMarginaliaInit) {
       }
       if (doc.querySelector('parsererror')) return null;
       const svg = doc.documentElement;
-      if (!svg || svg.tagName.toLowerCase() !== 'svg') return null;
+      const ns = 'http://www.w3.org/2000/svg';
+      if (!svg || svg.namespaceURI !== ns || svg.localName !== 'svg' || doc.doctype) return null;
 
-      const dangerous = svg.querySelectorAll('script, foreignObject, iframe, object, embed, link, meta');
-      for (const el of dangerous) el.remove();
+      const tags = new Set('svg g path rect circle ellipse polygon polyline line text tspan title desc defs use'.split(' '));
+      const attributes = new Set('id class role aria-labelledby viewBox width height x y x1 y1 x2 y2 cx cy r rx ry d points transform fill fill-opacity stroke stroke-opacity stroke-width stroke-dasharray stroke-linecap stroke-linejoin opacity font-family font-size font-weight letter-spacing text-anchor dx dy href style color'.split(' '));
+      const safeStyle = /^(?:transform-box:fill-box|transform-origin:(?:center|left center|0 0)|transform:(?:rotate\(-?\d+(?:\.\d+)?deg\)|scaleX\(\d+(?:\.\d+)?\)))$/;
 
       const all = [svg, ...svg.querySelectorAll('*')];
       for (const el of all) {
+        if (el.namespaceURI !== ns || !tags.has(el.localName)) {
+          el.remove();
+          continue;
+        }
         const attrs = Array.from(el.attributes || []);
         for (const attr of attrs) {
-          const name = attr.name.toLowerCase();
+          const name = attr.name;
           const value = attr.value || '';
-          if (name.startsWith('on')) {
-            el.removeAttribute(attr.name);
-            continue;
-          }
-          if (name === 'href' || name === 'xlink:href' || name === 'src') {
-            if (/^\s*javascript:/i.test(value) || /^\s*data:text\/html/i.test(value)) {
-              el.removeAttribute(attr.name);
-            }
-          }
-          if (name === 'style' && /javascript:|expression\(/i.test(value)) {
-            el.removeAttribute(attr.name);
+          if (name === 'xmlns' && el === svg && value === ns) continue;
+          if (attr.namespaceURI ||
+              (!attributes.has(name) && !/^data-[a-z][a-z0-9-]*$/.test(name)) ||
+              (name === 'href' && !/^#[\w.-]+$/.test(value)) ||
+              (['fill', 'stroke'].includes(name) && !/^(?:[a-z]+|#[a-f0-9]{3,8}|url\(#[\w.-]+\))$/i.test(value)) ||
+              (name === 'style' && !value.split(';').every(part => safeStyle.test(part)))) {
+            el.removeAttributeNode(attr);
           }
         }
       }
@@ -889,20 +896,12 @@ if (!window.__honeycombMarginaliaInit) {
     }
 
     function setCardPhase(record, deg) {
-      if (!record) return;
+      if (!record || !Number.isFinite(deg)) return false;
       const clamped = clamp(Number(deg) || 0, 0, 180);
-      const inv = record.stage.querySelector('.wave-inv');
-      const sum = record.stage.querySelector('.wave-sum');
-      if (inv) {
-        const shiftPx = (clamped / 180) * 32;
-        inv.style.transform = `translateX(${shiftPx.toFixed(1)}px)`;
-      }
-      if (sum) {
-        const amp = Math.cos((clamped * Math.PI) / 360);
-        sum.style.transform = `scaleY(${Math.max(0.05, Math.abs(amp)).toFixed(2)})`;
-        sum.style.transformOrigin = 'center';
-      }
+      if (!honeycombControls.drawPhase(record.stage, clamped) || record.phase === clamped) return false;
+      record.phase = clamped;
       record.detailEl.textContent = `Phase shift: ${clamped}°`;
+      return true;
     }
 
     function toggleWalkthrough(record) {
@@ -985,6 +984,7 @@ if (!window.__honeycombMarginaliaInit) {
       const svgRaw = diagram?.svg_inline || diagram?.svg || '';
       const svgNode = sanitizeSvg(svgRaw);
       if (svgNode) {
+        honeycombControls.scopeLabels(svgNode);
         stage.appendChild(svgNode);
       } else {
         const fallback = document.createElement('div');
@@ -1257,7 +1257,8 @@ if (!window.__honeycombMarginaliaInit) {
         e.stopPropagation();
       });
 
-      pill.addEventListener('click', async () => {
+      pill.addEventListener('click', async (event) => {
+        if (!event.isTrusted) return;
         pill.textContent = 'Visualising…';
         pill.disabled = true;
         try {
@@ -1325,18 +1326,18 @@ if (!window.__honeycombMarginaliaInit) {
     }
 
     function applyVoiceControl(data) {
-      const targetId = data?.target_id || state.activeCardId;
-      let record = targetId ? state.cards.get(targetId) : null;
-      if (!record) {
-        const first = Array.from(state.cards.values()).find((c) => !c.dismissed);
-        record = first || null;
-      }
+      const cards = Array.from(state.cards.values()).filter(c => !c.dismissed);
+      const targetId = data?.target_id;
+      const record = targetId != null ? cards.find(c => c.id === targetId || c.paragraphId === targetId)
+        : cards.find(c => c.id === state.activeCardId) || cards[0];
       if (!record) {
         setVoiceStatus('No diagram active');
         return;
       }
-      const cmd = String(data?.command || '').toLowerCase();
+      const cmd = honeycombControls.canonicalCommand(data?.command, data?.value);
       const val = data?.value;
+      const before = [record.activeStep, record.mode, record.stage.dataset.sim, state.walkthroughCardId].join('|');
+      let phaseChanged = false;
 
       if (cmd === 'next' || cmd === 'next_step') {
         stopWalkthrough();
@@ -1347,18 +1348,20 @@ if (!window.__honeycombMarginaliaInit) {
       } else if (cmd === 'step' && val !== undefined) {
         stopWalkthrough();
         setCardStep(record, Math.max(0, Number(val) - 1));
-      } else if (cmd === 'cooling' || cmd === 'mode_1' || cmd === 'cutaway' || cmd === 'stop_motor') {
-        if (record.modes.length > 1) setCardMode(record, 1);
-        else setCardSim(record, false);
-      } else if (cmd === 'heating' || cmd === 'mode_0' || cmd === 'run_motor' || cmd === 'spin' || cmd === 'start_motor') {
-        if (record.modes.length > 1) setCardMode(record, 0);
-        else setCardSim(record, true);
+      } else if (cmd === 'cooling' || cmd === 'heating') {
+        const idx = record.modes.findIndex(mode => String(mode?.name || mode).toLowerCase().includes(cmd));
+        if (idx >= 0) setCardMode(record, idx);
+      } else if (cmd === 'run_motor' || cmd === 'stop_motor') {
+        const on = cmd === 'run_motor';
+        const idx = record.modes.findIndex(mode => modeTriggersSim(mode) === on);
+        if (record.hasSim && idx >= 0) setCardMode(record, idx);
+        else if (record.hasSim) setCardSim(record, on);
       } else if (cmd === 'play') {
         if (state.walkthroughCardId !== record.id) toggleWalkthrough(record);
       } else if (cmd === 'pause') {
         stopWalkthrough();
       } else if (cmd === 'phase') {
-        setCardPhase(record, val);
+        phaseChanged = setCardPhase(record, val);
       } else if (cmd === 'deep_torpor' || cmd === 'torpor') {
         stopWalkthrough();
         setCardStep(record, Math.min(2, Math.max(0, record.steps.length - 1)));
@@ -1366,7 +1369,8 @@ if (!window.__honeycombMarginaliaInit) {
         stopWalkthrough();
         setCardStep(record, Math.max(0, record.steps.length - 1));
       }
-      setVoiceStatus(`Applied: ${cmd}`);
+      const after = [record.activeStep, record.mode, record.stage.dataset.sim, state.walkthroughCardId].join('|');
+      setVoiceStatus(phaseChanged || before !== after ? `Applied: ${cmd}` : 'No diagram change');
     }
 
     async function handleVoiceOrExplainResult(data, fallbackParagraphId) {
@@ -1442,6 +1446,7 @@ if (!window.__honeycombMarginaliaInit) {
       input.className = 'hc-voice-input';
       input.placeholder = SpeechRec ? 'Or type a question…' : 'Ask about this page…';
       input.addEventListener('keydown', async (e) => {
+        if (!e.isTrusted) return;
         if (e.key === 'Enter' && input.value.trim()) {
           const q = input.value.trim();
           input.value = '';
@@ -1455,7 +1460,8 @@ if (!window.__honeycombMarginaliaInit) {
       box.appendChild(status);
 
       if (SpeechRec) {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (event) => {
+          if (!event.isTrusted) return;
           if (state.listening && state.recognition) {
             state.recognition.stop();
             return;

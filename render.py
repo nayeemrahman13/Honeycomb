@@ -1,15 +1,8 @@
 """High-speed pure-Python stdlib SVG renderer v3 with Emil Design-Eng polish & interactive hooks."""
 from functools import lru_cache
-from iso_bench import iso_mechanism_rig, iso_states_console, iso_thermal_rig
+from math import isfinite
+from iso_bench import _XML_ESC, iso_mechanism_rig, iso_states_console, iso_thermal_rig
 from iso_rigs_extra import iso_circuit_rig, iso_stack_rig, iso_wave_rig
-
-# Precomputed XML escape table (zero-regex, C-speed str.translate)
-_XML_ESC = str.maketrans({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-})
 
 _FONT_SANS = "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
 _FONT_MONO = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
@@ -175,14 +168,14 @@ def _parse_num_token(tok):
             try:
                 num = float(parts[0])
                 den = float(parts[1])
-                if den > 0 and num >= 0:
+                if den > 0 and num >= 0 and isfinite(den) and isfinite(num) and isfinite(num / den):
                     return (num / den, tok.strip('.,;:()[]{}!?"\''))
             except ValueError:
                 return None
         return None
     try:
         val = float(t)
-        if val >= 0:
+        if val >= 0 and isfinite(val):
             raw = tok.strip('.,;:()[]{}!?"\'')
             return (val / 100.0 if is_pct else val, raw)
     except ValueError:
@@ -221,17 +214,6 @@ def _extract_compare_pair(fields):
         return None
     t0, b0 = fields[0]
     t1, b1 = fields[1]
-
-    fracs = []
-    for tok in b1.split():
-        if '/' in tok:
-            p = _parse_num_token(tok)
-            if p is not None and 0 < p[0] <= 1.0:
-                fracs.append(p)
-    if len(fracs) == 2:
-        (v1, r1), (v2, r2) = fracs
-        if v1 + v2 > 0:
-            return ('A (pooled)', v1, r1, 'B (pooled)', v2, r2)
 
     n0 = _find_key_number(b0)
     n1 = _find_key_number(b1)
@@ -363,7 +345,7 @@ def _render_flow(add, fields, start_y, icons, stats, esc=_XML_ESC):
 
 
 def _render_compare(add, fields, start_y, icons, stats, esc=_XML_ESC):
-    if len(fields) < 2:
+    if len(fields) != 2:
         return _render_flow(add, fields, start_y, icons, stats, esc)
 
     top = start_y
@@ -406,9 +388,10 @@ def _render_compare(add, fields, start_y, icons, stats, esc=_XML_ESC):
     comp = _extract_compare_pair(fields)
     if comp is not None:
         l0, v0, r0, l1, v1, r1 = comp
-        total = v0 + v1
+        scale = max(v0, v1)
+        proportion = (v0 / scale) / (v0 / scale + v1 / scale)
         bar_w = 368
-        w0 = max(24, min(bar_w - 24, int(round(bar_w * (v0 / total)))))
+        w0 = max(24, min(bar_w - 24, int(round(bar_w * proportion))))
         w1 = bar_w - w0 - 2
 
         add(f'<rect x="20" y="{y + 1.5}" width="400" height="66" rx="{_R_CARD}" fill="{_SHADOW_INK}" fill-opacity="0.035"/>')
@@ -432,7 +415,7 @@ def _render_compare(add, fields, start_y, icons, stats, esc=_XML_ESC):
 
 
 def _render_branch(add, fields, start_y, icons, stats, esc=_XML_ESC):
-    if len(fields) < 3:
+    if len(fields) != 3:
         return _render_flow(add, fields, start_y, icons, stats, esc)
 
     top = start_y
@@ -441,7 +424,7 @@ def _render_branch(add, fields, start_y, icons, stats, esc=_XML_ESC):
         b0 = b0.replace('sqrt(d_k)', '√dₖ')
     t0_lines = _wrap(t0, 38)
     b0_lines = _wrap(b0, 44)
-    h0 = 16 + max(1, len(t0_lines)) * 18 + 5 + len(b0_lines) * 17 + 12
+    h0 = 16 + max(1, len(t0_lines)) * 18 + 5 + len(b0_lines) * 17 + 12 + (22 if stats and stats[0] else 0)
 
     add(f'<g class="hc-node" data-step="0" data-role="card">')
     add(f'<rect x="20" y="{top + 1.5}" width="400" height="{h0}" rx="{_R_CARD}" fill="{_SHADOW_INK}" fill-opacity="0.04"/>')
@@ -454,6 +437,7 @@ def _render_branch(add, fields, start_y, icons, stats, esc=_XML_ESC):
 
     _emit_text_lines(add, 68, top + 25, t0_lines, '13.5', _INK, '600', 18, esc)
     _emit_text_lines(add, 68, top + 25 + max(1, len(t0_lines)) * 18 + 2, b0_lines, '12', _INK_2, None, 17, esc)
+    _emit_stat_pill(add, stats[0] if stats else '', 404, top + h0 - 25, '#EEF3FE', '#C5D5FB', '#1C3FA8', esc)
     add('</g>')
 
     fy0 = top + h0
@@ -484,7 +468,7 @@ def _render_branch(add, fields, start_y, icons, stats, esc=_XML_ESC):
             bi = bi.replace('sqrt(d_k)', '√dₖ')
         tl = _wrap(ti, 19)
         bl = _wrap(bi, 23)
-        oh = 22 + max(1, len(tl)) * 18 + 6 + len(bl) * 17 + 14
+        oh = 22 + max(1, len(tl)) * 18 + 6 + len(bl) * 17 + 14 + (22 if idx < len(stats or ()) and stats[idx] else 0)
         if oh > max_oh:
             max_oh = oh
         outcomes.append((tl, bl))
@@ -501,6 +485,8 @@ def _render_branch(add, fields, start_y, icons, stats, esc=_XML_ESC):
         add(f'<rect x="{x + 1}" y="{oy + 1}" width="190" height="3.5" rx="1.5" fill="{accent}"/>')
         _emit_text_lines(add, x + 13, oy + 27, tl, '13.5', tcol, '600', 18, esc)
         _emit_text_lines(add, x + 13, oy + 27 + max(1, len(tl)) * 18 + 3, bl, '12', _INK_2, None, 17, esc)
+        _emit_stat_pill(add, stats[step_idx] if step_idx < len(stats or ()) else '',
+                       x + 180, oy + max_oh - 25, _BG_CANVAS, border, tcol, esc)
         add('</g>')
 
     return oy + max_oh + 18
@@ -509,7 +495,10 @@ def _render_branch(add, fields, start_y, icons, stats, esc=_XML_ESC):
 def _render_cycle(add, fields, start_y, term, theme, icons, stats, modes, esc=_XML_ESC):
     n = len(fields)
     thermal = _is_thermal_cycle(term, fields, theme)
-    if thermal and (theme == 'thermal' or modes):
+    if thermal and n == 4 and all(
+        role in title.lower()
+        for role, (title, _) in zip(('evaporat', 'compress', 'condens', 'valve'), fields)
+    ):
         rig_svg, rig_h = iso_thermal_rig(start_y, fields, theme='thermal', modes=modes)
         add(rig_svg)
         start_y += rig_h + 14
@@ -663,6 +652,7 @@ def _render_cycle(add, fields, start_y, term, theme, icons, stats, modes, esc=_X
             add(f'<text x="{x + 20.5}" y="{y + 23.5}" text-anchor="middle" font-family="{_FONT_MONO}" font-size="9.5" font-weight="700" fill="#FFFFFF" class="hc-num">0{idx + 1}</text>')
             _emit_text_lines(add, x + 38, y + 24, tl, '13', c_tcol, '600', 17, esc)
             _emit_text_lines(add, x + 13, y + 24 + max(1, len(tl)) * 17 + 4, bl, '12', _INK_2, None, 16, esc)
+            _emit_stat_pill(add, stat, x + w - 12, y + h - 25, _BG_CANVAS, c_border, c_tcol, esc)
             add('</g>')
 
         add(f'<g class="hc-flow-arrow" data-role="arrow">')
@@ -773,9 +763,9 @@ def _render_parts(add, fields, start_y, icons, stats, esc=_XML_ESC):
 def _render_mechanism(add, fields, start_y, theme, icons, stats, esc=_XML_ESC, rig_kind='MECHANISM'):
     """4-tone isometric benchtop rig (cutaway / wave / circuit / stack) + clickable hotspots + callouts."""
     primary, secondary, tint, border, tcol = _THEME_PALETTE.get(theme, _THEME_PALETTE['mechanical'])
-    if rig_kind == 'WAVE' or (rig_kind == 'MECHANISM' and theme == 'wave'):
+    if rig_kind == 'WAVE':
         rig_svg, rig_h = iso_wave_rig(start_y, fields, theme=theme)
-    elif rig_kind == 'CIRCUIT' or (rig_kind == 'MECHANISM' and theme == 'electro'):
+    elif rig_kind == 'CIRCUIT':
         rig_svg, rig_h = iso_circuit_rig(start_y, fields, theme=theme)
     elif rig_kind == 'STACK':
         rig_svg, rig_h = iso_stack_rig(start_y, fields, theme=theme)
@@ -913,7 +903,7 @@ def _render(kind, term, fields, meta=None):
     esc = _XML_ESC
     out = []
     add = out.append
-    out.append('')  # slot 0: xml decl + <svg> + <title> + <desc> + <style> + canvas rect
+    out.append('')  # slot 0: xml declaration, SVG opening and canvas
 
     theme = 'general'
     subtitle = ''
@@ -986,10 +976,6 @@ def _render(kind, term, fields, meta=None):
         height = _render_mechanism(add, fields, start_y, theme, icons, stats, esc, rig_kind=kind)
     elif kind == 'STATES':
         height = _render_states(add, fields, start_y, theme, icons, stats, gauges, esc)
-    elif meta is not None and theme == 'wave':
-        height = _render_mechanism(add, fields, start_y, theme, icons, stats, esc, rig_kind='WAVE')
-    elif meta is not None and theme == 'electro':
-        height = _render_mechanism(add, fields, start_y, theme, icons, stats, esc, rig_kind='CIRCUIT')
     else:
         height = _render_flow(add, fields, start_y, icons, stats, esc)
 
@@ -1008,7 +994,6 @@ def _render(kind, term, fields, meta=None):
         f'data-kind="{kind_esc}" data-theme="{theme_esc}"{rev_attr}>'
         f'<title id="title">{esc_term}</title>'
         f'<desc id="desc">{desc_text}</desc>'
-        f'<style>.hc-num{{font-variant-numeric:tabular-nums}}</style>'
         f'<rect width="{_W}" height="{height}" rx="{_R_CANVAS}" fill="{_BG_CANVAS}"/>'
         f'<rect x="0.5" y="0.5" width="{_W - 1}" height="{height - 1}" rx="{_R_CANVAS - 0.5}" fill="none" stroke="{_BORDER}"/>'
         f'<path d="M8,14V8H14 M{_W - 14},8H{_W - 8}V14 M8,{height - 14}V{height - 8}H14 M{_W - 14},{height - 8}H{_W - 8}V{height - 14}" '
@@ -1064,6 +1049,12 @@ def svg_for_uncached(kind, term, fields, meta=None):
     if fields and type(fields[0]) is dict:
         fields, meta = _unpack_dict_fields(fields, meta)
     return _render(kind, term, fields, meta)
+
+
+def svg_with_label_prefix(svg, prefix):
+    return svg.replace('aria-labelledby="title desc"', f'aria-labelledby="{prefix}-title {prefix}-desc"', 1).replace(
+        '<title id="title">', f'<title id="{prefix}-title">', 1
+    ).replace('<desc id="desc">', f'<desc id="{prefix}-desc">', 1)
 
 
 def svg_for(kind, term, fields, meta=None):

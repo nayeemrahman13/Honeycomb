@@ -16,6 +16,11 @@ _XML_ESC = str.maketrans({
     '<': '&lt;',
     '>': '&gt;',
     '"': '&quot;',
+    "'": '&#39;',
+    **{chr(i): None for i in range(32) if i not in (9, 10, 13)},
+    **{chr(i): None for i in range(0xd800, 0xe000)},
+    '\ufffe': None,
+    '\uffff': None,
 })
 
 _FONT_SANS = "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"

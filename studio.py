@@ -12,7 +12,7 @@ import statistics
 import sys
 import time
 
-from render import svg_for
+from render import svg_for, svg_with_label_prefix
 
 # Spotlight topics ordered first in the Interactive Showcase
 _FEATURED_TERMS = ('heat pump', 'hibernation', 'garbage disposal')
@@ -108,7 +108,7 @@ def _build_meta(entry, icons, stats):
     return meta
 
 
-def _render_svg_safe(kind, term, fields, meta=None):
+def _render_svg_safe(kind, term, fields, meta=None, label_prefix='diagram'):
     """Render SVG via render.svg_for with graceful fallback for legacy render.py."""
     t0 = time.perf_counter()
     raw = None
@@ -125,7 +125,7 @@ def _render_svg_safe(kind, term, fields, meta=None):
             raw = svg_for(fallback_kind, term, fields)
     elapsed_us = (time.perf_counter() - t0) * 1_000_000.0
     svg_str = _strip_xml_decl(raw.decode('utf-8') if isinstance(raw, bytes) else str(raw))
-    return svg_str, elapsed_us
+    return svg_with_label_prefix(svg_str, label_prefix), elapsed_us
 
 
 def _load_rich(rich_path):
@@ -205,7 +205,7 @@ def _render_rich_card(idx, entry, featured=False):
             f'</div>'
         )
     else:
-        svg_html, svg_us = _render_svg_safe(kind, term, fields, meta=meta)
+        svg_html, svg_us = _render_svg_safe(kind, term, fields, meta=meta, label_prefix=card_id)
         stage_inner = svg_html
 
     has_spin = 'hc-spin' in svg_html
@@ -342,6 +342,7 @@ def _render_rich_card(idx, entry, featured=False):
     meta_html = f'<span class="card-metric">{" &middot; ".join(meta_bits)}</span>' if meta_bits else ''
 
     card_cls = 'studio-card is-featured' if featured else 'studio-card'
+    subtitle_html = f'<p class="card-sub">{html.escape(subtitle)}</p>' if subtitle else ''
     card_html = (
         f'<article class="{card_cls}" id="{card_id}" data-card-id="{card_id}" '
         f'data-kind="{html.escape(kind)}" data-theme="{html.escape(theme)}" '
@@ -356,7 +357,7 @@ def _render_rich_card(idx, entry, featured=False):
         f'<span class="kind-pill kind-{html.escape(kind.lower())}">{html.escape(kind)}</span>'
         f'</div>'
         f'</header>'
-        f'{f"<p class=\"card-sub\">{html.escape(subtitle)}</p>" if subtitle else ""}'
+        f'{subtitle_html}'
         f'{controls_html}'
         f'{mode_caption_html}'
         f'<div class="svg-stage" data-role="svg-stage" data-mode="0" data-sim="{initial_sim}" '
@@ -407,7 +408,7 @@ def _render_bench_card(idx, row):
     fields, steps, _, _ = _normalize_items(row.get('items', []))
 
     if kind != 'TEXT' and fields:
-        svg_html, measured_us = _render_svg_safe(kind, term, fields, meta=None)
+        svg_html, measured_us = _render_svg_safe(kind, term, fields, label_prefix=card_id)
         svg_us = svg_us_saved if svg_us_saved is not None else measured_us
         stage_html = (
             f'<div class="svg-stage svg-stage-bench" data-role="svg-stage" data-mode="0" data-sim="off">'

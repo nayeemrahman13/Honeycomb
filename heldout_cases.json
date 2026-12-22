@@ -1,0 +1,7 @@
+[
+  ["Siphon break", "Trace three steps: air enters a siphon through its high-point vent, splits the continuous liquid column, and stops sustained siphon flow.", "FLOW", "Air admission breaks the continuous liquid column; flow no longer sustains itself."],
+  ["Bimetal switch", "When a bimetal thermostat is hot its contacts open. Otherwise its contacts stay closed. Show the two paths, starting with the temperature decision.", "BRANCH", "Hot means open contacts; otherwise contacts remain closed."],
+  ["Countercurrent exchanger", "Compare parallel and countercurrent flow in an ideal heat exchanger: which arrangement can bring the cold outlet closer to the hot inlet temperature?", "COMPARE", "Countercurrent flow can bring the cold outlet closer to the hot inlet temperature."],
+  ["Reciprocating pump", "Show the repeating loop. The piston retracts, the inlet valve opens and fills the chamber, the piston advances, and the outlet valve opens to discharge before the piston retracts again.", "CYCLE", "Intake occurs on retraction, discharge on advance, then the cycle repeats."],
+  ["Vernier caliper", "Show three structural parts of a vernier caliper: the fixed jaw, sliding jaw and graduated beam. Do not show a sequence.", "PARTS", "The fixed and sliding jaws measure the gap; the graduated beam provides the length scale."]
+]

@@ -4,15 +4,15 @@ Pure Python 3.14 stdlib (ThreadingHTTPServer). Every runtime Fireworks call
 strictly uses model="auto" and reasoning_effort="none".
 """
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
-import http.client
+import codecs
+from concurrent.futures import ThreadPoolExecutor
+import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import importlib
 import json
 import os
 from pathlib import Path
 import re
-import ssl
+import secrets
 import sys
 import threading
 import time
@@ -22,8 +22,10 @@ BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
+import decision
 import render
 from rich_nexus import (
+    ITEM_COUNTS,
     KINDS,
     RESPONSE_FORMAT,
     RichNexus,
@@ -33,22 +35,10 @@ from rich_nexus import (
 )
 from svg_lint import lint_svg
 
-FIREWORKS_HOST = "api.fireworks.ai"
-FIREWORKS_PATH = "/inference/v1/chat/completions"
-
 _API_KEY = None
 _API_KEY_LOCK = threading.Lock()
 _NEXUS_CLIENT = None
 _NEXUS_LOCK = threading.Lock()
-_DECISION_MOD = None
-_DECISION_LOCK = threading.Lock()
-
-
-def _ssl_context():
-    ctx = ssl.create_default_context()
-    if os.path.isfile("/etc/ssl/cert.pem"):
-        ctx.load_verify_locations("/etc/ssl/cert.pem")
-    return ctx
 
 
 def _load_key():
@@ -68,21 +58,6 @@ def _get_nexus():
         if _NEXUS_CLIENT is None:
             _NEXUS_CLIENT = RichNexus(_load_key(), timeout=25, pool_size=16)
         return _NEXUS_CLIENT
-
-
-def _get_decision():
-    """Lazily import decision.py if present on disk."""
-    global _DECISION_MOD
-    with _DECISION_LOCK:
-        if _DECISION_MOD is not None:
-            return _DECISION_MOD
-        if not (BASE_DIR / "decision.py").is_file():
-            return None
-        try:
-            _DECISION_MOD = importlib.import_module("decision")
-        except Exception:
-            _DECISION_MOD = None
-        return _DECISION_MOD
 
 
 def _strip_xml_decl(svg_data):
@@ -129,265 +104,6 @@ def _normalize_diagram(diag):
         diag["svg_inline"] = _strip_xml_decl(diag["svg_inline"])
     diag.setdefault("svg_us", 0.0)
     return diag
-
-
-def _fireworks_headers(api_key, accept="application/json"):
-    return {
-        "Authorization": "Bearer " + api_key,
-        "Content-Type": "application/json",
-        "Accept": accept,
-    }
-
-
-def _fireworks_post(payload, api_key, timeout=60):
-    conn = http.client.HTTPSConnection(FIREWORKS_HOST, context=_ssl_context(), timeout=timeout)
-    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    try:
-        conn.request("POST", FIREWORKS_PATH, body=body, headers=_fireworks_headers(api_key))
-        resp = conn.getresponse()
-        raw = resp.read().decode("utf-8", "replace")
-        status = resp.status
-    finally:
-        conn.close()
-    if status != 200:
-        raise RuntimeError(f"Fireworks HTTP {status}: {raw[:300]}")
-    return json.loads(raw)
-
-
-def _fireworks_stream(payload, api_key, timeout=90):
-    conn = http.client.HTTPSConnection(FIREWORKS_HOST, context=_ssl_context(), timeout=timeout)
-    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    conn.request(
-        "POST",
-        FIREWORKS_PATH,
-        body=body,
-        headers=_fireworks_headers(api_key, accept="text/event-stream"),
-    )
-    resp = conn.getresponse()
-    if resp.status != 200:
-        raw = resp.read().decode("utf-8", "replace")
-        conn.close()
-        raise RuntimeError(f"Fireworks HTTP {resp.status}: {raw[:300]}")
-    return conn, resp
-
-
-def _guess_term(text):
-    """Extract a short concept title from a paragraph when no explicit term is given."""
-    clean = " ".join(str(text).split())
-    if not clean:
-        return "Concept"
-    first_sent = re.split(r"(?<=[.!?])\s+", clean, maxsplit=1)[0]
-    words = first_sent.split()
-    return " ".join(words[:5]).rstrip(".,;:")
-
-
-def _fallback_analyze_page(paragraphs, margin_px, max_slots):
-    """Clean fallback when decision.py is not yet present."""
-    t0 = time.perf_counter()
-    cues = (
-        "heat", "pump", "refrigerant", "coil", "valve", "motor", "impeller", "blade",
-        "induction", "magnetic", "eddy", "torpor", "hibernat", "heart", "metabolism",
-        "tidal", "gravity", "orbit", "wave", "phase", "interference", "attention",
-        "softmax", "mask", "token", "simpson", "paradox", "cycle", "stage", "vs",
-    )
-    scored = []
-    for idx, p in enumerate(paragraphs):
-        if not isinstance(p, dict):
-            continue
-        text = " ".join(str(p.get("text") or "").split())
-        if len(text) < 40:
-            continue
-        low = text.lower()
-        hits = sum(1 for c in cues if c in low)
-        has_num = 1.0 if re.search(r"\d", text) else 0.0
-        vp_bonus = 0.15 if p.get("in_viewport") else 0.0
-        score = min(1.0, 0.25 + hits * 0.12 + has_num * 0.12 + vp_bonus)
-        scored.append((score, idx, p, text))
-    scored.sort(key=lambda r: (-r[0], r[1]))
-
-    spacing = 260.0 if margin_px >= 280 else 0.0
-    placement = "margin" if margin_px >= 280 else "inline-pill"
-    chosen = []
-    used_tops = []
-    for score, idx, p, text in scored:
-        if len(chosen) >= max_slots:
-            break
-        top = float(p.get("top") or (idx * 180))
-        if spacing and any(abs(top - t) < spacing for t in used_tops):
-            continue
-        chosen.append((score, idx, p, text, top))
-        used_tops.append(top)
-    chosen.sort(key=lambda r: r[4])
-
-    client = _get_nexus()
-    diagrams = []
-    skipped = []
-    svg_total_us = 0.0
-    prompt_tokens = 0
-    completion_tokens = 0
-    model_used = "auto"
-
-    def _run_one(entry):
-        score, idx, p, text, top = entry
-        term = _guess_term(text)
-        plan = client.plan_topic(term, text[:1200])
-        svg_inline, svg_us, full_svg = _compile_svg(
-            plan["kind"], term, plan["items"], meta=plan.get("meta")
-        )
-        return {
-            "paragraph_id": p.get("id", f"p-{idx}"),
-            "term": term,
-            "anchor_phrase": term,
-            "reason": "High visualizable mechanism/concept density",
-            "top": top,
-            "placement": placement,
-            "score": round(score, 3),
-            "kind": plan["kind"],
-            "theme": plan["theme"],
-            "subtitle": plan["subtitle"],
-            "items": plan["items"],
-            "modes": plan.get("modes") or [],
-            "gauges": plan.get("gauges") or [],
-            "meta": plan.get("meta") or {},
-            "svg": full_svg,
-            "svg_inline": svg_inline,
-            "svg_us": svg_us,
-            "model": plan.get("model", "auto"),
-            "prompt_tokens": plan.get("prompt_tokens", 0),
-            "completion_tokens": plan.get("completion_tokens", 0),
-        }
-
-    if chosen:
-        with ThreadPoolExecutor(max_workers=min(4, len(chosen))) as ex:
-            futs = {ex.submit(_run_one, c): c for c in chosen}
-            for fut in as_completed(futs):
-                c = futs[fut]
-                try:
-                    d = fut.result()
-                    svg_total_us += d.get("svg_us", 0.0)
-                    prompt_tokens += d.get("prompt_tokens", 0)
-                    completion_tokens += d.get("completion_tokens", 0)
-                    if d.get("model"):
-                        model_used = d["model"]
-                    diagrams.append(d)
-                except Exception as exc:
-                    skipped.append({
-                        "paragraph_id": c[2].get("id"),
-                        "reason": f"{type(exc).__name__}: {exc}",
-                    })
-
-    diagrams.sort(key=lambda d: float(d.get("top") or 0))
-    slots = [
-        {
-            "paragraph_id": d["paragraph_id"],
-            "top": d["top"],
-            "placement": d["placement"],
-            "score": d["score"],
-        }
-        for d in diagrams
-    ]
-    return {
-        "slots": slots,
-        "diagrams": diagrams,
-        "skipped": skipped,
-        "stats": {
-            "stage1_ms": 0.5,
-            "stage2_select_s": 0.0,
-            "stage2_gen_s": round(time.perf_counter() - t0, 3),
-            "wall_s": round(time.perf_counter() - t0, 3),
-            "svg_total_us": round(svg_total_us, 2),
-            "model": model_used,
-            "prompt_tokens": prompt_tokens,
-            "completion_tokens": completion_tokens,
-            "fallback": True,
-        },
-    }
-
-
-def _fallback_voice_resolve(transcript, active_paragraph, existing_diagrams):
-    """Fast local voice command parser + live Nexus fallback for open questions."""
-    t0 = time.perf_counter()
-    low = transcript.lower().strip()
-    active_id = (active_paragraph or {}).get("id")
-    first_diag_id = None
-    for d in (existing_diagrams or []):
-        if isinstance(d, dict):
-            if active_id and d.get("paragraph_id") == active_id:
-                first_diag_id = d.get("id") or d.get("paragraph_id")
-                break
-            if first_diag_id is None:
-                first_diag_id = d.get("id") or d.get("paragraph_id")
-
-    def _ctrl(command, value=None):
-        return {
-            "action": "control",
-            "command": command,
-            "value": value,
-            "target_id": first_diag_id or active_id,
-            "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-        }
-
-    if re.search(r"\bnext\b", low):
-        return _ctrl("next")
-    if re.search(r"\b(prev|previous|back)\b", low):
-        return _ctrl("prev")
-    m = re.search(r"\bstep\s*([1-4])\b", low)
-    if m:
-        return _ctrl("step", int(m.group(1)))
-    if "cooling" in low or "flip to cool" in low:
-        return _ctrl("cooling")
-    if "heating" in low or "flip to heat" in low:
-        return _ctrl("heating")
-    if re.search(r"\b(run|spin|start)\b.*\bmotor\b|\bmotor\s+on\b|\bspin\b", low):
-        return _ctrl("run_motor")
-    if re.search(r"\bstop\b.*\bmotor\b|\bcutaway\b|\bmotor\s+off\b", low):
-        return _ctrl("stop_motor")
-    if re.search(r"\bplay\b|\bstep through\b", low):
-        return _ctrl("play")
-    if re.search(r"\bpause\b|\bstop\b", low):
-        return _ctrl("pause")
-    m = re.search(r"\bphase\s*(\d{1,3})\b", low)
-    if m:
-        return _ctrl("phase", max(0, min(180, int(m.group(1)))))
-    if "deep torpor" in low or "torpor" in low:
-        return _ctrl("deep_torpor")
-    if "arousal" in low or "wake" in low:
-        return _ctrl("arousal")
-
-    # Open-ended spoken question -> live Fireworks Nexus diagram grounded in active paragraph
-    excerpt = str((active_paragraph or {}).get("text") or "").strip()
-    if not excerpt:
-        for d in (existing_diagrams or []):
-            if isinstance(d, dict) and d.get("subtitle"):
-                excerpt = str(d["subtitle"])
-                break
-    excerpt = (excerpt + f"\n\nReader question: {transcript}").strip()
-    term = transcript.rstrip("?!. ")[:64] or "Voice Question"
-    client = _get_nexus()
-    plan = client.plan_topic(term, excerpt[:1400])
-    svg_inline, svg_us, full_svg = _compile_svg(
-        plan["kind"], term, plan["items"], meta=plan.get("meta")
-    )
-    return {
-        "action": "spawn_diagram",
-        "paragraph_id": active_id or "p-0",
-        "diagram": {
-            "paragraph_id": active_id or "p-0",
-            "term": term,
-            "kind": plan["kind"],
-            "theme": plan["theme"],
-            "subtitle": plan["subtitle"],
-            "items": plan["items"],
-            "modes": plan.get("modes") or [],
-            "gauges": plan.get("gauges") or [],
-            "meta": plan.get("meta") or {},
-            "svg": full_svg,
-            "svg_inline": svg_inline,
-            "svg_us": svg_us,
-        },
-        "latency_s": round(time.perf_counter() - t0, 3),
-        "model": plan.get("model", "auto"),
-    }
 
 
 def _extract_complete_json_string(buf, key):
@@ -449,21 +165,55 @@ def _extract_completed_items(buf):
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "HoneycombMarginalia/1.0"
+    timeout = 10
 
     def log_message(self, fmt, *args):
         sys.stderr.write("[honeycomb] " + (fmt % args) + "\n")
 
     def _cors(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self.headers.get("Origin")
+        self.send_header("Vary", "Origin")
+        if (self.headers.get("Host", "").lower() not in self.server.allowed_hosts
+                or not origin or origin not in self._allowed_origins()):
+            return
+        self.send_header("Access-Control-Allow-Origin", origin)
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
         self.send_header("Access-Control-Max-Age", "86400")
 
-    def _send(self, code, body, ctype="application/json; charset=utf-8"):
+    def _allowed_origins(self):
+        return {f"http://{self.headers.get('Host', '').lower()}", self.server.extension_origin}
+
+    def _reject(self, code, message):
+        self.close_connection = True
+        self._json(code, {"error": message})
+        return False
+
+    def _check_request(self, *, post=False):
+        hosts = self.headers.get_all("Host", [])
+        if len(hosts) != 1 or hosts[0].lower() not in self.server.allowed_hosts:
+            return self._reject(403, "Host not allowed")
+        origins = self.headers.get_all("Origin", [])
+        if len(origins) > 1 or (origins and origins[0] not in self._allowed_origins()):
+            return self._reject(403, "Origin not allowed")
+        if post and origins != [f"http://{hosts[0].lower()}"]:
+            token = self.server.extension_token
+            auth = self.headers.get_all("Authorization", [])
+            if (not token or len(auth) != 1
+                    or not hmac.compare_digest(auth[0].encode(), f"Bearer {token}".encode())):
+                return self._reject(403, "Extension pairing token required")
+        return True
+
+    def _send(self, code, body, ctype="application/json; charset=utf-8", headers=()):
         if isinstance(body, str):
             body = body.encode("utf-8")
         self.send_response(code)
         self._cors()
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        for name, value in headers:
+            self.send_header(name, value)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -476,44 +226,85 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj, ensure_ascii=False))
 
     def _read_json(self):
+        if self.headers.get_all("Transfer-Encoding"):
+            self._reject(400, "Transfer-Encoding is not supported")
+            return None
+        types = self.headers.get_all("Content-Type", [])
+        if len(types) != 1 or self.headers.get_content_type() != "application/json":
+            self._reject(415, "Expected application/json")
+            return None
+        lengths = self.headers.get_all("Content-Length", [])
+        if len(lengths) != 1 or not re.fullmatch(r"[0-9]+", lengths[0]):
+            self._reject(400, "Expected one valid Content-Length")
+            return None
+        digits = lengths[0].lstrip("0")
+        if len(digits) > 7 or int(digits or "0") > 1_048_576:
+            self._reject(413, "Request body too large")
+            return None
+        length = int(digits or "0")
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            length = 0
-        if length <= 0:
-            return {}
-        raw = self.rfile.read(length)
+            raw = self.rfile.read(length)
+        except TimeoutError:
+            self._reject(408, "Request body timed out")
+            return None
         try:
-            data = json.loads(raw.decode("utf-8", "replace"))
-            return data if isinstance(data, dict) else {}
-        except Exception:
+            data = json.loads(raw.decode("utf-8"))
+            if len(raw) != length or not isinstance(data, dict):
+                raise ValueError("expected a complete JSON object")
+            return data
+        except (ValueError, RecursionError):
+            self._reject(400, "Invalid JSON body")
             return None
 
     def do_OPTIONS(self):
-        self.send_response(204)
-        self._cors()
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+        if self._check_request():
+            self.close_connection = True
+            self._send(204, b"")
 
     def _serve_html(self, filename):
         p = BASE_DIR / filename
         if not p.is_file():
             self._json(404, {"error": f"{filename} not found"})
             return
-        self._send(200, p.read_bytes(), "text/html; charset=utf-8")
+        body = p.read_bytes()
+        headers = ()
+        if filename == "reader.html":
+            nonce = secrets.token_urlsafe(24)
+            body = body.replace(b"<script>", f'<script nonce="{nonce}">'.encode())
+            headers = (("Content-Security-Policy",
+                        "default-src 'none'; "
+                        f"script-src 'self' 'nonce-{nonce}'; "
+                        "style-src 'unsafe-inline'; img-src 'self' blob: data:; "
+                        "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"),)
+        self._send(200, body, "text/html; charset=utf-8", headers)
 
     def do_GET(self):
+        if not self._check_request():
+            return
+        if self.headers.get_all("Transfer-Encoding") or self.headers.get_all("Content-Length", []) not in ([], ["0"]):
+            self._reject(400, "Unexpected request body")
+            return
         path = self.path.split("?", 1)[0]
         if path == "/":
             self._serve_html("reader.html")
         elif path == "/gallery":
             self._serve_html("gallery.html")
+        elif path == "/diagram-controls.js":
+            self._send(200, (BASE_DIR / "extension" / "diagram-controls.js").read_bytes(),
+                       "text/javascript; charset=utf-8")
         elif path == "/api/health":
+            try:
+                _load_key()
+            except (KeyError, OSError, UnicodeError):
+                degraded = "Fireworks key not configured"
+            else:
+                degraded = None
             self._json(200, {
                 "ok": True,
                 "model": "auto",
                 "open_weights": True,
-                "has_decision": _get_decision() is not None,
+                "has_decision": True,
+                "degraded": degraded,
                 "endpoints": [
                     "/",
                     "/gallery",
@@ -528,6 +319,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "not found", "path": path})
 
     def do_POST(self):
+        if not self._check_request(post=True):
+            return
         path = self.path.split("?", 1)[0]
         routes = {
             "/api/analyze-page": self._h_analyze_page,
@@ -537,51 +330,52 @@ class Handler(BaseHTTPRequestHandler):
         }
         fn = routes.get(path)
         if fn is None:
-            self._json(404, {"error": "not found", "path": path})
+            self._reject(404, "Not found")
             return
         payload = self._read_json()
         if payload is None:
-            self._json(400, {"error": "invalid JSON body"})
             return
         try:
             fn(payload)
         except (BrokenPipeError, ConnectionResetError):
             pass
-        except Exception as exc:
+        except Exception:
             traceback.print_exc()
             try:
-                self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
+                self._json(500, {"error": "Request failed"})
             except Exception:
                 pass
 
     # ---------------- POST /api/analyze-page ----------------
 
     def _h_analyze_page(self, payload):
-        paragraphs = payload.get("paragraphs") or []
-        margin_px = int(payload.get("margin_px", 360))
-        max_slots = max(1, min(8, int(payload.get("max_slots", 4))))
-        dec = _get_decision()
-        if dec is not None and hasattr(dec, "analyze_article"):
-            result = dec.analyze_article(
-                paragraphs,
-                margin_px=margin_px,
-                max_slots=max_slots,
-                api_key=_load_key(),
-            )
-            if isinstance(result, dict):
-                for d in result.get("diagrams") or []:
-                    _normalize_diagram(d)
-            self._json(200, result)
+        paragraphs = payload.get("paragraphs", [])
+        margin_px = payload.get("margin_px", 360)
+        max_slots = payload.get("max_slots", 4)
+        if (type(margin_px) not in (int, float) or not 0 <= margin_px <= 100_000
+                or type(max_slots) is not int or not 1 <= max_slots <= 8
+                or not isinstance(paragraphs, list)
+                or not all(_valid_paragraph(p) for p in paragraphs)):
+            self._json(400, {"error": "Invalid paragraph list, margin_px or max_slots"})
             return
-        result = _fallback_analyze_page(paragraphs, margin_px, max_slots)
+        result = decision.analyze_article(
+            paragraphs, margin_px=margin_px, max_slots=max_slots, nexus=_get_nexus()
+        )
+        for diagram in result["diagrams"]:
+            _normalize_diagram(diagram)
         self._json(200, result)
 
     # ---------------- POST /api/stream-explain ----------------
 
     def _h_stream_explain(self, payload):
-        term = str(payload.get("term") or "").strip() or "Concept"
-        excerpt = str(payload.get("excerpt") or "").strip()
-        api_key = _load_key()
+        term = payload.get("term", "")
+        excerpt = payload.get("excerpt", "")
+        if not isinstance(term, str) or not isinstance(excerpt, str):
+            self._json(400, {"error": "Expected text term and excerpt"})
+            return
+        term = term.strip() or "Concept"
+        excerpt = excerpt.strip()
+        nexus = _get_nexus()
 
         req = {
             "model": "auto",
@@ -634,7 +428,8 @@ class Handler(BaseHTTPRequestHandler):
                     "icon": str(it.get("icon") or "spark"),
                     "stat": str(it.get("stat") or ""),
                 })
-            while len(padded) < 3:
+            minimum, maximum = ITEM_COUNTS[safe_kind]
+            while len(padded) < minimum:
                 padded.append({
                     "label": f"Stage {len(padded) + 1}",
                     "body": "Streaming from Fireworks Nexus…",
@@ -650,7 +445,7 @@ class Handler(BaseHTTPRequestHandler):
                 "gauges": [],
             }
             try:
-                inline, us, _ = _compile_svg(safe_kind, term, padded[:4], meta=meta)
+                inline, us, _ = _compile_svg(safe_kind, term, padded[:maximum], meta=meta)
                 return inline, us
             except Exception:
                 return "", 0.0
@@ -662,14 +457,14 @@ class Handler(BaseHTTPRequestHandler):
         model_used = "auto"
 
         try:
-            conn, resp = _fireworks_stream(req, api_key)
-            try:
+            with nexus.stream(req) as read_chunk:
                 sse_buf = ""
+                decoder = codecs.getincrementaldecoder("utf-8")("replace")
                 while True:
-                    raw_chunk = resp.read(512)
-                    if not raw_chunk:
-                        break
-                    sse_buf += raw_chunk.decode("utf-8", "replace")
+                    raw_chunk = read_chunk(4096)
+                    sse_buf += decoder.decode(raw_chunk, final=not raw_chunk)
+                    if not raw_chunk and sse_buf:
+                        sse_buf += "\n"
                     while "\n" in sse_buf:
                         line, sse_buf = sse_buf.split("\n", 1)
                         line = line.strip()
@@ -727,8 +522,8 @@ class Handler(BaseHTTPRequestHandler):
                                     "svg_us": svg_us,
                                 })
                             emitted_items = len(found_items)
-            finally:
-                conn.close()
+                    if not raw_chunk:
+                        break
 
             parsed = json.loads(buf)
             plan = validate_rich_plan(parsed)
@@ -753,10 +548,10 @@ class Handler(BaseHTTPRequestHandler):
                 "completion_tokens": int(usage.get("completion_tokens", 0)),
                 "total_tokens": int(usage.get("total_tokens", 0)),
             })
-        except Exception as exc:
+        except Exception:
             traceback.print_exc()
             try:
-                emit("error", {"error": f"{type(exc).__name__}: {exc}"})
+                emit("error", {"error": "Diagram generation failed"})
             except Exception:
                 pass
         finally:
@@ -769,33 +564,33 @@ class Handler(BaseHTTPRequestHandler):
     # ---------------- POST /api/voice ----------------
 
     def _h_voice(self, payload):
-        transcript = str(payload.get("transcript") or "").strip()
-        active_paragraph = payload.get("active_paragraph") or {}
-        existing_diagrams = payload.get("existing_diagrams") or []
-        if not transcript:
-            self._json(400, {"error": "empty transcript"})
+        transcript = payload.get("transcript")
+        active_paragraph = payload.get("active_paragraph", {})
+        existing_diagrams = payload.get("existing_diagrams", [])
+        if (not isinstance(transcript, str) or not transcript.strip()
+                or not _valid_paragraph(active_paragraph)
+                or not isinstance(existing_diagrams, list)
+                or not all(isinstance(d, dict) for d in existing_diagrams)):
+            self._json(400, {"error": "Invalid voice payload"})
             return
-        dec = _get_decision()
-        if dec is not None and hasattr(dec, "voice_resolve"):
-            result = dec.voice_resolve(
-                transcript,
-                active_paragraph,
-                existing_diagrams=existing_diagrams,
-                api_key=_load_key(),
-            )
-            if isinstance(result, dict) and isinstance(result.get("diagram"), dict):
-                _normalize_diagram(result["diagram"])
-            self._json(200, result)
-            return
-        result = _fallback_voice_resolve(transcript, active_paragraph, existing_diagrams)
+        result = decision.voice_resolve(
+            transcript, active_paragraph, existing_diagrams=existing_diagrams, get_nexus=_get_nexus
+        )
+        if isinstance(result.get("diagram"), dict):
+            _normalize_diagram(result["diagram"])
         self._json(200, result)
 
     # ---------------- POST /api/race ----------------
 
     def _h_race(self, payload):
-        term = str(payload.get("term") or "").strip() or "Heat pump"
-        excerpt = str(payload.get("excerpt") or "").strip()
-        api_key = _load_key()
+        term = payload.get("term", "")
+        excerpt = payload.get("excerpt", "")
+        if not isinstance(term, str) or not isinstance(excerpt, str):
+            self._json(400, {"error": "Expected text term and excerpt"})
+            return
+        term = term.strip() or "Heat pump"
+        excerpt = excerpt.strip()
+        client = _get_nexus()
 
         def run_raw():
             t0 = time.perf_counter()
@@ -805,7 +600,7 @@ class Handler(BaseHTTPRequestHandler):
                 'viewBox="0 0 440 320"> and end with </svg>. '
                 f"Illustrate '{term}' accurately based on this excerpt:\n{excerpt[:2500]}"
             )
-            resp = _fireworks_post(
+            resp = client.chat(
                 {
                     "model": "auto",
                     "reasoning_effort": "none",
@@ -816,7 +611,6 @@ class Handler(BaseHTTPRequestHandler):
                         {"role": "user", "content": prompt},
                     ],
                 },
-                api_key,
             )
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 1)
             content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content", "")
@@ -837,7 +631,6 @@ class Handler(BaseHTTPRequestHandler):
 
         def run_honeycomb():
             t0 = time.perf_counter()
-            client = _get_nexus()
             plan = client.plan_topic(term, excerpt[:2500])
             svg_inline, svg_us, full_svg = _compile_svg(
                 plan["kind"],
@@ -893,6 +686,32 @@ class HoneycombServer(ThreadingHTTPServer):
     allow_reuse_address = True
     daemon_threads = True
 
+    def __init__(self, address, handler, *, extension_id=None, extension_token=None):
+        if address[0] not in ("127.0.0.1", "localhost"):
+            raise ValueError("Honeycomb only supports loopback binding")
+        if bool(extension_id) != bool(extension_token):
+            raise ValueError("Set both the extension ID and pairing token")
+        if extension_id and not re.fullmatch(r"[a-p]{32}", extension_id):
+            raise ValueError("Invalid Chrome extension ID")
+        self.extension_origin = f"chrome-extension://{extension_id}" if extension_id else None
+        self.extension_token = extension_token
+        super().__init__(address, handler)
+        port = self.server_address[1]
+        self.allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if port == 80:
+            self.allowed_hosts.update(("127.0.0.1", "localhost"))
+
+
+def _valid_paragraph(paragraph):
+    return (
+        isinstance(paragraph, dict)
+        and isinstance(paragraph.get("text", ""), str)
+        and type(paragraph.get("id")) in (str, int, type(None))
+        and all(type(paragraph.get(key, 0)) in (int, float)
+                and -1e9 <= paragraph.get(key, 0) <= 1e9
+                for key in ("top", "height"))
+    )
+
 
 def main():
     ap = argparse.ArgumentParser(description="Honeycomb Marginalia Reader backend")
@@ -900,11 +719,17 @@ def main():
     ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args()
 
-    httpd = HoneycombServer((args.host, args.port), Handler)
-    dec_status = "loaded" if _get_decision() is not None else "fallback mode"
+    try:
+        httpd = HoneycombServer(
+            (args.host, args.port), Handler,
+            extension_id=os.environ.get("HONEYCOMB_EXTENSION_ID"),
+            extension_token=os.environ.get("HONEYCOMB_EXTENSION_TOKEN"),
+        )
+    except ValueError as exc:
+        ap.error(str(exc))
     print(
         f"[honeycomb] serving http://{args.host}:{args.port} "
-        f"(model='auto', decision={dec_status})",
+        "(model='auto', decision=loaded)",
         flush=True,
     )
     try:

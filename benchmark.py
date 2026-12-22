@@ -10,6 +10,10 @@ from doe_nexus import Nexus, load_api_key
 from render import svg_for, svg_for_uncached
 
 
+def _stat(values, fn, digits, suffix):
+    return f'{fn(values):.{digits}f}{suffix}' if values else 'n/a'
+
+
 def _run_one(client, sample):
     term, excerpt, want, check = sample
     row = dict(term=term, excerpt=excerpt, want=want, check=check)
@@ -47,6 +51,8 @@ def benchmark(client, samples, max_workers=56, prewarm=True):
 if __name__ == '__main__':
     samples = json.loads(Path(__file__).with_name('cases.json').read_text(encoding='utf-8'))
     samples += json.loads(Path(__file__).with_name('proof_cases.json').read_text(encoding='utf-8'))
+    if len(sys.argv) > 1:
+        samples = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
     client = Nexus(load_api_key())
     try:
         client.prewarm(min(56, len(samples)))
@@ -58,13 +64,13 @@ if __name__ == '__main__':
         secs = [r['seconds'] for r in rows if 'seconds' in r]
         reps = [r['repeat_ms'] for r in rows if 'repeat_ms' in r]
         svgs = [r['svg_us'] for r in rows if 'svg_us' in r]
+        print(json.dumps(rows, ensure_ascii=False, indent=2), flush=True)
         print(
             f'wall={wall:.3f}s | ok={ok}/{len(rows)} | layout={matches}/{len(rows)} | '
-            f'cold p50={statistics.median(secs):.3f}s max={max(secs):.3f}s | '
-            f'repeat_ms p50={statistics.median(reps):.4f}ms | '
-            f'svg_uncached p50={statistics.median(svgs):.1f}us',
+            f'cold p50={_stat(secs, statistics.median, 3, "s")} max={_stat(secs, max, 3, "s")} | '
+            f'repeat_ms p50={_stat(reps, statistics.median, 4, "ms")} | '
+            f'svg_uncached p50={_stat(svgs, statistics.median, 1, "us")}',
             file=sys.stderr,
         )
-        print(json.dumps(rows, ensure_ascii=False, indent=2))
     finally:
         client.close()

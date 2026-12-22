@@ -1,21 +1,28 @@
+from contextlib import contextmanager
+from http.client import HTTPConnection, RemoteDisconnected
 import json
 from pathlib import Path
+import shutil
+import subprocess
+import threading
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 
-from decision import score_paragraphs, voice_resolve
+from decision import analyze_article, score_paragraphs, voice_resolve
 from doe_nexus import Nexus, validate, layout_hint, parse_plan
 from iso_bench import iso_mechanism_rig, iso_states_console, iso_thermal_rig
 from iso_rigs_extra import iso_circuit_rig, iso_stack_rig, iso_wave_rig
 from render import svg_for, svg_for_uncached
+from rich_nexus import ITEM_COUNTS, validate_rich_plan
+import server
 from svg_lint import lint_svg
 
 
 class TestLookup(unittest.TestCase):
     def setUp(self):
-        self.client = Nexus('test')
-        self.client.connection = Mock()
+        self.connection = Mock()
+        self.client = Nexus('test', connection_factory=lambda timeout: self.connection)
         self.addCleanup(self.client.close)
 
     def test_two_paths(self):
@@ -26,7 +33,7 @@ class TestLookup(unittest.TestCase):
             self.assertEqual(fields[skip][1], 'Skip B and return ' + ('true.' if skip == 1 else 'false.'))
             self.assertIn('Evaluate B', fields[3 - skip][1])
             self.assertIn(b'&amp;', svg_for(kind, 'a & b', fields))
-        self.client.connection.request.assert_not_called()
+        self.connection.request.assert_not_called()
 
     def test_context(self):
         for op in ['&&', '&&', '||']:
@@ -43,7 +50,7 @@ class TestLookup(unittest.TestCase):
             validate(dict(kind='FLOW', items=[]), None)
 
     def test_failure_is_not_cached(self):
-        self.client.connection.request.side_effect = TimeoutError()
+        self.connection.request.side_effect = TimeoutError()
         with self.assertRaises(TimeoutError):
             self.client.lookup('attention', 'What is attention?')
         self.assertEqual(self.client.lookup.cache_info().currsize, 0)
@@ -59,11 +66,11 @@ class TestLookup(unittest.TestCase):
         self.assertEqual(fields[0], ('Check', 'Is A true?'))
         self.assertEqual(fields[1][1], 'Skip B and return true.')
         self.assertIn('Evaluate B', fields[2][1])
-        self.client.connection.request.assert_not_called()
+        self.connection.request.assert_not_called()
 
     def test_local_boolean_rejects_arithmetic_minus(self):
         # Arithmetic subtraction must NOT be handled as simple local-boolean
-        self.client.connection.request.side_effect = TimeoutError()
+        self.connection.request.side_effect = TimeoutError()
         with self.assertRaises(TimeoutError):
             self.client.lookup('logic', 'Evaluate A && B with Boolean values where x - 1 > 0. When does B run?')
 
@@ -93,7 +100,7 @@ class TestLookup(unittest.TestCase):
         self.assertEqual(len(results), 3)
         self.assertTrue(all(r[2] == 'local-boolean' for r in results))
         self.assertEqual(results[0], results[2])
-        self.client.connection.request.assert_not_called()
+        self.connection.request.assert_not_called()
 
 
 class TestRenderSVG(unittest.TestCase):
@@ -294,6 +301,236 @@ class TestDecisionAndExtension(unittest.TestCase):
         self.assertIn('background', m)
         self.assertIn('service_worker', m['background'])
         self.assertIn('http://127.0.0.1:8765/*', m.get('host_permissions', []))
+
+
+class TestReviewRegressions(unittest.TestCase):
+    @staticmethod
+    def items(n):
+        return [{'label': f'Item {i}', 'body': 'Technical explanation',
+                 'icon': 'spark', 'stat': f'Cue {i}'} for i in range(n)]
+
+    def test_rich_counts_and_rendered_items(self):
+        for kind, (minimum, maximum) in ITEM_COUNTS.items():
+            for n in range(2, 5):
+                with self.subTest(kind=kind, count=n):
+                    data = dict(kind=kind, theme='wave', subtitle='Test', items=self.items(n), modes=[], gauges=[])
+                    if not minimum <= n <= maximum:
+                        with self.assertRaises(ValueError):
+                            validate_rich_plan(data)
+                        continue
+                    plan = validate_rich_plan(data)
+                    svg = svg_for(kind, 'Test', plan['items'], plan['meta'])
+                    root = ET.fromstring(svg)
+                    self.assertEqual(
+                        {int(el.get('data-step')) for el in root.iter() if el.get('data-role') == 'card'},
+                        set(range(n)),
+                    )
+                    if kind in ('CYCLE', 'BRANCH'):
+                        for i in range(n):
+                            self.assertIn(f'Cue {i}'.encode(), svg)
+                    self.assertNotIn('155°'.encode(), svg)
+                    self.assertNotIn(b'42mT', svg)
+                    if kind != 'WAVE':
+                        self.assertNotIn(b'wave-inv', svg)
+
+    def test_compare_and_xml_edge_cases(self):
+        svg = svg_for('COMPARE', 'A\x01 and B', [('A', 'The limit is infinity here'),
+                                                   ('B', 'P is 1/3 not 2/3')])
+        ET.fromstring(svg)
+        self.assertNotIn(b'A (pooled)', svg)
+        self.assertNotIn(b'\x01', svg)
+
+    def test_svg_security_allowlist(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" '
+               'viewBox="0 0 10 10" role="img" aria-labelledby="title desc">'
+               '<title id="title">Example</title><desc id="desc">Demo</desc>'
+               '<foreignObject/><style/><image href="https://example.com/image.svg"/>'
+               '<use href="https://example.com/example.svg#item"/></svg>')
+        self.assertEqual(sum(v.startswith('security:') for v in lint_svg(svg)), 5)
+
+    def test_page_keeps_diagrams_when_one_plan_fails(self):
+        text = ('The heat pump compresses refrigerant vapor, raising its pressure and temperature. '
+                'Because the condenser releases heat, refrigerant cools and condenses.')
+        paragraphs = [dict(id=f'p{i}', text=text, top=i * 400, height=100, in_viewport=True)
+                      for i in range(3)]
+        nexus = Mock()
+        nexus.chat.return_value = {'choices': [{'message': {'content': json.dumps({'decisions': [
+            dict(paragraph_id=p['id'], term=p['id'], action='VISUALIZE') for p in paragraphs
+        ]})}}]}
+        def plan(term, excerpt):
+            if term == 'p1':
+                raise TimeoutError()
+            return validate_rich_plan(dict(kind='FLOW', theme='general', subtitle='Test',
+                                           items=self.items(3), modes=[], gauges=[]))
+        nexus.plan_topic.side_effect = plan
+        result = analyze_article(paragraphs, nexus=nexus)
+        self.assertEqual([d['paragraph_id'] for d in result['diagrams']], ['p0', 'p2'])
+        self.assertEqual([d['paragraph_id'] for d in result['skipped']], ['p1'])
+        nexus.close.assert_not_called()
+
+    def test_pool_retries_once_using_fresh_connection(self):
+        for rate_limited in (False, True):
+            with self.subTest(rate_limited=rate_limited):
+                first, another_stale, fresh = Mock(), Mock(), Mock()
+                if rate_limited:
+                    first.getresponse.return_value = Mock(status=429, **{'getheader.return_value': '0'})
+                else:
+                    first.getresponse.side_effect = RemoteDisconnected()
+                fresh.getresponse.return_value = Mock(status=200, will_close=False,
+                                                       **{'read1.side_effect': [b'{}', b'']})
+                factory = Mock(return_value=fresh)
+                client = Nexus('test', connection_factory=factory)
+                self.addCleanup(client.close)
+                client._release(another_stale)
+                client._release(first)
+                with patch('nexus_transport.time.sleep') as wait:
+                    self.assertEqual(client.chat({}), {})
+                wait.assert_called_once()
+                if rate_limited:
+                    wait.assert_called_once_with(0)
+                first.close.assert_called_once()
+                another_stale.request.assert_not_called()
+                fresh.request.assert_called_once()
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is needed for the shared browser command test')
+    def test_browser_commands_and_raw_svg_isolation(self):
+        script = r"""
+        const assert = require('node:assert/strict');
+        const fs = require('node:fs');
+        require('./extension/diagram-controls.js');
+        const { canonicalCommand } = globalThis.honeycombControls;
+        for (const [command, value, expected] of JSON.parse(process.argv[1])) {
+          assert.equal(canonicalCommand(command, value), expected);
+        }
+        const reader = fs.readFileSync('reader.html', 'utf8');
+        const source = reader.slice(reader.indexOf('  function showRaceImage('), reader.indexOf('  async function runRace('));
+        const stage = { replaceChildren() {}, appendChild(child) { this.child = child; } };
+        const document = { createElement(tag) { return { tag, style: {} }; } };
+        const show = new Function('document', source + 'return showRaceImage;')(document);
+        show(stage, '<svg xmlns="http://www.w3.org/2000/svg"/>');
+        assert.equal(stage.child.tag, 'img');
+        assert.match(stage.child.src, /^blob:/);
+        stage.child.onload();
+        assert.match(reader, /showRaceImage\(\$\('#raceRawStage'\), raw\.svg\)/);
+        """
+        controls = [(voice_resolve(s, {}), expected) for s, expected in [
+            ('Cutaway', 'stop_motor'), ('Motor on', 'run_motor'), ('Next step', 'next'),
+            ('Back', 'prev'), ('Deep torpor', 'deep_torpor'), ('Stop', 'pause'),
+        ]]
+        args = [(data['command'], data['value'], expected) for data, expected in controls]
+        subprocess.run(['node', '-e', script, json.dumps(args)], check=True, cwd=Path(__file__).resolve().parent)
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is needed for the reader request test')
+    def test_reader_ignores_analysis_from_previous_article(self):
+        script = r"""
+        const assert = require('node:assert/strict');
+        const fs = require('node:fs');
+        const reader = fs.readFileSync('reader.html', 'utf8');
+        function extract(first, next) {
+          return reader.slice(reader.indexOf(first), reader.indexOf(next));
+        }
+        const state = { articleVersion: 0, articleRequests: new Set(), analysis: null, cards: new Map() };
+        const pending = [], mounted = [];
+        const fake = new Function('state', 'pending', 'mounted', `
+          const noop = () => {};
+          const setBusy = noop, measureMarginPx = noop, showSkeletons = noop,
+            setupParagraphObserver = noop, layoutMarginCards = noop, updateHud = noop;
+          const collectParagraphs = () => [{}];
+          const marginTrack = {}, selExplainBtn = { classList: { remove: noop } };
+          const articleKicker = {}, articleTitle = {}, articleDek = {}, prose = {}, voiceStatus = {};
+          const mountCard = d => mounted.push(d.term);
+          const fetch = (_, options) => new Promise(resolve => pending.push({ resolve, signal: options.signal }));
+          ${extract('  function renderArticle(', '  function setupParagraphObserver(')}
+          ${extract('  async function analyzeCurrentArticle(', '  /* ---------- Margin Card Construction')}
+          return { renderArticle, analyzeCurrentArticle };
+        `)(state, pending, mounted);
+        (async () => {
+          const first = fake.analyzeCurrentArticle();
+          fake.renderArticle({ paragraphs: [] });
+          const second = fake.analyzeCurrentArticle();
+          assert.equal(pending[0].signal.aborted, true);
+          assert.equal(pending[1].signal.aborted, false);
+          const reply = term => ({ ok: true, json: async () => ({ diagrams: [{ term }] }) });
+          pending[1].resolve(reply('second'));
+          pending[0].resolve(reply('first'));
+          await Promise.all([first, second]);
+          assert.deepEqual(mounted, ['second']);
+        })().catch(error => { console.error(error); process.exitCode = 1; });
+        """
+        subprocess.run(['node', '-e', script], check=True, cwd=Path(__file__).resolve().parent)
+
+
+class TestServerReview(unittest.TestCase):
+    def setUp(self):
+        self.extension = 'chrome-extension://' + 'a' * 32
+        self.httpd = server.HoneycombServer(('127.0.0.1', 0), server.Handler,
+                                            extension_id='a' * 32, extension_token='offline-test')
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.addCleanup(self.httpd.server_close)
+        self.addCleanup(self.httpd.shutdown)
+        self.host = f'127.0.0.1:{self.httpd.server_port}'
+        self.origin = f'http://{self.host}'
+
+    def request(self, method, path, headers=None, body=None):
+        conn = HTTPConnection('127.0.0.1', self.httpd.server_port, timeout=3)
+        self.addCleanup(conn.close)
+        conn.request(method, path, body=body, headers=headers or {})
+        response = conn.getresponse()
+        return response.status, response.headers, response.read()
+
+    def test_origin_host_type_and_pairing(self):
+        path = '/api/voice'
+        headers = {'Origin': self.origin, 'Content-Type': 'application/json'}
+        for override, status in [
+            ({'Host': 'other.test'}, 403),
+            ({'Origin': 'https://other.test'}, 403),
+            ({'Origin': self.extension}, 403),
+            ({'Content-Type': 'text/plain'}, 415),
+        ]:
+            actual, reply, _ = self.request('POST', path, headers | override, '{}')
+            self.assertEqual(actual, status)
+            self.assertNotEqual(reply.get('Access-Control-Allow-Origin'), '*')
+        body = json.dumps({'transcript': 'next'})
+        self.assertEqual(self.request('POST', path, headers, body)[0], 200)
+        status, reply, _ = self.request('POST', path,
+            headers | {'Origin': self.extension, 'Authorization': 'Bearer offline-test'}, body)
+        self.assertEqual(status, 200)
+        self.assertEqual(reply['Access-Control-Allow-Origin'], self.extension)
+        status, reply, body = self.request('GET', '/')
+        self.assertEqual(status, 200)
+        self.assertIn(b'Analyze Article', body)
+        self.assertIn("script-src", reply['Content-Security-Policy'])
+
+    def test_body_size_bad_fields_and_connection_close(self):
+        headers = {'Origin': self.origin, 'Content-Type': 'application/json'}
+        path = '/api/analyze-page'
+        for data in ({'max_slots': None}, {'paragraphs': [None]}, {'paragraphs': [{'top': None}]}):
+            self.assertEqual(self.request('POST', path, headers, json.dumps(data))[0], 400)
+        status, reply, _ = self.request('POST', path, headers | {'Content-Length': '1048577'}, b'')
+        self.assertEqual(status, 413)
+        self.assertEqual(reply['Connection'], 'close')
+        status, reply, _ = self.request('POST', '/missing', headers, '{}')
+        self.assertEqual(status, 404)
+        self.assertEqual(reply['Connection'], 'close')
+
+    def test_sse_handles_split_utf8(self):
+        items = TestReviewRegressions.items(3)
+        plan = dict(kind='FLOW', theme='general', subtitle='At 90°', items=items, modes=[], gauges=[])
+        event = ('data: ' + json.dumps({'choices': [{'delta': {'content':
+                  json.dumps(plan, ensure_ascii=False)}}]}, ensure_ascii=False) + '\n\n').encode()
+        split = event.index('°'.encode()) + 1
+        response = Mock()
+        response.read1.side_effect = [event[:split], event[split:], b'']
+        @contextmanager
+        def stream(_):
+            yield response.read1
+        nexus = Mock(stream=stream)
+        with patch.object(server, '_get_nexus', return_value=nexus):
+            status, _, body = self.request('POST', '/api/stream-explain',
+                {'Origin': self.origin, 'Content-Type': 'application/json'}, '{"term":"Demo"}')
+        self.assertEqual(status, 200)
+        self.assertIn(b'event: done', body)
+        self.assertIn('At 90°'.encode(), body)
 
 
 if __name__ == '__main__':
