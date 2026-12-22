@@ -10,14 +10,12 @@ against api.fireworks.ai /inference/v1/chat/completions.
 
 from __future__ import annotations
 
-import http.client
 import json
-import os
+import logging
 import re
-import ssl
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, Callable
 
 from doe_nexus import load_api_key
 from rich_nexus import RichNexus
@@ -219,7 +217,7 @@ _NUMBERS_UNITS = re.compile(
     r"m/s|km/h|mph|"
     r"dB|dBA|"
     r"K|°K|"
-    r"x|×)\b"
+    r"x|×)(?!\w)"
     r"|"
     r"\b\d+(?:\.\d+)?\s*(?:to|-|–|—)\s*\d+(?:\.\d+)?\b"
     r"|"
@@ -250,7 +248,7 @@ _EXPLANATORY = re.compile(
     r"for\s+instance|specifically|namely|that\s+is|i\.e\.|e\.g\.|"
     r"first|second|third|then|next|finally|step\s+\d|"
     r"causes|leads\s+to|results\s+in|gives\s+rise\s+to|"
-    r"so\s+that|in\s+order\s+to|by\s+doing\s+so)\b",
+    r"so\s+that|in\s+order\s+to|by\s+doing\s+so)(?!\w)",
     re.IGNORECASE,
 )
 
@@ -388,7 +386,7 @@ def score_paragraphs(
         else:
             in_vp = 0 <= top < viewport_h
 
-        score, signals = _score_one(text, in_vp)
+        score, signals = _score_one(text[:1200], in_vp)
         results.append(
             {
                 "id": pid,
@@ -425,59 +423,6 @@ def score_paragraphs(
 
     return results
 
-
-
-_SSL_CTX: ssl.SSLContext | None = None
-
-
-def _get_ssl_context() -> ssl.SSLContext:
-    global _SSL_CTX
-    if _SSL_CTX is None:
-        ctx = ssl.create_default_context()
-        if os.path.isfile("/etc/ssl/cert.pem"):
-            ctx.load_verify_locations("/etc/ssl/cert.pem")
-        _SSL_CTX = ctx
-    return _SSL_CTX
-
-
-def _fireworks_chat(
-    api_key: str,
-    messages: list[dict[str, str]],
-    *,
-    temperature: float = 0.0,
-    max_tokens: int = 800,
-    response_format: dict[str, Any] | None = None,
-    timeout: float = 15.0,
-) -> dict[str, Any]:
-    """Direct Fireworks Nexus chat completion strictly using model='auto' & reasoning_effort='none'."""
-    payload: dict[str, Any] = {
-        "model": LLM_MODEL,
-        "reasoning_effort": LLM_REASONING_EFFORT,
-        "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-    }
-    if response_format is not None:
-        payload["response_format"] = response_format
-    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
-    conn = http.client.HTTPSConnection("api.fireworks.ai", timeout=timeout, context=_get_ssl_context())
-    try:
-        conn.request("POST", "/inference/v1/chat/completions", body=body, headers=headers)
-        resp = conn.getresponse()
-        raw = resp.read()
-        if resp.status >= 400:
-            raise RuntimeError(f"Fireworks HTTP {resp.status}: {raw[:400]!r}")
-        return json.loads(raw.decode("utf-8"))
-    finally:
-        try:
-            conn.close()
-        except OSError:
-            pass
 
 
 def _strip_xml_decl(svg_str: str) -> str:
@@ -585,14 +530,23 @@ def analyze_article(
     margin_px: int = 360,
     max_slots: int = 4,
     api_key: str | None = None,
+    nexus: RichNexus | None = None,
 ) -> dict[str, Any]:
     """2-Stage Negative-Space & Concept Decision Model over Fireworks Nexus (model='auto')."""
     t0 = time.perf_counter()
+    if len(paragraphs) > 200:
+        viewport_top = min((p.get("top", 0) for p in paragraphs if p.get("in_viewport")), default=0)
+        paragraphs = sorted(paragraphs, key=lambda p: (
+            not p.get("in_viewport"), abs(p.get("top", 0) - viewport_top)
+        ))[:200]
     scored = score_paragraphs(paragraphs, margin_px=margin_px)
     stage1_ms = (time.perf_counter() - t0) * 1000.0
     placement = "margin" if margin_px >= MIN_MARGIN_PX else "inline-pill"
 
-    if not scored:
+    ranked = sorted(
+        (p for p in scored if p["slot_allocated"]), key=lambda p: p["rank"]
+    )
+    if not ranked:
         return {
             "slots": [],
             "diagrams": [],
@@ -609,16 +563,11 @@ def analyze_article(
             },
         }
 
-    if api_key is None:
-        api_key = load_api_key()
-
+    pool = ranked[: max(max_slots * 2, 8)]
     by_id: dict[str, dict[str, Any]] = {}
-    for i, p in enumerate(scored):
+    for i, p in enumerate(pool):
         raw_id = p.get("id", i)
         by_id[str(raw_id)] = p
-
-    ranked = sorted(scored, key=lambda p: (-float(p.get("score", 0.0)), float(p.get("top", 0))))
-    pool = ranked[: max(max_slots * 2, 8)]
 
     candidates = [
         {
@@ -641,15 +590,19 @@ def analyze_article(
     completion_tokens = 0
     model_used = LLM_MODEL
     decisions: list[dict[str, Any]] = []
+    selection_degraded = False
+    owns_nexus = nexus is None
+    if owns_nexus:
+        nexus = RichNexus(api_key if api_key is not None else load_api_key())
     try:
-        resp = _fireworks_chat(
-            api_key,
-            messages,
-            temperature=0.0,
-            max_tokens=900,
-            response_format=_SELECT_SCHEMA,
-            timeout=20.0,
-        )
+        resp = nexus.chat({
+            "model": LLM_MODEL,
+            "reasoning_effort": LLM_REASONING_EFFORT,
+            "messages": messages,
+            "temperature": 0.0,
+            "max_tokens": 900,
+            "response_format": _SELECT_SCHEMA,
+        }, timeout=20.0)
         if resp.get("model"):
             model_used = str(resp["model"])
         usage = resp.get("usage") or {}
@@ -657,9 +610,12 @@ def analyze_article(
         completion_tokens += int(usage.get("completion_tokens", 0) or 0)
         content = (((resp.get("choices") or [{}])[0]).get("message") or {}).get("content", "")
         parsed = _extract_json(content)
-        decisions = parsed.get("decisions", []) if isinstance(parsed, dict) else []
-    except Exception:
-        decisions = []
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("decisions"), list):
+            raise ValueError("Invalid diagram selection")
+        decisions = parsed["decisions"]
+    except Exception as exc:
+        logging.warning("Diagram selection failed: %s", type(exc).__name__)
+        selection_degraded = True
     stage2_select_s = time.perf_counter() - t_sel
 
     selected: list[dict[str, Any]] = []
@@ -695,7 +651,7 @@ def analyze_article(
         d_copy["paragraph_id"] = orig_pid
         selected.append(d_copy)
 
-    if not selected and ranked:
+    if not selected and selection_degraded:
         top = ranked[0]
         pid_key = str(top.get("id", 0))
         selected.append({
@@ -739,13 +695,7 @@ def analyze_article(
     svg_total_us = 0.0
 
     if slots:
-        nexus = RichNexus(api_key, pool_size=max(8, len(slots)))
         try:
-            try:
-                nexus.prewarm(len(slots))
-            except Exception:
-                pass
-
             def _plan(slot: dict[str, Any]):
                 plan = nexus.plan_topic(slot["term"], slot["excerpt"])
                 kind = str(plan.get("kind", "FLOW")).upper()
@@ -755,9 +705,22 @@ def analyze_article(
                 return slot, plan, kind, items, meta, svg_str, svg_inline, svg_us
 
             with ThreadPoolExecutor(max_workers=len(slots)) as ex:
-                results = list(ex.map(_plan, slots))
+                futures = [ex.submit(_plan, slot) for slot in slots]
+                results = []
+                for slot, future in zip(slots, futures):
+                    try:
+                        results.append(future.result())
+                    except Exception as exc:
+                        logging.warning("Diagram generation failed: %s", type(exc).__name__)
+                        skipped.append({
+                            "paragraph_id": slot["paragraph_id"],
+                            "term": slot["term"],
+                            "reason": "Diagram generation failed",
+                            "action": "SKIP",
+                        })
         finally:
-            nexus.close()
+            if owns_nexus:
+                nexus.close()
 
         for slot, plan, kind, items, meta, svg_str, svg_inline, svg_us in results:
             svg_total_us += svg_us
@@ -789,6 +752,9 @@ def analyze_article(
                 "seconds": round(float(plan.get("seconds", 0.0)), 4),
             })
 
+    elif owns_nexus:
+        nexus.close()
+
     stage2_gen_s = time.perf_counter() - t_gen
     wall_s = time.perf_counter() - t0
 
@@ -805,6 +771,7 @@ def analyze_article(
             "model": model_used,
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,
+            "degraded": "Diagram selection failed" if selection_degraded else None,
         },
     }
 
@@ -814,19 +781,19 @@ def analyze_article(
 # ---------------------------------------------------------------------------
 
 _RE_QUESTION_LEAD = re.compile(
-    r"^\s*(?:wait[,\s]+|hey[,\s]+|um[,\s]+)?(?:why|how|what|when|where|who|explain|describe|tell\s+me|can\s+you\s+explain|could\s+you\s+explain)\b",
+    r"^\s*(?:wait[,\s]+|hey[,\s]+|um[,\s]+)?(?:why|how|what|when|where|who|is|does|can|could|explain|describe|tell\s+me)\b",
     re.I,
 )
 _RE_NEXT = re.compile(r"\b(next(?:\s+step)?|forward)\b", re.I)
 _RE_PREV = re.compile(r"\b(previous(?:\s+step)?|prev|go\s+back|back)\b", re.I)
 _RE_STEP = re.compile(r"\bstep\s+(1|2|3|4|one|two|three|four)\b", re.I)
-_RE_COOLING = re.compile(r"\bcooling(?:\s+mode)?\b|\bflip\s+to\s+cool(?:ing)?\b", re.I)
-_RE_HEATING = re.compile(r"\bheating(?:\s+mode)?\b|\bflip\s+to\s+heat(?:ing)?\b", re.I)
+_RE_COOLING = re.compile(r"(?:flip\s+to\s+cool(?:ing)?|cooling)(?:\s+mode)?", re.I)
+_RE_HEATING = re.compile(r"(?:flip\s+to\s+heat(?:ing)?|heating)(?:\s+mode)?", re.I)
 _RE_MOTOR_ON = re.compile(r"\b(run\s+motor|spin(?:\s+motor)?|start\s+motor|motor\s+on)\b", re.I)
 _RE_MOTOR_OFF = re.compile(r"\b(stop\s+motor|cutaway|motor\s+off)\b", re.I)
 _RE_PLAY = re.compile(r"\b(play|resume)\b", re.I)
-_RE_PAUSE = re.compile(r"\bpause\b", re.I)
-_RE_PHASE = re.compile(r"\bphase(?:\s+(?:shift|to|at))?\s+(-?\d{1,3})(?:\s*(?:°|deg(?:rees?)?))?\b", re.I)
+_RE_PAUSE = re.compile(r"\b(?:pause|stop)\b", re.I)
+_RE_PHASE = re.compile(r"(?:set\s+)?phase(?:\s+(?:shift|to|at))?\s+(-?\d{1,3})(?:\s*(?:°|deg(?:rees?)?))?", re.I)
 _RE_TORPOR = re.compile(r"\b(deep\s+torpor|torpor)\b", re.I)
 _RE_AROUSAL = re.compile(r"\barousal\b", re.I)
 
@@ -892,6 +859,7 @@ def voice_resolve(
     active_paragraph: dict[str, Any] | str | None,
     existing_diagrams: list[dict[str, Any]] | None = None,
     api_key: str | None = None,
+    get_nexus: Callable[[], RichNexus] | None = None,
 ) -> dict[str, Any]:
     """Resolve spoken transcript into either instant local UI control (<0.5ms) or live Nexus diagram."""
     t0 = time.perf_counter()
@@ -902,42 +870,43 @@ def voice_resolve(
     value: Any = None
 
     if text and not is_question:
-        m_step = _RE_STEP.search(text)
-        m_phase = _RE_PHASE.search(text)
+        text = text.rstrip(".! ").strip()
+        m_step = _RE_STEP.fullmatch(text)
+        m_phase = _RE_PHASE.fullmatch(text)
         if m_step:
             command = "step"
             value = _STEP_WORDS.get(m_step.group(1).lower(), 1)
         elif m_phase:
             command = "phase"
             value = max(0, min(180, int(m_phase.group(1))))
-        elif _RE_MOTOR_ON.search(text):
+        elif _RE_MOTOR_ON.fullmatch(text):
             command = "mode"
             value = "motor_on"
-        elif _RE_MOTOR_OFF.search(text):
+        elif _RE_MOTOR_OFF.fullmatch(text):
             command = "mode"
             value = "cutaway"
-        elif _RE_COOLING.search(text):
+        elif _RE_COOLING.fullmatch(text):
             command = "mode"
             value = "cooling"
-        elif _RE_HEATING.search(text):
+        elif _RE_HEATING.fullmatch(text):
             command = "mode"
             value = "heating"
-        elif _RE_TORPOR.search(text):
+        elif _RE_TORPOR.fullmatch(text):
             command = "state"
             value = "deep_torpor"
-        elif _RE_AROUSAL.search(text):
+        elif _RE_AROUSAL.fullmatch(text):
             command = "state"
             value = "arousal"
-        elif _RE_NEXT.search(text):
+        elif _RE_NEXT.fullmatch(text):
             command = "step_delta"
             value = 1
-        elif _RE_PREV.search(text):
+        elif _RE_PREV.fullmatch(text):
             command = "step_delta"
             value = -1
-        elif _RE_PLAY.search(text):
+        elif _RE_PLAY.fullmatch(text):
             command = "play"
             value = True
-        elif _RE_PAUSE.search(text):
+        elif _RE_PAUSE.fullmatch(text):
             command = "pause"
             value = True
 
@@ -952,9 +921,6 @@ def voice_resolve(
             "latency_ms": round(latency_ms, 4),
         }
 
-    if api_key is None:
-        api_key = load_api_key()
-
     para_text = ""
     paragraph_id: Any = 0
     anchor_top: float = 0.0
@@ -968,11 +934,14 @@ def voice_resolve(
     term = _derive_question_term(text)
     excerpt = f"Reader question: {text}\nParagraph: {para_text}".strip() if para_text else text
 
-    nexus = RichNexus(api_key, pool_size=4)
+    nexus = get_nexus() if get_nexus else RichNexus(
+        api_key if api_key is not None else load_api_key(), pool_size=4
+    )
     try:
         plan = nexus.plan_topic(term, excerpt)
     finally:
-        nexus.close()
+        if get_nexus is None:
+            nexus.close()
 
     kind = str(plan.get("kind", "FLOW")).upper()
     items = plan.get("items", []) or []
