@@ -374,6 +374,11 @@
     {
       "term": "induction stove",
       "display_kind": "CIRCUIT",
+      "circuit_hotspots": {
+        "AC in copper coil": "coil",
+        "Oscillating field": "flux",
+        "Eddy currents in pan": "target"
+      },
       "excerpt": "Explain how an induction cooktop boils water rapidly while the ceramic glass stays relatively cool: alternating current in a copper coil creates an oscillating magnetic field that induces swirling eddy currents inside a ferromagnetic iron or steel pan, heating the pan directly through electrical resistance.",
       "expected_kind": "MECHANISM",
       "ok": true,
@@ -681,6 +686,11 @@
     {
       "term": "electric guitar pickup",
       "display_kind": "CIRCUIT",
+      "circuit_hotspots": {
+        "Permanent magnets": "flux",
+        "String vibration": "target",
+        "Copper coil": "coil"
+      },
       "excerpt": "Explain how a magnetic electric guitar pickup converts a plucked steel string into an audio signal: permanent magnets magnetize pole pieces and the ferromagnetic string, string vibration disturbs the magnetic field, and thousands of fine copper coil turns induce a tiny AC voltage via electromagnetic induction sent to the amplifier.",
       "expected_kind": "MECHANISM",
       "ok": true,

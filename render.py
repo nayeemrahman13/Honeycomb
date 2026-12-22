@@ -773,13 +773,14 @@ def _render_parts(add, fields, start_y, icons, stats, esc=_XML_ESC):
     return y + 6
 
 
-def _render_mechanism(add, fields, start_y, theme, icons, stats, esc=_XML_ESC, rig_kind='MECHANISM'):
+def _render_mechanism(add, fields, start_y, theme, icons, stats, esc=_XML_ESC,
+                      rig_kind='MECHANISM', circuit_roles=None):
     """4-tone isometric benchtop rig (cutaway / wave / circuit / stack) + clickable hotspots + callouts."""
     primary, secondary, tint, border, tcol = _THEME_PALETTE.get(theme, _THEME_PALETTE['mechanical'])
     if rig_kind == 'WAVE':
         rig_svg, rig_h = iso_wave_rig(start_y, fields, theme=theme)
     elif rig_kind == 'CIRCUIT':
-        rig_svg, rig_h = iso_circuit_rig(start_y, fields, theme=theme)
+        rig_svg, rig_h = iso_circuit_rig(start_y, fields, theme=theme, roles=circuit_roles)
     elif rig_kind == 'STACK':
         rig_svg, rig_h = iso_stack_rig(start_y, fields, theme=theme)
     else:
@@ -924,6 +925,7 @@ def _render(kind, term, fields, meta=None):
     stats = None
     modes = None
     gauges = None
+    circuit_roles = None
 
     if meta is not None:
         if type(meta) is dict:
@@ -933,6 +935,7 @@ def _render(kind, term, fields, meta=None):
             stats = meta.get('stats')
             modes = meta.get('modes')
             gauges = meta.get('gauges')
+            circuit_roles = meta.get('circuit_roles')
         else:
             # Frozen tuple of (key, value) pairs
             for k, v in meta:
@@ -948,6 +951,8 @@ def _render(kind, term, fields, meta=None):
                     modes = v
                 elif k == 'gauges':
                     gauges = v
+                elif k == 'circuit_roles':
+                    circuit_roles = v
 
     term_str = str(term) if term is not None else ''
     display_term = (term_str[0].upper() + term_str[1:]) if term_str else ''
@@ -986,7 +991,8 @@ def _render(kind, term, fields, meta=None):
     elif kind == 'PARTS':
         height = _render_parts(add, fields, start_y, icons, stats, esc)
     elif kind in ('MECHANISM', 'WAVE', 'CIRCUIT', 'STACK'):
-        height = _render_mechanism(add, fields, start_y, theme, icons, stats, esc, rig_kind=kind)
+        height = _render_mechanism(add, fields, start_y, theme, icons, stats, esc,
+                                   rig_kind=kind, circuit_roles=circuit_roles)
     elif kind == 'STATES':
         height = _render_states(add, fields, start_y, theme, icons, stats, gauges, esc)
     else:

@@ -3,6 +3,7 @@ from http.client import HTTPConnection, HTTPResponse, IncompleteRead, RemoteDisc
 from io import BytesIO
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import threading
@@ -354,6 +355,21 @@ class TestReviewRegressions(unittest.TestCase):
         ET.fromstring(svg)
         self.assertNotIn(b'A (pooled)', svg)
         self.assertNotIn(b'\x01', svg)
+
+    def test_saved_circuit_hotspots_follow_labels_after_reordering(self):
+        rows = json.loads(Path(__file__).with_name('rich-results.json').read_text())['results']
+        expected = {
+            'induction stove': {'AC in copper coil': 168, 'Oscillating field': 244, 'Eddy currents in pan': 174},
+            'electric guitar pickup': {'Permanent magnets': 244, 'String vibration': 174, 'Copper coil': 168},
+        }
+        for row in rows:
+            if row['term'] not in expected:
+                continue
+            with self.subTest(term=row['term']):
+                card, payload = _render_rich_card(0, {**row, 'items': row['items'][::-1]})
+                pins = re.findall(r'data-step="(\d+)" data-role="hotspot"><line x1="(\d+)"', card)
+                self.assertEqual({payload['steps'][int(i)]['label']: int(x) for i, x in pins},
+                                 expected[row['term']])
 
     def test_pooled_comparison_charts_the_explicit_team_rates(self):
         rows = json.loads(Path(__file__).with_name('new-results.json').read_text())

@@ -286,20 +286,21 @@ def _precompute_circuit_body(theme_key):
 
 _CIRCUIT_BODIES = {k: _precompute_circuit_body(k) for k in _THEMES_ALL}
 
-_CIRCUIT_PINS = (
-    (174,  74,  92,  62,  76, 'end'),    # 0: Floating steel target plate (top-left)
-    (244,  98, 308,  68, 324, 'start'),  # 1: Magnetic flux rings (top-right)
-    (168, 128,  92, 132,  76, 'end'),    # 2: Copper induction coil (mid-left)
-    (254, 154, 308, 152, 324, 'start'),  # 3: Bench drive / readout (bottom-right)
-)
+_CIRCUIT_PINS = {
+    'target': (174,  74,  92,  62,  76, 'end'),
+    'flux':   (244,  98, 308,  68, 324, 'start'),
+    'coil':   (168, 128,  92, 132,  76, 'end'),
+    'drive':  (254, 154, 308, 152, 324, 'start'),
+}
 _CIRCUIT_DEFAULTS = ('Steel Target', 'Flux Rings', 'Copper Coil', 'Field Drive')
 
 
-def iso_circuit_rig(top_y, fields, theme='electro'):
+def iso_circuit_rig(top_y, fields, theme='electro', roles=None):
     """Build isometric copper coil & magnetic field bench (400 x 220) at x=20, y=top_y."""
     tkey = theme if theme in _THEMES_ALL else 'electro'
     accent = _THEMES_ALL[tkey][0]
-    labels = _extract_labels(fields, _CIRCUIT_DEFAULTS)
+    labels = _extract_labels(fields, _CIRCUIT_DEFAULTS) if roles is None else [label for label, _ in fields]
+    roles = _CIRCUIT_PINS if roles is None else roles
     esc = _XML_ESC
 
     out = [
@@ -308,8 +309,11 @@ def iso_circuit_rig(top_y, fields, theme='electro'):
         _CIRCUIT_BODIES[tkey],
     ]
     add = out.append
-    for i, lbl in enumerate(labels):
-        tx, ty, px, py, lx, anchor = _CIRCUIT_PINS[i]
+    for i, (lbl, role) in enumerate(zip(labels, roles)):
+        pin = _CIRCUIT_PINS.get(role)
+        if pin is None:
+            continue
+        tx, ty, px, py, lx, anchor = pin
         short = _short_label(lbl, 11)
         add(
             f'<g class="hc-node" data-step="{i}" data-role="hotspot">'

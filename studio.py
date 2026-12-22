@@ -178,6 +178,8 @@ def _render_rich_card(idx, entry, featured=False):
     ok = entry.get('ok', True)
     fields, steps, icons, stats = _normalize_items(entry.get('items', []))
     meta = _build_meta(entry, icons, stats)
+    if kind == 'CIRCUIT' and 'circuit_hotspots' in entry:
+        meta['circuit_roles'] = [entry['circuit_hotspots'].get(label) for label, _ in fields]
     theme = str(meta.get('theme') or 'general').lower()
     subtitle = str(meta.get('subtitle') or '')
     modes = meta.get('modes') or []
