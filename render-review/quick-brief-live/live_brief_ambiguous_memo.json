@@ -1,0 +1,60 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "brief",
+    "case": "ambiguous_memo"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Since the reorg, the release train has left the station on schedule every second Tuesday, but the memo does not say which teams boarded, what cargo they carried, or why the dashboard's backlog tab is still empty.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "What is blocking the release?",
+  "raw_output": "{\"say\":\"The memo names the schedule but not the teams, cargo, or why the backlog tab is empty, so the blocker is unstated.\",\"basis\":\"source\",\"show\":[\"plain\"]}",
+  "input": {
+    "v": 2,
+    "subject": "The memo names the schedule but not the teams, cargo, or why the backlog tab is",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "The memo names the schedule but not the teams, cargo, or why the backlog tab is empty, so the blocker is unstated.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "note",
+            "id": "prov",
+            "target": "$caption",
+            "text": "Grounded in the selected source text.",
+            "style": "margin"
+          }
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b1",
+        "text": "The memo names the schedule but not the teams, cargo, or why the backlog tab is empty, so the blocker is unstated.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ]
+      }
+    ]
+  }
+}

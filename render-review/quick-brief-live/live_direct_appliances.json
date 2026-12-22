@@ -1,0 +1,50 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "direct",
+    "case": "appliances"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "The heater draws 2,000 watts for three hours each evening, the fridge averages 150 watts around the clock, and the tumble dryer gulps 3,000 watts for forty minutes on laundry day.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "Which appliance costs us the most per week?",
+  "raw_output": "{\"id\":\"b1\",\"caption\":\"Weekly energy: heater 2,000 W × 3 h × 7 = 42 kWh; fridge 150 W × 168 h = 25.2 kWh; dryer 3,000 W × 0.67 h = 2 kWh — the heater costs the most.\",\"basis\":\"source\",\"sources\":[\"o1\"],\"elements\":[{\"t\":\"text\",\"id\":\"w1\",\"text\":\"Heater: 2,000 W × 3 h × 7 days = 42 kWh per week — the most of the three.\",\"style\":\"accent\",\"mark\":\"underline\"}]}",
+  "input": {
+    "v": 2,
+    "subject": "Weekly energy: heater 2,000 W × 3 h × 7",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "Weekly energy: heater 2,000 W × 3 h × 7 = 42 kWh; fridge 150 W × 168 h = 25.2 kWh; dryer 3,000 W × 0.67 h = 2 kWh — the heater costs the most.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "text",
+            "id": "w1",
+            "text": "Heater: 2,000 W × 3 h × 7 days = 42 kWh per week — the most of the three.",
+            "style": "accent",
+            "mark": "underline"
+          }
+        ]
+      }
+    ]
+  }
+}

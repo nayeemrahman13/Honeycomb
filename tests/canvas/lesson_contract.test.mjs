@@ -332,3 +332,138 @@ test("the dramatic-irony toggle validates: conditional text on the declared mode
   const aud = b4.elements.find((e) => e.id === "aud");
   assert.equal(aud.when, undefined);
 });
+
+/* ====================== rich visuals, pedagogy, and lesson_asset ====================== */
+
+function runSharedLessonFixture(filename, minCases) {
+  const doc = JSON.parse(fs.readFileSync(path.join(root, "fixtures", "canvas", "lesson", filename), "utf8"));
+  assert.ok(doc.cases.length >= minCases, filename + ": expected at least " + minCases + " cases");
+  for (const item of doc.cases) {
+    const res = contract.validateLesson(item.lesson, doc.source_ids, doc.verified_crop);
+    assert.equal(res.ok, item.expect_ok, filename + " / " + item.name + ": " + JSON.stringify(res.errors || []).slice(0, 240));
+    if (!item.expect_ok) {
+      const codes = (res.errors || []).map((e) => e.code);
+      for (const code of item.error_codes || []) {
+        assert.ok(codes.includes(code), filename + " / " + item.name + " expected " + code + " got " + codes);
+      }
+    }
+  }
+  return doc;
+}
+
+test("exported vocabulary and limits match the Python twin", () => {
+  assert.equal(contract.VERSION, 2);
+  assert.equal(contract.LIMITS.max_prompt, 160);
+  assert.equal(contract.LIMITS.max_prompt_ill, 420);
+  assert.equal(contract.ELEMENT_KINDS.length, 15);
+  assert.ok(contract.ELEMENT_KINDS.includes("artwork"));
+  assert.deepEqual(contract.ARTWORK_SHAPE_KINDS, ["path", "polygon", "polyline", "rect", "circle", "ellipse", "line", "text"]);
+  assert.deepEqual(contract.ARTWORK_BGS, ["none", "paper", "slate", "sky", "ocean", "earth"]);
+  assert.deepEqual(contract.ARTWORK_DASHES, ["solid", "dashed", "dotted"]);
+  assert.deepEqual(contract.ARTWORK_ANCHORS, ["start", "middle", "end"]);
+  assert.equal(contract.NODE_ICONS.length, 60);
+  assert.deepEqual(contract.NODE_ICONS, [...contract.NODE_ICONS].sort());
+  assert.ok(contract.NODE_ICONS.includes("bolt"));
+  assert.deepEqual(contract.NODE_STYLES, ["editorial", "card", "glyph", "badge"]);
+  assert.deepEqual(contract.ILLUSTRATION_STYLES, ["editorial_ink", "watercolor", "cutaway", "chalkboard", "storybook"]);
+  assert.deepEqual(contract.ILLUSTRATION_ASPECTS, ["4:3", "16:9", "1:1"]);
+  assert.deepEqual(contract.MEMBRANE_STYLES, ["selective", "solid", "open"]);
+  assert.equal(contract.STAGE_KINDS.length, 15);
+  assert.deepEqual(contract.STAGE_ANCHORS, ["center", "left", "right", "top", "bottom"]);
+  assert.deepEqual(contract.STORYBOARD_LAYOUTS, ["split", "strip", "timeline"]);
+  assert.deepEqual(contract.STORYBOARD_STATUSES, ["known", "hidden", "revealed", "active", "dim"]);
+  assert.deepEqual(contract.DEPTH_TIERS, ["intuition", "mechanism", "formal"]);
+});
+
+test("shared illustration and lesson_asset cases match Python parity", () => {
+  const doc = runSharedLessonFixture("illustration_cases.json", 10);
+  assert.ok(doc.asset_cases.length >= 6);
+  for (const item of doc.asset_cases) {
+    const res = contract.validateLessonAsset(item.asset);
+    assert.equal(res.ok, item.expect_ok, item.name + ": " + JSON.stringify(res.errors || []).slice(0, 240));
+    if (!item.expect_ok) {
+      const codes = (res.errors || []).map((e) => e.code);
+      for (const code of item.error_codes || []) {
+        assert.ok(codes.includes(code), item.name + " expected " + code + " got " + codes);
+      }
+    } else {
+      assert.ok(res.asset);
+      assert.equal(res.asset.v, 2);
+    }
+  }
+});
+
+test("shared particles cases match Python parity", () => {
+  runSharedLessonFixture("particles_cases.json", 6);
+});
+
+test("shared stage cases match Python parity", () => {
+  runSharedLessonFixture("stage_cases.json", 7);
+});
+
+test("shared storyboard cases match Python parity", () => {
+  runSharedLessonFixture("storyboard_cases.json", 7);
+});
+
+test("shared pedagogy cases match Python parity", () => {
+  runSharedLessonFixture("pedagogy_cases.json", 10);
+});
+
+test("shared artwork cases match Python parity", () => {
+  runSharedLessonFixture("artwork_cases.json", 14);
+});
+
+test("plot accepts declared param t even when animate is omitted", () => {
+  const lesson = {
+    v: 2,
+    subject: "Declared t",
+    anchor: "o1",
+    beats: [{
+      id: "b1",
+      caption: "t declared as drag param works without animate.",
+      basis: "illustration",
+      elements: [{
+        t: "plot", id: "p_decl",
+        x: { min: 0, max: 6 }, y: { min: -2, max: 2 },
+        curves: [{ expr: "sin(x - t)" }],
+        fills: [{ between: [0, null], from: "0", to: "t" }],
+      }],
+      interaction: {
+        kind: "drag", id: "dt", prompt: "Move t.", param: "t", min: 0, max: 6, step: 1,
+      },
+    }],
+  };
+  const res = contract.validateLesson(lesson, ["o1", "o2"], true);
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
+});
+
+test("illustration bad flow ref is rejected in prefix mode too", () => {
+  const lesson = {
+    v: 2,
+    subject: "Prefix flow check",
+    anchor: "o1",
+    beats: [{
+      id: "b1",
+      caption: "Intra-element flow refs must resolve immediately.",
+      basis: "illustration",
+      elements: [{
+        t: "illustration", id: "ill1", prompt: "Cutaway diagram of a volcano.",
+        regions: [{ id: "r1", label: "Magma", x: 0.5, y: 0.8 }],
+        flows: [{ from: "r1", to: "vent" }],
+      }],
+    }],
+  };
+  const res = contract.validateLessonPrefix(lesson, ["o1", "o2"], true);
+  assert.equal(res.ok, false);
+  assert.ok(res.errors.map((e) => e.code).includes("UNKNOWN_REF"));
+});
+
+test("data URL with trailing newline is rejected", () => {
+  const res = contract.validateLessonAsset({
+    v: 2, request_id: "r1", lesson_id: "l1", element_id: "ill1",
+    data_url: "data:image/png;base64,AAAA\n",
+    width: 64, height: 64, elapsed_ms: 0, cached: true,
+  });
+  assert.equal(res.ok, false);
+  assert.ok(res.errors.map((e) => e.code).includes("INVALID_VALUE"));
+});

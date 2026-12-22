@@ -1,0 +1,296 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "A lever balances when the load's torque equals the effort's torque around the fulcrum.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.56,
+   "h": 0.03
+  },
+  {
+   "id": "o2",
+   "text": "Moving the fulcrum closer to a heavy load shortens the load arm and lengthens the effort arm, reducing the force needed to lift it.",
+   "x": 0.22,
+   "y": 0.35,
+   "w": 0.56,
+   "h": 0.03
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Levers: trading distance for force",
+  "depth": "simulation",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "depth_tier": "intuition",
+    "caption": "A 12 N box sits on the left end of a 240 px beam. Slide the fulcrum beneath it and watch how big your downward push arrow needs to be to keep the beam level.",
+    "predict": "Slide the fulcrum closer to the heavy box — does pushing down on the right get easier or harder?",
+    "aha": {
+     "when": "pivot == 120",
+     "text": "Three-to-one advantage! With a 60 px load arm and 180 px effort arm, just 4 N balances a 12 N box."
+    },
+    "terms": [
+     {
+      "word": "fulcrum",
+      "tone": 2
+     },
+     {
+      "word": "load arm",
+      "tone": 1
+     },
+     {
+      "word": "effort arm",
+      "tone": 0
+     },
+     {
+      "word": "torque",
+      "tone": 3
+     }
+    ],
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "stage",
+      "id": "stg_lev",
+      "width": 360,
+      "height": 220,
+      "objects": [
+       {
+        "id": "ground",
+        "kind": "rect",
+        "x": 180,
+        "y": 174,
+        "w": 300,
+        "h": 6,
+        "tone": 3
+       },
+       {
+        "id": "fulc",
+        "kind": "triangle",
+        "x": "pivot",
+        "y": 158,
+        "w": 28,
+        "h": 26,
+        "tone": 2
+       },
+       {
+        "id": "beam",
+        "kind": "bar",
+        "x": 180,
+        "y": 140,
+        "w": 240,
+        "h": 10,
+        "tone": 0
+       },
+       {
+        "id": "load_wt",
+        "kind": "weight",
+        "attach": "beam.left",
+        "dx": 0,
+        "dy": -18,
+        "w": 32,
+        "h": 26,
+        "tone": 1,
+        "label": "12 N"
+       },
+       {
+        "id": "eff_arr",
+        "kind": "arrow",
+        "attach": "beam.right",
+        "dx": 0,
+        "dy": 8,
+        "angle": 90,
+        "length": "min(70, max(12, 36*(pivot-60)/(300-pivot)))",
+        "tone": 0,
+        "label": "effort"
+       },
+       {
+        "id": "lbl_la",
+        "kind": "label",
+        "x": "max(78, (60 + pivot) / 2)",
+        "y": 82,
+        "label": "load arm",
+        "tone": 1
+       },
+       {
+        "id": "lbl_ea",
+        "kind": "label",
+        "x": "(pivot + 300) / 2",
+        "y": 120,
+        "label": "effort arm",
+        "tone": 0
+       }
+      ]
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Equal arms: pushing 12 N on the right balances the 12 N box on the left.",
+      "style": "margin",
+      "when": "pivot == 180"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Shorter load arm gives mechanical advantage — less force needed!",
+      "style": "badge",
+      "when": "pivot < 180"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Longer load arm puts you at a disadvantage — you must push harder than 12 N.",
+      "style": "margin",
+      "when": "pivot > 180"
+     }
+    ],
+    "interaction": {
+     "kind": "drag",
+     "id": "x_pivot",
+     "prompt": "Slide the fulcrum under the beam.",
+     "param": "pivot",
+     "min": 100,
+     "max": 220,
+     "step": 20,
+     "start": 180,
+     "unit": " px",
+     "readouts": [
+      {
+       "label": "load arm (px)",
+       "expr": "pivot - 60"
+      },
+      {
+       "label": "effort arm (px)",
+       "expr": "300 - pivot"
+      },
+      {
+       "label": "effort force (N)",
+       "expr": "12 * (pivot - 60) / (300 - pivot)"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b2",
+    "depth_tier": "mechanism",
+    "caption": "Levers never create free energy. A shorter force comes with a longer path: pushing the long end down 3 cm lifts the heavy end by only 1 cm.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "node",
+      "id": "n_push",
+      "label": "Smaller downward force",
+      "shape": "pill",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "n_dist",
+      "label": "Longer hand travel",
+      "shape": "box",
+      "tone": 2
+     },
+     {
+      "t": "node",
+      "id": "n_work",
+      "label": "Same work: F × d",
+      "shape": "box",
+      "tone": 1
+     },
+     {
+      "t": "link",
+      "from": "n_push",
+      "to": "n_dist",
+      "style": "arrow",
+      "label": "geometry"
+     },
+     {
+      "t": "link",
+      "from": "n_dist",
+      "to": "n_work",
+      "style": "arrow",
+      "label": "balances"
+     },
+     {
+      "t": "text",
+      "id": "t_dist",
+      "text": "By similar triangles, the end farther from the fulcrum travels proportionally farther — so force shrinks by the exact factor distance grows."
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "depth_tier": "formal",
+    "caption": "At static equilibrium, clockwise and counterclockwise torques cancel around the fulcrum.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "equation",
+      "id": "eq_torq",
+      "expression": "F_load · d_load = F_effort · d_effort",
+      "highlight": [
+       "d_load",
+       "d_effort"
+      ]
+     },
+     {
+      "t": "text",
+      "id": "t_torq",
+      "text": "For perpendicular forces on a rigid, massless beam, torque is τ = F · d. Mechanical advantage is MA = d_effort / d_load = F_load / F_effort."
+     },
+     {
+      "t": "note",
+      "target": "eq_torq",
+      "text": "Beam weight and friction are ignored in this idealized diagram.",
+      "style": "margin"
+     },
+     {
+      "t": "text",
+      "id": "t_lev_take",
+      "text": "Halve the load arm, halve the push — distance traded cleanly for force.",
+      "style": "accent"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "Effort force equals 12 × (pivot − 60) / (300 − pivot) directly from torque balance around the fulcrum; 12 N and pixel spans are illustrative.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ]
+   },
+   {
+    "beat": "b2",
+    "text": "Explaining force-distance trade-off via work conservation and similar triangles is standard mechanics background.",
+    "basis": "background"
+   },
+   {
+    "beat": "b3",
+    "text": "F_load · d_load = F_effort · d_effort and MA = d_effort / d_load assume a rigid, massless beam with perpendicular forces.",
+    "basis": "background"
+   }
+  ],
+  "expandable": [
+   "Second- and third-class levers",
+   "Torque with angled forces (sin θ)",
+   "Work and virtual displacement"
+  ]
+ }
+}

@@ -1,0 +1,348 @@
+{
+  "name": "quick_routes_challenge_v1",
+  "created": "2026-12-21",
+  "status": "pre-registered before candidate rules were written or any split was run",
+  "hypothesis": "H: representation-specific Quick Explain prompts are more brittle than the existing broad v2 planner unless routing considers relationships and ambiguous terms. A chooser hint selects a representation-specific system prompt grammar; a wrong hint therefore constrains the model to the wrong grammar, while an explicit abstain can defer to the broad planner instead of forcing an arbitrary topic or default representation.",
+  "scope": {
+    "what_is_measured": "Offline agreement of representation HINTS with pre-labelled acceptable outcomes, group consistency across paraphrases, fallback/abstention, and counterexamples.",
+    "what_is_not_measured": "Lesson correctness, model output, rendered drawings, live/student results. A hint agreeing with an acceptable outcome does not establish that the resulting lesson is correct.",
+    "baseline": "lesson_planner.choose_representation(ctx) in the shared checkout at run time (current chooser). Known motivating failures from the brief: wave -> text, kinetic energy -> network, economics -> text.",
+    "candidate": "Tiny rule set inside experiments/quick_routes/evaluate.py. Uses only signals the baseline chooser ignores (typed question, ink flag, attached crop with no OCR text, block relationships/notation, structural co-variation and two-sided balance, numeral words, guarded keyword cues). No new topic templates; structured parsers (partition/sequence/viewpoints/plot/equation) are reused from lesson_planner where possible. Outputs an allowed visual family or explicit 'abstain' (meaning: do not force a representation-specific grammar)."
+  },
+  "allowed_outcomes": [
+    "text", "equation", "plot", "sequence", "partition", "viewpoints",
+    "particles", "stage", "artwork", "illustration", "network", "abstain"
+  ],
+  "metrics": {
+    "hint_agreement": "Per example: chosen kind is in the example's pre-registered 'acceptable' list. Denominator = all examples in split.",
+    "group_consistency": "Per group: every variant's kind is in its acceptable list. Denominator = groups in split.",
+    "abstention": "Count and rate of 'abstain'. 'appropriate_abstain' = abstain chosen when 'abstain' is in acceptable; 'over_abstain' = abstain chosen when 'abstain' is NOT in acceptable (a failure).",
+    "fallback_text": "Count of 'text' outcomes; 'default_text_failure' = text chosen when 'text' is NOT in acceptable.",
+    "counterexamples": "Examples where baseline fails, where candidate fails, and where baseline passes but candidate fails.",
+    "denominators": "Reported per split (dev, blind) and overall; dev and blind reported separately."
+  },
+  "split_policy": {
+    "unit": "group (4 variants per group: paraphrase, notation, misleading, question_change)",
+    "dev_groups": 8,
+    "blind_groups": 7,
+    "dev_examples": 32,
+    "blind_examples": 28,
+    "total_examples": 60,
+    "rule": "Groups were labelled and assigned to dev/blind in this file before candidate rules were implemented. Candidate rules are tuned against dev output only. Blind is run once after rules are frozen; no rule is changed after seeing blind results."
+  },
+  "predictions": [
+    "Baseline fails on figurative/misleading keyword uses (osmosis, seesaw, privately, aside, volcano, prism, binary+discard, 2 departments share 1 budget).",
+    "Baseline ignores typed questions, so definition questions on relationship sources get the source relationship kind instead of text.",
+    "Baseline returns 'text' for two-block definitions and unknown subjects via the arbitrary network fallback, and ignores ink/crop-only selections.",
+    "Baseline misses paraphrases that drop its cue words (pivot balance, demand co-variation, two-sided knowledge, wave cancellation, word numerals).",
+    "Candidate reduces failures on missing-signal cases but is expected to still fail some blind cases where a relationship is phrased without any structural cue it recognises; those failures will be reported, not patched."
+  ],
+  "limitations": [
+    "Author of the labels and of the candidate is the same researcher; labels are judgement calls and not independently adjudicated.",
+    "Small sample (60 examples, 15 groups); results are directional signals, not statistical estimates.",
+    "Representation hint agreement is a proxy only; no model was called and no lesson was generated or reviewed.",
+    "Shared checkout: lesson_planner.py may be edited concurrently by another agent; evaluate.py records the chooser source hash."
+  ],
+  "examples": [
+    {
+      "id": "g01_paraphrase", "group": "osmosis_particles", "split": "dev", "domain": "science", "variant": "paraphrase",
+      "blocks": ["Water moves across a semipermeable membrane toward the side with more solute."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["particles"], "rationale": "Physical membrane flow; particles is the mechanism view."
+    },
+    {
+      "id": "g01_notation", "group": "osmosis_particles", "split": "dev", "domain": "science", "variant": "notation",
+      "blocks": ["Osmosis: H2O crosses the semipermeable membrane; solute particles cannot cross."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["particles"], "rationale": "Same membrane flow with chemical notation."
+    },
+    {
+      "id": "g01_misleading", "group": "osmosis_particles", "split": "dev", "domain": "science", "variant": "misleading",
+      "blocks": ["She picked up the new software by osmosis, without any training."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Figurative 'osmosis'; no physical mechanism to draw."
+    },
+    {
+      "id": "g01_question_change", "group": "osmosis_particles", "split": "dev", "domain": "science", "variant": "question_change",
+      "blocks": ["Osmosis: water moves across a semipermeable membrane toward higher solute concentration."], "question": "What does semipermeable mean?", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text"], "rationale": "Definition question; a one-sentence answer is enough, no particle sim needed."
+    },
+    {
+      "id": "g02_paraphrase", "group": "kinetic_energy_definition", "split": "dev", "domain": "science", "variant": "paraphrase",
+      "blocks": ["Kinetic energy is the energy an object has because it is moving.", "A rolling ball has kinetic energy."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text"], "rationale": "Two-block definition; no relationship to draw."
+    },
+    {
+      "id": "g02_notation", "group": "kinetic_energy_definition", "split": "dev", "domain": "science", "variant": "notation",
+      "blocks": ["KE = 1/2 m v^2", "Kinetic energy grows with the square of speed."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["equation", "plot", "text"], "rationale": "Formula/definition; equation, plot of KE vs v, or text are all defensible."
+    },
+    {
+      "id": "g02_misleading", "group": "kinetic_energy_definition", "split": "dev", "domain": "science", "variant": "misleading",
+      "blocks": ["The kinetic energy of the crowd made the rally electric.", "Everyone was swept up in the motion of the moment."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Figurative energy/motion; unrelated two blocks, not a network."
+    },
+    {
+      "id": "g02_question_change", "group": "kinetic_energy_definition", "split": "dev", "domain": "science", "variant": "question_change",
+      "blocks": ["Kinetic energy is the energy an object has because it is moving.", "A moving car has kinetic energy."], "question": "How does kinetic energy change as speed doubles?", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["plot", "equation"], "rationale": "Question changes the ask to a changing relationship."
+    },
+    {
+      "id": "g03_paraphrase", "group": "lever_stage", "split": "dev", "domain": "science", "variant": "paraphrase",
+      "blocks": ["A bar resting on a pivot stays balanced when the turning effects on both sides match."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["stage"], "rationale": "Two-sided balance around a pivot; student paraphrase avoids lever/fulcrum."
+    },
+    {
+      "id": "g03_notation", "group": "lever_stage", "split": "dev", "domain": "science", "variant": "notation",
+      "blocks": ["F1 x d1 = F2 x d2 around the fulcrum (F1 = 20 N, d1 = 0.5 m)."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["stage", "equation"], "rationale": "Lever balance with notation; stage or equation."
+    },
+    {
+      "id": "g03_misleading", "group": "lever_stage", "split": "dev", "domain": "science", "variant": "misleading",
+      "blocks": ["The seesaw of public opinion swung back and forth after the debate."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Figurative 'seesaw'; no physical balance mechanism."
+    },
+    {
+      "id": "g03_question_change", "group": "lever_stage", "split": "dev", "domain": "science", "variant": "question_change",
+      "blocks": ["A lever balances torque around its fulcrum."], "question": "What is torque?", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text"], "rationale": "Definition question."
+    },
+    {
+      "id": "g04_paraphrase", "group": "supply_demand_plot", "split": "dev", "domain": "social", "variant": "paraphrase",
+      "blocks": ["People buy less of something as its price goes up."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["plot"], "rationale": "Co-varying quantities; demand curve."
+    },
+    {
+      "id": "g04_notation", "group": "supply_demand_plot", "split": "dev", "domain": "social", "variant": "notation",
+      "blocks": ["Demand: Q = 100 - 2P. At P = 10, Q = 80."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["plot", "equation"], "rationale": "Linear demand with numbers; plot or equation."
+    },
+    {
+      "id": "g04_misleading", "group": "supply_demand_plot", "split": "dev", "domain": "social", "variant": "misleading",
+      "blocks": ["The price of loyalty is high, and fewer friends stay."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Figurative price; no quantitative relationship."
+    },
+    {
+      "id": "g04_question_change", "group": "supply_demand_plot", "split": "dev", "domain": "social", "variant": "question_change",
+      "blocks": ["When the price of a good rises, the quantity demanded falls."], "question": "What is demand?", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text"], "rationale": "Definition question on a relationship source."
+    },
+    {
+      "id": "g05_paraphrase", "group": "network_genuine", "split": "dev", "domain": "cs", "variant": "paraphrase",
+      "blocks": ["A router feeds a switch.", "The switch feeds a server."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["network"], "rationale": "Three parts joined by links."
+    },
+    {
+      "id": "g05_notation", "group": "network_genuine", "split": "dev", "domain": "cs", "variant": "notation",
+      "blocks": ["Router A -> Switch B -> Server C."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["network"], "rationale": "Arrow chain is a link notation."
+    },
+    {
+      "id": "g05_misleading", "group": "network_genuine", "split": "dev", "domain": "cs", "variant": "misleading",
+      "blocks": ["My router is broken.", "The server room is cold."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Two unrelated statements; multiple blocks are not a network."
+    },
+    {
+      "id": "g05_question_change", "group": "network_genuine", "split": "dev", "domain": "cs", "variant": "question_change",
+      "blocks": ["Router A connects to Switch B.", "Switch B connects to Server C."], "question": "What is a switch?", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text"], "rationale": "Definition question."
+    },
+    {
+      "id": "g06_paraphrase", "group": "unknowns_invented", "split": "dev", "domain": "unknowns", "variant": "paraphrase",
+      "blocks": ["Zorbian flux is the tendency of a Glimmer to drift toward a Wex.", "Zorbian flux is measured in quibs."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Unknown invented subject; two blocks must not become a network."
+    },
+    {
+      "id": "g06_notation", "group": "unknowns_invented", "split": "dev", "domain": "unknowns", "variant": "notation",
+      "blocks": ["Zorbian flux: 3 quibs per Wex at 12 C."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Unknown subject with notation but no relationship."
+    },
+    {
+      "id": "g06_misleading", "group": "unknowns_invented", "split": "dev", "domain": "unknowns", "variant": "misleading",
+      "blocks": ["The zorbian glimmer of the candle faded in the draft."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Unknown subject, no relationship."
+    },
+    {
+      "id": "g06_question_change", "group": "unknowns_invented", "split": "dev", "domain": "unknowns", "variant": "question_change",
+      "blocks": ["Zorbian flux is the tendency of a Glimmer to drift toward a Wex.", "Zorbian flux is measured in quibs."], "question": "What is Zorbian flux?", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Definition question on an unknown subject."
+    },
+    {
+      "id": "g07_paraphrase", "group": "ink_crop_only", "split": "dev", "domain": "visual_source", "variant": "paraphrase",
+      "blocks": [], "question": "", "flags": {}, "selection": {"verified": true, "ocr_blocks": []}, "crop_image": true,
+      "acceptable": ["abstain"], "rationale": "Crop-only selection with no OCR text; chooser cannot see the figure and must not claim text."
+    },
+    {
+      "id": "g07_notation", "group": "ink_crop_only", "split": "dev", "domain": "visual_source", "variant": "notation",
+      "blocks": [], "question": "2x + 3 = 11", "flags": {}, "selection": {"verified": true, "ocr_blocks": []}, "crop_image": true,
+      "acceptable": ["equation"], "rationale": "Crop-only, but the typed question itself is self-contained equation notation."
+    },
+    {
+      "id": "g07_misleading", "group": "ink_crop_only", "split": "dev", "domain": "visual_source", "variant": "misleading",
+      "blocks": ["A lever balances torque around its fulcrum."], "question": "What did I circle?", "flags": {"has_user_ink": true}, "selection": null, "crop_image": true,
+      "acceptable": ["abstain"], "rationale": "User ink over printed text; question targets the ink, which OCR text cannot see."
+    },
+    {
+      "id": "g07_question_change", "group": "ink_crop_only", "split": "dev", "domain": "visual_source", "variant": "question_change",
+      "blocks": ["The derivative of x^2 is 2x"], "question": "What is the circled symbol?", "flags": {"has_user_ink": true}, "selection": null, "crop_image": true,
+      "acceptable": ["abstain"], "rationale": "Ink targets one symbol; printed source cue (plot) may not match the circled part."
+    },
+    {
+      "id": "g08_paraphrase", "group": "literature_aside", "split": "dev", "domain": "literature", "variant": "paraphrase",
+      "blocks": ["Elena tells the court every word is true, but the reader learns she sealed a different letter hours earlier."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["viewpoints"], "rationale": "Two differing knowledge states; paraphrase without aside cue."
+    },
+    {
+      "id": "g08_notation", "group": "literature_aside", "split": "dev", "domain": "literature", "variant": "notation",
+      "blocks": ["ELENA (public): 'every word of it is true.' READER ONLY (hidden): she sealed a different letter hours earlier."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["viewpoints"], "rationale": "Public/hidden notation for differing knowledge."
+    },
+    {
+      "id": "g08_misleading", "group": "literature_aside", "split": "dev", "domain": "literature", "variant": "misleading",
+      "blocks": ["She spoke privately with the lawyer about the contract."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Ordinary 'privately' with no audience/reader contrast."
+    },
+    {
+      "id": "g08_question_change", "group": "literature_aside", "split": "dev", "domain": "literature", "variant": "question_change",
+      "blocks": ["ELENA: And every word of it is true. (She sealed a different letter hours earlier.)"], "question": "What does the word 'sealed' mean here?", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text"], "rationale": "Word-meaning question."
+    },
+    {
+      "id": "g09_paraphrase", "group": "wave_interference", "split": "blind", "domain": "science", "variant": "paraphrase",
+      "blocks": ["Two opposite waves meet and cancel out."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["stage", "plot"], "rationale": "Superposition of two waves; stage or plot of the sum."
+    },
+    {
+      "id": "g09_notation", "group": "wave_interference", "split": "blind", "domain": "science", "variant": "notation",
+      "blocks": ["y1 = 2 sin(x) and y2 = -2 sin(x); the sum is 0."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["plot", "stage"], "rationale": "Two opposing wave functions with zero sum."
+    },
+    {
+      "id": "g09_misleading", "group": "wave_interference", "split": "blind", "domain": "science", "variant": "misleading",
+      "blocks": ["She waved goodbye as a wave of sadness passed over her."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Figurative wave; no physical wave relationship."
+    },
+    {
+      "id": "g09_question_change", "group": "wave_interference", "split": "blind", "domain": "science", "variant": "question_change",
+      "blocks": ["Two waves with equal and opposite amplitudes meet and cancel (destructive interference)."], "question": "What does 'interference' mean?", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text"], "rationale": "Definition question."
+    },
+    {
+      "id": "g10_paraphrase", "group": "partition_heads", "split": "blind", "domain": "cs", "variant": "paraphrase",
+      "blocks": ["Eight attention query heads share two key-value heads."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["partition"], "rationale": "Shared resources with numeral words."
+    },
+    {
+      "id": "g10_notation", "group": "partition_heads", "split": "blind", "domain": "cs", "variant": "notation",
+      "blocks": ["8 query heads share 2 KV heads."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["partition"], "rationale": "Shared resources with digits."
+    },
+    {
+      "id": "g10_misleading", "group": "partition_heads", "split": "blind", "domain": "cs", "variant": "misleading",
+      "blocks": ["The 2 departments share 1 budget and 3 goals."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Ordinary sharing of resources; not an item-to-group partition with a meaningful control."
+    },
+    {
+      "id": "g10_question_change", "group": "partition_heads", "split": "blind", "domain": "cs", "variant": "question_change",
+      "blocks": ["8 query heads share 2 KV heads."], "question": "What does 'KV head' stand for?", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text"], "rationale": "Definition/terminology question."
+    },
+    {
+      "id": "g11_paraphrase", "group": "inflation_plot", "split": "blind", "domain": "social", "variant": "paraphrase",
+      "blocks": ["Printing money faster than output grows pushes prices up."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["plot"], "rationale": "Co-varying quantities; relationship view."
+    },
+    {
+      "id": "g11_notation", "group": "inflation_plot", "split": "blind", "domain": "social", "variant": "notation",
+      "blocks": ["Inflation: money supply M grows 10%, real output grows 3%, prices rise about 7%."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["plot"], "rationale": "Quantitative co-variation with percentages."
+    },
+    {
+      "id": "g11_misleading", "group": "inflation_plot", "split": "blind", "domain": "social", "variant": "misleading",
+      "blocks": ["The price of fame rose after the movie, and fewer critics stayed."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Figurative price; no quantitative relationship."
+    },
+    {
+      "id": "g11_question_change", "group": "inflation_plot", "split": "blind", "domain": "social", "variant": "question_change",
+      "blocks": ["If a country prints more money than its output grows, prices rise."], "question": "What is inflation?", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text"], "rationale": "Definition question."
+    },
+    {
+      "id": "g12_paraphrase", "group": "literature_iago", "split": "blind", "domain": "literature", "variant": "paraphrase",
+      "blocks": ["Iago tells the audience privately that he hates Othello, while the other characters do not know."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["viewpoints"], "rationale": "Differing knowledge: audience vs characters."
+    },
+    {
+      "id": "g12_notation", "group": "literature_iago", "split": "blind", "domain": "literature", "variant": "notation",
+      "blocks": ["IAGO (aside, audience only): 'I hate him.' OTHELLO (unaware)."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["viewpoints"], "rationale": "Stage aside notation with unaware character."
+    },
+    {
+      "id": "g12_misleading", "group": "literature_iago", "split": "blind", "domain": "literature", "variant": "misleading",
+      "blocks": ["He set the book aside and made tea."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Everyday 'aside'; not a stage aside."
+    },
+    {
+      "id": "g12_question_change", "group": "literature_iago", "split": "blind", "domain": "literature", "variant": "question_change",
+      "blocks": ["Iago speaks aside to the audience: 'I hate him.'"], "question": "What is a soliloquy?", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text"], "rationale": "Definition question."
+    },
+    {
+      "id": "g13_paraphrase", "group": "volcano_artwork", "split": "blind", "domain": "art", "variant": "paraphrase",
+      "blocks": ["Cutaway of a volcano: magma chamber at the bottom, conduit to the crater."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["artwork"], "rationale": "Cutaway structure with parts."
+    },
+    {
+      "id": "g13_notation", "group": "volcano_artwork", "split": "blind", "domain": "art", "variant": "notation",
+      "blocks": ["Volcano cross-section: chamber at 5 km depth, conduit 5 km to 0 km, vent at surface."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["artwork"], "rationale": "Cutaway with depth notation."
+    },
+    {
+      "id": "g13_misleading", "group": "volcano_artwork", "split": "blind", "domain": "art", "variant": "misleading",
+      "blocks": ["The meeting was a volcano of complaints that erupted in laughter."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Figurative volcano; no structure to cut away."
+    },
+    {
+      "id": "g13_question_change", "group": "volcano_artwork", "split": "blind", "domain": "art", "variant": "question_change",
+      "blocks": ["Cross-section of a volcano showing the magma chamber and the conduit to the crater."], "question": "What is magma?", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text"], "rationale": "Definition question."
+    },
+    {
+      "id": "g14_paraphrase", "group": "binary_search_sequence", "split": "blind", "domain": "cs", "variant": "paraphrase",
+      "blocks": ["Look at the middle item; throw away the half that cannot contain the target; keep going until one item is left."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["sequence"], "rationale": "Ordered elimination steps."
+    },
+    {
+      "id": "g14_notation", "group": "binary_search_sequence", "split": "blind", "domain": "cs", "variant": "notation",
+      "blocks": ["Search [1, 3, 5, 7, 9, 11, 13] for 9: mid = 7, discard [1, 3, 5]; mid = 11, discard [13]; found 9."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["sequence"], "rationale": "Trace of ordered elimination."
+    },
+    {
+      "id": "g14_misleading", "group": "binary_search_sequence", "split": "blind", "domain": "cs", "variant": "misleading",
+      "blocks": ["The binary code on the door was hard to crack.", "We discarded the old key and halved the bread."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Everyday 'discarded/halved' with no ordered procedure."
+    },
+    {
+      "id": "g14_question_change", "group": "binary_search_sequence", "split": "blind", "domain": "cs", "variant": "question_change",
+      "blocks": ["Binary search: check the middle, discard the half that cannot hold the target, repeat until one item remains."], "question": "What does 'discard' mean here?", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text"], "rationale": "Word-meaning question."
+    },
+    {
+      "id": "g15_paraphrase", "group": "prism_refraction", "split": "blind", "domain": "science", "variant": "paraphrase",
+      "blocks": ["A glass prism splits white light into a rainbow by bending it."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["stage"], "rationale": "Optical path through a prism."
+    },
+    {
+      "id": "g15_notation", "group": "prism_refraction", "split": "blind", "domain": "science", "variant": "notation",
+      "blocks": ["Prism: incident ray 30 degrees, refracted 19 degrees; index n = 1.5."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["stage", "equation"], "rationale": "Optical ray with index notation; stage or equation."
+    },
+    {
+      "id": "g15_misleading", "group": "prism_refraction", "split": "blind", "domain": "science", "variant": "misleading",
+      "blocks": ["Seen through the prism of memory, the summer looked golden."], "question": "", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text", "abstain"], "rationale": "Figurative prism; no optical path."
+    },
+    {
+      "id": "g15_question_change", "group": "prism_refraction", "split": "blind", "domain": "science", "variant": "question_change",
+      "blocks": ["Light bends through a prism: refraction separates white light into colors."], "question": "What is refraction?", "flags": {}, "selection": null, "crop_image": false,
+      "acceptable": ["text"], "rationale": "Definition question."
+    }
+  ]
+}

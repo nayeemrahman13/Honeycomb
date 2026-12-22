@@ -1,0 +1,70 @@
+{
+  "kind": "lesson",
+  "sources": [
+    {
+      "id": "o1",
+      "text": "In an aside at the Globe, an actor speaks a secret plan directly to the groundlings while the other character on stage cannot hear it.",
+      "x": 0.14,
+      "y": 0.24,
+      "w": 0.62,
+      "h": 0.05
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "input": {
+    "v": 2,
+    "subject": "Two audiences during an aside",
+    "depth": "relationship",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "During an aside, the audience hears the secret plan while the other character on stage does not.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "storyboard",
+            "id": "sb",
+            "layout": "split",
+            "panels": [
+              {
+                "id": "p1",
+                "title": "Audience (groundlings)",
+                "speech": "Hears the secret plan spoken straight to the yard.",
+                "quote": "speaks a secret plan directly to the groundlings",
+                "icon": "eye",
+                "status": "known",
+                "tone": 0
+              },
+              {
+                "id": "p2",
+                "title": "Other character on stage",
+                "speech": "Stands on stage but hears nothing of the aside.",
+                "quote": "speaks a secret plan directly to the groundlings",
+                "icon": "lock",
+                "status": "hidden",
+                "tone": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b1",
+        "text": "During an aside, the audience hears the secret plan while the other character on stage does not.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,295 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "A catalyst provides an alternative reaction pathway with a lower activation energy (Ea), speeding up the reaction without being consumed.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.56,
+   "h": 0.03
+  },
+  {
+   "id": "o2",
+   "text": "Because reactants and products do not change, a catalyst leaves the overall enthalpy change (ΔH = H_products − H_reactants) unchanged.",
+   "x": 0.22,
+   "y": 0.35,
+   "w": 0.56,
+   "h": 0.03
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Catalysis: lowering the hill, keeping ΔH",
+  "depth": "simulation",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "depth_tier": "intuition",
+    "caption": "Both paths start at 30 kJ/mol and finish at 20 kJ/mol. Flip the catalyst on to carve a lower hill — the shaded gap shows the activation energy you just saved.",
+    "predict": "Flip the catalyst switch on. Does it change how much energy you end up with (ΔH), or only how high you have to climb?",
+    "aha": {
+     "when": "cat == 1",
+     "text": "Same start (30), same finish (20), much shorter climb! A catalyst opens a lower detour — ΔH stays locked at −10 kJ/mol."
+    },
+    "terms": [
+     {
+      "word": "catalyst",
+      "tone": 0
+     },
+     {
+      "word": "activation energy",
+      "tone": 1
+     },
+     {
+      "word": "enthalpy (ΔH)",
+      "tone": 2
+     },
+     {
+      "word": "pathway",
+      "tone": 3
+     }
+    ],
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "plot",
+      "id": "p_cat",
+      "x": {
+       "min": 0,
+       "max": 1,
+       "label": "reaction progress"
+      },
+      "y": {
+       "min": 0,
+       "max": 100,
+       "label": "energy (kJ/mol)"
+      },
+      "curves": [
+       {
+        "expr": "30 - 10*x + 60*sin(pi*x)",
+        "label": "uncatalyzed",
+        "style": "dashed"
+       },
+       {
+        "expr": "30 - 10*x + (60 - cat*30)*sin(pi*x)",
+        "label": "active path",
+        "style": "solid"
+       }
+      ],
+      "fills": [
+       {
+        "between": [
+         0,
+         1
+        ],
+        "tone": 1,
+        "label": "saved barrier"
+       }
+      ],
+      "hlines": [
+       {
+        "at": "30",
+        "label": "reactants 30",
+        "style": "dashed"
+       },
+       {
+        "at": "20",
+        "label": "products 20",
+        "style": "dashed"
+       }
+      ],
+      "points": [
+       {
+        "x": "0",
+        "y": "30",
+        "label": "reactants"
+       },
+       {
+        "x": "1",
+        "y": "20",
+        "label": "products"
+       }
+      ]
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Uncatalyzed path: molecules must climb about 55 kJ/mol over the dashed hill.",
+      "style": "margin",
+      "when": "cat == 0"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Catalyzed path: barrier drops by ~30 kJ/mol while ΔH stays fixed at −10 kJ/mol.",
+      "style": "badge",
+      "when": "cat == 1"
+     }
+    ],
+    "interaction": {
+     "kind": "value",
+     "id": "x_cat",
+     "prompt": "Run the reaction with or without a catalyst.",
+     "param": "cat",
+     "options": [
+      {
+       "value": 0,
+       "label": "No catalyst"
+      },
+      {
+       "value": 1,
+       "label": "With catalyst"
+      }
+     ],
+     "readouts": [
+      {
+       "label": "barrier Ea (~kJ/mol)",
+       "expr": "55 - cat*30"
+      },
+      {
+       "label": "ΔH (kJ/mol)",
+       "expr": "-10"
+      },
+      {
+       "label": "peak energy (~kJ/mol)",
+       "expr": "85 - cat*30"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b2",
+    "depth_tier": "mechanism",
+    "caption": "Picture the barrier as a gate. Lowering Ea doesn't heat the molecules — it simply lets a much bigger fraction of ordinary collisions slip across in the same time.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "particles",
+      "id": "p_bar",
+      "compartments": [
+       {
+        "id": "react",
+        "label": "Reactants",
+        "tone": 0
+       },
+       {
+        "id": "prod",
+        "label": "Products",
+        "tone": 2
+       }
+      ],
+      "membrane": {
+       "style": "selective",
+       "pores": 3,
+       "label": "barrier"
+      },
+      "species": [
+       {
+        "id": "mol",
+        "label": "molecules",
+        "radius": 5,
+        "tone": 0,
+        "crosses": true,
+        "counts": [
+         "max(4, 16 - cat*8)",
+         "min(16, 4 + cat*8)"
+        ],
+        "speed": "0.7 + cat*0.9"
+       }
+      ],
+      "flux": {
+       "expr": "1 + cat*3",
+       "label": "successful crossings →"
+      }
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Illustrative snapshot: more product counts show faster crossing in the same time window, not a shifted final equilibrium.",
+      "style": "margin"
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "depth_tier": "formal",
+    "caption": "Because rate depends exponentially on Ea, trimming the barrier multiplies speed — while ΔH (and final equilibrium) never budges.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "equation",
+      "id": "eq_k",
+      "expression": "k = A · exp(−Ea / RT)",
+      "highlight": [
+       "Ea",
+       "k"
+      ]
+     },
+     {
+      "t": "equation",
+      "id": "eq_dh",
+      "expression": "ΔH = H_products − H_reactants = −10 kJ/mol",
+      "highlight": [
+       "ΔH",
+       "−10"
+      ]
+     },
+     {
+      "t": "text",
+      "id": "t_arr",
+      "text": "In the Arrhenius relation, lowering Ea shrinks the negative exponent and boosts k exponentially; the reverse barrier drops equally, so equilibrium K stays constant."
+     },
+     {
+      "t": "note",
+      "target": "eq_dh",
+      "text": "Energy values (30, 20, ~85, ~55 kJ/mol) are illustrative; exothermic slope shifts the exact curve peak slightly left of x = 0.5.",
+      "style": "margin"
+     },
+     {
+      "t": "text",
+      "id": "t_cat_take",
+      "text": "Catalysts lower the mountain pass — they never move the valleys.",
+      "style": "accent"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "Catalysts lower Ea while preserving ΔH per the source text; curve values 30, 20, ~85, and ~55 kJ/mol are illustrative smooth curves sharing both endpoints.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ]
+   },
+   {
+    "beat": "b2",
+    "text": "Particle counts and crossing speed illustrate higher collision success over a lower barrier in a fixed time window, not a temperature or equilibrium shift.",
+    "basis": "illustration"
+   },
+   {
+    "beat": "b3",
+    "text": "The Arrhenius relation k = A · exp(−Ea / RT) and unchanged equilibrium constant K are standard chemical kinetics background.",
+    "basis": "background"
+   }
+  ],
+  "expandable": [
+   "Why equilibrium stays unchanged",
+   "Enzyme active sites",
+   "Forward vs. reverse barriers"
+  ]
+ }
+}

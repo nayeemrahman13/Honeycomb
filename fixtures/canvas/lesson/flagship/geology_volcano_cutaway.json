@@ -1,0 +1,300 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Beneath a stratovolcano lies a magma chamber connected to the summit crater by a central conduit and often smaller side vents.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.56,
+   "h": 0.03
+  },
+  {
+   "id": "o2",
+   "text": "Rising pressure from expanding gas pushes magma upward through cracks, eventually driving ash and gas out of the summit plume.",
+   "x": 0.22,
+   "y": 0.35,
+   "w": 0.56,
+   "h": 0.03
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Inside a stratovolcano under pressure",
+  "depth": "simulation",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "depth_tier": "intuition",
+    "caption": "Tap any glowing pin to peek inside this cutaway. Then dial up chamber pressure to watch magma push through the central conduit, a side vent, and finally the summit.",
+    "predict": "Crank the underground pressure up from 50% to 75% or 100%. Which exit wakes up last?",
+    "aha": {
+     "when": "pressure >= 75",
+     "text": "Summit eruption! Once pressure crosses our illustrative 75% mark, gas and ash burst through the main vent into a towering plume."
+    },
+    "terms": [
+     {
+      "word": "magma chamber",
+      "tone": 1
+     },
+     {
+      "word": "conduit",
+      "tone": 0
+     },
+     {
+      "word": "side vent",
+      "tone": 2
+     },
+     {
+      "word": "ash plume",
+      "tone": 3
+     }
+    ],
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "illustration",
+      "id": "volc_cut",
+      "prompt": "Architectural cutaway diagram of a snow-dusted stratovolcano on warm cream paper, revealing layered volcanic rock and dark ash strata, a glowing amber-crimson magma chamber deep below, a central vertical conduit leading to the summit crater, a slender diagonal side vent on the right flank, and a tall billowing ash plume rising into a pale sky. Hand-inked edges with gentle watercolor washes, text-free.",
+      "style": "cutaway",
+      "aspect": "4:3",
+      "alt": "Cross-section of a stratovolcano showing its magma chamber, central conduit, right-flank side vent, and summit ash plume.",
+      "regions": [
+       {
+        "id": "magma",
+        "label": "Magma chamber",
+        "x": 0.5,
+        "y": 0.8,
+        "tone": 1,
+        "detail": "Deep reservoir of molten rock holding dissolved water vapor, carbon dioxide, and sulfur gases under intense pressure."
+       },
+       {
+        "id": "conduit",
+        "label": "Central conduit",
+        "x": 0.5,
+        "y": 0.52,
+        "tone": 0,
+        "detail": "Main vertical pipe linking the magma chamber to the summit crater; falling pressure lets gas bubbles expand as magma climbs."
+       },
+       {
+        "id": "sidevent",
+        "label": "Side vent",
+        "x": 0.67,
+        "y": 0.56,
+        "tone": 2,
+        "detail": "A weaker crack on the flank that opens at moderate illustrative pressure, letting steam or small lava flows slip sideways.",
+        "when": "pressure >= 50"
+       },
+       {
+        "id": "plume",
+        "label": "Ash plume",
+        "x": 0.5,
+        "y": 0.16,
+        "tone": 3,
+        "detail": "Gas-rich magma shatters into fine volcanic glass and ash when it bursts into open air, towering high above the mountain.",
+        "when": "pressure >= 75"
+       }
+      ],
+      "flows": [
+       {
+        "from": "magma",
+        "to": "conduit",
+        "label": "rising magma",
+        "tone": 1,
+        "speed": "max(0.2, pressure / 50)"
+       },
+       {
+        "from": "conduit",
+        "to": "sidevent",
+        "label": "flank leak",
+        "tone": 2,
+        "speed": "pressure / 60",
+        "when": "pressure >= 50"
+       },
+       {
+        "from": "conduit",
+        "to": "plume",
+        "label": "ash blast",
+        "tone": 3,
+        "speed": "pressure / 40",
+        "when": "pressure >= 75"
+       }
+      ]
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Low simmer: magma stays trapped inside the chamber and lower conduit.",
+      "style": "margin",
+      "when": "pressure < 50"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Illustrative threshold crossed: summit ash plume active!",
+      "style": "badge",
+      "when": "pressure >= 75"
+     }
+    ],
+    "interaction": {
+     "kind": "drag",
+     "id": "x_press",
+     "prompt": "Dial the magma chamber pressure.",
+     "param": "pressure",
+     "min": 0,
+     "max": 100,
+     "step": 25,
+     "start": 50,
+     "unit": "%",
+     "readouts": [
+      {
+       "label": "chamber pressure (%)",
+       "expr": "pressure"
+      },
+      {
+       "label": "side vent open?",
+       "expr": "pressure >= 50"
+      },
+      {
+       "label": "eruption active?",
+       "expr": "pressure >= 75"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b2",
+    "depth_tier": "mechanism",
+    "caption": "Think of shaking a sealed soda bottle. Deep rock squeezes gas into the liquid magma; as magma rises, pressure drops and bubbles mushroom until foam blasts free.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "sequence",
+      "id": "seq_gas",
+      "items": [
+       {
+        "label": "Deep pressure",
+        "sub": "gas stays dissolved"
+       },
+       {
+        "label": "Magma rises",
+        "sub": "less rock overhead"
+       },
+       {
+        "label": "Bubbles expand",
+        "sub": "mixture turns frothy"
+       },
+       {
+        "label": "Foam bursts",
+        "sub": "ash & gas rocket out"
+       }
+      ],
+      "emphasis": [
+       2,
+       3
+      ]
+     },
+     {
+      "t": "text",
+      "id": "t_soda",
+      "text": "Expanding bubbles dramatically lower the magma's density, so the frothy column accelerates upward — a runaway feedback once it begins."
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "depth_tier": "formal",
+    "caption": "Two deeper drivers govern real eruptions: decompression melting creates magma below, and high silica viscosity traps gas inside thick stratovolcano lavas.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "node",
+      "id": "n_hisi",
+      "label": "High silica (thick magma)",
+      "shape": "box",
+      "tone": 1
+     },
+     {
+      "t": "node",
+      "id": "n_exp",
+      "label": "Gas trapped → explosive ash",
+      "shape": "box",
+      "tone": 3
+     },
+     {
+      "t": "node",
+      "id": "n_losi",
+      "label": "Low silica (runny magma)",
+      "shape": "box",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "n_eff",
+      "label": "Gas escapes → gentle flows",
+      "shape": "box",
+      "tone": 2
+     },
+     {
+      "t": "link",
+      "from": "n_hisi",
+      "to": "n_exp",
+      "style": "arrow",
+      "label": "stratovolcano"
+     },
+     {
+      "t": "link",
+      "from": "n_losi",
+      "to": "n_eff",
+      "style": "arrow",
+      "label": "shield volcano"
+     },
+     {
+      "t": "note",
+      "target": "n_exp",
+      "text": "Illustrative disclosure: the cutaway and 50%/75% thresholds are simplified visuals, not physical eruption constants.",
+      "style": "margin"
+     },
+     {
+      "t": "text",
+      "id": "t_volc_take",
+      "text": "Thick magma holds bubbles hostage — that trapped gas is the engine of explosive plumes.",
+      "style": "accent"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "Stratovolcano parts match the source description; cutaway geometry and 50%/75% pressure thresholds are simplified illustrative values.",
+    "basis": "illustration"
+   },
+   {
+    "beat": "b2",
+    "text": "Gas exsolution and bubble expansion during magma ascent are standard volcanology background.",
+    "basis": "background"
+   },
+   {
+    "beat": "b3",
+    "text": "Decompression melting and silica-driven viscosity contrast between stratovolcanoes and shield volcanoes are standard geology background.",
+    "basis": "background"
+   }
+  ],
+  "expandable": [
+   "Decompression melting at depth",
+   "Shield vs. stratovolcano shapes",
+   "Seismic signals before eruptions"
+  ]
+ }
+}

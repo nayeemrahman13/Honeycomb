@@ -1,0 +1,50 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "direct",
+    "case": "wave_equal"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Two equal sine waves travel together. The second wave is half a period behind the first.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "What happens to their sum?",
+  "raw_output": "{\"id\":\"b1\",\"caption\":\"Two equal sine waves half a period apart are opposite at every point, so their sum is zero everywhere.\",\"basis\":\"background\",\"sources\":[\"o1\"],\"elements\":[{\"t\":\"sequence\",\"id\":\"s1\",\"items\":[{\"label\":\"Two equal sine waves travel\"},{\"label\":\"The second wave is half a period behind the first\"},{\"label\":\"At every point the two are opposite\"},{\"label\":\"Their sum is zero everywhere\"}],\"emphasis\":[3]}]}",
+  "input": {
+    "v": 2,
+    "subject": "In the page's own words:",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "In the page's own words:",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "text",
+            "id": "w1",
+            "text": "Two equal sine waves travel together. The second wave is half a period behind the first.",
+            "style": "ink",
+            "mark": "underline"
+          }
+        ]
+      }
+    ]
+  }
+}

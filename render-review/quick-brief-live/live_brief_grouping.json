@@ -1,0 +1,77 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "brief",
+    "case": "grouping"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Eight query heads share two key/value heads evenly.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "How much does one KV head serve?",
+  "raw_output": "{\"say\":\"Each KV head serves four query heads, since eight query heads split evenly across two KV heads.\",\"basis\":\"source\",\"show\":[\"split\",8,\"query heads\",2,\"KV heads\"]}",
+  "input": {
+    "v": 2,
+    "subject": "Each KV head serves four query heads, since eight query heads split evenly",
+    "depth": "relationship",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "Each KV head serves four query heads, since eight query heads split evenly across two KV heads.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "partition",
+            "id": "pt",
+            "items": 8,
+            "itemLabel": "query heads",
+            "groupLabel": "KV heads",
+            "groups": {
+              "param": "g",
+              "start": 2,
+              "choices": [
+                1,
+                2,
+                4,
+                8
+              ]
+            },
+            "prompt": "Change the number of KV heads.",
+            "readouts": [
+              {
+                "label": "per group",
+                "expr": "8 / g"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b1",
+        "text": "Each KV head serves four query heads, since eight query heads split evenly across two KV heads.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ]
+      }
+    ]
+  }
+}

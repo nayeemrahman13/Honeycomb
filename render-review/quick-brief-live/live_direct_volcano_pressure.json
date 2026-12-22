@@ -1,0 +1,50 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "direct",
+    "case": "volcano_pressure"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "The central conduit of a volcano connects the magma chamber to the crater.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "How does rising gas pressure trigger an eruption?",
+  "raw_output": "{\"id\":\"b1\",\"caption\":\"Example: gas bubbles grow as pressure drops on the way up, pushing magma up the conduit until it erupts.\",\"basis\":\"illustration\",\"sources\":[\"o1\"],\"elements\":[{\"t\":\"artwork\",\"id\":\"aw1\",\"width\":400,\"height\":280,\"bg\":\"sky\",\"shapes\":[{\"kind\":\"polygon\",\"points\":[[0,280],[0,150],[90,60],[150,40],[250,40],[310,60],[400,150],[400,280]],\"fill\":\"#6c584c\"},{\"kind\":\"polygon\",\"points\":[[150,40],[250,40],[310,60],[400,150],[400,280],[0,280],[0,150],[90,60]],\"fill\":\"#8a6f5a\"},{\"kind\":\"polygon\",\"points\":[[185,40],[215,40],[222,280],[178,280]],\"fill\":\"#3d2b1f\"},{\"kind\":\"ellipse\",\"cx\":200,\"cy\":250,\"rx\":70,\"ry\":26,\"fill\":\"#e76f51\"},{\"kind\":\"circle\",\"cx\":200,\"cy\":230,\"r\":5,\"fill\":\"#f4a261\"},{\"kind\":\"circle\",\"cx\":196,\"cy\":200,\"r\":7,\"fill\":\"#f4a261\"},{\"kind\":\"circle\",\"cx\":204,\"cy\":170,\"r\":9,\"fill\":\"#f4a261\"},{\"kind\":\"circle\",\"cx\":198,\"cy\":135,\"r\":11,\"fill\":\"#f4a261\"},{\"kind\":\"circle\",\"cx\":202,\"cy\":95,\"r\":13,\"fill\":\"#f4a261\"},{\"kind\":\"polygon\",\"points\":[[180,40],[200,0],[220,40]],\"fill\":\"#e76f51\"},{\"kind\":\"circle\",\"cx\":170,\"cy\":20,\"r\":6,\"fill\":\"#e76f51\"},{\"kind\":\"circle\",\"cx\":235,\"cy\":15,\"r\":5,\"fill\":\"#e76f51\"},{\"kind\":\"text\",\"x\":20,\"y\":270,\"text\":\"magma chamber\",\"fill\":\"#ffffff\",\"size\":11},{\"kind\":\"text\",\"x\":300,\"y\":120,\"text\":\"conduit\",\"fill\":\"#ffffff\",\"size\":11}],\"regions\":[{\"id\":\"chamber\",\"label\":\"Magma chamber\",\"x\":0.5,\"y\":0.9,\"tone\":1,\"detail\":\"Pressurized molten rock with dissolved gas\"},{\"id\":\"conduit\",\"label\":\"Central conduit\",\"x\":0.5,\"y\":0.45,\"tone\":2,\"detail\":\"Gas bubbles expand as pressure drops upward\"},{\"id\":\"vent\",\"label\":\"Crater\",\"x\":0.5,\"y",
+  "input": {
+    "v": 2,
+    "subject": "In the page's own words:",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "In the page's own words:",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "text",
+            "id": "w1",
+            "text": "The central conduit of a volcano connects the magma chamber to the crater.",
+            "style": "ink",
+            "mark": "underline"
+          }
+        ]
+      }
+    ]
+  }
+}

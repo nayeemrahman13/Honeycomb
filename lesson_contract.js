@@ -19,6 +19,7 @@
  *   validateLesson(lesson, sourceIds, verifiedCrop)
  *   validateLessonPrefix(lesson, sourceIds, verifiedCrop)
  *   validateLessonUpdate(update, sourceIds, verifiedCrop)
+ *   validateLessonAsset(asset)
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
@@ -73,14 +74,51 @@
     max_expr_depth: 12,
     max_partition_items: 24,
     max_partition_choices: 6,
-    max_expanded_marks: 64
+    max_expanded_marks: 64,
+    max_prompt_ill: 420,
+    min_prompt_ill: 6,
+    max_alt: 160,
+    max_src_chars: 2000000,
+    max_asset_dim: 2048,
+    max_regions: 8,
+    max_flows: 6,
+    max_region_label: 48,
+    max_region_detail: 160,
+    max_fills: 3,
+    max_predict: 180,
+    max_aha: 180,
+    max_terms: 6,
+    max_term_word: 40,
+    max_stage_objects: 20,
+    max_stage_dim: 500,
+    max_stage_label: 40,
+    max_species: 3,
+    max_compartments: 2,
+    max_compartment_label: 40,
+    max_membrane_label: 48,
+    max_flux_label: 48,
+    max_panels: 4,
+    min_panels: 2,
+    max_panel_title: 48,
+    max_panel_speech: 160,
+    max_panel_quote: 140,
+    max_panel_date: 24,
+    max_artwork_shapes: 36,
+    max_art_path_chars: 900,
+    max_art_path_cmds: 96,
+    max_art_points: 32,
+    max_art_text: 40
   };
 
   var BASES = ["source", "background", "illustration", "interpretation"];
   var PHASES = ["preview", "partial", "complete"];
   var DEPTHS = ["simple", "relationship", "architecture", "simulation"];
   var REQUEST_KINDS = ["circle", "ask", "followup", "automatic"];
-  var ELEMENT_KINDS = ["text", "node", "link", "equation", "plot", "matrix", "sequence", "path", "note", "partition"];
+  var ELEMENT_KINDS = [
+    "text", "node", "link", "equation", "plot", "matrix", "sequence", "path",
+    "note", "partition", "illustration", "particles", "stage", "storyboard",
+    "artwork"
+  ];
   var INTERACTION_KINDS = ["select", "step", "drag", "value"];
   var LINK_STYLES = ["solid", "dashed", "arrow", "arc"];
   var TEXT_STYLES = ["ink", "accent", "proposed"];
@@ -89,6 +127,32 @@
   var CURVE_STYLES = ["solid", "dashed"];
   var MATRIX_MARK_KINDS = ["on", "off", "arc"];
   var NODE_SHAPES = ["box", "circle", "pill"];
+  var NODE_ICONS = [
+    "arrow", "atom", "battery", "bolt", "book", "brain", "bridge", "bulb",
+    "cell", "chart", "chip", "clock", "cloud", "code", "coin", "compass",
+    "crowd", "database", "dna", "droplet", "eye", "factory", "flag", "flame",
+    "flask", "gear", "globe", "heart", "house", "key", "leaf", "lens",
+    "lever", "lock", "magnet", "membrane", "molecule", "mountain", "music", "network",
+    "person", "planet", "prism", "pulley", "scale", "scroll", "server", "shield",
+    "ship", "speech", "stage", "star", "sun", "thermometer", "thought", "tree",
+    "volcano", "water", "wave", "wind"
+  ];
+  var NODE_STYLES = ["editorial", "card", "glyph", "badge"];
+  var ILLUSTRATION_STYLES = ["editorial_ink", "watercolor", "cutaway", "chalkboard", "storybook"];
+  var ILLUSTRATION_ASPECTS = ["4:3", "16:9", "1:1"];
+  var MEMBRANE_STYLES = ["selective", "solid", "open"];
+  var STAGE_KINDS = [
+    "circle", "rect", "bar", "triangle", "weight", "arrow", "spring", "ray",
+    "lens", "prism", "wave", "bucket", "atom", "bond", "label"
+  ];
+  var STAGE_ANCHORS = ["center", "left", "right", "top", "bottom"];
+  var STORYBOARD_LAYOUTS = ["split", "strip", "timeline"];
+  var STORYBOARD_STATUSES = ["known", "hidden", "revealed", "active", "dim"];
+  var DEPTH_TIERS = ["intuition", "mechanism", "formal"];
+  var ARTWORK_SHAPE_KINDS = ["path", "polygon", "polyline", "rect", "circle", "ellipse", "line", "text"];
+  var ARTWORK_BGS = ["none", "paper", "slate", "sky", "ocean", "earth"];
+  var ARTWORK_DASHES = ["solid", "dashed", "dotted"];
+  var ARTWORK_ANCHORS = ["start", "middle", "end"];
 
   var ERROR_CODES = [
     "BAD_RANGE", "BAD_STEP", "CAPTION_REQUIRED", "CAPTION_TOO_LONG", "CLAIM_TEXT_TOO_LONG",
@@ -108,6 +172,12 @@
   var ID_RE = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
   var NUM_RE = /^-?\d+(?:\.\d+)?$/;
   var IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+  var DATA_URL_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+  var ANCHOR_REF_RE = /^([A-Za-z][A-Za-z0-9_-]{0,31})\.(center|left|right|top|bottom)$/;
+  var HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+  var ART_PATH_CMD_RE = /[MmLlHhVvCcSsQqTtAaZz]/y;
+  var ART_PATH_NUM_RE = /[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?/y;
+  var ART_PATH_ARITY = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 };
 
   function LessonExprError(message) {
     var err = new Error(message);
@@ -122,6 +192,9 @@
   }
   function isIntegerNumber(v) {
     return isNumber(v) && Math.floor(v) === v;
+  }
+  function isPlainObject(v) {
+    return v !== null && typeof v === "object" && !Array.isArray(v);
   }
   function err(errors, code, path, message) {
     errors.push({ code: code, path: path, message: message });
@@ -552,22 +625,102 @@
     return { ok: true, message: null };
   }
 
+  function validateArtPathD(d) {
+    if (typeof d !== "string" || !d.trim()) {
+      return { ok: false, message: "art path d must be a non-empty string" };
+    }
+    var text = d.trim();
+    if (text.length > LIMITS.max_art_path_chars) {
+      return { ok: false, message: "art path exceeds " + LIMITS.max_art_path_chars + " characters" };
+    }
+    var pos = 0;
+    var n = text.length;
+    var cmds = 0;
+    while (pos < n) {
+      while (pos < n && /\s/.test(text.charAt(pos))) pos += 1;
+      if (pos >= n) break;
+      ART_PATH_CMD_RE.lastIndex = pos;
+      var cm = ART_PATH_CMD_RE.exec(text);
+      if (!cm) {
+        return { ok: false, message: "invalid art path command at position " + (pos + 1) };
+      }
+      var cmd = cm[0];
+      pos = ART_PATH_CMD_RE.lastIndex;
+      cmds += 1;
+      if (cmds === 1 && cmd !== "M" && cmd !== "m") {
+        return { ok: false, message: "art path must start with M or m" };
+      }
+      if (cmds > LIMITS.max_art_path_cmds) {
+        return { ok: false, message: "art path exceeds " + LIMITS.max_art_path_cmds + " commands" };
+      }
+      var arity = ART_PATH_ARITY[cmd.toUpperCase()];
+      var nums = 0;
+      var sawComma = false;
+      while (pos < n) {
+        while (pos < n && /\s/.test(text.charAt(pos))) pos += 1;
+        if (pos >= n) break;
+        if (text.charAt(pos) === ",") {
+          if (nums === 0 || sawComma) {
+            return { ok: false, message: "invalid comma in art path at position " + (pos + 1) };
+          }
+          sawComma = true;
+          pos += 1;
+          continue;
+        }
+        ART_PATH_NUM_RE.lastIndex = pos;
+        var nm = ART_PATH_NUM_RE.exec(text);
+        if (!nm) {
+          if (sawComma) {
+            return { ok: false, message: "trailing comma in art path at position " + (pos + 1) };
+          }
+          ART_PATH_CMD_RE.lastIndex = pos;
+          if (ART_PATH_CMD_RE.exec(text)) break;
+          return { ok: false, message: "invalid art path token at position " + (pos + 1) };
+        }
+        var rawNum = nm[0];
+        var val = parseFloat(rawNum);
+        if (!isFinite(val)) {
+          return { ok: false, message: "art path coordinate is not finite" };
+        }
+        sawComma = false;
+        nums += 1;
+        pos = ART_PATH_NUM_RE.lastIndex;
+      }
+      if (arity === 0) {
+        if (nums !== 0) {
+          return { ok: false, message: cmd + " takes no arguments" };
+        }
+      } else if (nums === 0 || nums % arity !== 0) {
+        return { ok: false, message: "command " + cmd + " requires multiples of " + arity + " numbers, got " + nums };
+      }
+    }
+    if (cmds === 0) {
+      return { ok: false, message: "art path must contain at least one command" };
+    }
+    return { ok: true, message: null };
+  }
+
   /* ---------------- lesson validation ---------------- */
 
   var LESSON_KEYS = ["v", "subject", "depth", "anchor", "beats", "claims", "expandable"];
-  var BEAT_KEYS = ["id", "caption", "basis", "sources", "elements", "interaction"];
+  var BEAT_KEYS = ["id", "caption", "basis", "sources", "elements", "interaction", "predict", "aha", "depth_tier", "terms"];
   var ELEM_COMMON = ["t", "id", "when", "tone"];
   var ELEM_KEYS = {
     text: ELEM_COMMON.concat(["text", "style", "mark"]),
-    node: ELEM_COMMON.concat(["label", "shape"]),
+    node: ELEM_COMMON.concat(["label", "shape", "icon", "style"]),
     link: ELEM_COMMON.concat(["from", "to", "style", "label"]),
     equation: ELEM_COMMON.concat(["expression", "highlight"]),
-    plot: ELEM_COMMON.concat(["x", "y", "curves", "vlines", "hlines", "points"]),
+    plot: ELEM_COMMON.concat(["x", "y", "curves", "vlines", "hlines", "points", "animate", "fills"]),
     matrix: ELEM_COMMON.concat(["rows", "cols", "marks"]),
     sequence: ELEM_COMMON.concat(["items", "emphasis", "dim"]),
     path: ELEM_COMMON.concat(["d", "fill", "stroke", "width", "label", "rotate", "style"]),
     note: ELEM_COMMON.concat(["target", "text", "style"]),
-    partition: ELEM_COMMON.concat(["items", "itemLabel", "groupLabel", "groups", "readouts", "prompt"])
+    partition: ELEM_COMMON.concat(["items", "itemLabel", "groupLabel", "groups", "readouts", "prompt"]),
+    illustration: ELEM_COMMON.concat(["prompt", "style", "aspect", "alt", "src", "regions", "flows"]),
+    particles: ELEM_COMMON.concat(["compartments", "membrane", "species", "flux"]),
+    stage: ELEM_COMMON.concat(["width", "height", "objects"]),
+    storyboard: ELEM_COMMON.concat(["layout", "panels"]),
+    artwork: ELEM_COMMON.concat(["width", "height", "bg", "shapes", "regions", "flows"])
   };
   var INTERACTION_KEYS = ["kind", "id", "prompt"];
   var INTERACTION_EXTRA = ["options", "steps", "param", "min", "max", "step", "start", "unit", "input", "readouts"];
@@ -575,6 +728,21 @@
   var READOUT_KEYS = ["label", "expr"];
   var CLAIM_KEYS = ["beat", "text", "basis", "sources"];
   var UPDATE_KEYS = ["v", "request_id", "lesson_id", "rev", "phase", "final", "lesson"];
+  var ASSET_REQUIRED_KEYS = ["v", "request_id", "lesson_id", "element_id", "data_url", "width", "height", "elapsed_ms", "cached"];
+  var ASSET_KEYS = ASSET_REQUIRED_KEYS.concat(["alt", "style"]);
+  var STAGE_NUMERIC_OR_EXPR = ["x", "y", "dx", "dy", "rotate", "scale", "length", "angle", "opacity"];
+  var STAGE_POS_DIM = ["w", "h", "r"];
+  var STAGE_OBJ_KEYS = [
+    "id", "kind", "x", "y", "dx", "dy", "rotate", "scale", "length", "angle",
+    "opacity", "w", "h", "r", "attach", "to", "tone", "style", "label", "when"
+  ];
+  var ART_SHAPE_KEYS = [
+    "id", "kind", "region", "d", "points", "x", "y", "w", "h", "rx", "ry",
+    "cx", "cy", "r", "x1", "y1", "x2", "y2", "text", "size", "anchor",
+    "fill", "stroke", "stroke_width", "opacity", "dash", "dx", "dy",
+    "rotate", "scale", "when"
+  ];
+  var ART_TRANSFORMS = ["dx", "dy", "rotate", "scale"];
 
   function checkId(errors, value, path, field) {
     field = field || "id";
@@ -603,6 +771,197 @@
       return null;
     }
     return value;
+  }
+
+  function checkTone(errors, value, path) {
+    if (!isIntegerNumber(value) || value < 0 || value > 3) {
+      err(errors, "INVALID_VALUE", path + ".tone", "tone must be an integer 0..3");
+      return null;
+    }
+    return value;
+  }
+
+  function checkExprField(errors, value, path, allowedParams) {
+    var res = compileExpr(value, allowedParams);
+    if (!res.ok) {
+      res.errors.forEach(function (item) {
+        var code = item.code === "UNKNOWN_PARAM" ? "UNKNOWN_PARAM" : "INVALID_EXPR";
+        err(errors, code, path, item.message);
+      });
+      return null;
+    }
+    return value;
+  }
+
+  function checkDataUrl(errors, value, path) {
+    if (typeof value !== "string") {
+      err(errors, "INVALID_TYPE", path, "must be a string");
+      return null;
+    }
+    if (value.length > LIMITS.max_src_chars) {
+      err(errors, "INVALID_VALUE", path, "data URL exceeds " + LIMITS.max_src_chars + " characters");
+      return null;
+    }
+    if (!DATA_URL_RE.test(value)) {
+      err(errors, "INVALID_VALUE", path, "must be a valid base64 PNG, JPEG, or WebP data URL");
+      return null;
+    }
+    return value;
+  }
+
+  function checkArtPaint(errors, value, path) {
+    if (typeof value === "string") {
+      if (value === "none" || HEX_COLOR_RE.test(value)) return { value: value, ok: true };
+      err(errors, "INVALID_VALUE", path, "must be 'none', a tone 0..3, or a #RGB/#RRGGBB hex color");
+      return { value: null, ok: false };
+    }
+    if (isIntegerNumber(value) && value >= 0 && value <= 3) return { value: value, ok: true };
+    err(errors, "INVALID_VALUE", path, "must be 'none', a tone 0..3, or a #RGB/#RRGGBB hex color");
+    return { value: null, ok: false };
+  }
+
+  function validateRegionsAndFlows(errors, elem, norm, path, allowedParams) {
+    var seenRegionIds = Object.create(null);
+    if ("regions" in elem && elem.regions !== null && elem.regions !== undefined) {
+      var regions = elem.regions;
+      var rpath = path + ".regions";
+      if (!Array.isArray(regions)) {
+        err(errors, "INVALID_TYPE", rpath, "regions must be an array");
+      } else if (regions.length > LIMITS.max_regions) {
+        err(errors, "INVALID_VALUE", rpath, "regions exceeds " + LIMITS.max_regions + " items");
+      } else {
+        var normRegions = [];
+        for (var ri = 0; ri < regions.length; ri++) {
+          var reg = regions[ri];
+          var rjpath = rpath + "[" + ri + "]";
+          if (!isPlainObject(reg)) {
+            err(errors, "INVALID_TYPE", rjpath, "region must be an object");
+            continue;
+          }
+          Object.keys(reg).forEach(function (key) {
+            if (["id", "label", "x", "y", "tone", "detail", "when"].indexOf(key) < 0) {
+              err(errors, "EXTRA_FIELD", rjpath + "." + key, "unknown field: " + key);
+            }
+          });
+          var regOk = true;
+          var rentry = {};
+          if (!("id" in reg)) {
+            err(errors, "MISSING_FIELD", rjpath + ".id", "missing field: id");
+            regOk = false;
+          } else {
+            var rid = checkId(errors, reg.id, rjpath);
+            if (rid === null) {
+              regOk = false;
+            } else if (seenRegionIds[rid]) {
+              err(errors, "DUPLICATE_ID", rjpath + ".id", "duplicate region id: " + rid);
+              regOk = false;
+            } else {
+              seenRegionIds[rid] = true;
+              rentry.id = rid;
+            }
+          }
+          if (!("label" in reg)) {
+            err(errors, "MISSING_FIELD", rjpath + ".label", "missing field: label");
+            regOk = false;
+          } else {
+            var rlabel = checkShortText(errors, reg.label, rjpath, "label", LIMITS.max_region_label, "LABEL_TOO_LONG");
+            if (rlabel === null) regOk = false;
+            else rentry.label = rlabel;
+          }
+          ["x", "y"].forEach(function (coord) {
+            if (!(coord in reg)) {
+              err(errors, "MISSING_FIELD", rjpath + "." + coord, "missing field: " + coord);
+              regOk = false;
+            } else if (!isNumber(reg[coord])) {
+              err(errors, "INVALID_TYPE", rjpath + "." + coord, coord + " must be a finite number");
+              regOk = false;
+            } else if (reg[coord] < 0.04 || reg[coord] > 0.96) {
+              err(errors, "BAD_RANGE", rjpath + "." + coord, coord + " must be between 0.04 and 0.96");
+              regOk = false;
+            } else {
+              rentry[coord] = reg[coord];
+            }
+          });
+          if ("tone" in reg && reg.tone !== null && reg.tone !== undefined) {
+            var rtone = checkTone(errors, reg.tone, rjpath);
+            if (rtone === null) regOk = false;
+            else rentry.tone = rtone;
+          }
+          if ("detail" in reg && reg.detail !== null && reg.detail !== undefined) {
+            var rdetail = checkShortText(errors, reg.detail, rjpath, "detail", LIMITS.max_region_detail, "TEXT_TOO_LONG");
+            if (rdetail === null) regOk = false;
+            else rentry.detail = rdetail;
+          }
+          if ("when" in reg && reg.when !== null && reg.when !== undefined) {
+            var rwhen = checkExprField(errors, reg.when, rjpath + ".when", allowedParams);
+            if (rwhen === null) regOk = false;
+            else rentry.when = rwhen;
+          }
+          if (regOk) normRegions.push(rentry);
+        }
+        if (normRegions.length) norm.regions = normRegions;
+      }
+    }
+    if ("flows" in elem && elem.flows !== null && elem.flows !== undefined) {
+      var flows = elem.flows;
+      var flpath = path + ".flows";
+      if (!Array.isArray(flows)) {
+        err(errors, "INVALID_TYPE", flpath, "flows must be an array");
+      } else if (flows.length > LIMITS.max_flows) {
+        err(errors, "INVALID_VALUE", flpath, "flows exceeds " + LIMITS.max_flows + " items");
+      } else {
+        var normFlows = [];
+        for (var fli = 0; fli < flows.length; fli++) {
+          var flow = flows[fli];
+          var fljpath = flpath + "[" + fli + "]";
+          if (!isPlainObject(flow)) {
+            err(errors, "INVALID_TYPE", fljpath, "flow must be an object");
+            continue;
+          }
+          Object.keys(flow).forEach(function (key) {
+            if (["from", "to", "label", "tone", "speed", "when"].indexOf(key) < 0) {
+              err(errors, "EXTRA_FIELD", fljpath + "." + key, "unknown field: " + key);
+            }
+          });
+          var flowOk = true;
+          var flentry = {};
+          ["from", "to"].forEach(function (end) {
+            if (!(end in flow)) {
+              err(errors, "MISSING_FIELD", fljpath + "." + end, "missing field: " + end);
+              flowOk = false;
+            } else if (typeof flow[end] !== "string") {
+              err(errors, "INVALID_TYPE", fljpath + "." + end, end + " must be a string");
+              flowOk = false;
+            } else if (!seenRegionIds[flow[end]]) {
+              err(errors, "UNKNOWN_REF", fljpath + "." + end, "unknown region: " + flow[end]);
+              flowOk = false;
+            } else {
+              flentry[end] = flow[end];
+            }
+          });
+          if ("label" in flow && flow.label !== null && flow.label !== undefined) {
+            var fllabel = checkShortText(errors, flow.label, fljpath, "label", LIMITS.max_sublabel, "LABEL_TOO_LONG");
+            if (fllabel === null) flowOk = false;
+            else flentry.label = fllabel;
+          }
+          if ("tone" in flow && flow.tone !== null && flow.tone !== undefined) {
+            var fltone = checkTone(errors, flow.tone, fljpath);
+            if (fltone === null) flowOk = false;
+            else flentry.tone = fltone;
+          }
+          ["speed", "when"].forEach(function (exprField) {
+            if (exprField in flow && flow[exprField] !== null && flow[exprField] !== undefined) {
+              var evalStr = checkExprField(errors, flow[exprField], fljpath + "." + exprField, allowedParams);
+              if (evalStr === null) flowOk = false;
+              else flentry[exprField] = evalStr;
+            }
+          });
+          if (flowOk) normFlows.push(flentry);
+        }
+        if (normFlows.length) norm.flows = normFlows;
+      }
+    }
+    return seenRegionIds;
   }
 
   function checkSources(errors, value, path, sourceSet) {
@@ -763,6 +1122,20 @@
           norm.shape = elem.shape;
         }
       }
+      if ("icon" in elem && elem.icon !== null && elem.icon !== undefined) {
+        if (typeof elem.icon !== "string" || NODE_ICONS.indexOf(elem.icon) < 0) {
+          err(errors, "INVALID_VALUE", path + ".icon", "icon must be one of " + NODE_ICONS.join(", "));
+        } else {
+          norm.icon = elem.icon;
+        }
+      }
+      if ("style" in elem && elem.style !== null && elem.style !== undefined) {
+        if (typeof elem.style !== "string" || NODE_STYLES.indexOf(elem.style) < 0) {
+          err(errors, "INVALID_VALUE", path + ".style", "style must be one of " + NODE_STYLES.join(", "));
+        } else {
+          norm.style = elem.style;
+        }
+      }
     } else if (kind === "link") {
       var src = ref("from");
       var dst = ref("to");
@@ -832,6 +1205,15 @@
         norm[axisName] = normAxis;
       });
       if (!norm.y) return null;
+      var animate = false;
+      if ("animate" in elem && elem.animate !== null && elem.animate !== undefined) {
+        if (typeof elem.animate !== "boolean") {
+          err(errors, "INVALID_TYPE", path + ".animate", "animate must be a boolean");
+        } else {
+          animate = elem.animate;
+          norm.animate = animate;
+        }
+      }
       var curves = elem.curves;
       if (!Array.isArray(curves) || !curves.length) {
         err(errors, "INVALID_VALUE", path + ".curves", "plot requires at least one curve");
@@ -843,7 +1225,13 @@
       }
       var normCurves = [];
       // The x-axis binds the identifier "x" inside curve and point exprs.
-      var plotParams = Object.assign({}, allowedParams || {}, { x: true });
+      // When animate is strictly true, "t" is also bound.
+      var plotParams = Object.assign(Object.create(null), allowedParams || {}, { x: true });
+      var fillParams = Object.assign(Object.create(null), allowedParams || {});
+      if (animate) {
+        plotParams.t = true;
+        fillParams.t = true;
+      }
       for (var c = 0; c < curves.length; c++) {
         var curve = curves[c];
         var cpath = path + ".curves[" + c + "]";
@@ -878,6 +1266,87 @@
         normCurves.push(nc);
       }
       norm.curves = normCurves;
+      if ("fills" in elem && elem.fills !== null && elem.fills !== undefined) {
+        var fills = elem.fills;
+        var fpath = path + ".fills";
+        if (!Array.isArray(fills)) {
+          err(errors, "INVALID_TYPE", fpath, "fills must be an array");
+        } else if (fills.length > LIMITS.max_fills) {
+          err(errors, "INVALID_VALUE", fpath, "fills exceeds " + LIMITS.max_fills + " items");
+        } else {
+          var cleanFills = [];
+          for (var fi = 0; fi < fills.length; fi++) {
+            var fill = fills[fi];
+            var fipath = fpath + "[" + fi + "]";
+            if (!isPlainObject(fill)) {
+              err(errors, "INVALID_TYPE", fipath, "fill must be an object");
+              continue;
+            }
+            Object.keys(fill).forEach(function (key) {
+              if (["between", "from", "to", "tone", "label"].indexOf(key) < 0) {
+                err(errors, "EXTRA_FIELD", fipath + "." + key, "unknown field: " + key);
+              }
+            });
+            var fillOk = true;
+            var fentry = {};
+            if (!("between" in fill)) {
+              err(errors, "MISSING_FIELD", fipath + ".between", "missing field: between");
+              fillOk = false;
+            } else {
+              var between = fill.between;
+              if (!Array.isArray(between)) {
+                err(errors, "INVALID_TYPE", fipath + ".between", "between must be an array");
+                fillOk = false;
+              } else if (between.length !== 2) {
+                err(errors, "INVALID_VALUE", fipath + ".between", "between must have exactly 2 items");
+                fillOk = false;
+              } else {
+                var b0 = between[0];
+                var b1 = between[1];
+                if (!isIntegerNumber(b0) || b0 < 0 || b0 >= normCurves.length) {
+                  err(errors, "INVALID_VALUE", fipath + ".between[0]", "curve index out of range");
+                  fillOk = false;
+                }
+                if (b1 !== null && (!isIntegerNumber(b1) || b1 < 0 || b1 >= normCurves.length)) {
+                  err(errors, "INVALID_VALUE", fipath + ".between[1]", "curve index out of range or null");
+                  fillOk = false;
+                }
+                if (fillOk) {
+                  fentry.between = [b0, b1 === null ? null : b1];
+                }
+              }
+            }
+            ["from", "to"].forEach(function (boundField) {
+              if (boundField in fill && fill[boundField] !== null && fill[boundField] !== undefined) {
+                var bval = checkExprField(errors, fill[boundField], fipath + "." + boundField, fillParams);
+                if (bval === null) {
+                  fillOk = false;
+                } else {
+                  fentry[boundField] = bval;
+                }
+              }
+            });
+            if ("tone" in fill && fill.tone !== null && fill.tone !== undefined) {
+              var ftone = checkTone(errors, fill.tone, fipath);
+              if (ftone === null) {
+                fillOk = false;
+              } else {
+                fentry.tone = ftone;
+              }
+            }
+            if ("label" in fill && fill.label !== null && fill.label !== undefined) {
+              var flabel = checkShortText(errors, fill.label, fipath, "label", LIMITS.max_sublabel, "LABEL_TOO_LONG");
+              if (flabel === null) {
+                fillOk = false;
+              } else {
+                fentry.label = flabel;
+              }
+            }
+            if (fillOk) cleanFills.push(fentry);
+          }
+          if (cleanFills.length) norm.fills = cleanFills;
+        }
+      }
       [["vlines", "max_vlines", "TOO_MANY_VLINES"], ["hlines", "max_vlines", "TOO_MANY_VLINES"], ["points", "max_points", "TOO_MANY_POINTS"]].forEach(function (spec) {
         var listName = spec[0];
         if (!(listName in elem) || elem[listName] === null || elem[listName] === undefined) return;
@@ -899,7 +1368,7 @@
             err(errors, "INVALID_TYPE", ipath, "item must be an object");
             continue;
           }
-          var allowedKeys = (listName === "vlines" || listName === "hlines") ? ["at", "label", "style"] : ["x", "y", "label"];
+          var allowedKeys = (listName === "vlines" || listName === "hlines") ? ["at", "label", "style", "draggable"] : ["x", "y", "label"];
           Object.keys(item).forEach(function (key) {
             if (allowedKeys.indexOf(key) < 0) {
               err(errors, "EXTRA_FIELD", ipath + "." + key, "unknown field: " + key);
@@ -917,6 +1386,13 @@
               failed = true;
             } else {
               entry.at = item.at;
+            }
+            if (!failed && "draggable" in item && item.draggable !== null && item.draggable !== undefined) {
+              if (typeof item.draggable !== "boolean") {
+                err(errors, "INVALID_TYPE", ipath + ".draggable", "draggable must be a boolean");
+              } else {
+                entry.draggable = item.draggable;
+              }
             }
           } else {
             ["x", "y"].forEach(function (field) {
@@ -1257,6 +1733,911 @@
             cleanPR.push({ label: prlabel, expr: pread.expr });
           }
           if (cleanPR.length) norm.readouts = cleanPR;
+        }
+      }
+    } else if (kind === "illustration") {
+      if (!("prompt" in elem)) {
+        err(errors, "MISSING_FIELD", path + ".prompt", "missing field: prompt");
+        return null;
+      }
+      var promptRaw = elem.prompt;
+      if (typeof promptRaw !== "string") {
+        err(errors, "INVALID_TYPE", path + ".prompt", "prompt must be a string");
+        return null;
+      }
+      var promptStr = promptRaw.trim();
+      if (promptStr.length < LIMITS.min_prompt_ill) {
+        err(errors, "INVALID_VALUE", path + ".prompt", "prompt must be at least " + LIMITS.min_prompt_ill + " characters");
+        return null;
+      }
+      if (promptStr.length > LIMITS.max_prompt_ill) {
+        err(errors, "PROMPT_TOO_LONG", path + ".prompt", "prompt exceeds " + LIMITS.max_prompt_ill + " characters");
+        return null;
+      }
+      norm.prompt = promptStr;
+      if ("style" in elem && elem.style !== null && elem.style !== undefined) {
+        if (typeof elem.style !== "string" || ILLUSTRATION_STYLES.indexOf(elem.style) < 0) {
+          err(errors, "INVALID_VALUE", path + ".style", "style must be one of " + ILLUSTRATION_STYLES.join(", "));
+        } else {
+          norm.style = elem.style;
+        }
+      }
+      if ("aspect" in elem && elem.aspect !== null && elem.aspect !== undefined) {
+        if (typeof elem.aspect !== "string" || ILLUSTRATION_ASPECTS.indexOf(elem.aspect) < 0) {
+          err(errors, "INVALID_VALUE", path + ".aspect", "aspect must be one of " + ILLUSTRATION_ASPECTS.join(", "));
+        } else {
+          norm.aspect = elem.aspect;
+        }
+      }
+      if ("alt" in elem && elem.alt !== null && elem.alt !== undefined) {
+        var ialt = checkShortText(errors, elem.alt, path, "alt", LIMITS.max_alt, "TEXT_TOO_LONG", true);
+        if (ialt !== null) norm.alt = ialt;
+      }
+      if ("src" in elem && elem.src !== null && elem.src !== undefined) {
+        var isrc = checkDataUrl(errors, elem.src, path + ".src");
+        if (isrc !== null) norm.src = isrc;
+      }
+      validateRegionsAndFlows(errors, elem, norm, path, allowedParams);
+    } else if (kind === "particles") {
+      var compCount = 0;
+      if (!("compartments" in elem)) {
+        err(errors, "MISSING_FIELD", path + ".compartments", "missing field: compartments");
+      } else {
+        var comps = elem.compartments;
+        var cpath = path + ".compartments";
+        if (!Array.isArray(comps)) {
+          err(errors, "INVALID_TYPE", cpath, "compartments must be an array");
+        } else if (comps.length < 1 || comps.length > LIMITS.max_compartments) {
+          err(errors, "BAD_RANGE", cpath, "compartments must have 1.." + LIMITS.max_compartments + " items");
+        } else {
+          compCount = comps.length;
+          var seenCompIds = Object.create(null);
+          var normComps = [];
+          for (var cpi = 0; cpi < comps.length; cpi++) {
+            var comp = comps[cpi];
+            var cpjpath = cpath + "[" + cpi + "]";
+            if (!isPlainObject(comp)) {
+              err(errors, "INVALID_TYPE", cpjpath, "compartment must be an object");
+              continue;
+            }
+            Object.keys(comp).forEach(function (key) {
+              if (["id", "label", "tone"].indexOf(key) < 0) {
+                err(errors, "EXTRA_FIELD", cpjpath + "." + key, "unknown field: " + key);
+              }
+            });
+            var compOk = true;
+            var centry = {};
+            if (!("id" in comp)) {
+              err(errors, "MISSING_FIELD", cpjpath + ".id", "missing field: id");
+              compOk = false;
+            } else {
+              var cid = checkId(errors, comp.id, cpjpath);
+              if (cid === null) {
+                compOk = false;
+              } else if (seenCompIds[cid]) {
+                err(errors, "DUPLICATE_ID", cpjpath + ".id", "duplicate compartment id: " + cid);
+                compOk = false;
+              } else {
+                seenCompIds[cid] = true;
+                centry.id = cid;
+              }
+            }
+            if (!("label" in comp)) {
+              err(errors, "MISSING_FIELD", cpjpath + ".label", "missing field: label");
+              compOk = false;
+            } else {
+              var clabel = checkShortText(errors, comp.label, cpjpath, "label", LIMITS.max_compartment_label, "LABEL_TOO_LONG");
+              if (clabel === null) compOk = false;
+              else centry.label = clabel;
+            }
+            if ("tone" in comp && comp.tone !== null && comp.tone !== undefined) {
+              var ctone = checkTone(errors, comp.tone, cpjpath);
+              if (ctone === null) compOk = false;
+              else centry.tone = ctone;
+            }
+            if (compOk) normComps.push(centry);
+          }
+          if (normComps.length) norm.compartments = normComps;
+        }
+      }
+      if ("membrane" in elem && elem.membrane !== null && elem.membrane !== undefined) {
+        var memb = elem.membrane;
+        var mpath = path + ".membrane";
+        if (!isPlainObject(memb)) {
+          err(errors, "INVALID_TYPE", mpath, "membrane must be an object");
+        } else {
+          if (compCount !== 2) {
+            err(errors, "INVALID_VALUE", mpath, "membrane requires exactly 2 compartments");
+          }
+          Object.keys(memb).forEach(function (key) {
+            if (["style", "pores", "label"].indexOf(key) < 0) {
+              err(errors, "EXTRA_FIELD", mpath + "." + key, "unknown field: " + key);
+            }
+          });
+          var membOk = true;
+          var mentry = {};
+          if (memb.style === null || memb.style === undefined) {
+            mentry.style = "selective";
+          } else if (typeof memb.style !== "string" || MEMBRANE_STYLES.indexOf(memb.style) < 0) {
+            err(errors, "INVALID_VALUE", mpath + ".style", "style must be one of " + MEMBRANE_STYLES.join(", "));
+            membOk = false;
+          } else {
+            mentry.style = memb.style;
+          }
+          if ("pores" in memb && memb.pores !== null && memb.pores !== undefined) {
+            if (!isIntegerNumber(memb.pores) || memb.pores < 2 || memb.pores > 8) {
+              err(errors, "BAD_RANGE", mpath + ".pores", "pores must be an integer 2..8");
+              membOk = false;
+            } else {
+              mentry.pores = memb.pores;
+            }
+          }
+          if ("label" in memb && memb.label !== null && memb.label !== undefined) {
+            var mlabel = checkShortText(errors, memb.label, mpath, "label", LIMITS.max_membrane_label, "LABEL_TOO_LONG");
+            if (mlabel === null) membOk = false;
+            else mentry.label = mlabel;
+          }
+          if (membOk && compCount === 2) norm.membrane = mentry;
+        }
+      }
+      if (!("species" in elem)) {
+        err(errors, "MISSING_FIELD", path + ".species", "missing field: species");
+      } else {
+        var speciesList = elem.species;
+        var spath = path + ".species";
+        if (!Array.isArray(speciesList)) {
+          err(errors, "INVALID_TYPE", spath, "species must be an array");
+        } else if (speciesList.length < 1 || speciesList.length > LIMITS.max_species) {
+          err(errors, "BAD_RANGE", spath, "species must have 1.." + LIMITS.max_species + " items");
+        } else {
+          var seenSpeciesIds = Object.create(null);
+          var normSpecies = [];
+          for (var spi = 0; spi < speciesList.length; spi++) {
+            var sp = speciesList[spi];
+            var spjpath = spath + "[" + spi + "]";
+            if (!isPlainObject(sp)) {
+              err(errors, "INVALID_TYPE", spjpath, "species entry must be an object");
+              continue;
+            }
+            Object.keys(sp).forEach(function (key) {
+              if (["id", "label", "radius", "tone", "crosses", "counts", "speed"].indexOf(key) < 0) {
+                err(errors, "EXTRA_FIELD", spjpath + "." + key, "unknown field: " + key);
+              }
+            });
+            var spOk = true;
+            var sentry = {};
+            if (!("id" in sp)) {
+              err(errors, "MISSING_FIELD", spjpath + ".id", "missing field: id");
+              spOk = false;
+            } else {
+              var sid = checkId(errors, sp.id, spjpath);
+              if (sid === null) {
+                spOk = false;
+              } else if (seenSpeciesIds[sid]) {
+                err(errors, "DUPLICATE_ID", spjpath + ".id", "duplicate species id: " + sid);
+                spOk = false;
+              } else {
+                seenSpeciesIds[sid] = true;
+                sentry.id = sid;
+              }
+            }
+            if (!("label" in sp)) {
+              err(errors, "MISSING_FIELD", spjpath + ".label", "missing field: label");
+              spOk = false;
+            } else {
+              var splabel = checkShortText(errors, sp.label, spjpath, "label", LIMITS.max_sublabel, "LABEL_TOO_LONG");
+              if (splabel === null) spOk = false;
+              else sentry.label = splabel;
+            }
+            if (!("radius" in sp)) {
+              err(errors, "MISSING_FIELD", spjpath + ".radius", "missing field: radius");
+              spOk = false;
+            } else if (!isNumber(sp.radius)) {
+              err(errors, "INVALID_TYPE", spjpath + ".radius", "radius must be a finite number");
+              spOk = false;
+            } else if (sp.radius < 2 || sp.radius > 14) {
+              err(errors, "BAD_RANGE", spjpath + ".radius", "radius must be between 2 and 14");
+              spOk = false;
+            } else {
+              sentry.radius = sp.radius;
+            }
+            if ("tone" in sp && sp.tone !== null && sp.tone !== undefined) {
+              var stone = checkTone(errors, sp.tone, spjpath);
+              if (stone === null) spOk = false;
+              else sentry.tone = stone;
+            }
+            if ("crosses" in sp && sp.crosses !== null && sp.crosses !== undefined) {
+              if (typeof sp.crosses !== "boolean") {
+                err(errors, "INVALID_TYPE", spjpath + ".crosses", "crosses must be a boolean");
+                spOk = false;
+              } else {
+                sentry.crosses = sp.crosses;
+              }
+            } else {
+              sentry.crosses = false;
+            }
+            if (!("counts" in sp)) {
+              err(errors, "MISSING_FIELD", spjpath + ".counts", "missing field: counts");
+              spOk = false;
+            } else if (!Array.isArray(sp.counts)) {
+              err(errors, "INVALID_TYPE", spjpath + ".counts", "counts must be an array");
+              spOk = false;
+            } else {
+              var counts = sp.counts;
+              if (compCount > 0 && counts.length !== compCount) {
+                err(errors, "INVALID_VALUE", spjpath + ".counts", "counts length must match compartments count (" + compCount + ")");
+                spOk = false;
+              }
+              var cleanCounts = [];
+              for (var ci = 0; ci < counts.length; ci++) {
+                var cval = checkExprField(errors, counts[ci], spjpath + ".counts[" + ci + "]", allowedParams);
+                if (cval === null) spOk = false;
+                else cleanCounts.push(cval);
+              }
+              if (spOk) sentry.counts = cleanCounts;
+            }
+            if ("speed" in sp && sp.speed !== null && sp.speed !== undefined) {
+              var sspeed = checkExprField(errors, sp.speed, spjpath + ".speed", allowedParams);
+              if (sspeed === null) spOk = false;
+              else sentry.speed = sspeed;
+            }
+            if (spOk) normSpecies.push(sentry);
+          }
+          if (normSpecies.length) norm.species = normSpecies;
+        }
+      }
+      if ("flux" in elem && elem.flux !== null && elem.flux !== undefined) {
+        var flux = elem.flux;
+        var fxpath = path + ".flux";
+        if (!isPlainObject(flux)) {
+          err(errors, "INVALID_TYPE", fxpath, "flux must be an object");
+        } else {
+          Object.keys(flux).forEach(function (key) {
+            if (["expr", "label"].indexOf(key) < 0) {
+              err(errors, "EXTRA_FIELD", fxpath + "." + key, "unknown field: " + key);
+            }
+          });
+          var fluxOk = true;
+          var fxentry = {};
+          if (!("expr" in flux)) {
+            err(errors, "MISSING_FIELD", fxpath + ".expr", "missing field: expr");
+            fluxOk = false;
+          } else {
+            var fxexpr = checkExprField(errors, flux.expr, fxpath + ".expr", allowedParams);
+            if (fxexpr === null) fluxOk = false;
+            else fxentry.expr = fxexpr;
+          }
+          if ("label" in flux && flux.label !== null && flux.label !== undefined) {
+            var fxlabel = checkShortText(errors, flux.label, fxpath, "label", LIMITS.max_flux_label, "LABEL_TOO_LONG");
+            if (fxlabel === null) fluxOk = false;
+            else fxentry.label = fxlabel;
+          }
+          if (fluxOk) norm.flux = fxentry;
+        }
+      }
+    } else if (kind === "stage") {
+      var width = 360;
+      if ("width" in elem && elem.width !== null && elem.width !== undefined) {
+        if (!isNumber(elem.width)) {
+          err(errors, "INVALID_TYPE", path + ".width", "width must be a finite number");
+        } else if (elem.width < 120 || elem.width > 560) {
+          err(errors, "BAD_RANGE", path + ".width", "width must be between 120 and 560");
+        } else {
+          width = elem.width;
+        }
+      }
+      var height = 220;
+      if ("height" in elem && elem.height !== null && elem.height !== undefined) {
+        if (!isNumber(elem.height)) {
+          err(errors, "INVALID_TYPE", path + ".height", "height must be a finite number");
+        } else if (elem.height < 80 || elem.height > 360) {
+          err(errors, "BAD_RANGE", path + ".height", "height must be between 80 and 360");
+        } else {
+          height = elem.height;
+        }
+      }
+      norm.width = width;
+      norm.height = height;
+      if (!("objects" in elem)) {
+        err(errors, "MISSING_FIELD", path + ".objects", "missing field: objects");
+      } else {
+        var objects = elem.objects;
+        var opath = path + ".objects";
+        if (!Array.isArray(objects)) {
+          err(errors, "INVALID_TYPE", opath, "objects must be an array");
+        } else if (objects.length < 1 || objects.length > LIMITS.max_stage_objects) {
+          err(errors, "BAD_RANGE", opath, "objects must have 1.." + LIMITS.max_stage_objects + " items");
+        } else {
+          var seenEarlierIds = Object.create(null);
+          var allStageIds = Object.create(null);
+          var pendingTo = [];
+          var normObjects = [];
+          for (var oi = 0; oi < objects.length; oi++) {
+            var obj = objects[oi];
+            var ojpath = opath + "[" + oi + "]";
+            if (!isPlainObject(obj)) {
+              err(errors, "INVALID_TYPE", ojpath, "stage object must be an object");
+              continue;
+            }
+            Object.keys(obj).forEach(function (key) {
+              if (STAGE_OBJ_KEYS.indexOf(key) < 0) {
+                err(errors, "EXTRA_FIELD", ojpath + "." + key, "unknown field: " + key);
+              }
+            });
+            var objOk = true;
+            var oentry = {};
+            var oid = null;
+            if (!("id" in obj)) {
+              err(errors, "MISSING_FIELD", ojpath + ".id", "missing field: id");
+              objOk = false;
+            } else {
+              oid = checkId(errors, obj.id, ojpath);
+              if (oid === null) {
+                objOk = false;
+              } else if (allStageIds[oid]) {
+                err(errors, "DUPLICATE_ID", ojpath + ".id", "duplicate stage object id: " + oid);
+                objOk = false;
+              } else {
+                oentry.id = oid;
+              }
+            }
+            if (!("kind" in obj)) {
+              err(errors, "MISSING_FIELD", ojpath + ".kind", "missing field: kind");
+              objOk = false;
+            } else if (typeof obj.kind !== "string" || STAGE_KINDS.indexOf(obj.kind) < 0) {
+              err(errors, "INVALID_VALUE", ojpath + ".kind", "kind must be one of " + STAGE_KINDS.join(", "));
+              objOk = false;
+            } else {
+              oentry.kind = obj.kind;
+            }
+            STAGE_NUMERIC_OR_EXPR.forEach(function (field) {
+              if (field in obj && obj[field] !== null && obj[field] !== undefined) {
+                var val = obj[field];
+                if (isNumber(val)) {
+                  oentry[field] = val;
+                } else if (typeof val === "string") {
+                  var compiled = checkExprField(errors, val, ojpath + "." + field, allowedParams);
+                  if (compiled === null) objOk = false;
+                  else oentry[field] = compiled;
+                } else {
+                  err(errors, "INVALID_TYPE", ojpath + "." + field, field + " must be a finite number or expression string");
+                  objOk = false;
+                }
+              }
+            });
+            STAGE_POS_DIM.forEach(function (dimField) {
+              if (dimField in obj && obj[dimField] !== null && obj[dimField] !== undefined) {
+                var dval = obj[dimField];
+                if (!isNumber(dval)) {
+                  err(errors, "INVALID_TYPE", ojpath + "." + dimField, dimField + " must be a finite number");
+                  objOk = false;
+                } else if (dval <= 0 || dval > LIMITS.max_stage_dim) {
+                  err(errors, "BAD_RANGE", ojpath + "." + dimField, dimField + " must be > 0 and <= " + LIMITS.max_stage_dim);
+                  objOk = false;
+                } else {
+                  oentry[dimField] = dval;
+                }
+              }
+            });
+            if ("attach" in obj && obj.attach !== null && obj.attach !== undefined) {
+              var attach = obj.attach;
+              if (typeof attach !== "string") {
+                err(errors, "INVALID_TYPE", ojpath + ".attach", "attach must be a string");
+                objOk = false;
+              } else {
+                var am = ANCHOR_REF_RE.exec(attach);
+                if (!am) {
+                  err(errors, "INVALID_VALUE", ojpath + ".attach", "attach must match objId.anchor");
+                  objOk = false;
+                } else if (!seenEarlierIds[am[1]]) {
+                  err(errors, "UNKNOWN_REF", ojpath + ".attach", "attach must reference an earlier object: " + am[1]);
+                  objOk = false;
+                } else {
+                  oentry.attach = attach;
+                }
+              }
+            }
+            if ("to" in obj && obj.to !== null && obj.to !== undefined) {
+              var toRef = obj.to;
+              if (typeof toRef !== "string") {
+                err(errors, "INVALID_TYPE", ojpath + ".to", "to must be a string");
+                objOk = false;
+              } else {
+                var tm = ANCHOR_REF_RE.exec(toRef);
+                if (!tm) {
+                  err(errors, "INVALID_VALUE", ojpath + ".to", "to must match objId.anchor");
+                  objOk = false;
+                } else {
+                  pendingTo.push([ojpath + ".to", tm[1]]);
+                  oentry.to = toRef;
+                }
+              }
+            }
+            if ("tone" in obj && obj.tone !== null && obj.tone !== undefined) {
+              var otone = checkTone(errors, obj.tone, ojpath);
+              if (otone === null) objOk = false;
+              else oentry.tone = otone;
+            }
+            if ("style" in obj && obj.style !== null && obj.style !== undefined) {
+              if (typeof obj.style !== "string" || CURVE_STYLES.indexOf(obj.style) < 0) {
+                err(errors, "INVALID_VALUE", ojpath + ".style", "style must be solid or dashed");
+                objOk = false;
+              } else {
+                oentry.style = obj.style;
+              }
+            }
+            if ("label" in obj && obj.label !== null && obj.label !== undefined) {
+              var olabel = checkShortText(errors, obj.label, ojpath, "label", LIMITS.max_stage_label, "LABEL_TOO_LONG");
+              if (olabel === null) objOk = false;
+              else oentry.label = olabel;
+            }
+            if ("when" in obj && obj.when !== null && obj.when !== undefined) {
+              var owhen = checkExprField(errors, obj.when, ojpath + ".when", allowedParams);
+              if (owhen === null) objOk = false;
+              else oentry.when = owhen;
+            }
+            if (oid !== null && !allStageIds[oid]) {
+              seenEarlierIds[oid] = true;
+              allStageIds[oid] = true;
+            }
+            if (objOk) normObjects.push(oentry);
+          }
+          pendingTo.forEach(function (pair) {
+            if (!allStageIds[pair[1]]) {
+              err(errors, "UNKNOWN_REF", pair[0], "unknown stage object: " + pair[1]);
+            }
+          });
+          if (normObjects.length) norm.objects = normObjects;
+        }
+      }
+    } else if (kind === "storyboard") {
+      var layout = "split";
+      if ("layout" in elem && elem.layout !== null && elem.layout !== undefined) {
+        if (typeof elem.layout !== "string" || STORYBOARD_LAYOUTS.indexOf(elem.layout) < 0) {
+          err(errors, "INVALID_VALUE", path + ".layout", "layout must be one of " + STORYBOARD_LAYOUTS.join(", "));
+        } else {
+          layout = elem.layout;
+        }
+      }
+      norm.layout = layout;
+      if (!("panels" in elem)) {
+        err(errors, "MISSING_FIELD", path + ".panels", "missing field: panels");
+      } else {
+        var panels = elem.panels;
+        var ppath = path + ".panels";
+        if (!Array.isArray(panels)) {
+          err(errors, "INVALID_TYPE", ppath, "panels must be an array");
+        } else if (panels.length < LIMITS.min_panels || panels.length > LIMITS.max_panels) {
+          err(errors, "BAD_RANGE", ppath, "panels must have " + LIMITS.min_panels + ".." + LIMITS.max_panels + " items");
+        } else {
+          var seenPanelIds = Object.create(null);
+          var normPanels = [];
+          for (var pi = 0; pi < panels.length; pi++) {
+            var panel = panels[pi];
+            var pjpath = ppath + "[" + pi + "]";
+            if (!isPlainObject(panel)) {
+              err(errors, "INVALID_TYPE", pjpath, "panel must be an object");
+              continue;
+            }
+            Object.keys(panel).forEach(function (key) {
+              if (["id", "title", "actor", "icon", "tone", "speech", "quote", "date", "status", "when"].indexOf(key) < 0) {
+                err(errors, "EXTRA_FIELD", pjpath + "." + key, "unknown field: " + key);
+              }
+            });
+            var panelOk = true;
+            var pentry = {};
+            if (!("id" in panel)) {
+              err(errors, "MISSING_FIELD", pjpath + ".id", "missing field: id");
+              panelOk = false;
+            } else {
+              var pid = checkId(errors, panel.id, pjpath);
+              if (pid === null) {
+                panelOk = false;
+              } else if (seenPanelIds[pid]) {
+                err(errors, "DUPLICATE_ID", pjpath + ".id", "duplicate panel id: " + pid);
+                panelOk = false;
+              } else {
+                seenPanelIds[pid] = true;
+                pentry.id = pid;
+              }
+            }
+            if (!("title" in panel)) {
+              err(errors, "MISSING_FIELD", pjpath + ".title", "missing field: title");
+              panelOk = false;
+            } else {
+              var ptitle = checkShortText(errors, panel.title, pjpath, "title", LIMITS.max_panel_title, "LABEL_TOO_LONG");
+              if (ptitle === null) panelOk = false;
+              else pentry.title = ptitle;
+            }
+            if ("actor" in panel && panel.actor !== null && panel.actor !== undefined) {
+              var pactor = checkShortText(errors, panel.actor, pjpath, "actor", LIMITS.max_sublabel, "LABEL_TOO_LONG");
+              if (pactor === null) panelOk = false;
+              else pentry.actor = pactor;
+            }
+            if ("icon" in panel && panel.icon !== null && panel.icon !== undefined) {
+              if (typeof panel.icon !== "string" || NODE_ICONS.indexOf(panel.icon) < 0) {
+                err(errors, "INVALID_VALUE", pjpath + ".icon", "icon must be one of " + NODE_ICONS.join(", "));
+                panelOk = false;
+              } else {
+                pentry.icon = panel.icon;
+              }
+            }
+            if ("tone" in panel && panel.tone !== null && panel.tone !== undefined) {
+              var ptone = checkTone(errors, panel.tone, pjpath);
+              if (ptone === null) panelOk = false;
+              else pentry.tone = ptone;
+            }
+            if ("speech" in panel && panel.speech !== null && panel.speech !== undefined) {
+              var pspeech = checkShortText(errors, panel.speech, pjpath, "speech", LIMITS.max_panel_speech, "TEXT_TOO_LONG");
+              if (pspeech === null) panelOk = false;
+              else pentry.speech = pspeech;
+            }
+            if ("quote" in panel && panel.quote !== null && panel.quote !== undefined) {
+              var pquote = checkShortText(errors, panel.quote, pjpath, "quote", LIMITS.max_panel_quote, "TEXT_TOO_LONG");
+              if (pquote === null) panelOk = false;
+              else pentry.quote = pquote;
+            }
+            if ("date" in panel && panel.date !== null && panel.date !== undefined) {
+              var pdate = checkShortText(errors, panel.date, pjpath, "date", LIMITS.max_panel_date, "LABEL_TOO_LONG");
+              if (pdate === null) panelOk = false;
+              else pentry.date = pdate;
+            }
+            if ("status" in panel && panel.status !== null && panel.status !== undefined) {
+              if (typeof panel.status !== "string" || STORYBOARD_STATUSES.indexOf(panel.status) < 0) {
+                err(errors, "INVALID_VALUE", pjpath + ".status", "status must be one of " + STORYBOARD_STATUSES.join(", "));
+                panelOk = false;
+              } else {
+                pentry.status = panel.status;
+              }
+            }
+            if ("when" in panel && panel.when !== null && panel.when !== undefined) {
+              var pwhen = checkExprField(errors, panel.when, pjpath + ".when", allowedParams);
+              if (pwhen === null) panelOk = false;
+              else pentry.when = pwhen;
+            }
+            if (panelOk) normPanels.push(pentry);
+          }
+          if (normPanels.length) norm.panels = normPanels;
+        }
+      }
+    } else if (kind === "artwork") {
+      var artW = 400;
+      if ("width" in elem && elem.width !== null && elem.width !== undefined) {
+        if (!isNumber(elem.width)) {
+          err(errors, "INVALID_TYPE", path + ".width", "width must be a finite number");
+        } else if (elem.width < 120 || elem.width > 560) {
+          err(errors, "BAD_RANGE", path + ".width", "width must be between 120 and 560");
+        } else {
+          artW = elem.width;
+        }
+      }
+      var artH = 280;
+      if ("height" in elem && elem.height !== null && elem.height !== undefined) {
+        if (!isNumber(elem.height)) {
+          err(errors, "INVALID_TYPE", path + ".height", "height must be a finite number");
+        } else if (elem.height < 80 || elem.height > 400) {
+          err(errors, "BAD_RANGE", path + ".height", "height must be between 80 and 400");
+        } else {
+          artH = elem.height;
+        }
+      }
+      var artBg = "none";
+      if ("bg" in elem && elem.bg !== null && elem.bg !== undefined) {
+        if (typeof elem.bg !== "string") {
+          err(errors, "INVALID_TYPE", path + ".bg", "bg must be a string");
+        } else if (ARTWORK_BGS.indexOf(elem.bg) < 0 && !HEX_COLOR_RE.test(elem.bg)) {
+          err(errors, "INVALID_VALUE", path + ".bg", "bg must be one of " + ARTWORK_BGS.join(", ") + " or a #RGB/#RRGGBB hex color");
+        } else {
+          artBg = elem.bg;
+        }
+      }
+      norm.width = artW;
+      norm.height = artH;
+      norm.bg = artBg;
+      var artRegionIds = validateRegionsAndFlows(errors, elem, norm, path, allowedParams);
+      if (!("shapes" in elem)) {
+        err(errors, "MISSING_FIELD", path + ".shapes", "missing field: shapes");
+      } else {
+        var shapes = elem.shapes;
+        var shpath = path + ".shapes";
+        if (!Array.isArray(shapes)) {
+          err(errors, "INVALID_TYPE", shpath, "shapes must be an array");
+        } else if (shapes.length < 1 || shapes.length > LIMITS.max_artwork_shapes) {
+          err(errors, "BAD_RANGE", shpath, "shapes must have 1.." + LIMITS.max_artwork_shapes + " items");
+        } else {
+          var seenShapeIds = Object.create(null);
+          var pendingRegions = [];
+          var normShapes = [];
+
+          function checkArtCoord(val, cpath, lo, hi, label) {
+            if (!isNumber(val)) {
+              err(errors, "INVALID_TYPE", cpath, label + " must be a finite number");
+              return null;
+            }
+            if (val < lo || val > hi) {
+              err(errors, "BAD_RANGE", cpath, label + " must be between " + lo + " and " + hi);
+              return null;
+            }
+            return val;
+          }
+
+          function checkArtPosDim(val, dpath, label) {
+            if (!isNumber(val)) {
+              err(errors, "INVALID_TYPE", dpath, label + " must be a finite number");
+              return null;
+            }
+            if (val <= 0 || val > 600) {
+              err(errors, "BAD_RANGE", dpath, label + " must be > 0 and <= 600");
+              return null;
+            }
+            return val;
+          }
+
+          for (var si = 0; si < shapes.length; si++) {
+            var shape = shapes[si];
+            var sjpath = shpath + "[" + si + "]";
+            if (!isPlainObject(shape)) {
+              err(errors, "INVALID_TYPE", sjpath, "shape must be an object");
+              continue;
+            }
+            Object.keys(shape).forEach(function (key) {
+              if (ART_SHAPE_KEYS.indexOf(key) < 0) {
+                err(errors, "EXTRA_FIELD", sjpath + "." + key, "unknown field: " + key);
+              }
+            });
+            var sOk = true;
+            var sentry = {};
+            if ("id" in shape && shape.id !== null && shape.id !== undefined) {
+              var shid = checkId(errors, shape.id, sjpath);
+              if (shid === null) {
+                sOk = false;
+              } else if (seenShapeIds[shid]) {
+                err(errors, "DUPLICATE_ID", sjpath + ".id", "duplicate shape id: " + shid);
+                sOk = false;
+              } else {
+                seenShapeIds[shid] = true;
+                sentry.id = shid;
+              }
+            }
+            var skind = shape.kind;
+            if (!("kind" in shape)) {
+              err(errors, "MISSING_FIELD", sjpath + ".kind", "missing field: kind");
+              sOk = false;
+              skind = null;
+            } else if (typeof skind !== "string" || ARTWORK_SHAPE_KINDS.indexOf(skind) < 0) {
+              err(errors, "INVALID_VALUE", sjpath + ".kind", "kind must be one of " + ARTWORK_SHAPE_KINDS.join(", "));
+              sOk = false;
+              skind = null;
+            } else {
+              sentry.kind = skind;
+            }
+            if ("region" in shape && shape.region !== null && shape.region !== undefined) {
+              if (typeof shape.region !== "string") {
+                err(errors, "INVALID_TYPE", sjpath + ".region", "region must be a string");
+                sOk = false;
+              } else {
+                pendingRegions.push([sjpath + ".region", shape.region]);
+                sentry.region = shape.region;
+              }
+            }
+            if (skind === "path") {
+              if (!("d" in shape)) {
+                err(errors, "MISSING_FIELD", sjpath + ".d", "missing field: d");
+                sOk = false;
+              } else {
+                var adcheck = validateArtPathD(shape.d);
+                if (!adcheck.ok) {
+                  err(errors, "INVALID_PATH", sjpath + ".d", adcheck.message);
+                  sOk = false;
+                } else {
+                  sentry.d = shape.d.trim();
+                }
+              }
+            } else if (skind === "polygon" || skind === "polyline") {
+              if (!("points" in shape)) {
+                err(errors, "MISSING_FIELD", sjpath + ".points", "missing field: points");
+                sOk = false;
+              } else if (!Array.isArray(shape.points)) {
+                err(errors, "INVALID_TYPE", sjpath + ".points", "points must be an array");
+                sOk = false;
+              } else if (shape.points.length < 2 || shape.points.length > LIMITS.max_art_points) {
+                err(errors, "BAD_RANGE", sjpath + ".points", "points must have 2.." + LIMITS.max_art_points + " pairs");
+                sOk = false;
+              } else {
+                var cleanPts = [];
+                for (var pti = 0; pti < shape.points.length; pti++) {
+                  var pt = shape.points[pti];
+                  var ptp = sjpath + ".points[" + pti + "]";
+                  if (!Array.isArray(pt) || pt.length !== 2) {
+                    err(errors, "INVALID_VALUE", ptp, "each point must be a [x, y] pair");
+                    sOk = false;
+                    continue;
+                  }
+                  var ptx = checkArtCoord(pt[0], ptp + "[0]", -200, 800, "x");
+                  var pty = checkArtCoord(pt[1], ptp + "[1]", -200, 600, "y");
+                  if (ptx === null || pty === null) sOk = false;
+                  else cleanPts.push([ptx, pty]);
+                }
+                if (cleanPts.length === shape.points.length) sentry.points = cleanPts;
+              }
+            } else if (skind === "rect") {
+              [["x", -200, 800], ["y", -200, 600]].forEach(function (spec) {
+                var f = spec[0];
+                if (!(f in shape)) {
+                  err(errors, "MISSING_FIELD", sjpath + "." + f, "missing field: " + f);
+                  sOk = false;
+                } else {
+                  var cv = checkArtCoord(shape[f], sjpath + "." + f, spec[1], spec[2], f);
+                  if (cv === null) sOk = false;
+                  else sentry[f] = cv;
+                }
+              });
+              ["w", "h"].forEach(function (f) {
+                if (!(f in shape)) {
+                  err(errors, "MISSING_FIELD", sjpath + "." + f, "missing field: " + f);
+                  sOk = false;
+                } else {
+                  var dv = checkArtPosDim(shape[f], sjpath + "." + f, f);
+                  if (dv === null) sOk = false;
+                  else sentry[f] = dv;
+                }
+              });
+              if ("rx" in shape && shape.rx !== null && shape.rx !== undefined) {
+                var rrx = checkArtCoord(shape.rx, sjpath + ".rx", 0, 100, "rx");
+                if (rrx === null) sOk = false;
+                else sentry.rx = rrx;
+              }
+            } else if (skind === "circle") {
+              [["cx", -200, 800], ["cy", -200, 600]].forEach(function (spec) {
+                var f = spec[0];
+                if (!(f in shape)) {
+                  err(errors, "MISSING_FIELD", sjpath + "." + f, "missing field: " + f);
+                  sOk = false;
+                } else {
+                  var cv = checkArtCoord(shape[f], sjpath + "." + f, spec[1], spec[2], f);
+                  if (cv === null) sOk = false;
+                  else sentry[f] = cv;
+                }
+              });
+              if (!("r" in shape)) {
+                err(errors, "MISSING_FIELD", sjpath + ".r", "missing field: r");
+                sOk = false;
+              } else {
+                var cr = checkArtPosDim(shape.r, sjpath + ".r", "r");
+                if (cr === null) sOk = false;
+                else sentry.r = cr;
+              }
+            } else if (skind === "ellipse") {
+              [["cx", -200, 800], ["cy", -200, 600]].forEach(function (spec) {
+                var f = spec[0];
+                if (!(f in shape)) {
+                  err(errors, "MISSING_FIELD", sjpath + "." + f, "missing field: " + f);
+                  sOk = false;
+                } else {
+                  var cv = checkArtCoord(shape[f], sjpath + "." + f, spec[1], spec[2], f);
+                  if (cv === null) sOk = false;
+                  else sentry[f] = cv;
+                }
+              });
+              ["rx", "ry"].forEach(function (f) {
+                if (!(f in shape)) {
+                  err(errors, "MISSING_FIELD", sjpath + "." + f, "missing field: " + f);
+                  sOk = false;
+                } else {
+                  var dv = checkArtPosDim(shape[f], sjpath + "." + f, f);
+                  if (dv === null) sOk = false;
+                  else sentry[f] = dv;
+                }
+              });
+            } else if (skind === "line") {
+              [["x1", -200, 800], ["y1", -200, 600], ["x2", -200, 800], ["y2", -200, 600]].forEach(function (spec) {
+                var f = spec[0];
+                if (!(f in shape)) {
+                  err(errors, "MISSING_FIELD", sjpath + "." + f, "missing field: " + f);
+                  sOk = false;
+                } else {
+                  var cv = checkArtCoord(shape[f], sjpath + "." + f, spec[1], spec[2], f);
+                  if (cv === null) sOk = false;
+                  else sentry[f] = cv;
+                }
+              });
+            } else if (skind === "text") {
+              [["x", -200, 800], ["y", -200, 600]].forEach(function (spec) {
+                var f = spec[0];
+                if (!(f in shape)) {
+                  err(errors, "MISSING_FIELD", sjpath + "." + f, "missing field: " + f);
+                  sOk = false;
+                } else {
+                  var cv = checkArtCoord(shape[f], sjpath + "." + f, spec[1], spec[2], f);
+                  if (cv === null) sOk = false;
+                  else sentry[f] = cv;
+                }
+              });
+              if (!("text" in shape)) {
+                err(errors, "MISSING_FIELD", sjpath + ".text", "missing field: text");
+                sOk = false;
+              } else {
+                var tv = checkShortText(errors, shape.text, sjpath, "text", LIMITS.max_art_text, "LABEL_TOO_LONG");
+                if (tv === null) sOk = false;
+                else sentry.text = tv;
+              }
+              if ("size" in shape && shape.size !== null && shape.size !== undefined) {
+                var sz = checkArtCoord(shape.size, sjpath + ".size", 8, 28, "size");
+                if (sz === null) sOk = false;
+                else sentry.size = sz;
+              }
+              if ("anchor" in shape && shape.anchor !== null && shape.anchor !== undefined) {
+                if (typeof shape.anchor !== "string" || ARTWORK_ANCHORS.indexOf(shape.anchor) < 0) {
+                  err(errors, "INVALID_VALUE", sjpath + ".anchor", "anchor must be one of " + ARTWORK_ANCHORS.join(", "));
+                  sOk = false;
+                } else {
+                  sentry.anchor = shape.anchor;
+                }
+              }
+            }
+            ["fill", "stroke"].forEach(function (pf) {
+              if (pf in shape && shape[pf] !== null && shape[pf] !== undefined) {
+                var p = checkArtPaint(errors, shape[pf], sjpath + "." + pf);
+                if (!p.ok) sOk = false;
+                else sentry[pf] = p.value;
+              }
+            });
+            if ("stroke_width" in shape && shape.stroke_width !== null && shape.stroke_width !== undefined) {
+              var sw = checkArtCoord(shape.stroke_width, sjpath + ".stroke_width", 0.5, 12, "stroke_width");
+              if (sw === null) sOk = false;
+              else sentry.stroke_width = sw;
+            }
+            if ("dash" in shape && shape.dash !== null && shape.dash !== undefined) {
+              if (typeof shape.dash !== "string" || ARTWORK_DASHES.indexOf(shape.dash) < 0) {
+                err(errors, "INVALID_VALUE", sjpath + ".dash", "dash must be one of " + ARTWORK_DASHES.join(", "));
+                sOk = false;
+              } else {
+                sentry.dash = shape.dash;
+              }
+            }
+            if ("opacity" in shape && shape.opacity !== null && shape.opacity !== undefined) {
+              var oval = shape.opacity;
+              if (isNumber(oval)) {
+                var ov = checkArtCoord(oval, sjpath + ".opacity", 0, 1, "opacity");
+                if (ov === null) sOk = false;
+                else sentry.opacity = ov;
+              } else if (typeof oval === "string") {
+                var ocomp = checkExprField(errors, oval, sjpath + ".opacity", allowedParams);
+                if (ocomp === null) sOk = false;
+                else sentry.opacity = ocomp;
+              } else {
+                err(errors, "INVALID_TYPE", sjpath + ".opacity", "opacity must be a finite number or expression string");
+                sOk = false;
+              }
+            }
+            ART_TRANSFORMS.forEach(function (tf) {
+              if (tf in shape && shape[tf] !== null && shape[tf] !== undefined) {
+                var tval = shape[tf];
+                if (isNumber(tval)) {
+                  sentry[tf] = tval;
+                } else if (typeof tval === "string") {
+                  var tcomp = checkExprField(errors, tval, sjpath + "." + tf, allowedParams);
+                  if (tcomp === null) sOk = false;
+                  else sentry[tf] = tcomp;
+                } else {
+                  err(errors, "INVALID_TYPE", sjpath + "." + tf, tf + " must be a finite number or expression string");
+                  sOk = false;
+                }
+              }
+            });
+            if ("when" in shape && shape.when !== null && shape.when !== undefined) {
+              var swhen = checkExprField(errors, shape.when, sjpath + ".when", allowedParams);
+              if (swhen === null) sOk = false;
+              else sentry.when = swhen;
+            }
+            if (sOk) normShapes.push(sentry);
+          }
+          pendingRegions.forEach(function (pair) {
+            if (!artRegionIds[pair[1]]) {
+              err(errors, "UNKNOWN_REF", pair[0], "unknown region: " + pair[1]);
+            }
+          });
+          if (normShapes.length) norm.shapes = normShapes;
         }
       }
     }
@@ -1664,6 +3045,89 @@
           seenElementIds, allElementIds, declaredParams, pending, requireComplete
         );
       }
+      var normPredict = null;
+      if ("predict" in beat && beat.predict !== null && beat.predict !== undefined) {
+        normPredict = checkShortText(errors, beat.predict, bpath, "predict", LIMITS.max_predict, "TEXT_TOO_LONG");
+      }
+      var normAha = null;
+      if ("aha" in beat && beat.aha !== null && beat.aha !== undefined) {
+        var aha = beat.aha;
+        var apath = bpath + ".aha";
+        if (!isPlainObject(aha)) {
+          err(errors, "INVALID_TYPE", apath, "aha must be an object");
+        } else {
+          Object.keys(aha).forEach(function (key) {
+            if (["when", "text"].indexOf(key) < 0) {
+              err(errors, "EXTRA_FIELD", apath + "." + key, "unknown field: " + key);
+            }
+          });
+          var ahaWhen = null;
+          if (!("when" in aha)) {
+            err(errors, "MISSING_FIELD", apath + ".when", "missing field: when");
+          } else {
+            ahaWhen = checkExprField(errors, aha.when, apath + ".when", declaredParams);
+          }
+          var ahaText = null;
+          if (!("text" in aha)) {
+            err(errors, "MISSING_FIELD", apath + ".text", "missing field: text");
+          } else {
+            ahaText = checkShortText(errors, aha.text, apath, "text", LIMITS.max_aha, "TEXT_TOO_LONG");
+          }
+          if (ahaWhen !== null && ahaText !== null) {
+            normAha = { when: ahaWhen, text: ahaText };
+          }
+        }
+      }
+      var normDepthTier = null;
+      if ("depth_tier" in beat && beat.depth_tier !== null && beat.depth_tier !== undefined) {
+        if (typeof beat.depth_tier !== "string" || DEPTH_TIERS.indexOf(beat.depth_tier) < 0) {
+          err(errors, "INVALID_VALUE", bpath + ".depth_tier", "depth_tier must be one of " + DEPTH_TIERS.join(", "));
+        } else {
+          normDepthTier = beat.depth_tier;
+        }
+      }
+      var normTerms = [];
+      if ("terms" in beat && beat.terms !== null && beat.terms !== undefined) {
+        var terms = beat.terms;
+        var tpath = bpath + ".terms";
+        if (!Array.isArray(terms)) {
+          err(errors, "INVALID_TYPE", tpath, "terms must be an array");
+        } else if (terms.length > LIMITS.max_terms) {
+          err(errors, "INVALID_VALUE", tpath, "terms exceeds " + LIMITS.max_terms + " items");
+        } else {
+          for (var ti = 0; ti < terms.length; ti++) {
+            var term = terms[ti];
+            var tjpath = tpath + "[" + ti + "]";
+            if (!isPlainObject(term)) {
+              err(errors, "INVALID_TYPE", tjpath, "term must be an object");
+              continue;
+            }
+            Object.keys(term).forEach(function (key) {
+              if (["word", "tone"].indexOf(key) < 0) {
+                err(errors, "EXTRA_FIELD", tjpath + "." + key, "unknown field: " + key);
+              }
+            });
+            var tOk = true;
+            var tword = null;
+            if (!("word" in term)) {
+              err(errors, "MISSING_FIELD", tjpath + ".word", "missing field: word");
+              tOk = false;
+            } else {
+              tword = checkShortText(errors, term.word, tjpath, "word", LIMITS.max_term_word, "LABEL_TOO_LONG");
+              if (tword === null) tOk = false;
+            }
+            var ttone = null;
+            if (!("tone" in term)) {
+              err(errors, "MISSING_FIELD", tjpath + ".tone", "missing field: tone");
+              tOk = false;
+            } else {
+              ttone = checkTone(errors, term.tone, tjpath);
+              if (ttone === null) tOk = false;
+            }
+            if (tOk) normTerms.push({ word: tword, tone: ttone });
+          }
+        }
+      }
       var normBeat = {};
       if (beatId !== null) normBeat.id = beatId;
       if (caption !== null) normBeat.caption = caption;
@@ -1671,6 +3135,10 @@
       if ("sources" in beat && Array.isArray(beat.sources)) normBeat.sources = beat.sources.slice();
       if (normElements.length) normBeat.elements = normElements;
       if (normInter !== null) normBeat.interaction = normInter;
+      if (normPredict !== null) normBeat.predict = normPredict;
+      if (normAha !== null) normBeat.aha = normAha;
+      if (normDepthTier !== null) normBeat.depth_tier = normDepthTier;
+      if (normTerms.length) normBeat.terms = normTerms;
       normBeats.push(normBeat);
     }
 
@@ -1872,6 +3340,106 @@
     };
   }
 
+  function validateLessonAsset(asset) {
+    var errors = [];
+    if (!isPlainObject(asset)) {
+      err(errors, "INVALID_ROOT", "$", "lesson asset must be an object");
+      return { ok: false, errors: errors, asset: null };
+    }
+    Object.keys(asset).forEach(function (key) {
+      if (ASSET_KEYS.indexOf(key) < 0) {
+        err(errors, "EXTRA_FIELD", key, "unknown field: " + key);
+      }
+    });
+    ASSET_REQUIRED_KEYS.forEach(function (field) {
+      if (!(field in asset)) {
+        err(errors, "MISSING_FIELD", field, "missing field: " + field);
+      }
+    });
+    if ("v" in asset) {
+      if (!isNumber(asset.v) || asset.v !== 2) {
+        err(errors, "INVALID_VERSION", "v", "v must be 2");
+      }
+    }
+    ["request_id", "lesson_id"].forEach(function (field) {
+      if (field in asset) {
+        var value = asset[field];
+        if (typeof value !== "string") {
+          err(errors, "INVALID_TYPE", field, field + " must be a string");
+        } else if (value.length === 0 || value.length > LIMITS["max_" + field]) {
+          err(errors, "INVALID_VALUE", field, field + " must be a non-empty string up to " + LIMITS["max_" + field] + " characters");
+        }
+      }
+    });
+    if ("element_id" in asset) {
+      var eid = asset.element_id;
+      if (typeof eid !== "string") {
+        err(errors, "INVALID_TYPE", "element_id", "element_id must be a string");
+      } else if (!ID_RE.test(eid)) {
+        err(errors, "INVALID_ID", "element_id", "invalid id: " + eid);
+      }
+    }
+    if ("data_url" in asset) {
+      checkDataUrl(errors, asset.data_url, "data_url");
+    }
+    ["width", "height"].forEach(function (dim) {
+      if (dim in asset) {
+        var val = asset[dim];
+        if (!isNumber(val)) {
+          err(errors, "INVALID_TYPE", dim, dim + " must be a number");
+        } else if (!isIntegerNumber(val) || val < 1 || val > LIMITS.max_asset_dim) {
+          err(errors, "BAD_RANGE", dim, dim + " must be an integer 1.." + LIMITS.max_asset_dim);
+        }
+      }
+    });
+    if ("elapsed_ms" in asset) {
+      var ems = asset.elapsed_ms;
+      if (!isNumber(ems)) {
+        err(errors, "INVALID_TYPE", "elapsed_ms", "elapsed_ms must be a finite number");
+      } else if (ems < 0) {
+        err(errors, "BAD_RANGE", "elapsed_ms", "elapsed_ms must be >= 0");
+      }
+    }
+    if ("cached" in asset) {
+      if (typeof asset.cached !== "boolean") {
+        err(errors, "INVALID_TYPE", "cached", "cached must be a boolean");
+      }
+    }
+    var normAlt = null;
+    if ("alt" in asset && asset.alt !== null && asset.alt !== undefined) {
+      if (typeof asset.alt !== "string") {
+        err(errors, "INVALID_TYPE", "alt", "alt must be a string");
+      } else if (asset.alt.length > LIMITS.max_alt) {
+        err(errors, "TEXT_TOO_LONG", "alt", "alt exceeds " + LIMITS.max_alt + " characters");
+      } else {
+        normAlt = asset.alt;
+      }
+    }
+    var normStyle = null;
+    if ("style" in asset && asset.style !== null && asset.style !== undefined) {
+      if (typeof asset.style !== "string" || ILLUSTRATION_STYLES.indexOf(asset.style) < 0) {
+        err(errors, "INVALID_VALUE", "style", "style must be one of " + ILLUSTRATION_STYLES.join(", "));
+      } else {
+        normStyle = asset.style;
+      }
+    }
+    if (errors.length) return { ok: false, errors: errors, asset: null };
+    var normalized = {
+      v: 2,
+      request_id: asset.request_id,
+      lesson_id: asset.lesson_id,
+      element_id: asset.element_id,
+      data_url: asset.data_url,
+      width: asset.width,
+      height: asset.height,
+      elapsed_ms: asset.elapsed_ms,
+      cached: asset.cached
+    };
+    if (normAlt !== null) normalized.alt = normAlt;
+    if (normStyle !== null) normalized.style = normStyle;
+    return { ok: true, errors: errors, asset: normalized };
+  }
+
   return {
     VERSION: VERSION,
     LIMITS: LIMITS,
@@ -1881,6 +3449,20 @@
     REQUEST_KINDS: REQUEST_KINDS,
     ELEMENT_KINDS: ELEMENT_KINDS,
     INTERACTION_KINDS: INTERACTION_KINDS,
+    NODE_ICONS: NODE_ICONS,
+    NODE_STYLES: NODE_STYLES,
+    ILLUSTRATION_STYLES: ILLUSTRATION_STYLES,
+    ILLUSTRATION_ASPECTS: ILLUSTRATION_ASPECTS,
+    MEMBRANE_STYLES: MEMBRANE_STYLES,
+    STAGE_KINDS: STAGE_KINDS,
+    STAGE_ANCHORS: STAGE_ANCHORS,
+    STORYBOARD_LAYOUTS: STORYBOARD_LAYOUTS,
+    STORYBOARD_STATUSES: STORYBOARD_STATUSES,
+    DEPTH_TIERS: DEPTH_TIERS,
+    ARTWORK_SHAPE_KINDS: ARTWORK_SHAPE_KINDS,
+    ARTWORK_BGS: ARTWORK_BGS,
+    ARTWORK_DASHES: ARTWORK_DASHES,
+    ARTWORK_ANCHORS: ARTWORK_ANCHORS,
     ERROR_CODES: ERROR_CODES,
     EXPR_FUNCS: SUPPORTED_EXPR_FUNCS,
     EXPR_CONSTS: SUPPORTED_EXPR_CONSTS,
@@ -1898,6 +3480,8 @@
     validateLessonPrefix: validateLessonPrefix,
     validate_lesson_prefix: validateLessonPrefix,
     validateLessonUpdate: validateLessonUpdate,
-    validate_lesson_update: validateLessonUpdate
+    validate_lesson_update: validateLessonUpdate,
+    validateLessonAsset: validateLessonAsset,
+    validate_lesson_asset: validateLessonAsset
   };
 });

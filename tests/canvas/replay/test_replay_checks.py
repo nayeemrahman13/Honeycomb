@@ -85,6 +85,11 @@ class PlanActionsTests(unittest.TestCase):
         self.assertEqual(actions[1]["control"], "a:ctrl")
         self.assertEqual(actions[1]["value"], 1)  # choices [2, 8, 1], initial 2
 
+    def test_partition_initial_value_is_independent_of_option_order(self):
+        fixture = {"beats": [{"elements": [{"t": "partition", "id": "p",
+                   "groups": {"param": "n", "choices": [1, 2, 4], "start": 2}}]}]}
+        self.assertEqual(rc.initial_params(rc.derive_interactions(fixture)), {"n": 2})
+
     def test_step_plan_advances_one_and_returns(self):
         fx = rc.resolve_fixture("algebra_balance_scale").fixture
         actions, meta = rc.plan_actions(fx)
@@ -220,6 +225,62 @@ class FixtureResolutionTests(unittest.TestCase):
         case = rc.resolve_fixture("render-review/biol-03.json")
         self.assertEqual(case.source, "injected")
         self.assertIn("input", case.fixture)
+
+    def test_showcase_cases_resolve_and_build_specs(self):
+        self.assertEqual(len(rc.SHOWCASE_CASES), 8)
+        cases = rc.showcase_fixture_cases()
+        self.assertEqual([c.name for c in cases], rc.SHOWCASE_CASES)
+        for c in cases:
+            self.assertEqual(c.source, "http")
+            kinds = {
+                el.get("t")
+                for b in c.fixture["input"].get("beats", [])
+                for el in b.get("elements", [])
+                if isinstance(el, dict) and el.get("t")
+            }
+            for expected in rc.SHOWCASE_EXPECTED_KINDS[c.name]:
+                self.assertIn(expected, kinds, f"{c.name} missing {expected}")
+        args = rc.parse_args(["--showcase"])
+        specs = rc.build_specs(args)
+        self.assertEqual(len(specs), 16)
+        self.assertTrue(all(s.editorial for s in specs))
+        self.assertTrue(all(s.width == 448 for s in specs))
+        self.assertEqual({s.surface for s in specs}, {"light", "dark"})
+        self.assertEqual(len(rc.ALL_CASES), 18)
+
+
+class ShowcaseGeometryMutationTests(unittest.TestCase):
+    def test_svg_structure_changed_helper(self):
+        self.assertTrue(rc.svg_structure_changed(
+            {"svgStructureHash": "aaa11111"},
+            {"svgStructureHash": "bbb22222"},
+        ))
+        self.assertFalse(rc.svg_structure_changed(
+            {"svgStructureHash": "aaa11111"},
+            {"svgStructureHash": "aaa11111"},
+        ))
+        self.assertFalse(rc.svg_structure_changed({}, {"svgStructureHash": "bbb22222"}))
+        self.assertFalse(rc.svg_structure_changed({"svgStructureHash": ""}, {"svgStructureHash": "bbb22222"}))
+
+    def test_check_showcase_validates_kind_and_mutation(self):
+        meta = {"name": "biology_osmosis_particles"}
+        ok_trace = [
+            {"stage": "opening", "visualKinds": ["equation", "particles", "text"], "svgStructureHash": "11111111"},
+            {"stage": "focus", "visualKinds": ["equation", "particles", "text"], "svgStructureHash": "11111111"},
+            {"stage": "change", "visualKinds": ["equation", "particles", "text"], "svgStructureHash": "22222222"},
+        ]
+        ok_findings = {f.check: f.ok for f in rc.check_showcase(meta, ok_trace)}
+        self.assertTrue(ok_findings["showcase.visual_kinds"])
+        self.assertTrue(ok_findings["showcase.svg_geometry_mutated"])
+
+        bad_trace = [
+            {"stage": "opening", "visualKinds": ["text"], "svgStructureHash": "11111111"},
+            {"stage": "focus", "visualKinds": ["text"], "svgStructureHash": "11111111"},
+            {"stage": "change", "visualKinds": ["text"], "svgStructureHash": "11111111"},
+        ]
+        bad_findings = {f.check: f.ok for f in rc.check_showcase(meta, bad_trace)}
+        self.assertFalse(bad_findings["showcase.visual_kinds"])
+        self.assertFalse(bad_findings["showcase.svg_geometry_mutated"])
 
 
 class ReturnComparisonTests(unittest.TestCase):

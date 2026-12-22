@@ -1,0 +1,244 @@
+{
+  "synthetic": true,
+  "conditions": "All timings are SYNTHETIC WKWebView timings only. The selection is a synthetic lasso dispatched inside a standalone non-activating WKWebView; they exclude real ScreenCaptureKit capture, OCR, permissions, and live provider/network time. Model output is deterministic fixture NDJSON over loopback.",
+  "requests": "Per case, one request to render and one intentionally interrupted request to verify cancellation.",
+  "cases": [
+    {
+      "name": "quick_osmosis",
+      "passed": true,
+      "viewport": {
+        "dpr": 2,
+        "h": 900,
+        "w": 1440
+      },
+      "placement": "solved",
+      "opened_manually": false,
+      "beats": 1,
+      "deltas_ms": {
+        "capture_request_to_region_ready_ms": 14.67,
+        "region_ready_to_final_dom_ms": 89.69,
+        "region_ready_to_snapshot_done_ms": 340.43,
+        "selection_to_capture_request_ms": 2.2,
+        "selection_to_snapshot_done_ms": 357.3,
+        "stop_clear_sent_to_stop_verified_ms": 2310.14
+      },
+      "cleared": true,
+      "stopped": true,
+      "requests": 2,
+      "external_calls_blocked": 0,
+      "range_moves": [
+        {
+          "phase": "s10",
+          "value": 10,
+          "left": 2,
+          "right": 10,
+          "direction": "right",
+          "live_controls": 1,
+          "region_posts": 1
+        },
+        {
+          "phase": "s2",
+          "value": 2,
+          "left": 2,
+          "right": 2,
+          "direction": "balanced",
+          "live_controls": 1,
+          "region_posts": 1
+        },
+        {
+          "phase": "s0",
+          "value": 0,
+          "left": 2,
+          "right": 0,
+          "direction": "left",
+          "live_controls": 1,
+          "region_posts": 1
+        },
+        {
+          "phase": "s10_again",
+          "value": 10,
+          "left": 2,
+          "right": 10,
+          "direction": "right",
+          "live_controls": 1,
+          "region_posts": 1
+        }
+      ]
+    },
+    {
+      "name": "quick_volcano",
+      "passed": true,
+      "viewport": {
+        "dpr": 2,
+        "h": 900,
+        "w": 1440
+      },
+      "placement": "solved",
+      "opened_manually": false,
+      "beats": 1,
+      "deltas_ms": {
+        "capture_request_to_region_ready_ms": 13.06,
+        "region_ready_to_final_dom_ms": 42.3,
+        "region_ready_to_snapshot_done_ms": 343.52,
+        "selection_to_capture_request_ms": 2.15,
+        "selection_to_snapshot_done_ms": 358.73,
+        "stop_clear_sent_to_stop_verified_ms": 2309.31
+      },
+      "cleared": true,
+      "stopped": true,
+      "requests": 2,
+      "external_calls_blocked": 0,
+      "range_moves": []
+    },
+    {
+      "name": "quick_globe",
+      "passed": true,
+      "viewport": {
+        "dpr": 2,
+        "h": 900,
+        "w": 1440
+      },
+      "placement": "solved",
+      "opened_manually": false,
+      "beats": 1,
+      "deltas_ms": {
+        "capture_request_to_region_ready_ms": 14.3,
+        "region_ready_to_final_dom_ms": 38.19,
+        "region_ready_to_snapshot_done_ms": 282.56,
+        "selection_to_capture_request_ms": 2.71,
+        "selection_to_snapshot_done_ms": 299.57,
+        "stop_clear_sent_to_stop_verified_ms": 2309.76
+      },
+      "cleared": true,
+      "stopped": true,
+      "requests": 2,
+      "external_calls_blocked": 0,
+      "range_moves": []
+    },
+    {
+      "name": "quick_wave",
+      "passed": true,
+      "viewport": {
+        "dpr": 2,
+        "h": 900,
+        "w": 1440
+      },
+      "placement": "solved",
+      "opened_manually": false,
+      "beats": 1,
+      "deltas_ms": {
+        "capture_request_to_region_ready_ms": 13.93,
+        "region_ready_to_final_dom_ms": 41.01,
+        "region_ready_to_snapshot_done_ms": 281.48,
+        "selection_to_capture_request_ms": 2.18,
+        "selection_to_snapshot_done_ms": 297.59,
+        "stop_clear_sent_to_stop_verified_ms": 2309.88
+      },
+      "cleared": true,
+      "stopped": true,
+      "requests": 2,
+      "external_calls_blocked": 0,
+      "range_moves": []
+    },
+    {
+      "name": "default_osmosis",
+      "passed": true,
+      "viewport": {
+        "dpr": 2,
+        "h": 900,
+        "w": 1440
+      },
+      "placement": "pin-expanded",
+      "opened_manually": true,
+      "beats": 3,
+      "deltas_ms": {
+        "capture_request_to_region_ready_ms": 14.12,
+        "region_ready_to_final_dom_ms": 91.24,
+        "region_ready_to_snapshot_done_ms": 408.03,
+        "selection_to_capture_request_ms": 1.91,
+        "selection_to_snapshot_done_ms": 424.06,
+        "stop_clear_sent_to_stop_verified_ms": 2309.27
+      },
+      "cleared": true,
+      "stopped": true,
+      "requests": 2,
+      "external_calls_blocked": 0,
+      "range_moves": []
+    },
+    {
+      "name": "default_volcano",
+      "passed": true,
+      "viewport": {
+        "dpr": 2,
+        "h": 900,
+        "w": 1440
+      },
+      "placement": "pin-expanded",
+      "opened_manually": true,
+      "beats": 4,
+      "deltas_ms": {
+        "capture_request_to_region_ready_ms": 12.52,
+        "region_ready_to_final_dom_ms": 91.13,
+        "region_ready_to_snapshot_done_ms": 357.53,
+        "selection_to_capture_request_ms": 1.71,
+        "selection_to_snapshot_done_ms": 371.76,
+        "stop_clear_sent_to_stop_verified_ms": 2310.79
+      },
+      "cleared": true,
+      "stopped": true,
+      "requests": 2,
+      "external_calls_blocked": 0,
+      "range_moves": []
+    },
+    {
+      "name": "default_globe",
+      "passed": true,
+      "viewport": {
+        "dpr": 2,
+        "h": 900,
+        "w": 1440
+      },
+      "placement": "pin-expanded",
+      "opened_manually": true,
+      "beats": 2,
+      "deltas_ms": {
+        "capture_request_to_region_ready_ms": 13.94,
+        "region_ready_to_final_dom_ms": 90.7,
+        "region_ready_to_snapshot_done_ms": 354.26,
+        "selection_to_capture_request_ms": 1.25,
+        "selection_to_snapshot_done_ms": 369.45,
+        "stop_clear_sent_to_stop_verified_ms": 2310.21
+      },
+      "cleared": true,
+      "stopped": true,
+      "requests": 2,
+      "external_calls_blocked": 0,
+      "range_moves": []
+    },
+    {
+      "name": "default_wave",
+      "passed": true,
+      "viewport": {
+        "dpr": 2,
+        "h": 900,
+        "w": 1440
+      },
+      "placement": "pin-expanded",
+      "opened_manually": true,
+      "beats": 3,
+      "deltas_ms": {
+        "capture_request_to_region_ready_ms": 13.16,
+        "region_ready_to_final_dom_ms": 91.78,
+        "region_ready_to_snapshot_done_ms": 367.93,
+        "selection_to_capture_request_ms": 2.87,
+        "selection_to_snapshot_done_ms": 383.96,
+        "stop_clear_sent_to_stop_verified_ms": 2309.12
+      },
+      "cleared": true,
+      "stopped": true,
+      "requests": 2,
+      "external_calls_blocked": 0,
+      "range_moves": []
+    }
+  ]
+}

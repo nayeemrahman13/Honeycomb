@@ -9,6 +9,15 @@
   --hc-lesson-border: #ffffff21;
   --hc-lesson-cobalt: #79e6ff;
   --hc-lesson-teal: #70ead7;
+  --hc-tone-0: #6ee7ff;
+  --hc-tone-1: #ffbb72;
+  --hc-tone-2: #a99bff;
+  --hc-tone-3: #ff89b3;
+  --hc-predict-bg: #2a241499;
+  --hc-predict-border: #ffcf7059;
+  --hc-aha-bg: #0f2f26eb;
+  --hc-aha-border: #5ce1a880;
+  --hc-aha-ink: #b9ffe0;
   color: var(--hc-lesson-ink);
   color-scheme: dark;
 }
@@ -342,6 +351,11 @@
   --hc-tone-1: #bc5105;
   --hc-tone-2: #7542cd;
   --hc-tone-3: #c32d63;
+  --hc-predict-bg: #fdf5e4;
+  --hc-predict-border: #d99b2666;
+  --hc-aha-bg: #e9f9f1;
+  --hc-aha-border: #1e9e6875;
+  --hc-aha-ink: #0f5137;
   color: var(--hc-lesson-ink);
 }
 [data-ink] .hc-lesson-header, [data-ink] .hc-lesson-footer,
@@ -418,7 +432,7 @@
 .hc-lesson-nav button:disabled { opacity:.32; cursor:default; pointer-events:none; }
 /* Compact pin/dock: the solver found no safe room for a full card, so the
    lesson collapses to its header plus an explicit Open button. */
-.hc-lesson-card[data-compact] :is(.hc-lesson-beat,.hc-lesson-nav,.hc-lesson-footer) { display:none; }
+.hc-lesson-card[data-compact] :is(.hc-lesson-beat,.hc-lesson-nav,.hc-lesson-footer,.hc-depth-filter) { display:none; }
 .hc-lesson-card[data-compact] { overflow:hidden; }
 /* Compact pin header: one truncated line + Open, sized to the solver's rect. */
 .hc-lesson-card[data-compact] .hc-lesson-header {
@@ -471,6 +485,13 @@
   --hc-lesson-border: var(--ed-hair);
   --hc-tone-0: var(--ed-blue);
   --hc-tone-1: var(--ed-amber);
+  --hc-tone-2: #6b42c4;
+  --hc-tone-3: #b83265;
+  --hc-predict-bg: #fbf3e2;
+  --hc-predict-border: #c5881e55;
+  --hc-aha-bg: #eaf7f0;
+  --hc-aha-border: #208a5d66;
+  --hc-aha-ink: #124b33;
   color: var(--ed-ink);
   font-family: var(--ed-system);
   font-size: max(16px, 1rem);
@@ -483,6 +504,13 @@
   --ed-amber: #ffcf80;
   --ed-hair: #ffffff30;
   --ed-glass: #333538da;
+  --hc-tone-2: #b8a8ff;
+  --hc-tone-3: #ff94bd;
+  --hc-predict-bg: #2f2818d9;
+  --hc-predict-border: #ffcf8055;
+  --hc-aha-bg: #132d25eb;
+  --hc-aha-border: #63dea778;
+  --hc-aha-ink: #c1ffe4;
 }
 .hc-lesson-card[data-editorial] [data-role="subject"] {
   font: italic 600 1.2em/1.1 var(--ed-book);
@@ -664,6 +692,14 @@
 .hc-lesson-card[data-editorial][data-ink] {
   padding: 6px 10px 10px;
 }
+.hc-lesson-card[data-editorial][data-compact] {
+  background: var(--ed-paper);
+  border: 1px solid var(--ed-hair);
+  border-radius: 16px;
+  box-shadow: 0 10px 26px -10px #02071438, 0 2px 6px #02071414;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .hc-lesson-card[data-editorial][data-ink] .hc-lesson-header {
   display: flex;
   position: static;
@@ -689,4 +725,358 @@
 }
 @media (max-width: 600px) {
   .hc-lesson-card[data-editorial] { font-size: max(16px, 1rem); }
+}
+
+/* ---------------- Living Notebook Visual Intelligence & Pedagogy ---------------- */
+
+/* Axis-aware slider & guide grip cursors */
+.hc-lesson-card svg[role="slider"][data-hc-axis="y"],
+.hc-lesson-card .hc-guide-handle[data-guide-axis="y"] {
+  cursor: ns-resize;
+  touch-action: none;
+}
+.hc-lesson-card .hc-guide-handle[data-guide-axis="x"] {
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+/* Segmented depth-tier filter pill (Intuition · Mechanism · Formal) */
+.hc-depth-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 10px 0 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hc-lesson-ink) 7%, transparent);
+  border: 1px solid var(--hc-lesson-border);
+  width: fit-content;
+}
+.hc-depth-btn {
+  border: 0;
+  background: transparent;
+  color: var(--hc-lesson-muted);
+  font: 560 11px/1.2 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  letter-spacing: 0.01em;
+}
+.hc-depth-btn:focus-visible {
+  outline: 2px solid var(--hc-lesson-cobalt);
+  outline-offset: 1px;
+}
+.hc-depth-btn.is-active {
+  background: color-mix(in srgb, var(--hc-lesson-cobalt) 18%, var(--hc-lesson-paper));
+  color: var(--hc-lesson-cobalt);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hc-lesson-cobalt) 45%, transparent);
+}
+.hc-lesson-card[data-editorial] .hc-depth-filter {
+  margin: 6px 0 4px;
+  background: color-mix(in srgb, var(--ed-ink) 6%, transparent);
+  border-color: var(--ed-hair);
+}
+.hc-lesson-card[data-editorial] .hc-depth-btn { color: var(--ed-soft); }
+.hc-lesson-card[data-editorial] .hc-depth-btn.is-active {
+  background: color-mix(in srgb, var(--ed-blue) 14%, var(--ed-paper));
+  color: var(--ed-blue);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ed-blue) 42%, transparent);
+}
+@media (hover:hover) and (pointer:fine) {
+  .hc-depth-btn:hover:not(.is-active) { color: var(--hc-lesson-ink); }
+}
+
+/* Sal Khan pedagogy: predict curiosity prompt */
+.hc-predict {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--hc-predict-border);
+  border-left-width: 3px;
+  background: var(--hc-predict-bg);
+  color: var(--hc-lesson-ink);
+  font-size: 12.5px;
+  line-height: 1.42;
+  font-style: italic;
+}
+.hc-lesson-card[data-editorial] .hc-predict {
+  font-family: var(--ed-book);
+  font-size: 0.94em;
+  text-align: left;
+}
+
+/* Sal Khan pedagogy: aha discovery banner */
+@keyframes hc-aha-in {
+  0% { opacity: 0; transform: translateY(5px) scale(0.985); }
+  65% { opacity: 1; transform: translateY(-1px) scale(1.005); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.hc-aha {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--hc-aha-border);
+  background: var(--hc-aha-bg);
+  color: var(--hc-aha-ink);
+  font-size: 12.5px;
+  font-weight: 560;
+  line-height: 1.4;
+}
+.hc-lesson-card[data-editorial] .hc-aha {
+  font-family: var(--ed-book);
+  font-size: 0.96em;
+  text-align: left;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hc-lesson-card:not(.hc-reduced-motion) .hc-aha {
+    animation: hc-aha-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+/* Vocabulary terms + cross-highlighting spotlight */
+.hc-term {
+  cursor: pointer;
+  border-bottom: 2px solid var(--hc-tone-0);
+  border-radius: 2px;
+  padding: 0 1px;
+  outline: none;
+}
+.hc-term[data-term-tone="0"] { border-bottom-color: var(--hc-tone-0); }
+.hc-term[data-term-tone="1"] { border-bottom-color: var(--hc-tone-1); }
+.hc-term[data-term-tone="2"] { border-bottom-color: var(--hc-tone-2); }
+.hc-term[data-term-tone="3"] { border-bottom-color: var(--hc-tone-3); }
+.hc-term:focus-visible,
+.hc-term-chip:focus-visible {
+  outline: 2px solid var(--hc-lesson-cobalt);
+  outline-offset: 2px;
+}
+.hc-term-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+  padding-left: 27px;
+}
+[data-ink] .hc-term-chips,
+.hc-lesson-card[data-editorial] .hc-term-chips {
+  padding-left: 0;
+}
+.hc-term-chip {
+  font: 560 11px/1.2 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--hc-tone-0);
+  background: color-mix(in srgb, var(--hc-tone-0) 14%, transparent);
+  color: var(--hc-lesson-ink);
+  cursor: pointer;
+}
+.hc-term-chip[data-term-tone="1"] { border-color: var(--hc-tone-1); background: color-mix(in srgb, var(--hc-tone-1) 14%, transparent); }
+.hc-term-chip[data-term-tone="2"] { border-color: var(--hc-tone-2); background: color-mix(in srgb, var(--hc-tone-2) 14%, transparent); }
+.hc-term-chip[data-term-tone="3"] { border-color: var(--hc-tone-3); background: color-mix(in srgb, var(--hc-tone-3) 14%, transparent); }
+
+/* Spotlight matching tone in SVG while dimming non-matching toned marks */
+.hc-lesson-beat[data-spotlight-tone] svg [data-tone] {
+  transition: opacity 150ms ease-out;
+}
+.hc-lesson-beat[data-spotlight-tone="0"] svg [data-tone]:not([data-tone="0"]),
+.hc-lesson-beat[data-spotlight-tone="1"] svg [data-tone]:not([data-tone="1"]),
+.hc-lesson-beat[data-spotlight-tone="2"] svg [data-tone]:not([data-tone="2"]),
+.hc-lesson-beat[data-spotlight-tone="3"] svg [data-tone]:not([data-tone="3"]) {
+  opacity: 0.28;
+}
+.hc-lesson-beat[data-spotlight-tone="0"] svg [data-tone="0"],
+.hc-lesson-beat[data-spotlight-tone="1"] svg [data-tone="1"],
+.hc-lesson-beat[data-spotlight-tone="2"] svg [data-tone="2"],
+.hc-lesson-beat[data-spotlight-tone="3"] svg [data-tone="3"] {
+  opacity: 1;
+}
+
+/* Animated plot Play/Pause pill */
+.hc-anim-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--hc-lesson-border);
+  background: color-mix(in srgb, var(--hc-lesson-cobalt) 10%, var(--hc-lesson-paper));
+  color: var(--hc-lesson-cobalt);
+  font: 560 11px/1.3 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  cursor: pointer;
+}
+.hc-anim-toggle:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.hc-anim-toggle:focus-visible {
+  outline: 2px solid var(--hc-lesson-cobalt);
+  outline-offset: 2px;
+}
+
+/* Illustrations: placeholder shimmer, watercolor fade-in, animated flows, pin detail */
+@keyframes hc-ill-fade-in {
+  from { opacity: 0; transform: scale(1.015); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes hc-ill-shimmer {
+  0% { opacity: 0.14; }
+  50% { opacity: 0.34; }
+  100% { opacity: 0.14; }
+}
+@keyframes hc-ill-flow-dash {
+  from { stroke-dashoffset: 22; }
+  to { stroke-dashoffset: 0; }
+}
+.hc-ill-bg { fill: color-mix(in srgb, var(--hc-lesson-paper) 92%, var(--hc-lesson-ink) 8%); }
+.hc-ill-border { stroke: var(--hc-lesson-border); stroke-width: 1; }
+.hc-art-frame { stroke: var(--hc-lesson-border); stroke-width: 1; }
+.hc-art-shape { transition: opacity 160ms ease-out, filter 160ms ease-out; }
+.hc-artwork[data-active-region] .hc-art-shape.is-art-dim { opacity: 0.34; }
+.hc-artwork[data-active-region] .hc-art-shape.is-art-spot { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--hc-lesson-cobalt) 55%, transparent)); }
+.hc-ill-bg-placeholder { fill: color-mix(in srgb, var(--hc-lesson-ink) 5%, var(--hc-lesson-paper)); }
+.hc-ill-grid { stroke: var(--hc-lesson-ink); stroke-opacity: 0.08; stroke-width: 0.9; stroke-dasharray: 2 5; }
+.hc-ill-corner { stroke: var(--hc-lesson-muted); stroke-opacity: 0.5; }
+.hc-ill-shimmer { fill: var(--hc-lesson-cobalt); opacity: 0.04; }
+.hc-ill-sketch-icon { color: var(--hc-lesson-muted); opacity: 0.62; }
+.hc-ill-hint { fill: var(--hc-lesson-muted); }
+.hc-ill-style-pill { fill: color-mix(in srgb, var(--hc-lesson-ink) 9%, transparent); stroke: var(--hc-lesson-border); stroke-width: 0.8; }
+.hc-ill-style-text { fill: var(--hc-lesson-muted); }
+.hc-ill-placeholder-border { stroke: var(--hc-lesson-muted); stroke-opacity: 0.4; stroke-width: 1.2; stroke-dasharray: 5 4; }
+.hc-ill-pin { cursor: pointer; outline: none; }
+.hc-ill-pin.is-dim { opacity: 0.38; }
+.hc-ill-pin.is-active circle:first-child { fill-opacity: 0.36; }
+.hc-ill-detail {
+  margin-top: 8px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--hc-lesson-border);
+  border-left: 3px solid var(--hc-tone-0);
+  background: color-mix(in srgb, var(--hc-lesson-ink) 5%, var(--hc-lesson-paper));
+  color: var(--hc-lesson-ink);
+  font-size: 12px;
+  line-height: 1.42;
+  text-align: left;
+}
+.hc-ill-detail[data-tone="1"] { border-left-color: var(--hc-tone-1); }
+.hc-ill-detail[data-tone="2"] { border-left-color: var(--hc-tone-2); }
+.hc-ill-detail[data-tone="3"] { border-left-color: var(--hc-tone-3); }
+@media (prefers-reduced-motion: no-preference) {
+  .hc-lesson-card:not(.hc-reduced-motion) .hc-ill-img {
+    animation: hc-ill-fade-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .hc-lesson-card:not(.hc-reduced-motion) .hc-ill-shimmer {
+    animation: hc-ill-shimmer 2.6s ease-in-out infinite;
+  }
+  .hc-lesson-card:not(.hc-reduced-motion) .hc-ill-flow {
+    animation: hc-ill-flow-dash 1.8s linear infinite;
+  }
+  .hc-lesson-card:not(.hc-reduced-motion) .hc-ill-pin {
+    transition: opacity 150ms ease-out;
+  }
+}
+
+/* Chalk-stroke choreography on newly revealed beats */
+@keyframes hc-chalk-draw {
+  from { stroke-dashoffset: 1; opacity: 0.35; }
+  to { stroke-dashoffset: 0; opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hc-lesson-card:not([data-finish-reveal="true"]):not(.hc-reduced-motion) .hc-lesson-beat.is-new .hc-hand,
+  .hc-lesson-card:not([data-finish-reveal="true"]):not(.hc-reduced-motion) .hc-lesson-beat.is-new .hc-wire:not([stroke-dasharray]) {
+    stroke-dasharray: 1;
+    animation: hc-chalk-draw 460ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  }
+}
+
+/* Ensure reduced motion cleanly halts all new animations */
+@media (prefers-reduced-motion: reduce) {
+  .hc-aha,
+  .hc-ill-img,
+  .hc-ill-shimmer,
+  .hc-ill-flow,
+  .hc-hand {
+    animation: none !important;
+  }
+}
+.hc-lesson-card.hc-reduced-motion :is(.hc-aha, .hc-ill-img, .hc-ill-shimmer, .hc-ill-flow, .hc-hand) {
+  animation: none !important;
+}
+
+/* ---------------- Quick Explain (opt-in compact presentation) ----------------
+   One picture, one key sentence, at most one control — activated per active
+   request by the host's isQuickExplain adapter; the default card above is
+   untouched. Tone follows the existing dark panel / [data-ink] light and
+   Editorial tokens, so both themes stay legible at 320 and 448 px. */
+/* No duplicated subject title: the selected phrase on the page already names
+   the topic. The slim header keeps the drag handle, streaming status and the
+   dismiss control. */
+.hc-lesson-card[data-quick="true"]:not([data-compact]) .hc-lesson-subject { display: none; }
+.hc-lesson-card[data-quick="true"] { padding: 0 15px 12px; }
+.hc-lesson-card[data-quick="true"] .hc-lesson-header {
+  padding: 9px 15px 7px;
+  margin: 0 -15px;
+  gap: 8px;
+}
+.hc-lesson-card[data-quick="true"] .hc-lesson-close { margin-left: auto; }
+/* Chrome the compact view replaces with the parent's existing follow-up:
+   step navigation, depth tabs, expandable opens, focus/all switch. */
+.hc-lesson-card[data-quick="true"] :is(.hc-lesson-nav, .hc-lesson-footer, .hc-depth-filter, .hc-lesson-mode) { display: none; }
+/* The single beat: no step index, tighter rhythm, last beat keeps no rule. */
+.hc-lesson-card[data-quick="true"] .hc-lesson-beat {
+  padding: 12px 0 10px;
+  border-bottom: 0;
+}
+.hc-lesson-card[data-quick="true"] .hc-lesson-beat::before { display: none; }
+.hc-lesson-card[data-quick="true"] .hc-lesson-beat[hidden] { display: none; }
+/* Prose-only quick answer: the sentence stands alone, no blank board. */
+.hc-lesson-card[data-quick="true"] .hc-lesson-visual:empty { display: none; }
+.hc-lesson-card[data-quick="true"] .hc-lesson-caption {
+  padding-left: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+/* Composition. "picture" (default): the drawing with its direct label first,
+   the key sentence below. "sentence": the sentence anchored to the selection
+   first, then the drawing. DOM order stays caption → visual → controls; only
+   the visual is reordered, so either composition reads top-to-bottom. */
+.hc-lesson-card[data-quick="true"]:not([data-compact]) .hc-lesson-beat[data-quick-composition]:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.hc-lesson-card[data-quick="true"] .hc-lesson-beat[data-quick-composition="picture"] .hc-lesson-visual {
+  order: -1;
+  margin-top: 2px;
+}
+.hc-lesson-card[data-quick="true"] .hc-lesson-beat[data-quick-composition="picture"] .hc-lesson-caption {
+  margin-top: 10px;
+}
+.hc-lesson-card[data-quick="true"] .hc-lesson-beat[data-quick-composition="sentence"] .hc-lesson-visual {
+  margin-top: 11px;
+}
+/* Escape dismisses the quick view (runtime binds the key); the close button
+   stays visible for pointer and focus users, with the standard ring. */
+.hc-lesson-card[data-quick="true"] .hc-lesson-close:focus-visible {
+  outline: 2px solid var(--hc-lesson-cobalt);
+  outline-offset: 2px;
+}
+/* Direct ink hides the full header, but the quick view still needs its
+   dismiss control: a quiet transparent row with just status + close. */
+.hc-lesson-card[data-ink][data-quick="true"] .hc-lesson-header {
+  display: flex;
+  position: static;
+  justify-content: flex-end;
+  padding: 0 0 6px;
+  margin: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  cursor: default;
+}
+.hc-lesson-card[data-ink][data-quick="true"] .hc-lesson-header::before { display: none; }
+/* Narrow columns (320 px): tighten gutters and the sentence, never clip. */
+@media (max-width: 352px) {
+  .hc-lesson-card[data-quick="true"] { padding: 0 10px 10px; }
+  .hc-lesson-card[data-quick="true"] .hc-lesson-header { padding: 7px 10px 6px; margin: 0 -10px; }
+  .hc-lesson-card[data-quick="true"] .hc-lesson-caption { font-size: 13.5px; }
 }

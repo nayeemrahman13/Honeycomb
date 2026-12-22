@@ -1,0 +1,124 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "brief",
+    "case": "wave_equal"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Two equal sine waves travel together. The second wave is half a period behind the first.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "What happens to their sum?",
+  "raw_output": "{\"say\":\"Half a period behind means opposite phase, so the two equal waves cancel and their sum is zero.\",\"basis\":\"interpretation\",\"show\":[\"waves\",1,1,0.5]}",
+  "input": {
+    "v": 2,
+    "subject": "Half a period behind means opposite phase, so the two equal waves cancel and",
+    "depth": "relationship",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "Half a period behind means opposite phase, so the two equal waves cancel and their sum is zero.",
+        "basis": "illustration",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "plot",
+            "id": "w_in",
+            "x": {
+              "min": 0.0,
+              "max": 1.0,
+              "label": "position (cycles)"
+            },
+            "y": {
+              "min": -2.2,
+              "max": 2.2,
+              "label": "wave heights"
+            },
+            "curves": [
+              {
+                "expr": "sin(6.283185307179586*x)",
+                "label": "wave 1"
+              },
+              {
+                "expr": "sin(6.283185307179586*x+6.283185307179586*phase)",
+                "label": "wave 2",
+                "style": "dashed"
+              }
+            ]
+          },
+          {
+            "t": "plot",
+            "id": "w_sum",
+            "x": {
+              "min": 0.0,
+              "max": 1.0,
+              "label": "position (cycles)"
+            },
+            "y": {
+              "min": -2.2,
+              "max": 2.2,
+              "label": "sum height"
+            },
+            "curves": [
+              {
+                "expr": "sin(6.283185307179586*x) + sin(6.283185307179586*x+6.283185307179586*phase)",
+                "label": "sum = wave 1 + wave 2"
+              }
+            ]
+          },
+          {
+            "t": "note",
+            "id": "wave_note",
+            "target": "w_sum",
+            "text": "Schematic example: equal scales, phase in turns.",
+            "style": "margin"
+          }
+        ],
+        "interaction": {
+          "kind": "drag",
+          "id": "x_phase",
+          "prompt": "Slide wave 2's phase.",
+          "param": "phase",
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.125,
+          "start": 0.5,
+          "unit": " turn",
+          "readouts": [
+            {
+              "label": "sum amplitude",
+              "expr": "sqrt(0 + 4*cos(pi*phase)*cos(pi*phase))"
+            }
+          ]
+        }
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b1",
+        "text": "Two same-frequency sines, A1 = 1 and A2 = 1 (phase in turns): sum amplitude is 2 in phase and 0 at half a turn.",
+        "basis": "background"
+      },
+      {
+        "beat": "b1",
+        "text": "Half a period behind means opposite phase, so the two equal waves cancel and their sum is zero.",
+        "basis": "interpretation"
+      }
+    ]
+  }
+}

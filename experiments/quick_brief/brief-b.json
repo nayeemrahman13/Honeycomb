@@ -1,0 +1,102 @@
+[
+  {
+    "say": "Maya's tea cools from 95°C at 3:00 to a steady 55°C by 4:00, matching the room temperature.",
+    "basis": "source",
+    "show": ["bars", "°C", ["3:00", 95], ["3:10", 78], ["3:30", 61], ["4:00", 55]]
+  },
+  {
+    "say": "Fast molecules escape as vapour while slower ones stay, so the tea cools until exchange balances at room temperature.",
+    "basis": "background",
+    "show": ["plain"]
+  },
+  {
+    "say": "In D minor, the four-measure progression runs Dm–Gm–A7–Dm, one chord per measure.",
+    "basis": "source",
+    "show": ["order", "Dm (i)", "Gm (iv)", "A7 (V7)", "Dm (i)"]
+  },
+  {
+    "say": "'Nice' went from Latin 'ignorant' to medieval 'foolish', then 'precise', and finally its friendly modern sense.",
+    "basis": "source",
+    "show": ["order", "Latin: ignorant", "Medieval: foolish", "1700s: precise", "Modern: friendly"]
+  },
+  {
+    "say": "Bergen gets the most annual precipitation at 2250 mm; Kirkenes gets the least, at 450 mm.",
+    "basis": "source",
+    "show": ["bars", "mm", ["Bergen", 2250], ["Trondheim", 1400], ["Lillehammer", 850], ["Kirkenes", 450]]
+  },
+  {
+    "say": "The crawl fans out: the seed links to three pages, each links to two more, and visited pages are skipped.",
+    "basis": "source",
+    "show": ["link", ["Seed", "Three pages"], ["Three pages", "Two more each"]]
+  },
+  {
+    "say": "The passage doesn't describe how fetch, parse, and index overlap while the crawler runs — can you share that?",
+    "basis": "source",
+    "show": ["ask"]
+  },
+  {
+    "say": "As the ferry fare rose from 8 to 15 kroner, daily ridership fell from 240 to 150 passengers.",
+    "basis": "source",
+    "show": ["bars", "passengers/day", ["8 kr", 240], ["12 kr", 180], ["15 kr", 150]]
+  },
+  {
+    "say": "The passage gives fares and ridership only — what is known about operator costs and shopkeeper sales?",
+    "basis": "source",
+    "show": ["ask"]
+  },
+  {
+    "say": "Critics praised the album's painterly textures, its broad brushstrokes of reverb, and the pedal-steel wash framing the mix.",
+    "basis": "source",
+    "show": ["plain"]
+  },
+  {
+    "say": "Historians still disagree on the 1897 mill fire: a dropped lantern, a split boiler seam, or boys smoking in the loft.",
+    "basis": "source",
+    "show": ["contrast", ["Alderman's memoir", "dropped lantern in carding room"], ["Coroner's inquest", "split boiler seam"]]
+  },
+  {
+    "say": "As ice retreats, dark ocean absorbs more sunlight, warming the water and melting more ice in a loop.",
+    "basis": "background",
+    "show": ["link", ["Ice retreats", "Dark ocean exposed"], ["Dark ocean exposed", "More sun absorbed"], ["More sun absorbed", "More warming"], ["More warming", "Ice retreats"]]
+  },
+  {
+    "say": "In one use each, the heater consumes 6 kWh, the fridge 3.6 kWh, and the dryer 2 kWh.",
+    "basis": "source",
+    "show": ["bars", "kWh", ["Heater", 6], ["Fridge", 3.6], ["Dryer", 2]]
+  },
+  {
+    "say": "The passage gives per-use energy but not how many laundry days occur each week — how often do you run the dryer?",
+    "basis": "source",
+    "show": ["ask"]
+  },
+  {
+    "say": "T2 goes Docklands → Museum → Central; Docklands and Central also link to Circle, and Central to Riverside.",
+    "basis": "source",
+    "show": ["order", "T2", "Docklands", "Museum", "Central"]
+  },
+  {
+    "say": "The passage names no blocker — what is known about which teams boarded, the cargo, or why the backlog tab is empty?",
+    "basis": "source",
+    "show": ["ask"]
+  },
+  {
+    "say": "A half-period offset cancels two equal waves: each crest meets a trough, so their sum is zero.",
+    "basis": "background",
+    "show": ["waves", 1, 1, 0.5]
+  },
+  {
+    "say": "A conduit is the central channel that connects a volcano's magma chamber to its crater.",
+    "basis": "source",
+    "show": ["cutaway", "conduit"]
+  },
+  {
+    "say": "Eight query heads split evenly across two KV heads, so each KV head serves four query heads.",
+    "basis": "source",
+    "show": ["split", 8, "query heads", 2, "KV heads"]
+  },
+  {
+    "say": "Half a turn out of phase, the waves partly cancel, leaving a wave of amplitude 0.5.",
+    "basis": "interpretation",
+    "show": ["waves", 1, 0.5, 0.5]
+  }
+]

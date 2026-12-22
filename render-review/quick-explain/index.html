@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Honeycomb · Quick Explain field notes</title>
+<style>
+:root{color-scheme:light;--paper:#f9f8f3;--ink:#182821;--secondary:#4d5b56;--hair:#d1d7cf;--green:#1d654f}
+*{box-sizing:border-box}body{background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,sans-serif;margin:0}
+main{width:min(1060px,92%);margin:auto;padding:40px 0 64px}
+nav,.switch,figcaption,.pair,.example{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+nav,figcaption{justify-content:space-between}nav{border-bottom:1px solid var(--hair);padding-bottom:14px}
+nav,small,.tag{font:600 12px/1.45 ui-monospace,monospace;letter-spacing:.04em;text-transform:uppercase;color:var(--green)}
+h1,h2,h3{font:500 42px/1.1 Georgia,serif;letter-spacing:-.035em;margin:15px 0}h1{font-size:clamp(38px,6vw,68px);max-width:820px}h3{font-size:27px;margin-top:0}
+h1+p{font-size:20px}p{color:var(--secondary);max-width:72ch;margin:12px 0 20px}strong{color:var(--ink)}
+section,footer{border-top:1px solid var(--hair);padding-top:32px;margin-top:38px}
+a{color:var(--green);text-underline-offset:3px}button{font:inherit;font-size:14px;background:transparent;color:var(--ink);border:1px solid #a6b4aa;padding:8px 15px;border-radius:30px;cursor:pointer}button[aria-pressed=true]{color:#fff;background:var(--green);border-color:var(--green)}button:focus-visible,a:focus-visible{outline:3px solid #b5651e;outline-offset:4px}
+.switch{margin:20px 0}figure{margin:0;min-width:0}figcaption{margin:0 0 11px;font-size:14px;font-weight:600}
+.pair,.example{flex-wrap:nowrap;align-items:flex-start;gap:32px}.pair figure{flex:1}.pair figure img,.example img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:13px}
+.panel{padding:18px;background:#eaece6;border-radius:16px}.example figure{flex:0 0 min(43%,370px)}.example article{flex:1;align-self:center}
+.bar{height:12px;border-radius:4px;min-width:0;background:linear-gradient(90deg,var(--bar) var(--n),#e2e6df var(--n));}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin:27px 0}.stat{font-size:14px}.stat b{display:block;margin:9px 0}.row{display:grid;align-items:center;grid-template-columns:48px 1fr 53px;gap:7px;margin:7px 0;--bar:#7c8582}.row+.row{--bar:var(--green)}.row span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+aside{border-left:3px solid #b36a33;margin-top:20px;padding-left:15px;font-size:15px;color:var(--secondary)}footer{font-size:14px}
+@media(max-width:730px){main{padding-top:22px}.pair,.example{display:grid;grid-template-columns:1fr;gap:20px}.stats{grid-template-columns:1fr;gap:9px}h2{font-size:33px}h1+p{font-size:17px}.panel{padding:12px}nav{font-size:11px}}
+</style>
+<main>
+<nav><span>Honeycomb Lens &nbsp; / &nbsp; Experiment notes</span><span>21 Dec 2026</span></nav>
+<header style="padding-top:26px"><h1>One picture before the next sentence</h1>
+<p>Let the model name the relationship. Let Honeycomb draw it and keep the numbers, controls and labels in sync. A short definition can stand alone.</p></header>
+<section>
+<div class="tag">01 &nbsp; Native WebKit captures</div><h2>Which way does the water move?</h2>
+<p>The original control changed a number while the picture stayed still. Now the count on the right and the net movement cue change together. Choose a recorded slider position.</p>
+<div class="example">
+<figure class="panel"><img id="water" src="osmosis_s10.png" width="320" alt="Two solute squares on the left and ten on the right. The net water arrow points right."></figure>
+<article>
+<div class="tag">Right-hand solute count</div>
+<div class="switch" id="states"><button aria-pressed="true">10</button><button aria-pressed="false">2</button><button aria-pressed="false">0</button><button aria-pressed="false">10 again</button></div>
+<div aria-live="polite"><h3 id="answer">Net movement to the right</h3><p id="explain">Two squares on the left, ten on the right. Only water crosses the membrane.</p></div>
+<p><strong>One request across all four positions.</strong> The replay uses equal volumes and pressure, one impermeant solute and illustrative counts. The arrow gives direction only.</p>
+<small>Recorded frames · 320 px · <a href="native.json">Test data</a></small></article></div>
+</section>
+<section>
+<div class="tag">02 &nbsp; The same input in Honeycomb</div><h2>How much fits beside a page?</h2>
+<p>Four saved model responses passed through Honeycomb’s server, overlay and WebKit view at 1440 × 900. Each quick card appeared directly. Each full lesson first appeared as a pin. The test clicked Open lesson before capturing it.</p>
+<div class="switch" id="subjects"><button aria-pressed="true">Osmosis</button><button aria-pressed="false">Volcano</button><button aria-pressed="false">An aside</button><button aria-pressed="false">Waves</button></div>
+<p id="task" aria-live="polite">Predict what happens when the counts are equal, then reverse them.</p>
+<div class="pair">
+<figure><figcaption>Quick Explain <small>One beat</small></figcaption><div class="panel"><a id="qopen" href="quick_osmosis.png"><img id="q" src="quick_osmosis.png" width="320" alt="Quick osmosis card"></a></div></figure>
+<figure><figcaption>Full lesson <small>After opening</small></figcaption><div class="panel"><a id="fopen" href="default_osmosis.png"><img id="f" src="default_osmosis.png" width="452" alt="Full osmosis card"></a></div></figure>
+</div>
+<aside>The selection and OCR were simulated. These are WebKit snapshots of the actual cards with stored inputs. No private desktop was captured. This test cannot establish real selection latency or whether students learned.</aside>
+</section>
+<section>
+<div class="tag">03 &nbsp; Offline prototypes</div><h2>What a short description can draw</h2>
+<p>A writer chooses the relationship and parameters. Local code builds the existing lesson format. These samples use the replay page at 320 pixels and remain separate from the opt-in planner.</p>
+<div class="switch" id="protos"><button aria-pressed="true">Equal waves</button><button aria-pressed="false">Unequal waves</button><button aria-pressed="false">Conduit</button><button aria-pressed="false">Sharing</button></div>
+<div class="example">
+<figure class="panel"><img id="prototype" src="cancellation.png" width="320" alt="Two opposing waves above a flat sum"></figure>
+<article aria-live="polite"><h3 id="idea">Two waves can sum to zero</h3><p id="why">Compare the solid and dashed inputs above with their sum below. Both inputs are still present. At every point their heights cancel.</p><a id="model" href="cancellation.json">Inspect the compiled lesson</a></article></div>
+</section>
+<section>
+<div class="tag">04 &nbsp; One-pass authoring trial</div><h2>More pictures, similar answer scores</h2>
+<p>Two runs on the same 20 synthetic selections for each format. Direct asks the writer for a v2 beat. Brief asks for a sentence and a small set of drawing instructions.</p>
+<div class="stats">
+<div class="stat"><b>Mean output characters</b><div class="row"><span>Direct</span><div class="bar" style="--n:97.17%"></div><span>389</span></div><div class="row"><span>Brief</span><div class="bar" style="--n:46.65%"></div><span>187</span></div></div>
+<div class="stat"><b>With a drawing</b><div class="row"><span>Direct</span><div class="bar" style="--n:10%"></div><span>4/40</span></div><div class="row"><span>Brief</span><div class="bar" style="--n:70%"></div><span>28/40</span></div></div>
+<div class="stat"><b>Full marks from one AI reviewer</b><div class="row"><span>Direct</span><div class="bar" style="--n:72.5%"></div><span>29/40</span></div><div class="row"><span>Brief</span><div class="bar" style="--n:77.5%"></div><span>31/40</span></div></div>
+</div>
+<p>Brief used less output, but both runs chose the same first element in just 14 of 20 cases. One diagram dropped a transit branch. The original wave captions described the controls and left out the answer. A valid SVG can still give the wrong impression.</p>
+<aside>These are batched agent outputs. Length measures compact JSON characters. Billed tokens, cost and time remain unknown. One blinded model graded semantic content before the final rendering fixes. A reader study is still needed.</aside>
+</section>
+<footer><a href="../../docs/LENS_QUICK_EXPLAIN_RESULTS.md">Architecture decisions and reproduction</a> &nbsp; · &nbsp; <a href="../../experiments/quick_routes/RESULTS.md">Routing challenge</a> &nbsp; · &nbsp; <a href="../../experiments/quick_brief/assessment.json">Anonymous judgments</a></footer>
+</main>
+<script>
+const el = id => document.getElementById(id);
+function choices(id,apply){const list=[...el(id).querySelectorAll("button")];list.forEach((b,i)=>b.onclick=()=>{list.forEach(n=>n.setAttribute("aria-pressed",String(n===b)));apply(i)})}
+const states=[
+["s10","Net movement to the right","Two squares on the left, ten on the right. Only water crosses the membrane."],
+["s2","No net movement","Two squares on each side. Individual water molecules can still move in both directions."],
+["s0","Net movement to the left","The right side has no solute squares left. The more concentrated side is now on the left."],
+["s10_again","Back to the opening state","Ten squares return to the right. The net direction is right again. Particle positions can vary as they move."]];
+choices("states",i=>{const [k,a,b]=states[i];el("water").src="osmosis_"+k+".png";el("water").alt=a+". "+b;el("answer").textContent=a;el("explain").textContent=b});
+const cases=[
+["osmosis","Predict what happens when the counts are equal, then reverse them.",320],
+["volcano","Follow the passage from the chamber to the crater. The cluster of labels at the summit competes with that path.",452],
+["globe","Who heard the aside? The caption answers this more clearly than the two panels. Their headings still need work.",452],
+["wave","Find the flat sum and the two input waves. The point labels overlap some lines in this saved illustration.",320]];
+choices("subjects",i=>{const [k,t,w]=cases[i];el("task").textContent=t;for(const id of ["q","f"]){const mode=id==="q"?"quick":"default";el(id).src=el(id+"open").href=mode+"_"+k+".png";el(id).alt=mode+" "+k+" card";el(id).width=id==="q"?w:452;}});
+const examples=[
+["cancellation","Two waves can sum to zero","Compare the solid and dashed inputs above with their sum below. Both inputs are still present. At every point their heights cancel."],
+["partial","A smaller wave remains","The heights differ by 0.5. A half-turn shift leaves a wave with amplitude 0.5. Crossing zero at some points is different from being zero everywhere."],
+["conduit","Find the passage","Trace the continuous orange column from chamber to crater. The labels and outline come from shared landmarks."],
+["grouping","Eight share two","Count the wires going into each square. Each group serves four query heads. Number, position and shape reinforce the color cue."]];
+choices("protos",i=>{const [k,t,d]=examples[i];el("prototype").src=k+".png";el("prototype").alt=t+". "+d;el("idea").textContent=t;el("why").textContent=d;el("model").href=k+".json"});
+</script></html>

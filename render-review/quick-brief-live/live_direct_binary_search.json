@@ -1,0 +1,49 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "direct",
+    "case": "binary_search"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Binary search checks the middle item of a sorted list and discards half the remaining items at each step until the target is found or no items remain.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "How does binary search narrow the list?",
+  "raw_output": "{\"id\":\"b1\",\"caption\":\"Binary search checks the middle item of a sorted list and discards half the remaining items at each step until the target is found or none remain.\",\"basis\":\"source\",\"sources\":[\"o1\"],\"elements\":[{\"t\":\"text\",\"id\":\"w1\",\"text\":\"Binary search checks the middle item of a sorted list and discards half the remaining items at each step until the target is found or no items remain.\",\"style\":\"ink\"}]}",
+  "input": {
+    "v": 2,
+    "subject": "Binary search checks the middle item of a sorted list",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "Binary search checks the middle item of a sorted list and discards half the remaining items at each step until the target is found or none remain.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "text",
+            "id": "w1",
+            "text": "Binary search checks the middle item of a sorted list and discards half the remaining items at each step until the target is found or no items remain.",
+            "style": "ink"
+          }
+        ]
+      }
+    ]
+  }
+}

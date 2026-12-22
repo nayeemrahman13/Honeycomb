@@ -1,0 +1,94 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "direct",
+    "case": "osmosis"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Water molecules pass freely through a selectively permeable membrane, while dissolved solute ions are too large to cross. Net water moves toward the side with higher solute concentration.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "Which way does water move if solute changes on the right?",
+  "raw_output": "{\"id\":\"b1\",\"caption\":\"Water crosses the semipermeable membrane toward the side with more solute, so raising solute on the right pulls net water right.\",\"basis\":\"source\",\"sources\":[\"o1\"],\"elements\":[{\"t\":\"particles\",\"id\":\"pt1\",\"compartments\":[{\"id\":\"left\",\"label\":\"low solute\",\"tone\":0},{\"id\":\"right\",\"label\":\"high solute\",\"tone\":1}],\"membrane\":{\"style\":\"selective\",\"pores\":4,\"label\":\"semipermeable\"},\"species\":[{\"id\":\"w\",\"label\":\"water\",\"radius\":4,\"tone\":0,\"crosses\":true,\"counts\":[\"14\",\"8\"],\"speed\":\"1.2\"},{\"id\":\"s\",\"label\":\"solute\",\"radius\":7,\"tone\":2,\"crosses\":false,\"counts\":[\"2\",\"10\"],\"speed\":\"0.7\"}],\"flux\":{\"expr\":\"(10 > 2) - (10 < 2)\",\"label\":\"net water direction\"}}],\"interaction\":{\"type\":\"slider\",\"id\":\"soluteRight\",\"label\":\"solute on right\",\"min\":0,\"max\":20,\"step\":1,\"value\":10}}",
+  "input": {
+    "v": 2,
+    "subject": "Water crosses the semipermeable membrane toward the side with more",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "Water crosses the semipermeable membrane toward the side with more solute, so raising solute on the right pulls net water right.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "particles",
+            "id": "pt1",
+            "compartments": [
+              {
+                "id": "left",
+                "label": "low solute",
+                "tone": 0
+              },
+              {
+                "id": "right",
+                "label": "high solute",
+                "tone": 1
+              }
+            ],
+            "membrane": {
+              "style": "selective",
+              "pores": 4,
+              "label": "semipermeable"
+            },
+            "species": [
+              {
+                "id": "w",
+                "label": "water",
+                "radius": 4.0,
+                "tone": 0,
+                "crosses": true,
+                "counts": [
+                  "14",
+                  "8"
+                ],
+                "speed": "1.2"
+              },
+              {
+                "id": "s",
+                "label": "solute",
+                "radius": 7.0,
+                "tone": 2,
+                "crosses": false,
+                "counts": [
+                  "2",
+                  "10"
+                ],
+                "speed": "0.7"
+              }
+            ],
+            "flux": {
+              "expr": "(10 > 2) - (10 < 2)",
+              "label": "net water direction"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

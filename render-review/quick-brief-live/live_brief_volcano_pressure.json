@@ -1,0 +1,54 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "brief",
+    "case": "volcano_pressure"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "The central conduit of a volcano connects the magma chamber to the crater.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "How does rising gas pressure trigger an eruption?",
+  "raw_output": "{\"say\":\"Rising gas pressure in the magma chamber forces magma up the conduit and out the crater.\",\"basis\":\"interpretation\",\"show\":[\"order\",\"Gas builds pressure in chamber\",\"Magma pushed up conduit\",\"Eruption at crater\"]}",
+  "input": {
+    "v": 2,
+    "subject": "Rising gas pressure in the magma chamber forces magma up the conduit and out the",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "Rising gas pressure in the magma chamber forces magma up the conduit and out the crater.",
+        "basis": "interpretation",
+        "elements": [
+          {
+            "t": "note",
+            "id": "prov",
+            "target": "$caption",
+            "text": "One reading of the selection, not a quoted fact.",
+            "style": "margin"
+          }
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b1",
+        "text": "Rising gas pressure in the magma chamber forces magma up the conduit and out the crater.",
+        "basis": "interpretation"
+      }
+    ]
+  }
+}

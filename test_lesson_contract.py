@@ -541,5 +541,119 @@ class NewDemoSuite(unittest.TestCase):
         self.assertNotIn("when", aud)
 
 
+class RichVisualsAndPedagogyCases(unittest.TestCase):
+    """Shared fixtures for illustration, particles, stage, storyboard, pedagogy, and lesson_asset."""
+
+    def _run_shared_lesson_fixture(self, filename, min_cases):
+        path = ROOT / "fixtures" / "canvas" / "lesson" / filename
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(doc["cases"]), min_cases)
+        for item in doc["cases"]:
+            with self.subTest(fixture=filename, case=item["name"]):
+                res = lc.validate_lesson(item["lesson"], source_ids=doc["source_ids"],
+                                         verified_crop=doc["verified_crop"])
+                self.assertEqual(res["ok"], item["expect_ok"],
+                                 "%s: %s" % (item["name"], res["errors"][:3]))
+                if not item["expect_ok"]:
+                    codes = [e["code"] for e in res["errors"]]
+                    for code in item.get("error_codes", []):
+                        self.assertIn(code, codes, "%s expected %s got %s" % (item["name"], code, codes))
+        return doc
+
+    def test_exported_vocabulary_and_limits(self):
+        self.assertEqual(lc.VERSION, 2)
+        self.assertEqual(lc.LIMITS["max_prompt"], 160)
+        self.assertEqual(lc.LIMITS["max_prompt_ill"], 420)
+        self.assertEqual(len(lc.ELEMENT_KINDS), 15)
+        self.assertIn("artwork", lc.ELEMENT_KINDS)
+        self.assertEqual(lc.ARTWORK_SHAPE_KINDS, ["path", "polygon", "polyline", "rect", "circle", "ellipse", "line", "text"])
+        self.assertEqual(lc.ARTWORK_BGS, ["none", "paper", "slate", "sky", "ocean", "earth"])
+        self.assertEqual(lc.ARTWORK_DASHES, ["solid", "dashed", "dotted"])
+        self.assertEqual(lc.ARTWORK_ANCHORS, ["start", "middle", "end"])
+        self.assertEqual(len(lc.NODE_ICONS), 60)
+        self.assertEqual(lc.NODE_ICONS, sorted(lc.NODE_ICONS))
+        self.assertIn("bolt", lc.NODE_ICONS)
+        self.assertEqual(lc.NODE_STYLES, ["editorial", "card", "glyph", "badge"])
+        self.assertEqual(lc.ILLUSTRATION_STYLES, ["editorial_ink", "watercolor", "cutaway", "chalkboard", "storybook"])
+        self.assertEqual(lc.ILLUSTRATION_ASPECTS, ["4:3", "16:9", "1:1"])
+        self.assertEqual(lc.MEMBRANE_STYLES, ["selective", "solid", "open"])
+        self.assertEqual(len(lc.STAGE_KINDS), 15)
+        self.assertEqual(lc.STAGE_ANCHORS, ["center", "left", "right", "top", "bottom"])
+        self.assertEqual(lc.STORYBOARD_LAYOUTS, ["split", "strip", "timeline"])
+        self.assertEqual(lc.STORYBOARD_STATUSES, ["known", "hidden", "revealed", "active", "dim"])
+        self.assertEqual(lc.DEPTH_TIERS, ["intuition", "mechanism", "formal"])
+
+    def test_shared_illustration_and_asset_cases(self):
+        doc = self._run_shared_lesson_fixture("illustration_cases.json", 10)
+        self.assertGreaterEqual(len(doc["asset_cases"]), 6)
+        for item in doc["asset_cases"]:
+            with self.subTest(asset_case=item["name"]):
+                res = lc.validate_lesson_asset(item["asset"])
+                self.assertEqual(res["ok"], item["expect_ok"],
+                                 "%s: %s" % (item["name"], res["errors"][:3]))
+                if not item["expect_ok"]:
+                    codes = [e["code"] for e in res["errors"]]
+                    for code in item.get("error_codes", []):
+                        self.assertIn(code, codes, "%s expected %s got %s" % (item["name"], code, codes))
+                else:
+                    self.assertIsNotNone(res["asset"])
+                    self.assertEqual(res["asset"]["v"], 2)
+
+    def test_shared_particles_cases(self):
+        self._run_shared_lesson_fixture("particles_cases.json", 6)
+
+    def test_shared_stage_cases(self):
+        self._run_shared_lesson_fixture("stage_cases.json", 7)
+
+    def test_shared_storyboard_cases(self):
+        self._run_shared_lesson_fixture("storyboard_cases.json", 7)
+
+    def test_shared_pedagogy_cases(self):
+        self._run_shared_lesson_fixture("pedagogy_cases.json", 10)
+
+    def test_shared_artwork_cases(self):
+        self._run_shared_lesson_fixture("artwork_cases.json", 14)
+
+    def test_plot_animate_true_allows_declared_t_in_fills_and_defaults(self):
+        # When animate is omitted, a lesson-declared drag param named "t" is still allowed.
+        lesson = base_lesson()
+        lesson["beats"][0]["elements"].append({
+            "t": "plot", "id": "p_decl",
+            "x": {"min": 0, "max": 6}, "y": {"min": -2, "max": 2},
+            "curves": [{"expr": "sin(x - t)"}],
+            "fills": [{"between": [0, None], "from": "0", "to": "t"}],
+        })
+        lesson["beats"][0]["interaction"] = {
+            "kind": "drag", "id": "dt", "prompt": "Move t.", "param": "t", "min": 0, "max": 6, "step": 1
+        }
+        res = lc.validate_lesson(lesson, source_ids=SOURCE_IDS, verified_crop=True)
+        self.assertTrue(res["ok"], res["errors"])
+
+    def test_illustration_bad_flow_ref_rejected_in_prefix(self):
+        lesson = {
+            "v": 2, "subject": "Prefix flow check", "anchor": "o1",
+            "beats": [{
+                "id": "b1", "caption": "Intra-element flow refs must resolve immediately.", "basis": "illustration",
+                "elements": [{
+                    "t": "illustration", "id": "ill1", "prompt": "Cutaway diagram of a volcano.",
+                    "regions": [{"id": "r1", "label": "Magma", "x": 0.5, "y": 0.8}],
+                    "flows": [{"from": "r1", "to": "vent"}],
+                }],
+            }],
+        }
+        res = lc.validate_lesson_prefix(lesson, source_ids=SOURCE_IDS, verified_crop=True)
+        self.assertFalse(res["ok"])
+        self.assertIn("UNKNOWN_REF", [e["code"] for e in res["errors"]])
+
+    def test_data_url_trailing_newline_rejected(self):
+        res = lc.validate_lesson_asset({
+            "v": 2, "request_id": "r1", "lesson_id": "l1", "element_id": "ill1",
+            "data_url": "data:image/png;base64,AAAA\n",
+            "width": 64, "height": 64, "elapsed_ms": 0, "cached": True,
+        })
+        self.assertFalse(res["ok"])
+        self.assertIn("INVALID_VALUE", [e["code"] for e in res["errors"]])
+
+
 if __name__ == "__main__":
     unittest.main()

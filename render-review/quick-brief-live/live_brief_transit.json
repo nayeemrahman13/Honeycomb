@@ -1,0 +1,60 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "brief",
+    "case": "transit"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Route table: T2 → Docklands → Museum → Central; Docklands ↔ Circle; Museum → Stadium; Central ↔ Circle, Riverside.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "Map the connections from the table.",
+  "raw_output": "{\"say\":\"The table gives two routes: T2 runs Docklands → Museum → Central, while Circle links Docklands, Central and Riverside.\",\"basis\":\"source\",\"show\":[\"link\",[\"T2\",\"Docklands\"],[\"Docklands\",\"Museum\"],[\"Museum\",\"Central\"],[\"Docklands\",\"Circle\"],[\"Central\",\"Circle\"],[\"Central\",\"Riverside\"]]}",
+  "input": {
+    "v": 2,
+    "subject": "The table gives two routes: T2 runs Docklands → Museum → Central, while Circle",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "The table gives two routes: T2 runs Docklands → Museum → Central, while Circle links Docklands, Central and Riverside.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "note",
+            "id": "prov",
+            "target": "$caption",
+            "text": "Grounded in the selected source text.",
+            "style": "margin"
+          }
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b1",
+        "text": "The table gives two routes: T2 runs Docklands → Museum → Central, while Circle links Docklands, Central and Riverside.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ]
+      }
+    ]
+  }
+}

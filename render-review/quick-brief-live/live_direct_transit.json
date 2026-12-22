@@ -1,0 +1,50 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "direct",
+    "case": "transit"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Route table: T2 → Docklands → Museum → Central; Docklands ↔ Circle; Museum → Stadium; Central ↔ Circle, Riverside.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "Map the connections from the table.",
+  "raw_output": "{\"id\":\"b1\",\"caption\":\"T2 runs Docklands → Museum → Central, with Docklands and Central both linked to Circle, Museum to Stadium, and Central to Riverside.\",\"basis\":\"source\",\"sources\":[\"o1\"],\"elements\":[{\"t\":\"node\",\"id\":\"n1\",\"label\":\"T2\",\"shape\":\"pill\",\"tone\":1},{\"t\":\"node\",\"id\":\"n2\",\"label\":\"Docklands\",\"shape\":\"box\",\"tone\":0},{\"t\":\"node\",\"id\":\"n3\",\"label\":\"Museum\",\"shape\":\"box\",\"tone\":0},{\"t\":\"node\",\"id\":\"n4\",\"label\":\"Central\",\"shape\":\"box\",\"tone\":0},{\"t\":\"node\",\"id\":\"n5\",\"label\":\"Circle\",\"shape\":\"circle\",\"tone\":2},{\"t\":\"node\",\"id\":\"n6\",\"label\":\"Stadium\",\"shape\":\"box\",\"tone\":0},{\"t\":\"node\",\"id\":\"n7\",\"label\":\"Riverside\",\"shape\":\"box\",\"tone\":0},{\"t\":\"link\",\"from\":\"n1\",\"to\":\"n2\",\"style\":\"arrow\",\"label\":\"T2\"},{\"t\":\"link\",\"from\":\"n2\",\"to\":\"n3\",\"style\":\"arrow\",\"label\":\"T2\"},{\"t\":\"link\",\"from\":\"n3\",\"to\":\"n4\",\"style\":\"arrow\",\"label\":\"T2\"},{\"t\":\"link\",\"from\":\"n2\",\"to\":\"n5\",\"style\":\"solid\",\"label\":\"↔\"},{\"t\":\"link\",\"from\":\"n3\",\"to\":\"n6\",\"style\":\"arrow\",\"label\":\"→\"},{\"t\":\"link\",\"from\":\"n4\",\"to\":\"n5\",\"style\":\"solid",
+  "input": {
+    "v": 2,
+    "subject": "In the page's own words:",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "In the page's own words:",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "text",
+            "id": "w1",
+            "text": "Route table: T2 → Docklands → Museum → Central; Docklands ↔ Circle; Museum → Stadium; Central ↔ Circle, Riverside.",
+            "style": "ink",
+            "mark": "underline"
+          }
+        ]
+      }
+    ]
+  }
+}

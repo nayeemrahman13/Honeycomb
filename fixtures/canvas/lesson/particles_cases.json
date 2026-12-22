@@ -1,0 +1,218 @@
+{
+  "source_ids": ["o1", "o2"],
+  "verified_crop": true,
+  "cases": [
+    {
+      "name": "valid 2-compartment selective membrane with flux",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Osmosis",
+        "depth": "simulation",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Water crosses the selective membrane toward the higher solute concentration.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "particles",
+                "id": "pt1",
+                "compartments": [
+                  { "id": "left", "label": "Pure water", "tone": 0 },
+                  { "id": "right", "label": "Salt water", "tone": 1 }
+                ],
+                "membrane": { "style": "selective", "pores": 4, "label": "Semipermeable" },
+                "species": [
+                  { "id": "water", "label": "H2O", "radius": 4, "tone": 2, "crosses": true, "counts": ["20", "12"], "speed": "1 + salt * 0.1" },
+                  { "id": "salt", "label": "Na+", "radius": 9, "tone": 1, "crosses": false, "counts": ["0", "salt"] }
+                ],
+                "flux": { "expr": "salt", "label": "Net H2O flux" }
+              }
+            ],
+            "interaction": {
+              "kind": "drag",
+              "id": "d1",
+              "prompt": "Adjust solute ions on the right.",
+              "param": "salt",
+              "min": 0,
+              "max": 12,
+              "step": 2,
+              "start": 6
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "valid 1-compartment particles without membrane",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Ideal gas",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Raising temperature speeds up the gas molecules.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "particles",
+                "id": "gas1",
+                "compartments": [{ "id": "box", "label": "Chamber" }],
+                "species": [
+                  { "id": "mol", "label": "N2", "radius": 5, "counts": ["16"], "speed": "sqrt(temp)" }
+                ]
+              }
+            ],
+            "interaction": {
+              "kind": "drag",
+              "id": "d1",
+              "prompt": "Raise temperature.",
+              "param": "temp",
+              "min": 1,
+              "max": 16,
+              "step": 1,
+              "start": 4
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects membrane on 1 compartment",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad membrane",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "A membrane needs two compartments.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "particles",
+                "id": "p1",
+                "compartments": [{ "id": "only", "label": "Chamber" }],
+                "membrane": { "style": "open", "pores": 3 },
+                "species": [{ "id": "s1", "label": "A", "radius": 4, "counts": ["8"] }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects counts length mismatch",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Counts mismatch",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Each species must give one count per compartment.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "particles",
+                "id": "p1",
+                "compartments": [
+                  { "id": "c1", "label": "Left" },
+                  { "id": "c2", "label": "Right" }
+                ],
+                "species": [{ "id": "s1", "label": "A", "radius": 4, "counts": ["8"] }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects bad species radius",
+      "expect_ok": false,
+      "error_codes": ["BAD_RANGE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad radius",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Species radius stays in 2..14.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "particles",
+                "id": "p1",
+                "compartments": [{ "id": "c1", "label": "Chamber" }],
+                "species": [
+                  { "id": "s1", "label": "Tiny", "radius": 1, "counts": ["8"] },
+                  { "id": "s2", "label": "Huge", "radius": 20, "counts": ["4"] }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects unknown param in counts",
+      "expect_ok": false,
+      "error_codes": ["UNKNOWN_PARAM"],
+      "lesson": {
+        "v": 2,
+        "subject": "Unknown count param",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Counts expressions only use declared params.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "particles",
+                "id": "p1",
+                "compartments": [{ "id": "c1", "label": "Chamber" }],
+                "species": [{ "id": "s1", "label": "A", "radius": 5, "counts": ["mystery * 2"] }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects invalid membrane pores",
+      "expect_ok": false,
+      "error_codes": ["BAD_RANGE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad pores",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Pores must be 2..8.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "particles",
+                "id": "p1",
+                "compartments": [{ "id": "c1", "label": "Left" }, { "id": "c2", "label": "Right" }],
+                "membrane": { "style": "selective", "pores": 12 },
+                "species": [{ "id": "s1", "label": "A", "radius": 4, "counts": ["5", "5"] }]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

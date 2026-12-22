@@ -1,0 +1,50 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "direct",
+    "case": "lever"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "On a balanced seesaw, a 12 N child sits 1 m left of the fulcrum while a 6 N child sits 2 m right of the fulcrum.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "Which way does the seesaw tip?",
+  "raw_output": "{\"id\":\"b1\",\"caption\":\"Both sides give the same turning effect (12 N × 1 m = 6 N × 2 m), so the seesaw stays balanced.\",\"basis\":\"source\",\"sources\":[\"o1\"],\"elements\":[{\"t\":\"stage\",\"id\":\"st1\",\"width\":360,\"height\":220,\"objects\":[{\"id\":\"fulc\",\"kind\":\"triangle\",\"x\":180,\"y\":160,\"w\":32,\"h\":28,\"tone\":0},{\"id\":\"beam\",\"kind\":\"bar\",\"x\":180,\"y\":140,\"w\":260,\"h\":10,\"angle\":\"0\",\"tone\":1},{\"id\":\"left\",\"kind\":\"weight\",\"attach\":\"beam.left\",\"w\":26,\"h\":26,\"tone\":2,\"label\":\"12 N\"},{\"id\":\"right\",\"kind\":\"weight\",\"attach\":\"beam.right\",\"w\":26,\"h\":26,\"tone\":3,\"label\":\"6 N\"},{\"id\":\"l1\",\"kind\":\"label\",\"x\":115,\"y\":196,\"text\":\"1 m\",\"tone\":0},{\"id\":\"l2\",\"kind\":\"label\",\"x\":245,\"y\":196,\"text\":\"2 m\",\"tone\":0}]}]}",
+  "input": {
+    "v": 2,
+    "subject": "In the page's own words:",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "In the page's own words:",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "text",
+            "id": "w1",
+            "text": "On a balanced seesaw, a 12 N child sits 1 m left of the fulcrum while a 6 N child sits 2 m right of the fulcrum.",
+            "style": "ink",
+            "mark": "underline"
+          }
+        ]
+      }
+    ]
+  }
+}

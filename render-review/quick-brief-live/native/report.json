@@ -1,0 +1,4246 @@
+{
+  "capture_dir": "/tmp/honeycomb-quick-brief-probe",
+  "cases": [
+    "osmosis",
+    "volcano",
+    "globe",
+    "wave",
+    "grouping"
+  ],
+  "command": "/Library/Frameworks/Python.framework/Versions/3.14/bin/python3 tests/canvas/native/quick_probe.py --writer brief --out-dir /tmp/honeycomb-quick-brief-probe",
+  "limits": [],
+  "modes": [
+    "quick"
+  ],
+  "ok": true,
+  "report_path": "/tmp/honeycomb-quick-brief-probe/report.json",
+  "runs": [
+    {
+      "blocked": [],
+      "capture_dir": "/tmp/honeycomb-quick-brief-probe",
+      "case": "osmosis",
+      "client_calls": [
+        {
+          "abort_error": null,
+          "aborted": false,
+          "call_index": 1,
+          "completed": true,
+          "slow": false
+        },
+        {
+          "abort_error": null,
+          "aborted": false,
+          "call_index": 2,
+          "completed": true,
+          "slow": true
+        }
+      ],
+      "expected_beats": 1,
+      "failures": [],
+      "health": {
+        "canvas_v2": true,
+        "endpoints": [
+          "/",
+          "/ask",
+          "/gallery",
+          "/overlay",
+          "/screen",
+          "/api/health",
+          "/api/analyze-page",
+          "/api/stream-explain",
+          "/api/voice",
+          "/api/ask",
+          "/api/race",
+          "/api/screen-snapshot",
+          "/api/capture-local-screen",
+          "/api/explain-screen",
+          "/api/explain-region",
+          "/api/swarm-screen",
+          "/api/swarm-region",
+          "/api/swarm-deepen",
+          "/api/swarm-autopilot",
+          "/api/context/clear",
+          "/api/lesson/warm",
+          "/api/lesson/illustration"
+        ],
+        "has_decision": true,
+        "instance_id": "14dcbad4cc7fd197",
+        "lesson_elements": [
+          "text",
+          "node",
+          "link",
+          "equation",
+          "plot",
+          "matrix",
+          "sequence",
+          "path",
+          "note",
+          "partition",
+          "illustration",
+          "particles",
+          "stage",
+          "storyboard",
+          "artwork"
+        ],
+        "lesson_expr_consts": [
+          "pi"
+        ],
+        "lesson_expr_funcs": [
+          "abs",
+          "ceil",
+          "cos",
+          "floor",
+          "max",
+          "min",
+          "round",
+          "sin",
+          "sqrt"
+        ],
+        "lesson_image_gen": false,
+        "lesson_image_provider": "modal",
+        "lesson_model": "auto",
+        "model": "auto",
+        "ok": true,
+        "open_weights": true,
+        "provider": "nexus",
+        "provider_attempts": {
+          "attempts": [],
+          "enabled": false,
+          "max_attempts": 0,
+          "stopped_reason": null,
+          "used": 0
+        },
+        "quick_explain": true,
+        "quick_writer": "brief",
+        "swarm_ready": true
+      },
+      "health_status": 200,
+      "mode": "quick",
+      "ok": true,
+      "port": 61539,
+      "probe": {
+        "blocked_capture_screen": 0,
+        "bridge_sent": true,
+        "captures": {
+          "cleared": {
+            "bytes": 135854,
+            "elapsed_ms": 32.64,
+            "height_px": 1800,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_osmosis_cleared.png",
+            "width_px": 2880
+          },
+          "range_s0": {
+            "bytes": 846533,
+            "elapsed_ms": 35.55,
+            "height_px": 1026,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_osmosis_range_s0.png",
+            "rect_points": [
+              131,
+              251,
+              452,
+              513.2
+            ],
+            "width_px": 904
+          },
+          "range_s10": {
+            "bytes": 585956,
+            "elapsed_ms": 17.64,
+            "height_px": 982,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_osmosis_range_s10.png",
+            "rect_points": [
+              1033,
+              166,
+              320,
+              491.56
+            ],
+            "width_px": 640
+          },
+          "range_s10_again": {
+            "bytes": 586132,
+            "elapsed_ms": 28.4,
+            "height_px": 982,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_osmosis_range_s10_again.png",
+            "rect_points": [
+              1033,
+              166,
+              320,
+              491.56
+            ],
+            "width_px": 640
+          },
+          "range_s2": {
+            "bytes": 847919,
+            "elapsed_ms": 34.79,
+            "height_px": 1026,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_osmosis_range_s2.png",
+            "rect_points": [
+              131,
+              251,
+              452,
+              513.2
+            ],
+            "width_px": 904
+          },
+          "rendered": {
+            "bytes": 585794,
+            "elapsed_ms": 27.14,
+            "height_px": 982,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_osmosis_rendered.png",
+            "rect_points": [
+              1033,
+              166,
+              320,
+              491.56
+            ],
+            "width_px": 640
+          },
+          "stopped": {
+            "bytes": 135854,
+            "elapsed_ms": 32.39,
+            "height_px": 1800,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_osmosis_stopped.png",
+            "width_px": 2880
+          }
+        },
+        "cleared": {
+          "animating": false,
+          "beats": 0,
+          "canvas_cards": 0,
+          "caption": null,
+          "captions": [],
+          "card": null,
+          "card_aria_label": null,
+          "compact": false,
+          "controls": [],
+          "flux": null,
+          "ink_svg_visible_children": 0,
+          "is_new_count": 0,
+          "lesson_cards": 0,
+          "particles": {},
+          "pins": 0,
+          "placement": null,
+          "probe": {
+            "aborted": [],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 19,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61539/api/health"
+              },
+              {
+                "at": 208,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61539/api/explain-region"
+              },
+              {
+                "at": 1229,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61539/api/context/clear"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": null,
+          "qobjs": 0,
+          "quick_view": false,
+          "readouts": [],
+          "ready": "complete",
+          "shapes": {},
+          "side_labels": {},
+          "stale_visible_source": false,
+          "subject": null,
+          "svg_bounds": null,
+          "svg_count": 0,
+          "svgs": [],
+          "timing": {
+            "capture_id": "region-21785216f4-1-1",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 2,
+              "beats": 1,
+              "model_events": 3,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 16,
+              "dispatch_ms": 0,
+              "first_content_to_relationship_ms": 3,
+              "first_model_content_ms": 14,
+              "first_validated_relationship_ms": 17,
+              "ocr_ms": 0,
+              "placement_ms": 0,
+              "relationship_to_visible_ms": 27,
+              "visible_to_control_ms": 0
+            },
+            "flags": {
+              "aborted": false,
+              "failed": false,
+              "final": true,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-21785216f4-1-2",
+            "since_start_ms": {
+              "capture_end": 16,
+              "capture_start": 0,
+              "completion": 60,
+              "dispatch": 16,
+              "enabled_control": 60,
+              "first_model_content": 30,
+              "first_validated_relationship": 33,
+              "ocr_end": 16,
+              "placement_end": 16,
+              "visible_drawing": 60
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "crop_rect": {
+          "h": 0.0802,
+          "w": 0.6179,
+          "x": 0.0911,
+          "y": 0.1849
+        },
+        "deltas_ms": {
+          "capture_request_to_region_ready_ms": 16.38,
+          "region_ready_to_final_dom_ms": 90.35,
+          "region_ready_to_snapshot_done_ms": 342.25,
+          "selection_to_capture_request_ms": 1.95,
+          "selection_to_snapshot_done_ms": 360.58,
+          "stop_clear_sent_to_stop_verified_ms": 2309.41
+        },
+        "marks_ms": {
+          "capture_request_received": 371.78,
+          "clear_sent": 1408.63,
+          "clear_verified": 1536.94,
+          "final_dom_observed": 478.51,
+          "load_requested": 69.46,
+          "native_bridge_sent": 216.91,
+          "page_did_finish": 216.51,
+          "probe_start": 11.48,
+          "region_ready_sent_1": 388.16,
+          "render_settled": 679.37,
+          "rendered_snapshot_done": 730.41,
+          "second_selection_start": 1608.17,
+          "selection_start": 369.83,
+          "stop_clear_sent": 1799.32,
+          "stop_verified": 4108.73
+        },
+        "note": "Synthetic WKWebView timing only: selection is a synthetic lasso dispatched in a standalone non-activating WKWebView; no ScreenCaptureKit capture, OCR, permissions, or live provider/network time is included. Model output is a deterministic loopback fixture.",
+        "ok": true,
+        "phase": "snapshot_stopped",
+        "prefix": "quick_osmosis",
+        "range_states": [
+          {
+            "at_ms": 763.17,
+            "dispatched": false,
+            "label": "s10",
+            "metrics": {
+              "beats": 1,
+              "caption": {
+                "rect": {
+                  "h": 43.5,
+                  "w": 288,
+                  "x": 1049,
+                  "y": 435.36
+                },
+                "text": "Water crosses toward more solute while solute stays put.",
+                "visible": true
+              },
+              "card": {
+                "h": 491.56,
+                "w": 320,
+                "x": 1033,
+                "y": 166
+              },
+              "card_aria_label": "Water crosses toward more solute while solute stays put.",
+              "compact": false,
+              "controls": [
+                {
+                  "cls": "hc-lesson-close",
+                  "disabled": false,
+                  "label": "Close lesson",
+                  "rect": {
+                    "h": 25,
+                    "w": 23.48,
+                    "x": 1313.52,
+                    "y": 176
+                  },
+                  "tag": "button",
+                  "type": "button"
+                },
+                {
+                  "cls": "hc-range",
+                  "disabled": false,
+                  "label": "Drag the right solute count to see the drawing change direction.",
+                  "max": "10",
+                  "min": "0",
+                  "rect": {
+                    "h": 16,
+                    "w": 288,
+                    "x": 1049,
+                    "y": 538.55
+                  },
+                  "step": "1",
+                  "tag": "input",
+                  "type": "range",
+                  "value": "10"
+                }
+              ],
+              "flux": {
+                "dir": "right",
+                "rect": {
+                  "h": 13.4,
+                  "w": 94.57,
+                  "x": 1145.71,
+                  "y": 262.74
+                },
+                "text": "\u2192 net water movement",
+                "visible": true
+              },
+              "particles": {
+                "blocked": {
+                  "left": 2,
+                  "right": 10
+                },
+                "crossing": {
+                  "left": 11,
+                  "right": 11
+                }
+              },
+              "placement": "solved",
+              "planning": {
+                "blocked": [],
+                "region_fetches": 1,
+                "swarm_fetches": 0
+              },
+              "prompt": {
+                "rect": {
+                  "h": 37.69,
+                  "w": 288,
+                  "x": 1049,
+                  "y": 490.86
+                },
+                "text": "Drag the right solute count to see the drawing change direction.",
+                "visible": true
+              },
+              "quick_view": true,
+              "readouts": [
+                {
+                  "rect": {
+                    "h": 23.39,
+                    "w": 115.84,
+                    "x": 1049,
+                    "y": 581.78
+                  },
+                  "text": "solute on left = 2",
+                  "visible": true
+                },
+                {
+                  "rect": {
+                    "h": 23.39,
+                    "w": 131.08,
+                    "x": 1170.84,
+                    "y": 581.78
+                  },
+                  "text": "solute on right = 10",
+                  "visible": true
+                },
+                {
+                  "rect": {
+                    "h": 23.39,
+                    "w": 162.13,
+                    "x": 1049,
+                    "y": 611.17
+                  },
+                  "text": "difference (right-left) = 8",
+                  "visible": true
+                }
+              ],
+              "shapes": {
+                "blocked": {
+                  "left": {
+                    "rect": 2
+                  },
+                  "right": {
+                    "rect": 10
+                  }
+                },
+                "crossing": {
+                  "left": {
+                    "circle": 11
+                  },
+                  "right": {
+                    "circle": 11
+                  }
+                }
+              },
+              "side_labels": {
+                "left": "left compartment",
+                "right": "right compartment"
+              },
+              "stale_visible_source": true,
+              "subject": null,
+              "svg_bounds": {
+                "h": 194.36,
+                "w": 280,
+                "x": 1053,
+                "y": 227
+              },
+              "svg_count": 1,
+              "svgs": [
+                {
+                  "aria_label": "Water crosses toward more solute while solute stays put.",
+                  "rect": {
+                    "h": 194.36,
+                    "w": 280,
+                    "x": 1053,
+                    "y": 227
+                  },
+                  "role": "img",
+                  "title": "Water crosses toward more solute while solute stays put.",
+                  "visible": true
+                }
+              ],
+              "timing": {
+                "capture_id": "region-21785216f4-1-1",
+                "closed": true,
+                "counts": {
+                  "accepted_updates": 2,
+                  "beats": 1,
+                  "model_events": 3,
+                  "rejected_updates": 0
+                },
+                "durations_ms": {
+                  "capture_ms": 16,
+                  "dispatch_ms": 0,
+                  "first_content_to_relationship_ms": 3,
+                  "first_model_content_ms": 14,
+                  "first_validated_relationship_ms": 17,
+                  "ocr_ms": 0,
+                  "placement_ms": 0,
+                  "relationship_to_visible_ms": 27,
+                  "visible_to_control_ms": 0
+                },
+                "flags": {
+                  "aborted": false,
+                  "failed": false,
+                  "final": true,
+                  "partial": false,
+                  "recovered": false
+                },
+                "request_id": "canvas-21785216f4-1-2",
+                "since_start_ms": {
+                  "capture_end": 16,
+                  "capture_start": 0,
+                  "completion": 60,
+                  "dispatch": 16,
+                  "enabled_control": 60,
+                  "first_model_content": 30,
+                  "first_validated_relationship": 33,
+                  "ocr_end": 16,
+                  "placement_end": 16,
+                  "visible_drawing": 60
+                }
+              },
+              "viewport": {
+                "dpr": 2,
+                "h": 900,
+                "w": 1440
+              }
+            },
+            "snapshot": {
+              "bytes": 585956,
+              "elapsed_ms": 17.64,
+              "height_px": 982,
+              "ok": true,
+              "path": "/tmp/honeycomb-quick-brief-probe/quick_osmosis_range_s10.png",
+              "rect_points": [
+                1033,
+                166,
+                320,
+                491.56
+              ],
+              "width_px": 640
+            },
+            "target": 10
+          },
+          {
+            "at_ms": 982.7,
+            "dispatched": true,
+            "label": "s2",
+            "metrics": {
+              "beats": 1,
+              "caption": {
+                "rect": {
+                  "h": 21.75,
+                  "w": 420,
+                  "x": 147,
+                  "y": 611.98
+                },
+                "text": "Water crosses toward more solute while solute stays put.",
+                "visible": true
+              },
+              "card": {
+                "h": 513.2,
+                "w": 452,
+                "x": 131,
+                "y": 251
+              },
+              "card_aria_label": "Water crosses toward more solute while solute stays put.",
+              "compact": false,
+              "controls": [
+                {
+                  "cls": "hc-lesson-close",
+                  "disabled": false,
+                  "label": "Close lesson",
+                  "rect": {
+                    "h": 25,
+                    "w": 23.48,
+                    "x": 543.52,
+                    "y": 261
+                  },
+                  "tag": "button",
+                  "type": "button"
+                },
+                {
+                  "cls": "hc-range",
+                  "disabled": false,
+                  "label": "Drag the right solute count to see the drawing change direction.",
+                  "max": "10",
+                  "min": "0",
+                  "rect": {
+                    "h": 16,
+                    "w": 420,
+                    "x": 147,
+                    "y": 674.58
+                  },
+                  "step": "1",
+                  "tag": "input",
+                  "type": "range",
+                  "value": "2"
+                }
+              ],
+              "flux": {
+                "dir": "balanced",
+                "rect": {
+                  "h": 19.72,
+                  "w": 79.99,
+                  "x": 317.01,
+                  "y": 364.59
+                },
+                "text": "\u21c4 balanced",
+                "visible": true
+              },
+              "particles": {
+                "blocked": {
+                  "left": 2,
+                  "right": 2
+                },
+                "crossing": {
+                  "left": 11,
+                  "right": 11
+                }
+              },
+              "placement": "solved",
+              "planning": {
+                "blocked": [],
+                "region_fetches": 1,
+                "swarm_fetches": 0
+              },
+              "prompt": {
+                "rect": {
+                  "h": 18.84,
+                  "w": 420,
+                  "x": 147,
+                  "y": 645.73
+                },
+                "text": "Drag the right solute count to see the drawing change direction.",
+                "visible": true
+              },
+              "quick_view": true,
+              "readouts": [
+                {
+                  "rect": {
+                    "h": 23.39,
+                    "w": 115.84,
+                    "x": 147,
+                    "y": 717.81
+                  },
+                  "text": "solute on left = 2",
+                  "visible": true
+                },
+                {
+                  "rect": {
+                    "h": 23.39,
+                    "w": 123.52,
+                    "x": 268.84,
+                    "y": 717.81
+                  },
+                  "text": "solute on right = 2",
+                  "visible": true
+                },
+                {
+                  "rect": {
+                    "h": 23.39,
+                    "w": 162.13,
+                    "x": 398.36,
+                    "y": 717.81
+                  },
+                  "text": "difference (right-left) = 0",
+                  "visible": true
+                }
+              ],
+              "shapes": {
+                "blocked": {
+                  "left": {
+                    "rect": 2
+                  },
+                  "right": {
+                    "rect": 2
+                  }
+                },
+                "crossing": {
+                  "left": {
+                    "circle": 11
+                  },
+                  "right": {
+                    "circle": 11
+                  }
+                }
+              },
+              "side_labels": {
+                "left": "left compartment",
+                "right": "right compartment"
+              },
+              "stale_visible_source": true,
+              "subject": null,
+              "svg_bounds": {
+                "h": 285.98,
+                "w": 412,
+                "x": 151,
+                "y": 312
+              },
+              "svg_count": 1,
+              "svgs": [
+                {
+                  "aria_label": "Water crosses toward more solute while solute stays put.",
+                  "rect": {
+                    "h": 285.98,
+                    "w": 412,
+                    "x": 151,
+                    "y": 312
+                  },
+                  "role": "img",
+                  "title": "Water crosses toward more solute while solute stays put.",
+                  "visible": true
+                }
+              ],
+              "timing": {
+                "capture_id": "region-21785216f4-1-1",
+                "closed": true,
+                "counts": {
+                  "accepted_updates": 2,
+                  "beats": 1,
+                  "model_events": 3,
+                  "rejected_updates": 0
+                },
+                "durations_ms": {
+                  "capture_ms": 16,
+                  "dispatch_ms": 0,
+                  "first_content_to_relationship_ms": 3,
+                  "first_model_content_ms": 14,
+                  "first_validated_relationship_ms": 17,
+                  "ocr_ms": 0,
+                  "placement_ms": 0,
+                  "relationship_to_visible_ms": 27,
+                  "visible_to_control_ms": 0
+                },
+                "flags": {
+                  "aborted": false,
+                  "failed": false,
+                  "final": true,
+                  "partial": false,
+                  "recovered": false
+                },
+                "request_id": "canvas-21785216f4-1-2",
+                "since_start_ms": {
+                  "capture_end": 16,
+                  "capture_start": 0,
+                  "completion": 60,
+                  "dispatch": 16,
+                  "enabled_control": 60,
+                  "first_model_content": 30,
+                  "first_validated_relationship": 33,
+                  "ocr_end": 16,
+                  "placement_end": 16,
+                  "visible_drawing": 60
+                }
+              },
+              "viewport": {
+                "dpr": 2,
+                "h": 900,
+                "w": 1440
+              }
+            },
+            "snapshot": {
+              "bytes": 847919,
+              "elapsed_ms": 34.79,
+              "height_px": 1026,
+              "ok": true,
+              "path": "/tmp/honeycomb-quick-brief-probe/quick_osmosis_range_s2.png",
+              "rect_points": [
+                131,
+                251,
+                452,
+                513.2
+              ],
+              "width_px": 904
+            },
+            "target": 2
+          },
+          {
+            "at_ms": 1203.3,
+            "dispatched": true,
+            "label": "s0",
+            "metrics": {
+              "beats": 1,
+              "caption": {
+                "rect": {
+                  "h": 21.75,
+                  "w": 420,
+                  "x": 147,
+                  "y": 611.98
+                },
+                "text": "Water crosses toward more solute while solute stays put.",
+                "visible": true
+              },
+              "card": {
+                "h": 513.2,
+                "w": 452,
+                "x": 131,
+                "y": 251
+              },
+              "card_aria_label": "Water crosses toward more solute while solute stays put.",
+              "compact": false,
+              "controls": [
+                {
+                  "cls": "hc-lesson-close",
+                  "disabled": false,
+                  "label": "Close lesson",
+                  "rect": {
+                    "h": 25,
+                    "w": 23.48,
+                    "x": 543.52,
+                    "y": 261
+                  },
+                  "tag": "button",
+                  "type": "button"
+                },
+                {
+                  "cls": "hc-range",
+                  "disabled": false,
+                  "label": "Drag the right solute count to see the drawing change direction.",
+                  "max": "10",
+                  "min": "0",
+                  "rect": {
+                    "h": 16,
+                    "w": 420,
+                    "x": 147,
+                    "y": 674.58
+                  },
+                  "step": "1",
+                  "tag": "input",
+                  "type": "range",
+                  "value": "0"
+                }
+              ],
+              "flux": {
+                "dir": "left",
+                "rect": {
+                  "h": 19.72,
+                  "w": 139.16,
+                  "x": 287.42,
+                  "y": 364.59
+                },
+                "text": "\u2190 net water movement",
+                "visible": true
+              },
+              "particles": {
+                "blocked": {
+                  "left": 2
+                },
+                "crossing": {
+                  "left": 11,
+                  "right": 11
+                }
+              },
+              "placement": "solved",
+              "planning": {
+                "blocked": [],
+                "region_fetches": 1,
+                "swarm_fetches": 0
+              },
+              "prompt": {
+                "rect": {
+                  "h": 18.84,
+                  "w": 420,
+                  "x": 147,
+                  "y": 645.73
+                },
+                "text": "Drag the right solute count to see the drawing change direction.",
+                "visible": true
+              },
+              "quick_view": true,
+              "readouts": [
+                {
+                  "rect": {
+                    "h": 23.39,
+                    "w": 115.84,
+                    "x": 147,
+                    "y": 717.81
+                  },
+                  "text": "solute on left = 2",
+                  "visible": true
+                },
+                {
+                  "rect": {
+                    "h": 23.39,
+                    "w": 123.52,
+                    "x": 268.84,
+                    "y": 717.81
+                  },
+                  "text": "solute on right = 0",
+                  "visible": true
+                },
+                {
+                  "rect": {
+                    "h": 23.39,
+                    "w": 167.8,
+                    "x": 398.36,
+                    "y": 717.81
+                  },
+                  "text": "difference (right-left) = -2",
+                  "visible": true
+                }
+              ],
+              "shapes": {
+                "blocked": {
+                  "left": {
+                    "rect": 2
+                  }
+                },
+                "crossing": {
+                  "left": {
+                    "circle": 11
+                  },
+                  "right": {
+                    "circle": 11
+                  }
+                }
+              },
+              "side_labels": {
+                "left": "left compartment",
+                "right": "right compartment"
+              },
+              "stale_visible_source": true,
+              "subject": null,
+              "svg_bounds": {
+                "h": 285.98,
+                "w": 412,
+                "x": 151,
+                "y": 312
+              },
+              "svg_count": 1,
+              "svgs": [
+                {
+                  "aria_label": "Water crosses toward more solute while solute stays put.",
+                  "rect": {
+                    "h": 285.98,
+                    "w": 412,
+                    "x": 151,
+                    "y": 312
+                  },
+                  "role": "img",
+                  "title": "Water crosses toward more solute while solute stays put.",
+                  "visible": true
+                }
+              ],
+              "timing": {
+                "capture_id": "region-21785216f4-1-1",
+                "closed": true,
+                "counts": {
+                  "accepted_updates": 2,
+                  "beats": 1,
+                  "model_events": 3,
+                  "rejected_updates": 0
+                },
+                "durations_ms": {
+                  "capture_ms": 16,
+                  "dispatch_ms": 0,
+                  "first_content_to_relationship_ms": 3,
+                  "first_model_content_ms": 14,
+                  "first_validated_relationship_ms": 17,
+                  "ocr_ms": 0,
+                  "placement_ms": 0,
+                  "relationship_to_visible_ms": 27,
+                  "visible_to_control_ms": 0
+                },
+                "flags": {
+                  "aborted": false,
+                  "failed": false,
+                  "final": true,
+                  "partial": false,
+                  "recovered": false
+                },
+                "request_id": "canvas-21785216f4-1-2",
+                "since_start_ms": {
+                  "capture_end": 16,
+                  "capture_start": 0,
+                  "completion": 60,
+                  "dispatch": 16,
+                  "enabled_control": 60,
+                  "first_model_content": 30,
+                  "first_validated_relationship": 33,
+                  "ocr_end": 16,
+                  "placement_end": 16,
+                  "visible_drawing": 60
+                }
+              },
+              "viewport": {
+                "dpr": 2,
+                "h": 900,
+                "w": 1440
+              }
+            },
+            "snapshot": {
+              "bytes": 846533,
+              "elapsed_ms": 35.55,
+              "height_px": 1026,
+              "ok": true,
+              "path": "/tmp/honeycomb-quick-brief-probe/quick_osmosis_range_s0.png",
+              "rect_points": [
+                131,
+                251,
+                452,
+                513.2
+              ],
+              "width_px": 904
+            },
+            "target": 0
+          },
+          {
+            "at_ms": 1408.62,
+            "dispatched": true,
+            "label": "s10_again",
+            "metrics": {
+              "beats": 1,
+              "caption": {
+                "rect": {
+                  "h": 43.5,
+                  "w": 288,
+                  "x": 1049,
+                  "y": 435.36
+                },
+                "text": "Water crosses toward more solute while solute stays put.",
+                "visible": true
+              },
+              "card": {
+                "h": 491.56,
+                "w": 320,
+                "x": 1033,
+                "y": 166
+              },
+              "card_aria_label": "Water crosses toward more solute while solute stays put.",
+              "compact": false,
+              "controls": [
+                {
+                  "cls": "hc-lesson-close",
+                  "disabled": false,
+                  "label": "Close lesson",
+                  "rect": {
+                    "h": 25,
+                    "w": 23.48,
+                    "x": 1313.52,
+                    "y": 176
+                  },
+                  "tag": "button",
+                  "type": "button"
+                },
+                {
+                  "cls": "hc-range",
+                  "disabled": false,
+                  "label": "Drag the right solute count to see the drawing change direction.",
+                  "max": "10",
+                  "min": "0",
+                  "rect": {
+                    "h": 16,
+                    "w": 288,
+                    "x": 1049,
+                    "y": 538.55
+                  },
+                  "step": "1",
+                  "tag": "input",
+                  "type": "range",
+                  "value": "10"
+                }
+              ],
+              "flux": {
+                "dir": "right",
+                "rect": {
+                  "h": 13.4,
+                  "w": 94.57,
+                  "x": 1145.71,
+                  "y": 262.74
+                },
+                "text": "\u2192 net water movement",
+                "visible": true
+              },
+              "particles": {
+                "blocked": {
+                  "left": 2,
+                  "right": 10
+                },
+                "crossing": {
+                  "left": 11,
+                  "right": 11
+                }
+              },
+              "placement": "solved",
+              "planning": {
+                "blocked": [],
+                "region_fetches": 1,
+                "swarm_fetches": 0
+              },
+              "prompt": {
+                "rect": {
+                  "h": 37.69,
+                  "w": 288,
+                  "x": 1049,
+                  "y": 490.86
+                },
+                "text": "Drag the right solute count to see the drawing change direction.",
+                "visible": true
+              },
+              "quick_view": true,
+              "readouts": [
+                {
+                  "rect": {
+                    "h": 23.39,
+                    "w": 115.84,
+                    "x": 1049,
+                    "y": 581.78
+                  },
+                  "text": "solute on left = 2",
+                  "visible": true
+                },
+                {
+                  "rect": {
+                    "h": 23.39,
+                    "w": 131.08,
+                    "x": 1170.84,
+                    "y": 581.78
+                  },
+                  "text": "solute on right = 10",
+                  "visible": true
+                },
+                {
+                  "rect": {
+                    "h": 23.39,
+                    "w": 162.13,
+                    "x": 1049,
+                    "y": 611.17
+                  },
+                  "text": "difference (right-left) = 8",
+                  "visible": true
+                }
+              ],
+              "shapes": {
+                "blocked": {
+                  "left": {
+                    "rect": 2
+                  },
+                  "right": {
+                    "rect": 10
+                  }
+                },
+                "crossing": {
+                  "left": {
+                    "circle": 11
+                  },
+                  "right": {
+                    "circle": 11
+                  }
+                }
+              },
+              "side_labels": {
+                "left": "left compartment",
+                "right": "right compartment"
+              },
+              "stale_visible_source": true,
+              "subject": null,
+              "svg_bounds": {
+                "h": 194.36,
+                "w": 280,
+                "x": 1053,
+                "y": 227
+              },
+              "svg_count": 1,
+              "svgs": [
+                {
+                  "aria_label": "Water crosses toward more solute while solute stays put.",
+                  "rect": {
+                    "h": 194.36,
+                    "w": 280,
+                    "x": 1053,
+                    "y": 227
+                  },
+                  "role": "img",
+                  "title": "Water crosses toward more solute while solute stays put.",
+                  "visible": true
+                }
+              ],
+              "timing": {
+                "capture_id": "region-21785216f4-1-1",
+                "closed": true,
+                "counts": {
+                  "accepted_updates": 2,
+                  "beats": 1,
+                  "model_events": 3,
+                  "rejected_updates": 0
+                },
+                "durations_ms": {
+                  "capture_ms": 16,
+                  "dispatch_ms": 0,
+                  "first_content_to_relationship_ms": 3,
+                  "first_model_content_ms": 14,
+                  "first_validated_relationship_ms": 17,
+                  "ocr_ms": 0,
+                  "placement_ms": 0,
+                  "relationship_to_visible_ms": 27,
+                  "visible_to_control_ms": 0
+                },
+                "flags": {
+                  "aborted": false,
+                  "failed": false,
+                  "final": true,
+                  "partial": false,
+                  "recovered": false
+                },
+                "request_id": "canvas-21785216f4-1-2",
+                "since_start_ms": {
+                  "capture_end": 16,
+                  "capture_start": 0,
+                  "completion": 60,
+                  "dispatch": 16,
+                  "enabled_control": 60,
+                  "first_model_content": 30,
+                  "first_validated_relationship": 33,
+                  "ocr_end": 16,
+                  "placement_end": 16,
+                  "visible_drawing": 60
+                }
+              },
+              "viewport": {
+                "dpr": 2,
+                "h": 900,
+                "w": 1440
+              }
+            },
+            "snapshot": {
+              "bytes": 586132,
+              "elapsed_ms": 28.4,
+              "height_px": 982,
+              "ok": true,
+              "path": "/tmp/honeycomb-quick-brief-probe/quick_osmosis_range_s10_again.png",
+              "rect_points": [
+                1033,
+                166,
+                320,
+                491.56
+              ],
+              "width_px": 640
+            },
+            "target": 10
+          }
+        ],
+        "rendered": {
+          "animating": false,
+          "beats": 1,
+          "canvas_cards": 0,
+          "caption": {
+            "rect": {
+              "h": 43.5,
+              "w": 288,
+              "x": 1049,
+              "y": 435.36
+            },
+            "text": "Water crosses toward more solute while solute stays put.",
+            "visible": true
+          },
+          "captions": [
+            "Water crosses toward more solute while solute stays put."
+          ],
+          "card": {
+            "h": 491.56,
+            "w": 320,
+            "x": 1033,
+            "y": 166
+          },
+          "card_aria_label": "Water crosses toward more solute while solute stays put.",
+          "compact": false,
+          "controls": [
+            {
+              "cls": "hc-lesson-close",
+              "disabled": false,
+              "label": "Close lesson",
+              "rect": {
+                "h": 25,
+                "w": 23.48,
+                "x": 1313.52,
+                "y": 176
+              },
+              "tag": "button",
+              "type": "button"
+            },
+            {
+              "cls": "hc-range",
+              "disabled": false,
+              "label": "Drag the right solute count to see the drawing change direction.",
+              "max": "10",
+              "min": "0",
+              "rect": {
+                "h": 16,
+                "w": 288,
+                "x": 1049,
+                "y": 538.55
+              },
+              "step": "1",
+              "tag": "input",
+              "type": "range",
+              "value": "10"
+            }
+          ],
+          "flux": {
+            "dir": "right",
+            "rect": {
+              "h": 13.4,
+              "w": 94.57,
+              "x": 1145.71,
+              "y": 262.74
+            },
+            "text": "\u2192 net water movement",
+            "visible": true
+          },
+          "ink_svg_visible_children": 1,
+          "is_new_count": 0,
+          "lesson_cards": 1,
+          "particles": {
+            "blocked": {
+              "left": 2,
+              "right": 10
+            },
+            "crossing": {
+              "left": 11,
+              "right": 11
+            }
+          },
+          "pins": 0,
+          "placement": "solved",
+          "probe": {
+            "aborted": [],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 19,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61539/api/health"
+              },
+              {
+                "at": 208,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61539/api/explain-region"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": {
+            "rect": {
+              "h": 37.69,
+              "w": 288,
+              "x": 1049,
+              "y": 490.86
+            },
+            "text": "Drag the right solute count to see the drawing change direction.",
+            "visible": true
+          },
+          "qobjs": 0,
+          "quick_view": true,
+          "readouts": [
+            {
+              "rect": {
+                "h": 23.39,
+                "w": 115.84,
+                "x": 1049,
+                "y": 581.78
+              },
+              "text": "solute on left = 2",
+              "visible": true
+            },
+            {
+              "rect": {
+                "h": 23.39,
+                "w": 131.08,
+                "x": 1170.84,
+                "y": 581.78
+              },
+              "text": "solute on right = 10",
+              "visible": true
+            },
+            {
+              "rect": {
+                "h": 23.39,
+                "w": 162.13,
+                "x": 1049,
+                "y": 611.17
+              },
+              "text": "difference (right-left) = 8",
+              "visible": true
+            }
+          ],
+          "ready": "complete",
+          "shapes": {
+            "blocked": {
+              "left": {
+                "rect": 2
+              },
+              "right": {
+                "rect": 10
+              }
+            },
+            "crossing": {
+              "left": {
+                "circle": 11
+              },
+              "right": {
+                "circle": 11
+              }
+            }
+          },
+          "side_labels": {
+            "left": "left compartment",
+            "right": "right compartment"
+          },
+          "stale_visible_source": true,
+          "subject": null,
+          "svg_bounds": {
+            "h": 194.36,
+            "w": 280,
+            "x": 1053,
+            "y": 227
+          },
+          "svg_count": 1,
+          "svgs": [
+            {
+              "aria_label": "Water crosses toward more solute while solute stays put.",
+              "rect": {
+                "h": 194.36,
+                "w": 280,
+                "x": 1053,
+                "y": 227
+              },
+              "role": "img",
+              "title": "Water crosses toward more solute while solute stays put.",
+              "visible": true
+            }
+          ],
+          "timing": {
+            "capture_id": "region-21785216f4-1-1",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 2,
+              "beats": 1,
+              "model_events": 3,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 16,
+              "dispatch_ms": 0,
+              "first_content_to_relationship_ms": 3,
+              "first_model_content_ms": 14,
+              "first_validated_relationship_ms": 17,
+              "ocr_ms": 0,
+              "placement_ms": 0,
+              "relationship_to_visible_ms": 27,
+              "visible_to_control_ms": 0
+            },
+            "flags": {
+              "aborted": false,
+              "failed": false,
+              "final": true,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-21785216f4-1-2",
+            "since_start_ms": {
+              "capture_end": 16,
+              "capture_start": 0,
+              "completion": 60,
+              "dispatch": 16,
+              "enabled_control": 60,
+              "first_model_content": 30,
+              "first_validated_relationship": 33,
+              "ocr_end": 16,
+              "placement_end": 16,
+              "visible_drawing": 60
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "stop_max_visible_cards_during_wait": 0,
+        "stop_max_visible_svgs_during_wait": 0,
+        "stopped": {
+          "animating": false,
+          "beats": 0,
+          "canvas_cards": 0,
+          "caption": null,
+          "captions": [],
+          "card": null,
+          "card_aria_label": null,
+          "compact": false,
+          "controls": [],
+          "flux": null,
+          "ink_svg_visible_children": 0,
+          "is_new_count": 0,
+          "lesson_cards": 0,
+          "particles": {},
+          "pins": 0,
+          "placement": null,
+          "probe": {
+            "aborted": [
+              {
+                "at": 1623,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61539/api/explain-region"
+              }
+            ],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 19,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61539/api/health"
+              },
+              {
+                "at": 208,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61539/api/explain-region"
+              },
+              {
+                "at": 1229,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61539/api/context/clear"
+              },
+              {
+                "at": 1445,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61539/api/explain-region"
+              },
+              {
+                "at": 1620,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61539/api/context/clear"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": null,
+          "qobjs": 0,
+          "quick_view": false,
+          "readouts": [],
+          "ready": "complete",
+          "shapes": {},
+          "side_labels": {},
+          "stale_visible_source": false,
+          "subject": null,
+          "svg_bounds": null,
+          "svg_count": 0,
+          "svgs": [],
+          "timing": {
+            "capture_id": "region-21785216f4-3-3",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 0,
+              "beats": 0,
+              "model_events": 0,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 15,
+              "dispatch_ms": 0,
+              "ocr_ms": 0,
+              "placement_ms": 0
+            },
+            "flags": {
+              "aborted": true,
+              "failed": false,
+              "final": false,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-21785216f4-3-4",
+            "since_start_ms": {
+              "capture_end": 15,
+              "capture_start": 0,
+              "dispatch": 15,
+              "ocr_end": 15,
+              "placement_end": 15
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "synthetic": true,
+        "total_ms": 4188.48,
+        "url": "http://127.0.0.1:61539/overlay",
+        "window": {
+          "alpha": 0,
+          "app_active": false,
+          "app_became_active": false,
+          "frame_points": [
+            1440,
+            900
+          ],
+          "frontmost_was_self_after": false,
+          "frontmost_was_self_before": false
+        }
+      },
+      "region_posts": [
+        {
+          "canvas_v": 2,
+          "crop_b64": "ZmFrZQ==",
+          "crop_rect": {
+            "h": 0.0802,
+            "w": 0.6179,
+            "x": 0.0911,
+            "y": 0.1849
+          },
+          "has_user_ink": false,
+          "mime": "image/jpeg",
+          "ocr_blocks": [
+            {
+              "h": 0.05,
+              "id": "o1",
+              "text": "Osmosis moves water across a semipermeable membrane toward higher solute concentration.",
+              "w": 0.62,
+              "x": 0.08,
+              "y": 0.18
+            }
+          ],
+          "ocr_text": "Osmosis moves water across a semipermeable membrane toward higher solute concentration.",
+          "prompt": "",
+          "quick_explain": true,
+          "quick_writer": "brief",
+          "request_id": "canvas-21785216f4-1-2",
+          "session_id": "lens-mxxoayno-ix1ggm"
+        },
+        {
+          "canvas_v": 2,
+          "crop_b64": "ZmFrZQ==",
+          "crop_rect": {
+            "h": 0.0802,
+            "w": 0.6179,
+            "x": 0.0911,
+            "y": 0.1849
+          },
+          "has_user_ink": false,
+          "mime": "image/jpeg",
+          "ocr_blocks": [
+            {
+              "h": 0.05,
+              "id": "o1",
+              "text": "Osmosis moves water across a semipermeable membrane toward higher solute concentration.",
+              "w": 0.62,
+              "x": 0.08,
+              "y": 0.18
+            }
+          ],
+          "ocr_text": "Osmosis moves water across a semipermeable membrane toward higher solute concentration.",
+          "prompt": "",
+          "quick_explain": true,
+          "quick_writer": "brief",
+          "request_id": "canvas-21785216f4-3-4",
+          "session_id": "lens-mxxoazla-q8ld0r"
+        }
+      ],
+      "started_at": "2026-12-21T11:33:52-0800",
+      "swift_exit": 0,
+      "writer": "brief"
+    },
+    {
+      "blocked": [],
+      "capture_dir": "/tmp/honeycomb-quick-brief-probe",
+      "case": "volcano",
+      "client_calls": [
+        {
+          "abort_error": null,
+          "aborted": false,
+          "call_index": 1,
+          "completed": true,
+          "slow": false
+        },
+        {
+          "abort_error": null,
+          "aborted": false,
+          "call_index": 2,
+          "completed": true,
+          "slow": true
+        }
+      ],
+      "expected_beats": 1,
+      "failures": [],
+      "health": {
+        "canvas_v2": true,
+        "endpoints": [
+          "/",
+          "/ask",
+          "/gallery",
+          "/overlay",
+          "/screen",
+          "/api/health",
+          "/api/analyze-page",
+          "/api/stream-explain",
+          "/api/voice",
+          "/api/ask",
+          "/api/race",
+          "/api/screen-snapshot",
+          "/api/capture-local-screen",
+          "/api/explain-screen",
+          "/api/explain-region",
+          "/api/swarm-screen",
+          "/api/swarm-region",
+          "/api/swarm-deepen",
+          "/api/swarm-autopilot",
+          "/api/context/clear",
+          "/api/lesson/warm",
+          "/api/lesson/illustration"
+        ],
+        "has_decision": true,
+        "instance_id": "14dcbad4cc7fd197",
+        "lesson_elements": [
+          "text",
+          "node",
+          "link",
+          "equation",
+          "plot",
+          "matrix",
+          "sequence",
+          "path",
+          "note",
+          "partition",
+          "illustration",
+          "particles",
+          "stage",
+          "storyboard",
+          "artwork"
+        ],
+        "lesson_expr_consts": [
+          "pi"
+        ],
+        "lesson_expr_funcs": [
+          "abs",
+          "ceil",
+          "cos",
+          "floor",
+          "max",
+          "min",
+          "round",
+          "sin",
+          "sqrt"
+        ],
+        "lesson_image_gen": false,
+        "lesson_image_provider": "modal",
+        "lesson_model": "auto",
+        "model": "auto",
+        "ok": true,
+        "open_weights": true,
+        "provider": "nexus",
+        "provider_attempts": {
+          "attempts": [],
+          "enabled": false,
+          "max_attempts": 0,
+          "stopped_reason": null,
+          "used": 0
+        },
+        "quick_explain": true,
+        "quick_writer": "brief",
+        "swarm_ready": true
+      },
+      "health_status": 200,
+      "mode": "quick",
+      "ok": true,
+      "port": 61547,
+      "probe": {
+        "blocked_capture_screen": 0,
+        "bridge_sent": true,
+        "captures": {
+          "cleared": {
+            "bytes": 135854,
+            "elapsed_ms": 24.82,
+            "height_px": 1800,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_volcano_cleared.png",
+            "width_px": 2880
+          },
+          "rendered": {
+            "bytes": 562969,
+            "elapsed_ms": 41.74,
+            "height_px": 972,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_volcano_rendered.png",
+            "rect_points": [
+              976,
+              267,
+              452,
+              486.81
+            ],
+            "width_px": 904
+          },
+          "stopped": {
+            "bytes": 135854,
+            "elapsed_ms": 29.59,
+            "height_px": 1800,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_volcano_stopped.png",
+            "width_px": 2880
+          }
+        },
+        "cleared": {
+          "animating": false,
+          "beats": 0,
+          "canvas_cards": 0,
+          "caption": null,
+          "captions": [],
+          "card": null,
+          "card_aria_label": null,
+          "compact": false,
+          "controls": [],
+          "flux": null,
+          "ink_svg_visible_children": 0,
+          "is_new_count": 0,
+          "lesson_cards": 0,
+          "particles": {},
+          "pins": 0,
+          "placement": null,
+          "probe": {
+            "aborted": [],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 19,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61547/api/health"
+              },
+              {
+                "at": 206,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61547/api/explain-region"
+              },
+              {
+                "at": 565,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61547/api/context/clear"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": null,
+          "qobjs": 0,
+          "quick_view": false,
+          "readouts": [],
+          "ready": "complete",
+          "shapes": {},
+          "side_labels": {},
+          "stale_visible_source": false,
+          "subject": null,
+          "svg_bounds": null,
+          "svg_count": 0,
+          "svgs": [],
+          "timing": {
+            "capture_id": "region-90f169f0d2-1-1",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 2,
+              "beats": 1,
+              "model_events": 3,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 15,
+              "dispatch_ms": 0,
+              "first_content_to_relationship_ms": 3,
+              "first_model_content_ms": 8,
+              "first_validated_relationship_ms": 11,
+              "ocr_ms": 0,
+              "placement_ms": 0,
+              "relationship_to_visible_ms": 30
+            },
+            "flags": {
+              "aborted": false,
+              "failed": false,
+              "final": true,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-90f169f0d2-1-2",
+            "since_start_ms": {
+              "capture_end": 15,
+              "capture_start": 0,
+              "completion": 56,
+              "dispatch": 15,
+              "first_model_content": 23,
+              "first_validated_relationship": 26,
+              "ocr_end": 15,
+              "placement_end": 15,
+              "visible_drawing": 56
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "crop_rect": {
+          "h": 0.0802,
+          "w": 0.6179,
+          "x": 0.0911,
+          "y": 0.1849
+        },
+        "deltas_ms": {
+          "capture_request_to_region_ready_ms": 16.14,
+          "region_ready_to_final_dom_ms": 44.54,
+          "region_ready_to_snapshot_done_ms": 358.78,
+          "selection_to_capture_request_ms": 1.96,
+          "selection_to_snapshot_done_ms": 376.88,
+          "stop_clear_sent_to_stop_verified_ms": 2309.34
+        },
+        "marks_ms": {
+          "capture_request_received": 351.37,
+          "clear_sent": 726.29,
+          "clear_verified": 853.42,
+          "final_dom_observed": 412.05,
+          "load_requested": 59.53,
+          "native_bridge_sent": 193.02,
+          "page_did_finish": 192.62,
+          "probe_start": 10.06,
+          "region_ready_sent_1": 367.51,
+          "render_settled": 662.25,
+          "rendered_snapshot_done": 726.29,
+          "second_selection_start": 914.97,
+          "selection_start": 349.41,
+          "stop_clear_sent": 1102.94,
+          "stop_verified": 3412.28
+        },
+        "note": "Synthetic WKWebView timing only: selection is a synthetic lasso dispatched in a standalone non-activating WKWebView; no ScreenCaptureKit capture, OCR, permissions, or live provider/network time is included. Model output is a deterministic loopback fixture.",
+        "ok": true,
+        "phase": "snapshot_stopped",
+        "prefix": "quick_volcano",
+        "range_states": [],
+        "rendered": {
+          "animating": false,
+          "beats": 1,
+          "canvas_cards": 0,
+          "caption": {
+            "rect": {
+              "h": 21.75,
+              "w": 420,
+              "x": 992,
+              "y": 709.06
+            },
+            "text": "The conduit carries magma from chamber to crater.",
+            "visible": true
+          },
+          "captions": [
+            "The conduit carries magma from chamber to crater."
+          ],
+          "card": {
+            "h": 486.81,
+            "w": 452,
+            "x": 976,
+            "y": 267
+          },
+          "card_aria_label": "The conduit carries magma from chamber to crater.",
+          "compact": false,
+          "controls": [
+            {
+              "cls": "hc-lesson-close",
+              "disabled": false,
+              "label": "Close lesson",
+              "rect": {
+                "h": 25,
+                "w": 23.48,
+                "x": 1388.52,
+                "y": 277
+              },
+              "tag": "button",
+              "type": "button"
+            }
+          ],
+          "flux": null,
+          "ink_svg_visible_children": 1,
+          "is_new_count": 0,
+          "lesson_cards": 1,
+          "particles": {},
+          "pins": 0,
+          "placement": "solved",
+          "probe": {
+            "aborted": [],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 19,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61547/api/health"
+              },
+              {
+                "at": 206,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61547/api/explain-region"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": null,
+          "qobjs": 0,
+          "quick_view": true,
+          "readouts": [],
+          "ready": "complete",
+          "shapes": {},
+          "side_labels": {},
+          "stale_visible_source": true,
+          "subject": null,
+          "svg_bounds": {
+            "h": 367.06,
+            "w": 412,
+            "x": 996,
+            "y": 328
+          },
+          "svg_count": 1,
+          "svgs": [
+            {
+              "aria_label": "The conduit carries magma from chamber to crater.",
+              "rect": {
+                "h": 367.06,
+                "w": 412,
+                "x": 996,
+                "y": 328
+              },
+              "role": "img",
+              "title": "The conduit carries magma from chamber to crater.",
+              "visible": true
+            }
+          ],
+          "timing": {
+            "capture_id": "region-90f169f0d2-1-1",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 2,
+              "beats": 1,
+              "model_events": 3,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 15,
+              "dispatch_ms": 0,
+              "first_content_to_relationship_ms": 3,
+              "first_model_content_ms": 8,
+              "first_validated_relationship_ms": 11,
+              "ocr_ms": 0,
+              "placement_ms": 0,
+              "relationship_to_visible_ms": 30
+            },
+            "flags": {
+              "aborted": false,
+              "failed": false,
+              "final": true,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-90f169f0d2-1-2",
+            "since_start_ms": {
+              "capture_end": 15,
+              "capture_start": 0,
+              "completion": 56,
+              "dispatch": 15,
+              "first_model_content": 23,
+              "first_validated_relationship": 26,
+              "ocr_end": 15,
+              "placement_end": 15,
+              "visible_drawing": 56
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "stop_max_visible_cards_during_wait": 0,
+        "stop_max_visible_svgs_during_wait": 0,
+        "stopped": {
+          "animating": false,
+          "beats": 0,
+          "canvas_cards": 0,
+          "caption": null,
+          "captions": [],
+          "card": null,
+          "card_aria_label": null,
+          "compact": false,
+          "controls": [],
+          "flux": null,
+          "ink_svg_visible_children": 0,
+          "is_new_count": 0,
+          "lesson_cards": 0,
+          "particles": {},
+          "pins": 0,
+          "placement": null,
+          "probe": {
+            "aborted": [
+              {
+                "at": 945,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61547/api/explain-region"
+              }
+            ],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 19,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61547/api/health"
+              },
+              {
+                "at": 206,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61547/api/explain-region"
+              },
+              {
+                "at": 565,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61547/api/context/clear"
+              },
+              {
+                "at": 767,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61547/api/explain-region"
+              },
+              {
+                "at": 942,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61547/api/context/clear"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": null,
+          "qobjs": 0,
+          "quick_view": false,
+          "readouts": [],
+          "ready": "complete",
+          "shapes": {},
+          "side_labels": {},
+          "stale_visible_source": false,
+          "subject": null,
+          "svg_bounds": null,
+          "svg_count": 0,
+          "svgs": [],
+          "timing": {
+            "capture_id": "region-90f169f0d2-3-3",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 0,
+              "beats": 0,
+              "model_events": 0,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 12,
+              "dispatch_ms": 1,
+              "ocr_ms": 0,
+              "placement_ms": 0
+            },
+            "flags": {
+              "aborted": true,
+              "failed": false,
+              "final": false,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-90f169f0d2-3-4",
+            "since_start_ms": {
+              "capture_end": 12,
+              "capture_start": 0,
+              "dispatch": 13,
+              "ocr_end": 12,
+              "placement_end": 12
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "synthetic": true,
+        "total_ms": 3485.99,
+        "url": "http://127.0.0.1:61547/overlay",
+        "window": {
+          "alpha": 0,
+          "app_active": false,
+          "app_became_active": false,
+          "frame_points": [
+            1440,
+            900
+          ],
+          "frontmost_was_self_after": false,
+          "frontmost_was_self_before": false
+        }
+      },
+      "region_posts": [
+        {
+          "canvas_v": 2,
+          "crop_b64": "ZmFrZQ==",
+          "crop_rect": {
+            "h": 0.0802,
+            "w": 0.6179,
+            "x": 0.0911,
+            "y": 0.1849
+          },
+          "has_user_ink": false,
+          "mime": "image/jpeg",
+          "ocr_blocks": [
+            {
+              "h": 0.05,
+              "id": "o1",
+              "text": "The central conduit of a volcano connects the magma chamber to the crater.",
+              "w": 0.62,
+              "x": 0.08,
+              "y": 0.18
+            }
+          ],
+          "ocr_text": "The central conduit of a volcano connects the magma chamber to the crater.",
+          "prompt": "",
+          "quick_explain": true,
+          "quick_writer": "brief",
+          "request_id": "canvas-90f169f0d2-1-2",
+          "session_id": "lens-mxxob1x7-whdqtq"
+        },
+        {
+          "canvas_v": 2,
+          "crop_b64": "ZmFrZQ==",
+          "crop_rect": {
+            "h": 0.0802,
+            "w": 0.6179,
+            "x": 0.0911,
+            "y": 0.1849
+          },
+          "has_user_ink": false,
+          "mime": "image/jpeg",
+          "ocr_blocks": [
+            {
+              "h": 0.05,
+              "id": "o1",
+              "text": "The central conduit of a volcano connects the magma chamber to the crater.",
+              "w": 0.62,
+              "x": 0.08,
+              "y": 0.18
+            }
+          ],
+          "ocr_text": "The central conduit of a volcano connects the magma chamber to the crater.",
+          "prompt": "",
+          "quick_explain": true,
+          "quick_writer": "brief",
+          "request_id": "canvas-90f169f0d2-3-4",
+          "session_id": "lens-mxxob2ce-5ztt7o"
+        }
+      ],
+      "started_at": "2026-12-21T11:33:57-0800",
+      "swift_exit": 0,
+      "writer": "brief"
+    },
+    {
+      "blocked": [],
+      "capture_dir": "/tmp/honeycomb-quick-brief-probe",
+      "case": "globe",
+      "client_calls": [
+        {
+          "abort_error": null,
+          "aborted": false,
+          "call_index": 1,
+          "completed": true,
+          "slow": false
+        },
+        {
+          "abort_error": null,
+          "aborted": false,
+          "call_index": 2,
+          "completed": true,
+          "slow": true
+        }
+      ],
+      "expected_beats": 1,
+      "failures": [],
+      "health": {
+        "canvas_v2": true,
+        "endpoints": [
+          "/",
+          "/ask",
+          "/gallery",
+          "/overlay",
+          "/screen",
+          "/api/health",
+          "/api/analyze-page",
+          "/api/stream-explain",
+          "/api/voice",
+          "/api/ask",
+          "/api/race",
+          "/api/screen-snapshot",
+          "/api/capture-local-screen",
+          "/api/explain-screen",
+          "/api/explain-region",
+          "/api/swarm-screen",
+          "/api/swarm-region",
+          "/api/swarm-deepen",
+          "/api/swarm-autopilot",
+          "/api/context/clear",
+          "/api/lesson/warm",
+          "/api/lesson/illustration"
+        ],
+        "has_decision": true,
+        "instance_id": "14dcbad4cc7fd197",
+        "lesson_elements": [
+          "text",
+          "node",
+          "link",
+          "equation",
+          "plot",
+          "matrix",
+          "sequence",
+          "path",
+          "note",
+          "partition",
+          "illustration",
+          "particles",
+          "stage",
+          "storyboard",
+          "artwork"
+        ],
+        "lesson_expr_consts": [
+          "pi"
+        ],
+        "lesson_expr_funcs": [
+          "abs",
+          "ceil",
+          "cos",
+          "floor",
+          "max",
+          "min",
+          "round",
+          "sin",
+          "sqrt"
+        ],
+        "lesson_image_gen": false,
+        "lesson_image_provider": "modal",
+        "lesson_model": "auto",
+        "model": "auto",
+        "ok": true,
+        "open_weights": true,
+        "provider": "nexus",
+        "provider_attempts": {
+          "attempts": [],
+          "enabled": false,
+          "max_attempts": 0,
+          "stopped_reason": null,
+          "used": 0
+        },
+        "quick_explain": true,
+        "quick_writer": "brief",
+        "swarm_ready": true
+      },
+      "health_status": 200,
+      "mode": "quick",
+      "ok": true,
+      "port": 61557,
+      "probe": {
+        "blocked_capture_screen": 0,
+        "bridge_sent": true,
+        "captures": {
+          "cleared": {
+            "bytes": 135854,
+            "elapsed_ms": 25.65,
+            "height_px": 1800,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_globe_cleared.png",
+            "width_px": 2880
+          },
+          "rendered": {
+            "bytes": 455224,
+            "elapsed_ms": 28.77,
+            "height_px": 650,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_globe_rendered.png",
+            "rect_points": [
+              131,
+              251,
+              452,
+              325.75
+            ],
+            "width_px": 904
+          },
+          "stopped": {
+            "bytes": 135854,
+            "elapsed_ms": 28.92,
+            "height_px": 1800,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_globe_stopped.png",
+            "width_px": 2880
+          }
+        },
+        "cleared": {
+          "animating": false,
+          "beats": 0,
+          "canvas_cards": 0,
+          "caption": null,
+          "captions": [],
+          "card": null,
+          "card_aria_label": null,
+          "compact": false,
+          "controls": [],
+          "flux": null,
+          "ink_svg_visible_children": 0,
+          "is_new_count": 0,
+          "lesson_cards": 0,
+          "particles": {},
+          "pins": 0,
+          "placement": null,
+          "probe": {
+            "aborted": [],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 19,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61557/api/health"
+              },
+              {
+                "at": 206,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61557/api/explain-region"
+              },
+              {
+                "at": 499,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61557/api/context/clear"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": null,
+          "qobjs": 0,
+          "quick_view": false,
+          "readouts": [],
+          "ready": "complete",
+          "shapes": {},
+          "side_labels": {},
+          "stale_visible_source": false,
+          "subject": null,
+          "svg_bounds": null,
+          "svg_count": 0,
+          "svgs": [],
+          "timing": {
+            "capture_id": "region-655e97daa8-1-1",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 2,
+              "beats": 1,
+              "model_events": 3,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 14,
+              "dispatch_ms": 0,
+              "first_content_to_relationship_ms": 2,
+              "first_model_content_ms": 3,
+              "first_validated_relationship_ms": 5,
+              "ocr_ms": 0,
+              "placement_ms": 0,
+              "relationship_to_visible_ms": 19
+            },
+            "flags": {
+              "aborted": false,
+              "failed": false,
+              "final": true,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-655e97daa8-1-2",
+            "since_start_ms": {
+              "capture_end": 14,
+              "capture_start": 0,
+              "completion": 38,
+              "dispatch": 14,
+              "first_model_content": 17,
+              "first_validated_relationship": 19,
+              "ocr_end": 14,
+              "placement_end": 14,
+              "visible_drawing": 38
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "crop_rect": {
+          "h": 0.0802,
+          "w": 0.6179,
+          "x": 0.0911,
+          "y": 0.1849
+        },
+        "deltas_ms": {
+          "capture_request_to_region_ready_ms": 14.38,
+          "region_ready_to_final_dom_ms": 43.15,
+          "region_ready_to_snapshot_done_ms": 293.18,
+          "selection_to_capture_request_ms": 1.34,
+          "selection_to_snapshot_done_ms": 308.9,
+          "stop_clear_sent_to_stop_verified_ms": 2309.48
+        },
+        "marks_ms": {
+          "capture_request_received": 355.27,
+          "clear_sent": 662.83,
+          "clear_verified": 792.19,
+          "final_dom_observed": 412.8,
+          "load_requested": 60.61,
+          "native_bridge_sent": 195,
+          "page_did_finish": 194.62,
+          "probe_start": 12.25,
+          "region_ready_sent_1": 369.65,
+          "render_settled": 615.54,
+          "rendered_snapshot_done": 662.83,
+          "second_selection_start": 857.81,
+          "selection_start": 353.93,
+          "stop_clear_sent": 1045.43,
+          "stop_verified": 3354.91
+        },
+        "note": "Synthetic WKWebView timing only: selection is a synthetic lasso dispatched in a standalone non-activating WKWebView; no ScreenCaptureKit capture, OCR, permissions, or live provider/network time is included. Model output is a deterministic loopback fixture.",
+        "ok": true,
+        "phase": "snapshot_stopped",
+        "prefix": "quick_globe",
+        "range_states": [],
+        "rendered": {
+          "animating": false,
+          "beats": 1,
+          "canvas_cards": 0,
+          "caption": {
+            "rect": {
+              "h": 21.75,
+              "w": 420,
+              "x": 147,
+              "y": 532
+            },
+            "text": "The audience hears the aside; the other character does not.",
+            "visible": true
+          },
+          "captions": [
+            "The audience hears the aside; the other character does not."
+          ],
+          "card": {
+            "h": 325.75,
+            "w": 452,
+            "x": 131,
+            "y": 251
+          },
+          "card_aria_label": "The audience hears the aside; the other character does not.",
+          "compact": false,
+          "controls": [
+            {
+              "cls": "hc-lesson-close",
+              "disabled": false,
+              "label": "Close lesson",
+              "rect": {
+                "h": 25,
+                "w": 23.48,
+                "x": 543.52,
+                "y": 261
+              },
+              "tag": "button",
+              "type": "button"
+            }
+          ],
+          "flux": null,
+          "ink_svg_visible_children": 1,
+          "is_new_count": 0,
+          "lesson_cards": 1,
+          "particles": {},
+          "pins": 0,
+          "placement": "solved",
+          "probe": {
+            "aborted": [],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 19,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61557/api/health"
+              },
+              {
+                "at": 206,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61557/api/explain-region"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": null,
+          "qobjs": 0,
+          "quick_view": true,
+          "readouts": [],
+          "ready": "complete",
+          "shapes": {},
+          "side_labels": {},
+          "stale_visible_source": true,
+          "subject": null,
+          "svg_bounds": {
+            "h": 206,
+            "w": 412,
+            "x": 151,
+            "y": 312
+          },
+          "svg_count": 1,
+          "svgs": [
+            {
+              "aria_label": "The audience hears the aside; the other character does not.",
+              "rect": {
+                "h": 206,
+                "w": 412,
+                "x": 151,
+                "y": 312
+              },
+              "role": "img",
+              "title": "The audience hears the aside; the other character does not.",
+              "visible": true
+            }
+          ],
+          "timing": {
+            "capture_id": "region-655e97daa8-1-1",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 2,
+              "beats": 1,
+              "model_events": 3,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 14,
+              "dispatch_ms": 0,
+              "first_content_to_relationship_ms": 2,
+              "first_model_content_ms": 3,
+              "first_validated_relationship_ms": 5,
+              "ocr_ms": 0,
+              "placement_ms": 0,
+              "relationship_to_visible_ms": 19
+            },
+            "flags": {
+              "aborted": false,
+              "failed": false,
+              "final": true,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-655e97daa8-1-2",
+            "since_start_ms": {
+              "capture_end": 14,
+              "capture_start": 0,
+              "completion": 38,
+              "dispatch": 14,
+              "first_model_content": 17,
+              "first_validated_relationship": 19,
+              "ocr_end": 14,
+              "placement_end": 14,
+              "visible_drawing": 38
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "stop_max_visible_cards_during_wait": 0,
+        "stop_max_visible_svgs_during_wait": 0,
+        "stopped": {
+          "animating": false,
+          "beats": 0,
+          "canvas_cards": 0,
+          "caption": null,
+          "captions": [],
+          "card": null,
+          "card_aria_label": null,
+          "compact": false,
+          "controls": [],
+          "flux": null,
+          "ink_svg_visible_children": 0,
+          "is_new_count": 0,
+          "lesson_cards": 0,
+          "particles": {},
+          "pins": 0,
+          "placement": null,
+          "probe": {
+            "aborted": [
+              {
+                "at": 885,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61557/api/explain-region"
+              }
+            ],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 19,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61557/api/health"
+              },
+              {
+                "at": 206,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61557/api/explain-region"
+              },
+              {
+                "at": 499,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61557/api/context/clear"
+              },
+              {
+                "at": 707,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61557/api/explain-region"
+              },
+              {
+                "at": 882,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61557/api/context/clear"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": null,
+          "qobjs": 0,
+          "quick_view": false,
+          "readouts": [],
+          "ready": "complete",
+          "shapes": {},
+          "side_labels": {},
+          "stale_visible_source": false,
+          "subject": null,
+          "svg_bounds": null,
+          "svg_count": 0,
+          "svgs": [],
+          "timing": {
+            "capture_id": "region-655e97daa8-3-3",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 0,
+              "beats": 0,
+              "model_events": 0,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 12,
+              "dispatch_ms": 0,
+              "ocr_ms": 0,
+              "placement_ms": 0
+            },
+            "flags": {
+              "aborted": true,
+              "failed": false,
+              "final": false,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-655e97daa8-3-4",
+            "since_start_ms": {
+              "capture_end": 12,
+              "capture_start": 0,
+              "dispatch": 12,
+              "ocr_end": 12,
+              "placement_end": 12
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "synthetic": true,
+        "total_ms": 3427.69,
+        "url": "http://127.0.0.1:61557/overlay",
+        "window": {
+          "alpha": 0,
+          "app_active": false,
+          "app_became_active": false,
+          "frame_points": [
+            1440,
+            900
+          ],
+          "frontmost_was_self_after": false,
+          "frontmost_was_self_before": false
+        }
+      },
+      "region_posts": [
+        {
+          "canvas_v": 2,
+          "crop_b64": "ZmFrZQ==",
+          "crop_rect": {
+            "h": 0.0802,
+            "w": 0.6179,
+            "x": 0.0911,
+            "y": 0.1849
+          },
+          "has_user_ink": false,
+          "mime": "image/jpeg",
+          "ocr_blocks": [
+            {
+              "h": 0.05,
+              "id": "o1",
+              "text": "In an aside, an actor speaks a secret plan directly to the groundlings while the other character cannot hear it.",
+              "w": 0.62,
+              "x": 0.08,
+              "y": 0.18
+            }
+          ],
+          "ocr_text": "In an aside, an actor speaks a secret plan directly to the groundlings while the other character cannot hear it.",
+          "prompt": "",
+          "quick_explain": true,
+          "quick_writer": "brief",
+          "request_id": "canvas-655e97daa8-1-2",
+          "session_id": "lens-mxxob4te-x6makh"
+        },
+        {
+          "canvas_v": 2,
+          "crop_b64": "ZmFrZQ==",
+          "crop_rect": {
+            "h": 0.0802,
+            "w": 0.6179,
+            "x": 0.0911,
+            "y": 0.1849
+          },
+          "has_user_ink": false,
+          "mime": "image/jpeg",
+          "ocr_blocks": [
+            {
+              "h": 0.05,
+              "id": "o1",
+              "text": "In an aside, an actor speaks a secret plan directly to the groundlings while the other character cannot hear it.",
+              "w": 0.62,
+              "x": 0.08,
+              "y": 0.18
+            }
+          ],
+          "ocr_text": "In an aside, an actor speaks a secret plan directly to the groundlings while the other character cannot hear it.",
+          "prompt": "",
+          "quick_explain": true,
+          "quick_writer": "brief",
+          "request_id": "canvas-655e97daa8-3-4",
+          "session_id": "lens-mxxob56s-zy6mdx"
+        }
+      ],
+      "started_at": "2026-12-21T11:34:01-0800",
+      "swift_exit": 0,
+      "writer": "brief"
+    },
+    {
+      "blocked": [],
+      "capture_dir": "/tmp/honeycomb-quick-brief-probe",
+      "case": "wave",
+      "client_calls": [
+        {
+          "abort_error": null,
+          "aborted": false,
+          "call_index": 1,
+          "completed": true,
+          "slow": false
+        },
+        {
+          "abort_error": null,
+          "aborted": false,
+          "call_index": 2,
+          "completed": true,
+          "slow": true
+        }
+      ],
+      "expected_beats": 1,
+      "failures": [],
+      "health": {
+        "canvas_v2": true,
+        "endpoints": [
+          "/",
+          "/ask",
+          "/gallery",
+          "/overlay",
+          "/screen",
+          "/api/health",
+          "/api/analyze-page",
+          "/api/stream-explain",
+          "/api/voice",
+          "/api/ask",
+          "/api/race",
+          "/api/screen-snapshot",
+          "/api/capture-local-screen",
+          "/api/explain-screen",
+          "/api/explain-region",
+          "/api/swarm-screen",
+          "/api/swarm-region",
+          "/api/swarm-deepen",
+          "/api/swarm-autopilot",
+          "/api/context/clear",
+          "/api/lesson/warm",
+          "/api/lesson/illustration"
+        ],
+        "has_decision": true,
+        "instance_id": "14dcbad4cc7fd197",
+        "lesson_elements": [
+          "text",
+          "node",
+          "link",
+          "equation",
+          "plot",
+          "matrix",
+          "sequence",
+          "path",
+          "note",
+          "partition",
+          "illustration",
+          "particles",
+          "stage",
+          "storyboard",
+          "artwork"
+        ],
+        "lesson_expr_consts": [
+          "pi"
+        ],
+        "lesson_expr_funcs": [
+          "abs",
+          "ceil",
+          "cos",
+          "floor",
+          "max",
+          "min",
+          "round",
+          "sin",
+          "sqrt"
+        ],
+        "lesson_image_gen": false,
+        "lesson_image_provider": "modal",
+        "lesson_model": "auto",
+        "model": "auto",
+        "ok": true,
+        "open_weights": true,
+        "provider": "nexus",
+        "provider_attempts": {
+          "attempts": [],
+          "enabled": false,
+          "max_attempts": 0,
+          "stopped_reason": null,
+          "used": 0
+        },
+        "quick_explain": true,
+        "quick_writer": "brief",
+        "swarm_ready": true
+      },
+      "health_status": 200,
+      "mode": "quick",
+      "ok": true,
+      "port": 61568,
+      "probe": {
+        "blocked_capture_screen": 0,
+        "bridge_sent": true,
+        "captures": {
+          "cleared": {
+            "bytes": 135854,
+            "elapsed_ms": 25.26,
+            "height_px": 1800,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_wave_cleared.png",
+            "width_px": 2880
+          },
+          "rendered": {
+            "bytes": 567878,
+            "elapsed_ms": 30.25,
+            "height_px": 968,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_wave_rendered.png",
+            "rect_points": [
+              1033,
+              166,
+              320,
+              484.66
+            ],
+            "width_px": 640
+          },
+          "stopped": {
+            "bytes": 135854,
+            "elapsed_ms": 24.45,
+            "height_px": 1800,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_wave_stopped.png",
+            "width_px": 2880
+          }
+        },
+        "cleared": {
+          "animating": false,
+          "beats": 0,
+          "canvas_cards": 0,
+          "caption": null,
+          "captions": [],
+          "card": null,
+          "card_aria_label": null,
+          "compact": false,
+          "controls": [],
+          "flux": null,
+          "ink_svg_visible_children": 0,
+          "is_new_count": 0,
+          "lesson_cards": 0,
+          "particles": {},
+          "pins": 0,
+          "placement": null,
+          "probe": {
+            "aborted": [],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 20,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61568/api/health"
+              },
+              {
+                "at": 205,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61568/api/explain-region"
+              },
+              {
+                "at": 555,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61568/api/context/clear"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": null,
+          "qobjs": 0,
+          "quick_view": false,
+          "readouts": [],
+          "ready": "complete",
+          "shapes": {},
+          "side_labels": {},
+          "stale_visible_source": false,
+          "subject": null,
+          "svg_bounds": null,
+          "svg_count": 0,
+          "svgs": [],
+          "timing": {
+            "capture_id": "region-8594d9ce92-1-1",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 2,
+              "beats": 1,
+              "model_events": 3,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 15,
+              "dispatch_ms": 1,
+              "first_content_to_relationship_ms": 3,
+              "first_model_content_ms": 5,
+              "first_validated_relationship_ms": 8,
+              "ocr_ms": 0,
+              "placement_ms": 0,
+              "relationship_to_visible_ms": 29,
+              "visible_to_control_ms": 0
+            },
+            "flags": {
+              "aborted": false,
+              "failed": false,
+              "final": true,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-8594d9ce92-1-2",
+            "since_start_ms": {
+              "capture_end": 15,
+              "capture_start": 0,
+              "completion": 53,
+              "dispatch": 16,
+              "enabled_control": 53,
+              "first_model_content": 21,
+              "first_validated_relationship": 24,
+              "ocr_end": 15,
+              "placement_end": 15,
+              "visible_drawing": 53
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "crop_rect": {
+          "h": 0.0802,
+          "w": 0.6179,
+          "x": 0.0911,
+          "y": 0.1849
+        },
+        "deltas_ms": {
+          "capture_request_to_region_ready_ms": 16.42,
+          "region_ready_to_final_dom_ms": 44.3,
+          "region_ready_to_snapshot_done_ms": 349.53,
+          "selection_to_capture_request_ms": 1.96,
+          "selection_to_snapshot_done_ms": 367.91,
+          "stop_clear_sent_to_stop_verified_ms": 2309.39
+        },
+        "marks_ms": {
+          "capture_request_received": 359.5,
+          "clear_sent": 725.45,
+          "clear_verified": 853.23,
+          "final_dom_observed": 420.22,
+          "load_requested": 68.49,
+          "native_bridge_sent": 203.12,
+          "page_did_finish": 202.75,
+          "probe_start": 12.81,
+          "region_ready_sent_1": 375.92,
+          "render_settled": 671.18,
+          "rendered_snapshot_done": 725.45,
+          "second_selection_start": 916.41,
+          "selection_start": 357.54,
+          "stop_clear_sent": 1106.86,
+          "stop_verified": 3416.25
+        },
+        "note": "Synthetic WKWebView timing only: selection is a synthetic lasso dispatched in a standalone non-activating WKWebView; no ScreenCaptureKit capture, OCR, permissions, or live provider/network time is included. Model output is a deterministic loopback fixture.",
+        "ok": true,
+        "phase": "snapshot_stopped",
+        "prefix": "quick_wave",
+        "range_states": [],
+        "rendered": {
+          "animating": false,
+          "beats": 1,
+          "canvas_cards": 0,
+          "caption": {
+            "rect": {
+              "h": 43.5,
+              "w": 288,
+              "x": 1049,
+              "y": 476.69
+            },
+            "text": "Half a turn apart, equal waves cancel everywhere.",
+            "visible": true
+          },
+          "captions": [
+            "Half a turn apart, equal waves cancel everywhere."
+          ],
+          "card": {
+            "h": 484.66,
+            "w": 320,
+            "x": 1033,
+            "y": 166
+          },
+          "card_aria_label": "Half a turn apart, equal waves cancel everywhere.",
+          "compact": false,
+          "controls": [
+            {
+              "cls": "hc-lesson-close",
+              "disabled": false,
+              "label": "Close lesson",
+              "rect": {
+                "h": 25,
+                "w": 23.48,
+                "x": 1313.52,
+                "y": 176
+              },
+              "tag": "button",
+              "type": "button"
+            },
+            {
+              "cls": "hc-range",
+              "disabled": false,
+              "label": "Slide wave 2's phase.",
+              "max": "1",
+              "min": "0",
+              "rect": {
+                "h": 16,
+                "w": 288,
+                "x": 1049,
+                "y": 561.03
+              },
+              "step": "0.125",
+              "tag": "input",
+              "type": "range",
+              "value": "0.5"
+            }
+          ],
+          "flux": null,
+          "ink_svg_visible_children": 1,
+          "is_new_count": 0,
+          "lesson_cards": 1,
+          "particles": {},
+          "pins": 0,
+          "placement": "solved",
+          "probe": {
+            "aborted": [],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 20,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61568/api/health"
+              },
+              {
+                "at": 205,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61568/api/explain-region"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": {
+            "rect": {
+              "h": 18.84,
+              "w": 288,
+              "x": 1049,
+              "y": 532.19
+            },
+            "text": "Slide wave 2's phase.",
+            "visible": true
+          },
+          "qobjs": 0,
+          "quick_view": true,
+          "readouts": [
+            {
+              "rect": {
+                "h": 23.39,
+                "w": 124.95,
+                "x": 1049,
+                "y": 604.27
+              },
+              "text": "sum amplitude = 0",
+              "visible": true
+            }
+          ],
+          "ready": "complete",
+          "shapes": {},
+          "side_labels": {},
+          "stale_visible_source": true,
+          "subject": null,
+          "svg_bounds": {
+            "h": 235.69,
+            "w": 280,
+            "x": 1053,
+            "y": 227
+          },
+          "svg_count": 1,
+          "svgs": [
+            {
+              "aria_label": "Half a turn apart, equal waves cancel everywhere.",
+              "rect": {
+                "h": 235.69,
+                "w": 280,
+                "x": 1053,
+                "y": 227
+              },
+              "role": "img",
+              "title": "Half a turn apart, equal waves cancel everywhere.",
+              "visible": true
+            }
+          ],
+          "timing": {
+            "capture_id": "region-8594d9ce92-1-1",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 2,
+              "beats": 1,
+              "model_events": 3,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 15,
+              "dispatch_ms": 1,
+              "first_content_to_relationship_ms": 3,
+              "first_model_content_ms": 5,
+              "first_validated_relationship_ms": 8,
+              "ocr_ms": 0,
+              "placement_ms": 0,
+              "relationship_to_visible_ms": 29,
+              "visible_to_control_ms": 0
+            },
+            "flags": {
+              "aborted": false,
+              "failed": false,
+              "final": true,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-8594d9ce92-1-2",
+            "since_start_ms": {
+              "capture_end": 15,
+              "capture_start": 0,
+              "completion": 53,
+              "dispatch": 16,
+              "enabled_control": 53,
+              "first_model_content": 21,
+              "first_validated_relationship": 24,
+              "ocr_end": 15,
+              "placement_end": 15,
+              "visible_drawing": 53
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "stop_max_visible_cards_during_wait": 0,
+        "stop_max_visible_svgs_during_wait": 0,
+        "stopped": {
+          "animating": false,
+          "beats": 0,
+          "canvas_cards": 0,
+          "caption": null,
+          "captions": [],
+          "card": null,
+          "card_aria_label": null,
+          "compact": false,
+          "controls": [],
+          "flux": null,
+          "ink_svg_visible_children": 0,
+          "is_new_count": 0,
+          "lesson_cards": 0,
+          "particles": {},
+          "pins": 0,
+          "placement": null,
+          "probe": {
+            "aborted": [
+              {
+                "at": 940,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61568/api/explain-region"
+              }
+            ],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 20,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61568/api/health"
+              },
+              {
+                "at": 205,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61568/api/explain-region"
+              },
+              {
+                "at": 555,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61568/api/context/clear"
+              },
+              {
+                "at": 762,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61568/api/explain-region"
+              },
+              {
+                "at": 937,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61568/api/context/clear"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": null,
+          "qobjs": 0,
+          "quick_view": false,
+          "readouts": [],
+          "ready": "complete",
+          "shapes": {},
+          "side_labels": {},
+          "stale_visible_source": false,
+          "subject": null,
+          "svg_bounds": null,
+          "svg_count": 0,
+          "svgs": [],
+          "timing": {
+            "capture_id": "region-8594d9ce92-3-3",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 0,
+              "beats": 0,
+              "model_events": 0,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 15,
+              "dispatch_ms": 0,
+              "ocr_ms": 0,
+              "placement_ms": 0
+            },
+            "flags": {
+              "aborted": true,
+              "failed": false,
+              "final": false,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-8594d9ce92-3-4",
+            "since_start_ms": {
+              "capture_end": 15,
+              "capture_start": 0,
+              "dispatch": 15,
+              "ocr_end": 15,
+              "placement_end": 15
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "synthetic": true,
+        "total_ms": 3479.17,
+        "url": "http://127.0.0.1:61568/overlay",
+        "window": {
+          "alpha": 0,
+          "app_active": false,
+          "app_became_active": false,
+          "frame_points": [
+            1440,
+            900
+          ],
+          "frontmost_was_self_after": false,
+          "frontmost_was_self_before": false
+        }
+      },
+      "region_posts": [
+        {
+          "canvas_v": 2,
+          "crop_b64": "ZmFrZQ==",
+          "crop_rect": {
+            "h": 0.0802,
+            "w": 0.6179,
+            "x": 0.0911,
+            "y": 0.1849
+          },
+          "has_user_ink": false,
+          "mime": "image/jpeg",
+          "ocr_blocks": [
+            {
+              "h": 0.05,
+              "id": "o1",
+              "text": "Two equal sine waves travel together, half a period apart.",
+              "w": 0.62,
+              "x": 0.08,
+              "y": 0.18
+            }
+          ],
+          "ocr_text": "Two equal sine waves travel together, half a period apart.",
+          "prompt": "",
+          "quick_explain": true,
+          "quick_writer": "brief",
+          "request_id": "canvas-8594d9ce92-1-2",
+          "session_id": "lens-mxxob7q2-hyq97w"
+        },
+        {
+          "canvas_v": 2,
+          "crop_b64": "ZmFrZQ==",
+          "crop_rect": {
+            "h": 0.0802,
+            "w": 0.6179,
+            "x": 0.0911,
+            "y": 0.1849
+          },
+          "has_user_ink": false,
+          "mime": "image/jpeg",
+          "ocr_blocks": [
+            {
+              "h": 0.05,
+              "id": "o1",
+              "text": "Two equal sine waves travel together, half a period apart.",
+              "w": 0.62,
+              "x": 0.08,
+              "y": 0.18
+            }
+          ],
+          "ocr_text": "Two equal sine waves travel together, half a period apart.",
+          "prompt": "",
+          "quick_explain": true,
+          "quick_writer": "brief",
+          "request_id": "canvas-8594d9ce92-3-4",
+          "session_id": "lens-mxxob84y-jxar9y"
+        }
+      ],
+      "started_at": "2026-12-21T11:34:04-0800",
+      "swift_exit": 0,
+      "writer": "brief"
+    },
+    {
+      "blocked": [],
+      "capture_dir": "/tmp/honeycomb-quick-brief-probe",
+      "case": "grouping",
+      "client_calls": [
+        {
+          "abort_error": null,
+          "aborted": false,
+          "call_index": 1,
+          "completed": true,
+          "slow": false
+        },
+        {
+          "abort_error": null,
+          "aborted": false,
+          "call_index": 2,
+          "completed": true,
+          "slow": true
+        }
+      ],
+      "expected_beats": 1,
+      "failures": [],
+      "health": {
+        "canvas_v2": true,
+        "endpoints": [
+          "/",
+          "/ask",
+          "/gallery",
+          "/overlay",
+          "/screen",
+          "/api/health",
+          "/api/analyze-page",
+          "/api/stream-explain",
+          "/api/voice",
+          "/api/ask",
+          "/api/race",
+          "/api/screen-snapshot",
+          "/api/capture-local-screen",
+          "/api/explain-screen",
+          "/api/explain-region",
+          "/api/swarm-screen",
+          "/api/swarm-region",
+          "/api/swarm-deepen",
+          "/api/swarm-autopilot",
+          "/api/context/clear",
+          "/api/lesson/warm",
+          "/api/lesson/illustration"
+        ],
+        "has_decision": true,
+        "instance_id": "14dcbad4cc7fd197",
+        "lesson_elements": [
+          "text",
+          "node",
+          "link",
+          "equation",
+          "plot",
+          "matrix",
+          "sequence",
+          "path",
+          "note",
+          "partition",
+          "illustration",
+          "particles",
+          "stage",
+          "storyboard",
+          "artwork"
+        ],
+        "lesson_expr_consts": [
+          "pi"
+        ],
+        "lesson_expr_funcs": [
+          "abs",
+          "ceil",
+          "cos",
+          "floor",
+          "max",
+          "min",
+          "round",
+          "sin",
+          "sqrt"
+        ],
+        "lesson_image_gen": false,
+        "lesson_image_provider": "modal",
+        "lesson_model": "auto",
+        "model": "auto",
+        "ok": true,
+        "open_weights": true,
+        "provider": "nexus",
+        "provider_attempts": {
+          "attempts": [],
+          "enabled": false,
+          "max_attempts": 0,
+          "stopped_reason": null,
+          "used": 0
+        },
+        "quick_explain": true,
+        "quick_writer": "brief",
+        "swarm_ready": true
+      },
+      "health_status": 200,
+      "mode": "quick",
+      "ok": true,
+      "port": 61577,
+      "probe": {
+        "blocked_capture_screen": 0,
+        "bridge_sent": true,
+        "captures": {
+          "cleared": {
+            "bytes": 135854,
+            "elapsed_ms": 26.56,
+            "height_px": 1800,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_grouping_cleared.png",
+            "width_px": 2880
+          },
+          "rendered": {
+            "bytes": 679284,
+            "elapsed_ms": 26.63,
+            "height_px": 808,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_grouping_rendered.png",
+            "rect_points": [
+              131,
+              251,
+              452,
+              404.34
+            ],
+            "width_px": 904
+          },
+          "stopped": {
+            "bytes": 135854,
+            "elapsed_ms": 30.48,
+            "height_px": 1800,
+            "ok": true,
+            "path": "/tmp/honeycomb-quick-brief-probe/quick_grouping_stopped.png",
+            "width_px": 2880
+          }
+        },
+        "cleared": {
+          "animating": false,
+          "beats": 0,
+          "canvas_cards": 0,
+          "caption": null,
+          "captions": [],
+          "card": null,
+          "card_aria_label": null,
+          "compact": false,
+          "controls": [],
+          "flux": null,
+          "ink_svg_visible_children": 0,
+          "is_new_count": 0,
+          "lesson_cards": 0,
+          "particles": {},
+          "pins": 0,
+          "placement": null,
+          "probe": {
+            "aborted": [],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 19,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61577/api/health"
+              },
+              {
+                "at": 208,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61577/api/explain-region"
+              },
+              {
+                "at": 504,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61577/api/context/clear"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": null,
+          "qobjs": 0,
+          "quick_view": false,
+          "readouts": [],
+          "ready": "complete",
+          "shapes": {},
+          "side_labels": {},
+          "stale_visible_source": false,
+          "subject": null,
+          "svg_bounds": null,
+          "svg_count": 0,
+          "svgs": [],
+          "timing": {
+            "capture_id": "region-d18502249d-1-1",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 2,
+              "beats": 1,
+              "model_events": 3,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 15,
+              "dispatch_ms": 1,
+              "first_content_to_relationship_ms": 3,
+              "first_model_content_ms": 3,
+              "first_validated_relationship_ms": 6,
+              "ocr_ms": 0,
+              "placement_ms": 0,
+              "relationship_to_visible_ms": 31,
+              "visible_to_control_ms": 0
+            },
+            "flags": {
+              "aborted": false,
+              "failed": false,
+              "final": true,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-d18502249d-1-2",
+            "since_start_ms": {
+              "capture_end": 15,
+              "capture_start": 0,
+              "completion": 53,
+              "dispatch": 16,
+              "enabled_control": 53,
+              "first_model_content": 19,
+              "first_validated_relationship": 22,
+              "ocr_end": 15,
+              "placement_end": 15,
+              "visible_drawing": 53
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "crop_rect": {
+          "h": 0.0802,
+          "w": 0.6179,
+          "x": 0.0911,
+          "y": 0.1849
+        },
+        "deltas_ms": {
+          "capture_request_to_region_ready_ms": 16.43,
+          "region_ready_to_final_dom_ms": 42.96,
+          "region_ready_to_snapshot_done_ms": 295.27,
+          "selection_to_capture_request_ms": 1.59,
+          "selection_to_snapshot_done_ms": 313.29,
+          "stop_clear_sent_to_stop_verified_ms": 2309.86
+        },
+        "marks_ms": {
+          "capture_request_received": 354.64,
+          "clear_sent": 666.34,
+          "clear_verified": 795.03,
+          "final_dom_observed": 414.03,
+          "load_requested": 60.58,
+          "native_bridge_sent": 194.3,
+          "page_did_finish": 193.92,
+          "probe_start": 11.62,
+          "region_ready_sent_1": 371.07,
+          "render_settled": 614.08,
+          "rendered_snapshot_done": 666.34,
+          "second_selection_start": 858.56,
+          "selection_start": 353.05,
+          "stop_clear_sent": 1048.76,
+          "stop_verified": 3358.62
+        },
+        "note": "Synthetic WKWebView timing only: selection is a synthetic lasso dispatched in a standalone non-activating WKWebView; no ScreenCaptureKit capture, OCR, permissions, or live provider/network time is included. Model output is a deterministic loopback fixture.",
+        "ok": true,
+        "phase": "snapshot_stopped",
+        "prefix": "quick_grouping",
+        "range_states": [],
+        "rendered": {
+          "animating": false,
+          "beats": 1,
+          "canvas_cards": 0,
+          "caption": {
+            "rect": {
+              "h": 21.75,
+              "w": 420,
+              "x": 147,
+              "y": 513.36
+            },
+            "text": "Each KV head serves four of the eight query heads.",
+            "visible": true
+          },
+          "captions": [
+            "Each KV head serves four of the eight query heads."
+          ],
+          "card": {
+            "h": 404.34,
+            "w": 452,
+            "x": 131,
+            "y": 251
+          },
+          "card_aria_label": "Each KV head serves four of the eight query heads.",
+          "compact": false,
+          "controls": [
+            {
+              "cls": "hc-lesson-close",
+              "disabled": false,
+              "label": "Close lesson",
+              "rect": {
+                "h": 25,
+                "w": 23.48,
+                "x": 543.52,
+                "y": 261
+              },
+              "tag": "button",
+              "type": "button"
+            },
+            {
+              "cls": "hc-btn",
+              "disabled": false,
+              "label": "1 KV head",
+              "rect": {
+                "h": 30,
+                "w": 78.22,
+                "x": 147,
+                "y": 573.95
+              },
+              "tag": "button",
+              "type": "button"
+            },
+            {
+              "cls": "hc-btn is-active",
+              "disabled": false,
+              "label": "2 KV heads",
+              "rect": {
+                "h": 30,
+                "w": 88.66,
+                "x": 231.22,
+                "y": 573.95
+              },
+              "tag": "button",
+              "type": "button"
+            },
+            {
+              "cls": "hc-btn",
+              "disabled": false,
+              "label": "4 KV heads",
+              "rect": {
+                "h": 30,
+                "w": 86.66,
+                "x": 325.88,
+                "y": 573.95
+              },
+              "tag": "button",
+              "type": "button"
+            },
+            {
+              "cls": "hc-btn",
+              "disabled": false,
+              "label": "8 KV heads",
+              "rect": {
+                "h": 30,
+                "w": 86.59,
+                "x": 418.53,
+                "y": 573.95
+              },
+              "tag": "button",
+              "type": "button"
+            }
+          ],
+          "flux": null,
+          "ink_svg_visible_children": 1,
+          "is_new_count": 0,
+          "lesson_cards": 1,
+          "particles": {},
+          "pins": 0,
+          "placement": "solved",
+          "probe": {
+            "aborted": [],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 19,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61577/api/health"
+              },
+              {
+                "at": 208,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61577/api/explain-region"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": {
+            "rect": {
+              "h": 18.84,
+              "w": 420,
+              "x": 147,
+              "y": 547.11
+            },
+            "text": "Change the number of KV heads.",
+            "visible": true
+          },
+          "qobjs": 0,
+          "quick_view": true,
+          "readouts": [
+            {
+              "rect": {
+                "h": 23.39,
+                "w": 97.13,
+                "x": 147,
+                "y": 608.95
+              },
+              "text": "per group = 4",
+              "visible": true
+            }
+          ],
+          "ready": "complete",
+          "shapes": {},
+          "side_labels": {},
+          "stale_visible_source": true,
+          "subject": null,
+          "svg_bounds": {
+            "h": 187.36,
+            "w": 412,
+            "x": 151,
+            "y": 312
+          },
+          "svg_count": 1,
+          "svgs": [
+            {
+              "aria_label": "Each KV head serves four of the eight query heads.",
+              "rect": {
+                "h": 187.36,
+                "w": 412,
+                "x": 151,
+                "y": 312
+              },
+              "role": "group",
+              "title": "Each KV head serves four of the eight query heads.",
+              "visible": true
+            }
+          ],
+          "timing": {
+            "capture_id": "region-d18502249d-1-1",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 2,
+              "beats": 1,
+              "model_events": 3,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 15,
+              "dispatch_ms": 1,
+              "first_content_to_relationship_ms": 3,
+              "first_model_content_ms": 3,
+              "first_validated_relationship_ms": 6,
+              "ocr_ms": 0,
+              "placement_ms": 0,
+              "relationship_to_visible_ms": 31,
+              "visible_to_control_ms": 0
+            },
+            "flags": {
+              "aborted": false,
+              "failed": false,
+              "final": true,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-d18502249d-1-2",
+            "since_start_ms": {
+              "capture_end": 15,
+              "capture_start": 0,
+              "completion": 53,
+              "dispatch": 16,
+              "enabled_control": 53,
+              "first_model_content": 19,
+              "first_validated_relationship": 22,
+              "ocr_end": 15,
+              "placement_end": 15,
+              "visible_drawing": 53
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "stop_max_visible_cards_during_wait": 0,
+        "stop_max_visible_svgs_during_wait": 0,
+        "stopped": {
+          "animating": false,
+          "beats": 0,
+          "canvas_cards": 0,
+          "caption": null,
+          "captions": [],
+          "card": null,
+          "card_aria_label": null,
+          "compact": false,
+          "controls": [],
+          "flux": null,
+          "ink_svg_visible_children": 0,
+          "is_new_count": 0,
+          "lesson_cards": 0,
+          "particles": {},
+          "pins": 0,
+          "placement": null,
+          "probe": {
+            "aborted": [
+              {
+                "at": 888,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61577/api/explain-region"
+              }
+            ],
+            "blocked": [],
+            "fetches": [
+              {
+                "at": 19,
+                "kind": "fetch",
+                "path": "/api/health",
+                "url": "http://127.0.0.1:61577/api/health"
+              },
+              {
+                "at": 208,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61577/api/explain-region"
+              },
+              {
+                "at": 504,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61577/api/context/clear"
+              },
+              {
+                "at": 712,
+                "kind": "fetch",
+                "path": "/api/explain-region",
+                "url": "http://127.0.0.1:61577/api/explain-region"
+              },
+              {
+                "at": 886,
+                "kind": "fetch",
+                "path": "/api/context/clear",
+                "url": "http://127.0.0.1:61577/api/context/clear"
+              }
+            ],
+            "healthDone": true
+          },
+          "prompt": null,
+          "qobjs": 0,
+          "quick_view": false,
+          "readouts": [],
+          "ready": "complete",
+          "shapes": {},
+          "side_labels": {},
+          "stale_visible_source": false,
+          "subject": null,
+          "svg_bounds": null,
+          "svg_count": 0,
+          "svgs": [],
+          "timing": {
+            "capture_id": "region-d18502249d-3-3",
+            "closed": true,
+            "counts": {
+              "accepted_updates": 0,
+              "beats": 0,
+              "model_events": 0,
+              "rejected_updates": 0
+            },
+            "durations_ms": {
+              "capture_ms": 15,
+              "dispatch_ms": 1,
+              "ocr_ms": 0,
+              "placement_ms": 0
+            },
+            "flags": {
+              "aborted": true,
+              "failed": false,
+              "final": false,
+              "partial": false,
+              "recovered": false
+            },
+            "request_id": "canvas-d18502249d-3-4",
+            "since_start_ms": {
+              "capture_end": 15,
+              "capture_start": 0,
+              "dispatch": 16,
+              "ocr_end": 15,
+              "placement_end": 15
+            }
+          },
+          "viewport": {
+            "dpr": 2,
+            "h": 900,
+            "w": 1440
+          }
+        },
+        "synthetic": true,
+        "total_ms": 3430.32,
+        "url": "http://127.0.0.1:61577/overlay",
+        "window": {
+          "alpha": 0,
+          "app_active": false,
+          "app_became_active": false,
+          "frame_points": [
+            1440,
+            900
+          ],
+          "frontmost_was_self_after": false,
+          "frontmost_was_self_before": false
+        }
+      },
+      "region_posts": [
+        {
+          "canvas_v": 2,
+          "crop_b64": "ZmFrZQ==",
+          "crop_rect": {
+            "h": 0.0802,
+            "w": 0.6179,
+            "x": 0.0911,
+            "y": 0.1849
+          },
+          "has_user_ink": false,
+          "mime": "image/jpeg",
+          "ocr_blocks": [
+            {
+              "h": 0.05,
+              "id": "o1",
+              "text": "Eight query heads share two key/value heads evenly.",
+              "w": 0.62,
+              "x": 0.08,
+              "y": 0.18
+            }
+          ],
+          "ocr_text": "Eight query heads share two key/value heads evenly.",
+          "prompt": "",
+          "quick_explain": true,
+          "quick_writer": "brief",
+          "request_id": "canvas-d18502249d-1-2",
+          "session_id": "lens-mxxobamg-czmkrp"
+        },
+        {
+          "canvas_v": 2,
+          "crop_b64": "ZmFrZQ==",
+          "crop_rect": {
+            "h": 0.0802,
+            "w": 0.6179,
+            "x": 0.0911,
+            "y": 0.1849
+          },
+          "has_user_ink": false,
+          "mime": "image/jpeg",
+          "ocr_blocks": [
+            {
+              "h": 0.05,
+              "id": "o1",
+              "text": "Eight query heads share two key/value heads evenly.",
+              "w": 0.62,
+              "x": 0.08,
+              "y": 0.18
+            }
+          ],
+          "ocr_text": "Eight query heads share two key/value heads evenly.",
+          "prompt": "",
+          "quick_explain": true,
+          "quick_writer": "brief",
+          "request_id": "canvas-d18502249d-3-4",
+          "session_id": "lens-mxxobazx-ynp2i0"
+        }
+      ],
+      "started_at": "2026-12-21T11:34:08-0800",
+      "swift_exit": 0,
+      "writer": "brief"
+    }
+  ],
+  "synthetic": true,
+  "timing_note": "All timings are SYNTHETIC WKWebView timings only. The selection is a synthetic lasso dispatched inside a standalone non-activating WKWebView; they exclude real ScreenCaptureKit capture, OCR, permissions, and live provider/network time. Model output is deterministic fixture NDJSON over loopback.",
+  "viewport": {
+    "height": 900.0,
+    "width": 1440.0
+  }
+}

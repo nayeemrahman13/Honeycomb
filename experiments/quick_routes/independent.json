@@ -1,0 +1,386 @@
+[
+  {
+    "id": "ind-01-a",
+    "group": "decay",
+    "text": "Maya left her tea on the windowsill at 3:00. Fresh from the kettle it read 95°C, ten minutes later 78°, by 3:30 it was 61°, and by 4:00 the thermometer held steady at 55° — the same as the room.",
+    "question": "",
+    "allowed": ["plot"],
+    "reason": "The reader follows one measured quantity changing over time toward a limit."
+  },
+  {
+    "id": "ind-01-b",
+    "group": "decay",
+    "text": "The drink obeys T(t) = 55 + 40·e^(−0.05t), where t counts minutes past 3:00.",
+    "question": "",
+    "allowed": ["equation", "plot"],
+    "reason": "A closed-form relation between temperature and time is offered in symbolic form."
+  },
+  {
+    "id": "ind-01-c",
+    "group": "decay",
+    "text": "Maya left her tea on the windowsill at 3:00. Fresh from the kettle it read 95°C, ten minutes later 78°, by 3:30 it was 61°, and by 4:00 the thermometer held steady at 55° — the same as the room.",
+    "question": "What are the water molecules actually doing while the tea sits there?",
+    "allowed": ["particles", "text"],
+    "reason": "The question shifts the task from a macroscopic curve to microscopic motion."
+  },
+  {
+    "id": "ind-01-d",
+    "group": "decay",
+    "text": "The rookie was the hottest hitter in the league in April, but his bat cooled fast: a brutal May slump got him benched, and by July he was swinging hot again after a stint in the minors.",
+    "question": "",
+    "allowed": ["text"],
+    "reason": "Temperature vocabulary is metaphor for a form slump, with no physical quantities to track."
+  },
+  {
+    "id": "ind-02-a",
+    "group": "harmony",
+    "text": "The verse floats over a C major chord, but on the word 'shadow' the pianist slips to A minor, holds the tension for two bars, then lets it resolve home to C on the final line.",
+    "question": "",
+    "allowed": ["sequence"],
+    "reason": "The reader follows an ordered chain of chords built around tension and release."
+  },
+  {
+    "id": "ind-02-b",
+    "group": "harmony",
+    "text": "Progression: i–iv–V7–i in D minor (Dm–Gm–A7–Dm), one chord per measure, four measures total.",
+    "question": "",
+    "allowed": ["sequence", "text"],
+    "reason": "The same harmonic idea arrives as compact symbolic shorthand for an ordered chain."
+  },
+  {
+    "id": "ind-02-c",
+    "group": "harmony",
+    "text": "The verse floats over a C major chord, but on the word 'shadow' the pianist slips to A minor, holds the tension for two bars, then lets it resolve home to C on the final line.",
+    "question": "What happens to the air and the sound waves themselves in the moment that C major is struck together?",
+    "allowed": ["stage", "particles"],
+    "reason": "The question turns a chord chart into a physical mechanism of overlapping vibrations."
+  },
+  {
+    "id": "ind-02-d",
+    "group": "harmony",
+    "text": "Rehearsal dynamics were rough all week: the brass argued over entrances, the conductor lost the tempo of the scheduling meetings, and the ensemble's harmony finally broke over the seating chart.",
+    "question": "",
+    "allowed": ["text"],
+    "reason": "Musical vocabulary describes an interpersonal dispute rather than any sound or score."
+  },
+  {
+    "id": "ind-03-a",
+    "group": "etymology",
+    "text": "The word 'nice' began in Latin as nescius, meaning ignorant. In Middle English it called a person foolish, by the eighteenth century it meant precise or particular, and only recently did it settle into its friendly modern sense.",
+    "question": "",
+    "allowed": ["sequence", "viewpoints"],
+    "reason": "The reader traces one word's meaning through ordered historical stages."
+  },
+  {
+    "id": "ind-03-b",
+    "group": "etymology",
+    "text": "silly: OE sǣlig 'blessed' → ME 'innocent, pitiable' → 'feeble-minded' → ModE 'foolish'.",
+    "question": "",
+    "allowed": ["sequence"],
+    "reason": "Arrow notation presents the same staged drift symbolically."
+  },
+  {
+    "id": "ind-03-c",
+    "group": "etymology",
+    "text": "The word 'nice' began in Latin as nescius, meaning ignorant. In Middle English it called a person foolish, by the eighteenth century it meant precise or particular, and only recently did it settle into its friendly modern sense.",
+    "question": "Where do English, German, and Dutch each branch from their common ancestor?",
+    "allowed": ["network"],
+    "reason": "The question swaps word history for a family tree of related languages."
+  },
+  {
+    "id": "ind-03-d",
+    "group": "etymology",
+    "text": "The old oak's roots ran deep beneath the grammar school, new branches of ivy climbed its trunk every spring, and the botany class charted the stems and root systems on butcher paper.",
+    "question": "",
+    "allowed": ["artwork", "text"],
+    "reason": "Tree-of-language vocabulary here labels literal plant structure under a school."
+  },
+  {
+    "id": "ind-04-a",
+    "group": "rainshadow",
+    "text": "Coastal Bergen averages 2,250 mm of rain a year, while Lillehammer, one mountain range inland, sees barely 850 mm, and the far-eastern valley towns gather less than 500.",
+    "question": "",
+    "allowed": ["plot"],
+    "reason": "The reader compares rainfall quantities across named places."
+  },
+  {
+    "id": "ind-04-b",
+    "group": "rainshadow",
+    "text": "Annual precipitation (mm): Bergen 2250, Trondheim 1400, Lillehammer 850, Kirkenes 450.",
+    "question": "",
+    "allowed": ["matrix", "plot"],
+    "reason": "The same data arrives as a place-value grid that could render as table or chart."
+  },
+  {
+    "id": "ind-04-c",
+    "group": "rainshadow",
+    "text": "Coastal Bergen averages 2,250 mm of rain a year, while Lillehammer, one mountain range inland, sees barely 850 mm, and the far-eastern valley towns gather less than 500.",
+    "question": "What happens to the air as it crosses those mountains — where does all of Bergen's rain come from?",
+    "allowed": ["stage", "particles"],
+    "reason": "The question swaps a rainfall comparison for the mechanism of lift and rain shadow."
+  },
+  {
+    "id": "ind-04-d",
+    "group": "rainshadow",
+    "text": "The summit was meant to defuse the trade dispute, but the climate between the delegations stayed frosty; each side drifted further apart before the closing press conference.",
+    "question": "",
+    "allowed": ["text"],
+    "reason": "Geography and weather metaphors describe the temperature of diplomatic relations."
+  },
+  {
+    "id": "ind-05-a",
+    "group": "crawler",
+    "text": "In the crawler's frontier, the seed page points to three others; each of those links onward to two more, and pages already visited are skipped so the crawl fans out without looping back.",
+    "question": "",
+    "allowed": ["network"],
+    "reason": "The reader pictures nodes and directed links explored without cycles."
+  },
+  {
+    "id": "ind-05-b",
+    "group": "crawler",
+    "text": "Adjacency: seed → {a, b, c}; a → {d, e}; b → {e, f}; c → {g}; e → seed (already seen, pruned).",
+    "question": "",
+    "allowed": ["network", "matrix"],
+    "reason": "The same topology arrives as adjacency data that could be drawn or tabulated."
+  },
+  {
+    "id": "ind-05-c",
+    "group": "crawler",
+    "text": "In the crawler's frontier, the seed page points to three others; each of those links onward to two more, and pages already visited are skipped so the crawl fans out without looping back.",
+    "question": "While it runs, how do the fetch, parse, and index steps overlap inside the crawler?",
+    "allowed": ["stage", "sequence"],
+    "reason": "The question changes the graph into a pipeline of overlapping processing stages."
+  },
+  {
+    "id": "ind-05-d",
+    "group": "crawler",
+    "text": "Grandma's cookie recipe folds the chips through the dough in batches, and she swears the cache — the tin on the third shelf — keeps them fresh for the school bake sale.",
+    "question": "",
+    "allowed": ["text", "sequence"],
+    "reason": "Computing vocabulary names a literal kitchen tin and recipe steps, not a system."
+  },
+  {
+    "id": "ind-06-a",
+    "group": "fare",
+    "text": "When the ferry charged 8 kroner per crossing, 240 passengers rode each day. After the fare rose to 12, ridership slid to 180, and at 15 the deck counts fell to 150.",
+    "question": "",
+    "allowed": ["plot"],
+    "reason": "The reader traces paired price and quantity values along a demand curve."
+  },
+  {
+    "id": "ind-06-b",
+    "group": "fare",
+    "text": "Ferry demand is Q = 300 − 10P for fares between 5 and 25 kroner.",
+    "question": "",
+    "allowed": ["equation", "plot"],
+    "reason": "The same relationship arrives as a compact linear formula."
+  },
+  {
+    "id": "ind-06-c",
+    "group": "fare",
+    "text": "When the ferry charged 8 kroner per crossing, 240 passengers rode each day. After the fare rose to 12, ridership slid to 180, and at 15 the deck counts fell to 150.",
+    "question": "Who ends up better off and who worse off when the fare rises — the riders, the operator, and the island shopkeepers who depend on day visitors?",
+    "allowed": ["viewpoints", "partition"],
+    "reason": "The question reframes the numbers as gains and losses split across affected parties."
+  },
+  {
+    "id": "ind-06-d",
+    "group": "fare",
+    "text": "The chess club's president was bullish about the new rookie, the coach stayed bearish, and the treasurer hedged, forecasting a middle-of-the-table finish and a modest surplus.",
+    "question": "",
+    "allowed": ["viewpoints", "text"],
+    "reason": "Market metaphors label three people's differing opinions about a small club."
+  },
+  {
+    "id": "ind-07-a",
+    "group": "perspective",
+    "text": "In the museum diorama, the rails converge toward a single vanishing point on the horizon, the sleepers shrink as they recede, and the telegraph poles stand smaller and smaller against a fading sky.",
+    "question": "",
+    "allowed": ["artwork"],
+    "reason": "The reader pictures receding lines and diminishing objects in a drawn scene."
+  },
+  {
+    "id": "ind-07-b",
+    "group": "perspective",
+    "text": "One-point perspective: all orthogonals meet at VP(x₀, y₀); object height ∝ 1/depth; horizon at y = y₀.",
+    "question": "",
+    "allowed": ["artwork", "stage"],
+    "reason": "The same scene arrives as a geometric projection that could be drawn or constructed."
+  },
+  {
+    "id": "ind-07-c",
+    "group": "perspective",
+    "text": "In the museum diorama, the rails converge toward a single vanishing point on the horizon, the sleepers shrink as they recede, and the telegraph poles stand smaller and smaller against a fading sky.",
+    "question": "Why do the distant rails look so small — what happens to the light between the far rail and my eye?",
+    "allowed": ["stage", "artwork"],
+    "reason": "The question turns a picture into the optical mechanism of projection onto the eye."
+  },
+  {
+    "id": "ind-07-d",
+    "group": "perspective",
+    "text": "Critics praised the album's painterly textures, its broad brushstrokes of reverb, and the way the final track frames the mix inside a wash of pedal steel.",
+    "question": "",
+    "allowed": ["text"],
+    "reason": "Visual-art vocabulary describes recorded sound, with nothing laid out in space."
+  },
+  {
+    "id": "ind-08-a",
+    "group": "millfire",
+    "text": "The mill fire of 1897 still divides the town's historians. Alderman's memoir blames a dropped lantern in the carding room, the coroner's inquest points to a split boiler seam, and a 1960s oral history insists boys were smoking in the loft.",
+    "question": "",
+    "allowed": ["viewpoints"],
+    "reason": "The reader weighs three competing accounts tied to their sources."
+  },
+  {
+    "id": "ind-08-b",
+    "group": "millfire",
+    "text": "Candidate causes, by source: lantern — Alderman memoir (1910); boiler seam — coroner's inquest (1897); loft smoking — oral history interviews (1968).",
+    "question": "",
+    "allowed": ["viewpoints", "matrix"],
+    "reason": "The same dispute arrives as hypothesis-and-source pairs for side-by-side weighing."
+  },
+  {
+    "id": "ind-08-c",
+    "group": "millfire",
+    "text": "The mill fire of 1897 still divides the town's historians. Alderman's memoir blames a dropped lantern in the carding room, the coroner's inquest points to a split boiler seam, and a 1960s oral history insists boys were smoking in the loft.",
+    "question": "The night watchman kept the loft locked at all times — what does that fact eliminate, and what is left standing?",
+    "allowed": ["sequence", "text"],
+    "reason": "The question asks the reader to rule out candidates in order of surviving evidence."
+  },
+  {
+    "id": "ind-08-d",
+    "group": "millfire",
+    "text": "The archive's clay tablets are the kingdom's earliest bookkeeping: barley rations for 200 laborers, seed loans at one-fifth interest, and a running tally of goats owed to the temple.",
+    "question": "",
+    "allowed": ["plot", "text"],
+    "reason": "Archival and historical framing surrounds quantities a reader could chart or simply restate."
+  },
+  {
+    "id": "ind-09-a",
+    "group": "albedo",
+    "text": "Albedo is the share of incoming sunlight a surface bounces back: fresh snow reflects nearly all of it, dark ocean almost none, and bare soil sits in between.",
+    "question": "",
+    "allowed": ["text", "plot"],
+    "reason": "The reader's task is a compact definition with a few comparative values."
+  },
+  {
+    "id": "ind-09-b",
+    "group": "albedo",
+    "text": "Albedo α = reflected irradiance ÷ incident irradiance, α ∈ [0, 1]; snow ≈ 0.9, ocean ≈ 0.06.",
+    "question": "",
+    "allowed": ["equation", "text"],
+    "reason": "The same definition arrives as a formal ratio with boundary values."
+  },
+  {
+    "id": "ind-09-c",
+    "group": "albedo",
+    "text": "Albedo is the share of incoming sunlight a surface bounces back: fresh snow reflects nearly all of it, dark ocean almost none, and bare soil sits in between.",
+    "question": "Why does the Arctic warm fastest — trace what happens to the sunlight, the sea ice, and the water as the ice retreats.",
+    "allowed": ["stage", "sequence"],
+    "reason": "The question expands a definition into a causal feedback loop to be traced step by step."
+  },
+  {
+    "id": "ind-09-d",
+    "group": "albedo",
+    "text": "By the textbook's definition, a mother sauce is one of five bases — béchamel, velouté, espagnole, hollandaise, tomato — from which countless derivative sauces descend.",
+    "question": "",
+    "allowed": ["partition", "text"],
+    "reason": "Definitional language classifies a family into five base groups with derivatives."
+  },
+  {
+    "id": "ind-10-a",
+    "group": "kilowatt",
+    "text": "The heater draws 2,000 watts for three hours each evening, the fridge averages 150 watts around the clock, and the tumble dryer gulps 3,000 watts for forty minutes on laundry day.",
+    "question": "",
+    "allowed": ["plot"],
+    "reason": "The reader compares energy drawn by each appliance across the week."
+  },
+  {
+    "id": "ind-10-b",
+    "group": "kilowatt",
+    "text": "Conversions: 1 kWh = 3.6 MJ; heater 2000 W × 3 h = 6 kWh; fridge 150 W × 24 h = 3.6 kWh; dryer 3000 W × ⅔ h = 2 kWh.",
+    "question": "",
+    "allowed": ["equation", "plot"],
+    "reason": "The same usage arrives as worked unit conversions and computed totals."
+  },
+  {
+    "id": "ind-10-c",
+    "group": "kilowatt",
+    "text": "The heater draws 2,000 watts for three hours each evening, the fridge averages 150 watts around the clock, and the tumble dryer gulps 3,000 watts for forty minutes on laundry day.",
+    "question": "Which appliance costs us the most per week, and how do the three stack up against each other?",
+    "allowed": ["plot"],
+    "reason": "The question asks for a direct ranking of weekly totals side by side."
+  },
+  {
+    "id": "ind-10-d",
+    "group": "kilowatt",
+    "text": "The poem is written in common meter: alternating lines of four and three feet, each foot an iamb, with a caesura breaking the fourth line's measure.",
+    "question": "",
+    "allowed": ["sequence", "text"],
+    "reason": "Feet and measures here scan verse, not physical units or energy."
+  },
+  {
+    "id": "ind-11-a",
+    "group": "transit",
+    "text": "The new shuttle runs from Airport Terminal 2 to Central via Docklands and Museum, crossing the Circle line at Central and the Riverside line at Docklands, with a branch peeling off at Museum toward the stadium.",
+    "question": "",
+    "allowed": ["network"],
+    "reason": "The reader pictures stops as nodes with transfers and a branching route."
+  },
+  {
+    "id": "ind-11-b",
+    "group": "transit",
+    "text": "Route table: T2 → Docklands → Museum → Central; Docklands ↔ Circle; Museum → Stadium; Central ↔ Circle, Riverside.",
+    "question": "",
+    "allowed": ["network"],
+    "reason": "The same topology arrives as tabular connection shorthand."
+  },
+  {
+    "id": "ind-11-c",
+    "group": "transit",
+    "text": "The new shuttle runs from Airport Terminal 2 to Central via Docklands and Museum, crossing the Circle line at Central and the Riverside line at Docklands, with a branch peeling off at Museum toward the stadium.",
+    "question": "How do the platform doors and the guide beam actually steer the shuttle through the tight Museum curve?",
+    "allowed": ["stage", "artwork"],
+    "reason": "The question replaces the route map with a mechanical cross-section of the guidance hardware."
+  },
+  {
+    "id": "ind-11-d",
+    "group": "transit",
+    "text": "The announcer traced the play across the gridiron: a screen pass, a cut back across the grid, and the receiver finding the seam in the zone for six points.",
+    "question": "",
+    "allowed": ["text"],
+    "reason": "Route, grid, and zone vocabulary describes a single football play, not a system."
+  },
+  {
+    "id": "ind-12-a",
+    "group": "catalysis",
+    "text": "The enzyme grips its substrate in a pocket and bends a key bond, so the reaction that would need a simmering hour at 80 degrees finishes in milliseconds at body temperature.",
+    "question": "",
+    "allowed": ["stage", "plot"],
+    "reason": "The reader pictures the gripping-and-bending mechanism or its lowered energy barrier."
+  },
+  {
+    "id": "ind-12-b",
+    "group": "catalysis",
+    "text": "E + S ⇌ ES → E + P, where ES is the bent-substrate complex held in the enzyme's pocket.",
+    "question": "",
+    "allowed": ["sequence", "stage"],
+    "reason": "The same mechanism arrives as ordered reaction steps in symbolic form."
+  },
+  {
+    "id": "ind-12-c",
+    "group": "catalysis",
+    "text": "The enzyme grips its substrate in a pocket and bends a key bond, so the reaction that would need a simmering hour at 80 degrees finishes in milliseconds at body temperature.",
+    "question": "In a cell crowded with a thousand substrate molecules and only a handful of enzyme copies, who is bound to whom at any given moment?",
+    "allowed": ["particles"],
+    "reason": "The question zooms out to a population of molecules colliding and binding."
+  },
+  {
+    "id": "ind-12-d",
+    "group": "catalysis",
+    "text": "Since the reorg, the release train has left the station on schedule every second Tuesday, but the memo does not say which teams boarded, what cargo they carried, or why the dashboard's backlog tab is still empty.",
+    "question": "What is blocking the release?",
+    "allowed": ["abstain"],
+    "reason": "The passage deliberately withholds the evidence needed to answer the question."
+  }
+]

@@ -12,12 +12,13 @@
  *
  * Pure state API (no DOM — Node-testable):
  *   createLessonState(), applyLessonUpdate(state, event, options),
+ *   applyLessonAsset(state, event),
  *   reduceLessonEvent(state, action), computeView(lessonState),
  *   renderBeatSvg(beat, view, options), measureLesson(lesson, view, options)
  *
  * DOM API:
  *   createLessonCanvas(host, adapters) ->
- *     {accept, updateGeometry, clear, dispose, getState, getElement}
+ *     {accept, acceptAsset, updateGeometry, clear, dispose, getState, getElement}
  *
  * Adapters (same shape as the v1 canvas runtime):
  *   solveLayout(viewport, obstacles, scenes), getViewport(), getObstacles(),
@@ -25,6 +26,12 @@
  *   isVerifiedCrop(event), prefersReducedMotion(), onSourceHighlight(info),
  *   onGeometryChanged(geometry), onLessonOwned(info), onRejected(info),
  *   onLocalInteraction(info), onOutcomeChange(info), onStatusChange(info)
+ *   isQuickExplain(update) — optional; truthy only when the parent negotiated
+ *     THIS update as a Quick Explain request (per active request, supplied by
+ *     the host in overlay.html). May return "picture" or "sentence" to pick
+ *     the compact composition directly; quickComposition(update) overrides,
+ *     and both default to "picture". Without the adapter the presentation is
+ *     exactly the existing full lesson card (Editorial included).
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
@@ -45,7 +52,7 @@
   var CARD_WIDTH = 400;
   /* Ink-mode board widths tried in order before falling back to the panel;
      the SVG board is 48 px narrower than the card (padding). */
-  var INK_WIDTHS = [448, 400, 360, 320];
+  var INK_WIDTHS = [520, 460, 400, 340];
   var VISUAL_PAD = 12;
   var LINE_GAP = 8;
   var NODE_H = 30;
@@ -55,6 +62,107 @@
   var TONES = ["#6ee7ff", "#ffbb72", "#a99bff", "#ff89b3"]; // 4-tone accents
   var INK = "#f4f7ff";
   var INK_SOFT = "#b6c6dc";
+  var TWO_PI = Math.PI * 2;
+  var ANIM_CYCLE_MS = 3200;
+
+  /* Crisp geometric 24×24 SVG icon registry covering all 60 NODE_ICONS.
+     Each entry returns inline vector markup using currentColor only. */
+  var ICON_PATHS = {
+    arrow: '<path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+    atom: '<circle cx="12" cy="12" r="2.2" fill="currentColor"/><ellipse cx="12" cy="12" rx="9" ry="3.8" fill="none" stroke="currentColor" stroke-width="1.5"/><ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(60 12 12)" fill="none" stroke="currentColor" stroke-width="1.5"/><ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(120 12 12)" fill="none" stroke="currentColor" stroke-width="1.5"/>',
+    battery: '<rect x="3" y="7" width="16" height="10" rx="2" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7"/><path d="M21 10v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 10v4m4-4v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+    bolt: '<path d="M13 2 5.5 13H11l-1 9 8.5-11H13z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+    book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 21V5.5Zm16 0A2.5 2.5 0 0 0 17.5 3H12v17h5.5a2.5 2.5 0 0 1 2.5 1V5.5Z" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+    brain: '<path d="M12 5a3 3 0 0 0-5.2 1.2A3 3 0 0 0 5 11.5a3.2 3.2 0 0 0 .8 5A3 3 0 0 0 11 19h1V5Zm0 0a3 3 0 0 1 5.2 1.2A3 3 0 0 1 19 11.5a3.2 3.2 0 0 1-.8 5A3 3 0 0 1 13 19h-1V5Z" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8.5 10.5c1 .5 1.8.2 2.2-.4m4.8.4c-1 .5-1.8.2-2.2-.4M8.2 14.5c1-.4 2-.2 2.5.4m5.1-.4c-1-.4-2-.2-2.5.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>',
+    bridge: '<path d="M3 16h18M5 16V9m14 7V9M5 13c2.5-3.2 4.5-4.5 7-4.5s4.5 1.3 7 4.5M9 16v-3m6 3v-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+    bulb: '<path d="M9 17.5h6M10 20.5h4M12 3a6 6 0 0 0-3.5 10.9c.7.5 1.1 1.3 1.2 2.1h4.6c.1-.8.5-1.6 1.2-2.1A6 6 0 0 0 12 3Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+    cell: '<ellipse cx="12" cy="12" rx="9" ry="7.2" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.7"/><circle cx="10.5" cy="11.5" r="2.8" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.4"/><circle cx="16" cy="14" r="1.2" fill="currentColor"/><circle cx="15.5" cy="9.5" r="1" fill="currentColor"/>',
+    chart: '<path d="M4 19h16M7 16v-5m5 5V7m5 9v-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    chip: '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7"/><rect x="10" y="10" width="4" height="4" rx="0.8" fill="currentColor"/><path d="M9 3v4m6-4v4M9 17v4m6-4v4M3 9h4m-4 6h4m10-6h4m-4 6h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
+    clock: '<circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.5V12l3.2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+    cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 6.8 9.2 3.8 3.8 0 0 0 7 18Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+    code: '<path d="m8.5 8-4 4 4 4m7-8 4 4-4 4m-2.3-10-2.4 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+    coin: '<circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.2"/><path d="M12 8.5v7m-2-4.8c0-.9.9-1.4 2-1.4s2 .5 2 1.3c0 1.6-4 1.1-4 2.8 0 .9.9 1.4 2 1.4s2-.5 2-1.3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>',
+    compass: '<circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.7"/><polygon points="15.5,8.5 13.4,13.4 8.5,15.5 10.6,10.6" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>',
+    crowd: '<circle cx="12" cy="8.5" r="2.6" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5"/><path d="M7.5 18.5a4.5 4.5 0 0 1 9 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="6.2" cy="10.2" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.2 18a3.2 3.2 0 0 1 3.6-2.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="17.8" cy="10.2" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M20.8 18a3.2 3.2 0 0 0-3.6-2.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
+    database: '<ellipse cx="12" cy="6.2" rx="7.5" ry="2.8" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.6"/><path d="M4.5 6.2v11.6c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8V6.2" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6"/><path d="M4.5 12c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8" fill="none" stroke="currentColor" stroke-width="1.5"/>',
+    dna: '<path d="M7 4c0 4 10 4 10 8s-10 4-10 8m10-16c0 4-10 4-10 8s10 4 10 8M8.5 7h7M8.5 17h7M9.5 12h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    droplet: '<path d="M12 3.5c3.5 4.4 6 7.5 6 10.6a6 6 0 1 1-12 0c0-3.1 2.5-6.2 6-10.6Z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9.6 15.2a2.6 2.6 0 0 0 2.4 2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>',
+    eye: '<path d="M2.8 12S6.5 6 12 6s9.2 6 9.2 6-3.7 6-9.2 6-9.2-6-9.2-6Z" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.8" fill="currentColor"/>',
+    factory: '<path d="M3 20V11l6 3.2V11l6 3.2V6h4l2 14H3Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.5 3.8c1-1.2 2.5-1.2 3.5 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
+    flag: '<path d="M6 21V4m0 1h12l-2.6 4 2.6 4H6" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+    flame: '<path d="M12.2 3.2c1 3.4 4.8 4.8 4.8 9.6a5 5 0 1 1-10 0c0-2 1-3.8 2.4-5.1-.1 1.6.9 2.5 1.9 2.5-.6-2.5-.2-5 .9-7Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+    flask: '<path d="M9.5 4h5M10 4v5.2L5.3 17a2 2 0 0 0 1.7 3h10a2 2 0 0 0 1.7-3L14 9.2V4" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.5 15h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
+    gear: '<circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.2v2.4m0 12.8v2.4M3.2 12h2.4m12.8 0h2.4M5.8 5.8l1.7 1.7m9 9 1.7 1.7m0-12.4-1.7 1.7m-9 9-1.7 1.7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="6.2" fill="none" stroke="currentColor" stroke-width="1.5"/>',
+    globe: '<circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.7"/><ellipse cx="12" cy="12" rx="3.8" ry="8.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M4 9.5h16M4 14.5h16" stroke="currentColor" stroke-width="1.3"/>',
+    heart: '<path d="M12 19.5s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 6.8a4.2 4.2 0 0 1 7.5 2.7c0 5.4-7.5 10-7.5 10Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+    house: '<path d="m3.5 11.2 8.5-7 8.5 7M6 9.8V20h12V9.8" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 20v-5h4v5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+    key: '<circle cx="8.2" cy="12" r="3.8" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7"/><path d="M12 12h8.5m-2.5 0v3.2m-3-3.2v2.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    leaf: '<path d="M5.5 19.5C5 10 10.5 4.8 19.5 4.5 19.2 13.5 14 19 5.5 19.5Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M5.5 19.5 15 9.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
+    lens: '<path d="M12 3.5c4.2 4.5 4.2 12.5 0 17-4.2-4.5-4.2-12.5 0-17Z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 12h16" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.2" stroke-dasharray="2.5 2"/>',
+    lever: '<path d="M4 14.5 20 8.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><polygon points="12,11.5 8.5,18.5 15.5,18.5" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="6.2" cy="11.2" r="1.9" fill="currentColor"/>',
+    lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2.2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="15.2" r="1.3" fill="currentColor"/>',
+    magnet: '<path d="M6 5v6.5a6 6 0 0 0 12 0V5h-3.6v6.5a2.4 2.4 0 0 1-4.8 0V5H6Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M6 8.2h3.6m4.8 0H18" stroke="currentColor" stroke-width="1.6"/>',
+    membrane: '<path d="M12 3.5v4m0 5v4m0 4v0.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="7" cy="8.5" r="1.5" fill="currentColor"/><circle cx="7" cy="14.5" r="1.2" fill="currentColor"/><circle cx="17" cy="11.5" r="2" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.3"/><circle cx="16.5" cy="17" r="1.2" fill="currentColor"/>',
+    molecule: '<circle cx="12" cy="7.5" r="2.8" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.6"/><circle cx="6.2" cy="16.5" r="2.2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/><circle cx="17.8" cy="16.5" r="2.2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/><path d="M10.4 9.8 7.5 14.5m6.1-4.7 2.9 4.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    mountain: '<path d="M2.8 19 9.5 6.2l4 7 2.4-3.6L21.2 19H2.8Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m7.7 9.8 1.8 1.3 1.8-1.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>',
+    music: '<path d="M10 17V6.2l9-2v10.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7.4" cy="17" r="2.6" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.6"/><circle cx="16.4" cy="15" r="2.6" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.6"/>',
+    network: '<circle cx="6" cy="12" r="2.2" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5"/><circle cx="18" cy="6.5" r="2.2" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5"/><circle cx="18" cy="17.5" r="2.2" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5"/><path d="m8 11 7.9-3.6M8 13l7.9 3.6m2.1-7.8v6.4" stroke="currentColor" stroke-width="1.5"/>',
+    person: '<circle cx="12" cy="7.6" r="3.4" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.7"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+    planet: '<circle cx="12" cy="12" r="5.6" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.7"/><ellipse cx="12" cy="12" rx="10" ry="3.2" transform="rotate(-18 12 12)" fill="none" stroke="currentColor" stroke-width="1.5"/>',
+    prism: '<polygon points="12,4 20.5,19 3.5,19" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M2 13.5 9.2 12m5.6-1 7.2-2.2m-7.2 2.2 7.2 2.5" stroke="currentColor" stroke-opacity="0.7" stroke-width="1.3" stroke-linecap="round"/>',
+    pulley: '<circle cx="12" cy="8.5" r="4.2" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="8.5" r="1.2" fill="currentColor"/><path d="M7.8 8.5V19M16.2 8.5V16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><rect x="13.8" y="16" width="4.8" height="4" rx="1" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.4"/><path d="M12 2.5v1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    scale: '<path d="M12 4.5v15m-5 0h10M4.5 8h15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="m6.2 8-2.4 5h4.8l-2.4-5Zm11.6 0-2.4 5h4.8l-2.4-5Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
+    scroll: '<path d="M7 4h11a2 2 0 0 1 0 4H7m0-4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M9 11.5h6M9 15h4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+    server: '<rect x="4" y="4.5" width="16" height="5.5" rx="1.8" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.6"/><rect x="4" y="14" width="16" height="5.5" rx="1.8" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.6"/><circle cx="7.5" cy="7.2" r="1" fill="currentColor"/><circle cx="7.5" cy="16.7" r="1" fill="currentColor"/><path d="M11 7.2h5.5M11 16.7h5.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
+    shield: '<path d="M12 3.2 4.5 6.4v5.2c0 4.6 3.1 7.8 7.5 9.2 4.4-1.4 7.5-4.6 7.5-9.2V6.4L12 3.2Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m9.2 12 2 2 3.8-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+    ship: '<path d="M12 4.5v9.5m0-8 5.2 5.2H12M3.5 15h17l-2.3 4.2H5.8L3.5 15Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+    speech: '<path d="M4.5 6.5a2.5 2.5 0 0 1 2.5-2.5h10a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17 16h-6.2l-4.2 3.5V16H7a2.5 2.5 0 0 1-2.5-2.5v-7Z" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.5 9.2h7m-7 3h4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
+    stage: '<path d="M3 19h18M4.5 19V5.5h15V19M4.5 5.5c2 3.5 4.2 4.5 7.5 4.5s5.5-1 7.5-4.5M9 19l3-3.5 3 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+    star: '<polygon points="12,3.5 14.6,9 20.6,9.7 16.2,13.8 17.3,19.8 12,16.9 6.7,19.8 7.8,13.8 3.4,9.7 9.4,9" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+    sun: '<circle cx="12" cy="12" r="4.2" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.8v2.4m0 13.6v2.4M2.8 12h2.4m13.6 0h2.4M5.5 5.5l1.7 1.7m9.6 9.6 1.7 1.7m0-13-1.7 1.7m-9.6 9.6-1.7 1.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+    thermometer: '<path d="M10 13.8V5.6a2 2 0 1 1 4 0v8.2a3.8 3.8 0 1 1-4 0Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="16.8" r="1.6" fill="currentColor"/><path d="M12 9.2v6.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    thought: '<circle cx="6.2" cy="18.2" r="1.2" fill="currentColor"/><circle cx="8.8" cy="15.8" r="1.7" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.3"/><path d="M9.5 13.5a3.2 3.2 0 0 1-.2-6.2 3.8 3.8 0 0 1 7.2-.6 3.1 3.1 0 0 1 1 6.1c-.5.4-1.2.7-1.9.7H9.5Z" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+    tree: '<path d="M12 20.5v-5.5M12 4.2l-5.2 6.6h3l-2.6 4.4h9.6l-2.6-4.4h3L12 4.2Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+    volcano: '<path d="M3 19.5 9.2 9.5h5.6l6.2 10H3Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10.5 9.5 12 6.2l1.5 3.3M8.5 5c.6-1.4 2-2 3.5-1.5M15.5 5c-.6-1.4-2-2-3.5-1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
+    water: '<path d="M3 9.5c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    wave: '<path d="M2.5 12c2.2-6 4.4-6 6.5 0s4.3 6 6.5 0 4.3-6 6 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    wind: '<path d="M3 9h11.5a2.3 2.3 0 1 0-2.2-3M3 13.5h15a2.5 2.5 0 1 1-2.4 3.2M3 17.8h8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'
+  };
+
+  function seededRng(seedStr) {
+    var h = 2166136261 >>> 0;
+    var s = String(seedStr || "hc");
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return function () {
+      h = (h + 0x6D2B79F5) >>> 0;
+      var t = Math.imul(h ^ (h >>> 15), 1 | h);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function escapeRe(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function exprUsesWord(text, param) {
+    if (typeof text !== "string" || !param) return false;
+    var clean = String(param).replace(/[^A-Za-z0-9_]/g, "");
+    if (!clean) return false;
+    return new RegExp("\\b" + clean + "\\b").test(text);
+  }
+
+  function evalExprString(expr, params, allowedParams) {
+    if (typeof expr === "number") return isFinite(expr) ? expr : null;
+    if (typeof expr !== "string" || !expr.trim()) return null;
+    var compiled = contract.compileExpr(expr, allowedParams || null);
+    if (!compiled.ok || !compiled.ast) return null;
+    return contract.evalExprSafe(compiled.ast, params || {});
+  }
 
   function esc(value) {
     return String(value === null || value === undefined ? "" : value)
@@ -178,8 +286,11 @@
   function compileAll(lesson) {
     // Pre-compile every expression in a lesson once per revision.
     var params = declaredParams(lesson);
-    var out = { when: {}, rotate: {}, curves: {}, at: {}, points: {}, readouts: {} };
+    var out = { when: {}, rotate: {}, curves: {}, fills: {}, at: {}, points: {}, readouts: {}, aha: {} };
     (lesson.beats || []).forEach(function (beat) {
+      if (beat.aha && beat.aha.when) {
+        out.aha[beat.id] = contract.compileExpr(beat.aha.when, params).ast || null;
+      }
       (beat.elements || []).forEach(function (elem, ei) {
         // `when` also works on elements WITHOUT an id (conditional notes,
         // links): those are keyed by their beat id + element index, never by
@@ -187,14 +298,24 @@
         if (elem.when) out.when[elem.id || ("#" + beat.id + ":" + ei)] = contract.compileExpr(elem.when, params).ast || null;
         if (elem.rotate) out.rotate[elem.id || "?"] = contract.compileExpr(elem.rotate, params).ast || null;
         if (elem.t === "plot") {
+          var plotParams = Object.assign({}, params, { x: true });
+          var fillParams = Object.assign({}, params);
+          if (elem.animate === true) {
+            plotParams.t = true;
+            fillParams.t = true;
+          }
           (elem.curves || []).forEach(function (c) {
-            out.curves[elem.id + ":" + c.expr] = contract.compileExpr(c.expr, params).ast || null;
+            out.curves[elem.id + ":" + c.expr] = contract.compileExpr(c.expr, plotParams).ast || null;
+          });
+          (elem.fills || []).forEach(function (f, idx) {
+            if (f.from) out.fills[elem.id + ":" + idx + ":from"] = contract.compileExpr(f.from, fillParams).ast || null;
+            if (f.to) out.fills[elem.id + ":" + idx + ":to"] = contract.compileExpr(f.to, fillParams).ast || null;
           });
           ["vlines", "hlines", "points"].forEach(function (list) {
             (elem[list] || []).forEach(function (item, idx) {
               if (list === "points") {
-                out.points[elem.id + ":" + idx + ":x"] = contract.compileExpr(item.x, params).ast || null;
-                out.points[elem.id + ":" + idx + ":y"] = contract.compileExpr(item.y, params).ast || null;
+                out.points[elem.id + ":" + idx + ":x"] = contract.compileExpr(item.x, plotParams).ast || null;
+                out.points[elem.id + ":" + idx + ":y"] = contract.compileExpr(item.y, plotParams).ast || null;
               } else {
                 out.at[elem.id + ":" + list + ":" + idx] = contract.compileExpr(item.at, params).ast || null;
               }
@@ -229,8 +350,31 @@
   // every configuration from it. Item nodes hold position across settings —
   // only the group row and the wires regroup — which is what makes the
   // effect legible under the reader's hand.
-  function expandPartitions(lesson) {
+  function expandPartitions(lesson, quick) {
     if (!lesson || !Array.isArray(lesson.beats)) return lesson;
+    // Labels are authored either as a singular/base token ("KV", "worker")
+    // or already as a plural noun phrase ("KV heads", "query heads").
+    // Inflect generically from the authored text — never append a blind
+    // "s" and never assume a topic word — and keep the authored label
+    // intact when it already agrees with the count.
+    function singularOf(label) {
+      if (/ies$/i.test(label)) return label.slice(0, -3) + "y";
+      if (/(ss|us)es$/i.test(label)) return label.slice(0, -2);
+      if (/s$/i.test(label) && !/(ss|us|is)$/i.test(label)) return label.slice(0, -1);
+      return label;
+    }
+    function pluralOf(label) {
+      if (/[^aeiou]y$/i.test(label)) return label.slice(0, -1) + "ies";
+      if (/s$/i.test(label)) return /ss$/i.test(label) ? label + "es" : label;
+      if (/(x|z|ch|sh)$/i.test(label)) return label + "es";
+      return label + "s";
+    }
+    // Short tokens read as symbols ("Q1", "KV2"); words and phrases get a
+    // separating space ("query head 1").
+    function numbered(label, n) {
+      if (!label) return String(n);
+      return /^[A-Za-z0-9]{1,2}$/.test(label) ? label + n : label + " " + n;
+    }
     var changed = false;
     var beats = lesson.beats.map(function (beat) {
       var parts = (beat.elements || []).filter(function (e) { return e && e.t === "partition"; });
@@ -253,7 +397,7 @@
         // (only on the partition's own `when`, if it has one).
         for (var i = 0; i < items; i++) {
           var itemNode = {
-            t: "node", id: elem.id + ":i" + i, label: itemLabel + (i + 1), shape: "pill", tone: 0
+            t: "node", id: elem.id + ":i" + i, label: numbered(singularOf(itemLabel), i + 1), shape: "pill", tone: 0
           };
           if (baseWhen) itemNode.when = elem.when;
           elements.push(itemNode);
@@ -263,7 +407,7 @@
           for (var j = 0; j < k; j++) {
             elements.push({
               t: "node", id: elem.id + ":g" + k + ":" + j,
-              label: k > 1 ? groupLabel + (j + 1) : groupLabel,
+              label: k > 1 ? numbered(singularOf(groupLabel), j + 1) : singularOf(groupLabel),
               shape: "box", tone: typeof elem.tone === "number" ? elem.tone : 2,
               when: guard(k)
             });
@@ -279,14 +423,20 @@
       var inter = beat.interaction;
       if (!inter) {
         var part = parts[0];
+        var groupsLabel = String(part.groupLabel || "") || "groups";
         inter = {
           kind: "value", id: part.id + ":ctrl",
-          prompt: part.prompt || ("Change the number of " + part.groupLabel + " heads."),
+          prompt: part.prompt || ("Change the number of " + pluralOf(groupsLabel) + "."),
           param: part.groups.param,
+          // The documented opening value; option order stays as authored.
+          start: part.groups.start,
           options: part.groups.choices.map(function (k) {
-            return { value: k, label: k + " " + part.groupLabel + (k > 1 ? "s" : "") };
+            return { value: k, label: k + " " + (k === 1 ? singularOf(groupsLabel) : pluralOf(groupsLabel)) };
           })
         };
+        if (quick && beat.elements.length === 1) {
+          inter.partition = { size: part.items, label: pluralOf(part.itemLabel || "item") };
+        }
         if (Array.isArray(part.readouts) && part.readouts.length) inter.readouts = part.readouts;
       }
       return Object.assign({}, beat, { elements: elements, interaction: inter });
@@ -321,8 +471,17 @@
         params[inter.param] = snapToStep(start, inter.min, inter.max, inter.step);
       }
       if (inter.kind === "value") {
-        if (inter.options && inter.options.length) params[inter.param] = inter.options[0].value;
-        else if (inter.input) params[inter.param] = inter.input.min;
+        if (inter.options && inter.options.length) {
+          // Open on the declared start when it names one of the options
+          // (option order is presentation order, not the initial value).
+          var opening = inter.options[0].value;
+          if (typeof inter.start === "number") {
+            for (var oi = 0; oi < inter.options.length; oi++) {
+              if (inter.options[oi].value === inter.start) { opening = inter.start; break; }
+            }
+          }
+          params[inter.param] = opening;
+        } else if (inter.input) params[inter.param] = inter.input.min;
       }
     });
     return params;
@@ -382,7 +541,7 @@
     // Compact relationship records (partitions) compile to ordinary marks and
     // a value control once per revision; everything downstream — state,
     // reducers, focused drawing, renderer — sees the same drawing.
-    var lesson = expandPartitions(update.lesson);
+    var lesson = expandPartitions(update.lesson, options.quick);
     var existing = state.lessons[update.lesson_id] || null;
     if (existing) {
       if (update.rev <= existing.rev) {
@@ -394,6 +553,8 @@
       existing.final = update.final;
       existing.lesson = lesson;
       existing.compiled = compileAll(lesson);
+      if (!existing.assets) existing.assets = {};
+      if (!existing.activeRegions) existing.activeRegions = {};
       // New beats may declare new params: seed only the missing ones.
       var seeded = initialParams(lesson);
       Object.keys(seeded).forEach(function (k) {
@@ -417,6 +578,8 @@
         revealed: {},
         highlighted: {},
         paintedBeats: {},
+        assets: {},
+        activeRegions: {},
         compiled: compileAll(lesson)
       };
       seedInitialInteractions(lesson, state.lessons[update.lesson_id]);
@@ -424,6 +587,14 @@
     state.activeLessonId = update.lesson_id;
     state.requestId = update.request_id;
     var ls = state.lessons[update.lesson_id];
+    // Quick Explain presentation mode. The host negotiates it per active
+    // request (the canvas layer turns the isQuickExplain adapter verdict into
+    // these options); it is captured per lesson and re-evaluated on every
+    // ACCEPTED revision, so stale/superseded events can never flip it and a
+    // renegotiated request or later revision can. Without the flag the
+    // default presentation stays untouched.
+    ls.quick = !!(options && options.quick);
+    ls.quickComposition = quickCompositionOf(options && options.quickComposition);
     if (update.final) ls.completedAt = Date.now ? Date.now() : 0;
     return {
       accepted: true,
@@ -432,6 +603,85 @@
       lessonId: update.lesson_id,
       newBeats: countNewBeats(ls, lesson),
       lesson: lesson
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Quick Explain (opt-in compact presentation)                         */
+  /* ------------------------------------------------------------------ */
+
+  // Compact composition of the quick view. "picture" = one drawing with a
+  // direct label first, then the key sentence below it; "sentence" = the
+  // sentence anchored to the selection first, then the drawing with the
+  // corresponding feature emphasized. Anything unrecognized is "picture",
+  // which is also the production default.
+  function quickCompositionOf(value) {
+    return value === "sentence" ? "sentence" : "picture";
+  }
+
+  // Presentation plan for a quick lesson: the opening beat only, its single
+  // bound interaction, no duplicated subject title, no depth tabs, step
+  // navigation, prediction prompts, aha banners or expandable "opens". The
+  // key sentence (caption) is never hidden in either composition, so a
+  // text-only or recovery answer keeps its prose. An element-less opening
+  // beat would mount a blank board, so the first beat carrying content
+  // stands in. Pure: paint() only follows this plan.
+  function quickLessonPlan(ls) {
+    if (!ls || !ls.quick || !ls.lesson || !Array.isArray(ls.lesson.beats) || !ls.lesson.beats.length) {
+      return { active: false, composition: "picture" };
+    }
+    var beats = ls.lesson.beats;
+    var beat = beats[0];
+    var elements = (beat && Array.isArray(beat.elements)) ? beat.elements : [];
+    if (!elements.length) {
+      for (var qi = 0; qi < beats.length; qi++) {
+        if (beats[qi] && Array.isArray(beats[qi].elements) && beats[qi].elements.length) {
+          beat = beats[qi];
+          elements = beats[qi].elements;
+          break;
+        }
+      }
+    }
+    return {
+      active: true,
+      composition: quickCompositionOf(ls.quickComposition),
+      beatId: beat.id,
+      beat: beat,
+      showVisual: elements.length > 0,
+      showControl: !!(beat.interaction && beat.interaction.id),
+      interactionId: beat.interaction ? beat.interaction.id : null
+    };
+  }
+
+  function applyLessonAsset(state, event) {
+    var chk = contract.validateLessonAsset(event);
+    if (!chk.ok) {
+      return { accepted: false, reason: "invalid", errors: chk.errors };
+    }
+    var asset = chk.asset;
+    if (!state || !state.lessons || !state.activeLessonId) {
+      return { accepted: false, reason: "no_lesson" };
+    }
+    if (asset.lesson_id !== state.activeLessonId) {
+      return { accepted: false, reason: "mismatched_lesson" };
+    }
+    var ls = state.lessons[asset.lesson_id];
+    if (!ls) {
+      return { accepted: false, reason: "unknown_lesson" };
+    }
+    if (ls.requestId !== asset.request_id) {
+      return { accepted: false, reason: "mismatched_request" };
+    }
+    if (!ls.assets) ls.assets = {};
+    ls.assets[asset.element_id] = asset.data_url;
+    return {
+      accepted: true,
+      lessonId: asset.lesson_id,
+      requestId: asset.request_id,
+      elementId: asset.element_id,
+      width: asset.width,
+      height: asset.height,
+      cached: asset.cached
     };
   }
 
@@ -521,7 +771,7 @@
   }
 
   function computeView(lessonState) {
-    if (!lessonState) return { params: {}, visible: {}, highlighted: {}, readouts: {}, gated: {}, hiddenAnon: {} };
+    if (!lessonState) return { params: {}, visible: {}, highlighted: {}, readouts: {}, gated: {}, hiddenAnon: {}, assets: {} };
     var lesson = lessonState.lesson;
     var params = lessonState.params;
     var compiled = lessonState.compiled;
@@ -583,7 +833,8 @@
       if (fitem) (fitem.highlight || []).forEach(function (id) { focusedHighlighted[id] = true; });
     }
     return { params: params, visible: visible, highlighted: highlighted, focusedHighlighted: focusedHighlighted,
-      readouts: readouts, gated: gated, hiddenAnon: hiddenAnon, nodesById: nodesById };
+      readouts: readouts, gated: gated, hiddenAnon: hiddenAnon, nodesById: nodesById,
+      assets: lessonState.assets || {} };
   }
 
   /* ------------------------------------------------------------------ */
@@ -592,7 +843,8 @@
 
   // Does this element's geometry or visibility depend on the parameter the
   // focused control drives? Purely structural: a word-boundary scan over the
-  // element's expression surfaces (when, rotate, plot curves, guides, points).
+  // element's expression surfaces (when, rotate, plot curves/fills, guides,
+  // points, particles, stage, storyboard, illustration).
   function exprMentionsParam(elem, param) {
     if (!param) return false;
     var texts = [];
@@ -603,6 +855,45 @@
       (elem.vlines || []).forEach(function (v) { texts.push(v.at); });
       (elem.hlines || []).forEach(function (h) { texts.push(h.at); });
       (elem.points || []).forEach(function (p) { texts.push(p.x, p.y); });
+      (elem.fills || []).forEach(function (f) { texts.push(f.from, f.to); });
+    } else if (elem.t === "particles") {
+      (elem.species || []).forEach(function (sp) {
+        (sp.counts || []).forEach(function (c) { texts.push(c); });
+        if (typeof sp.speed === "string") texts.push(sp.speed);
+      });
+      if (elem.flux && typeof elem.flux.expr === "string") texts.push(elem.flux.expr);
+    } else if (elem.t === "stage") {
+      ["x", "y", "dx", "dy", "rotate", "scale", "length", "angle", "opacity", "when"].forEach(function (prop) {
+        (elem.objects || []).forEach(function (obj) {
+          if (obj && typeof obj[prop] === "string") texts.push(obj[prop]);
+        });
+      });
+    } else if (elem.t === "storyboard") {
+      (elem.panels || []).forEach(function (p) {
+        if (p && typeof p.when === "string") texts.push(p.when);
+      });
+    } else if (elem.t === "illustration") {
+      (elem.regions || []).forEach(function (r) {
+        if (r && typeof r.when === "string") texts.push(r.when);
+      });
+      (elem.flows || []).forEach(function (f) {
+        if (f && typeof f.when === "string") texts.push(f.when);
+        if (f && typeof f.speed === "string") texts.push(f.speed);
+      });
+    } else if (elem.t === "artwork") {
+      (elem.shapes || []).forEach(function (sh) {
+        if (!sh) return;
+        ["dx", "dy", "rotate", "scale", "opacity", "when"].forEach(function (prop) {
+          if (typeof sh[prop] === "string") texts.push(sh[prop]);
+        });
+      });
+      (elem.regions || []).forEach(function (r) {
+        if (r && typeof r.when === "string") texts.push(r.when);
+      });
+      (elem.flows || []).forEach(function (f) {
+        if (f && typeof f.when === "string") texts.push(f.when);
+        if (f && typeof f.speed === "string") texts.push(f.speed);
+      });
     }
     var re = new RegExp("\\b" + String(param).replace(/[^A-Za-z0-9_]/g, "") + "\\b");
     return texts.some(function (t) { return typeof t === "string" && re.test(t); });
@@ -800,7 +1091,11 @@
       ink: ink,
       inkSoft: inkSoft,
       view: view,
+      t: (typeof options.t === "number" && isFinite(options.t)) ? options.t : 0,
+      hasAnimatedPlot: false,
       editorial: !!options.editorial,
+      // Quick Explain: species are distinguished by shape as well as hue.
+      quick: !!options.quick,
       // Focused step view: only the focused beat's own interaction highlights
       // its marks (stacked / all-steps view keeps lesson-global highlights).
       focused: !!options.focused,
@@ -861,6 +1156,7 @@
       (state.handleAttrs
         ? state.handleAttrs
         : 'role="' + (links.length ? 'group' : 'img') + '" aria-label="' + esc((beat.caption || "").slice(0, 90)) + '"') +
+      (state.hasAnimatedPlot ? ' data-hc-animate="true"' : "") +
       ' data-beat-id="' + esc(beat.id) + '">';
     svg += '<title>' + esc((beat.caption || "").slice(0, 90)) + "</title>";
     svg += state.fragments.join("");
@@ -902,6 +1198,11 @@
         }
         break;
       case "note": placeNote(elem, state); break;
+      case "illustration": placeIllustration(elem, state); break;
+      case "artwork": placeArtwork(elem, state); break;
+      case "particles": placeParticles(elem, state); break;
+      case "stage": placeStage(elem, state); break;
+      case "storyboard": placeStoryboard(elem, state); break;
       default: break;
     }
   }
@@ -926,16 +1227,16 @@
     });
     if (elem.mark === "underline" && lines.length) {
       var lastW = Math.min(state.measure(lines[lines.length - 1], size, false) + 4, state.width);
-      frag += '<path d="M ' + VISUAL_PAD + " " + (state.y + size + (lines.length - 1) * (size + 4) + 4) +
+      frag += '<path pathLength="1" d="M ' + VISUAL_PAD + " " + (state.y + size + (lines.length - 1) * (size + 4) + 4) +
         " L " + (VISUAL_PAD + lastW) + " " + (state.y + size + (lines.length - 1) * (size + 4) + 4) +
         '" stroke="' + fill + '" stroke-width="2" fill="none" class="hc-hand"/>';
     }
     if (elem.mark === "circle" && lines.length > 1) {
       // A ring around wrapped lines would cut through them; loop the block.
-      frag += '<rect x="' + (VISUAL_PAD - 6) + '" y="' + (state.y - 2) + '" width="' + (w + 12) + '" height="' + (h + 2) +
+      frag += '<rect pathLength="1" x="' + (VISUAL_PAD - 6) + '" y="' + (state.y - 2) + '" width="' + (w + 12) + '" height="' + (h + 2) +
         '" rx="14" stroke="' + fill + '" stroke-width="2" fill="none" class="hc-hand"/>';
     } else if (elem.mark === "circle") {
-      frag += '<ellipse cx="' + (VISUAL_PAD + w / 2) + '" cy="' + (state.y + h / 2) + '" rx="' + (w / 2 + 8) +
+      frag += '<ellipse pathLength="1" cx="' + (VISUAL_PAD + w / 2) + '" cy="' + (state.y + h / 2) + '" rx="' + (w / 2 + 8) +
         '" ry="' + (h / 2 + 4) + '" stroke="' + fill + '" stroke-width="2" fill="none" class="hc-hand"/>';
     }
     frag += "</g>";
@@ -996,100 +1297,217 @@
     return lines.length ? lines : [""];
   }
 
-  // Project each primitive into the same axonometric space. The geometry
-  // depends only on shape; the lesson supplies the semantics and colour.
-  function nodeGlyph(shape) {
-    var art = '<ellipse cx="0" cy="22" rx="27" ry="9" fill="currentColor" opacity=".09"/>';
-    if (shape === "circle") {
-      art += '<circle r="21" fill="currentColor" fill-opacity=".17" stroke="currentColor"/>';
-      for (var r of [0,60,120]) {
-        art += '<ellipse rx="21" ry="8" transform="rotate('+r+')" stroke="currentColor" stroke-opacity=".63" fill="none"/>';
+  // Render a node as an inviting Living Notebook card/pill/circle with an
+  // optional semantic icon from ICON_PATHS. Isometric server/database stacks
+  // are ONLY drawn when icon is explicitly "server" or "database".
+  function nodeGlyph(shape, icon, style) {
+    var s = style || "card";
+    var sh = shape || "box";
+    var iconMarkup = icon && Object.prototype.hasOwnProperty.call(ICON_PATHS, icon) ? ICON_PATHS[icon] : "";
+
+    // Explicit infrastructure stacks ONLY when requested via icon.
+    if (icon === "server" && s !== "glyph" && s !== "badge") {
+      var srv = '<ellipse cx="0" cy="20" rx="26" ry="7" fill="currentColor" opacity=".10"/>';
+      for (var offset of [9, 0, -9]) {
+        srv += '<g transform="translate(0 ' + offset + ')" stroke="currentColor" stroke-linejoin="round" stroke-width="1">' +
+          '<path d="M-25 0l25 12 25-12v5L0 17-25 5Z" fill="#132038"/>' +
+          '<path d="M0 12L25 0v5L0 17Z" fill="currentColor" fill-opacity=".40"/>' +
+          '<path d="M-25 0L0-12 25 0 0 12Z" fill="#111d30"/>' +
+          '<path d="M-25 0L0-12 25 0 0 12Z" fill="currentColor" fill-opacity=".26"/></g>';
       }
-      return art + '<circle class="hc-core" r="7" fill="currentColor"/><circle r="3" fill="white"/>';
+      return srv + '<path class="hc-core" d="M-11-9L0-14 11-9 0-4Z" fill="currentColor"/>';
     }
-    if (shape === "pill") {
-      for (var y = 11; y >= -11; y -= 11) {
-        art += '<g transform="translate(0 '+y+')" stroke="currentColor" stroke-width=".9">' +
-          '<path d="M-23 0v6a23 10 0 0 0 46 0v-6" fill="#101c2f"/>' +
-          '<ellipse rx="23" ry="10" fill="#0d1d32"/><ellipse rx="23" ry="10" fill="currentColor" fill-opacity=".24"/>' +
-          '<path d="M-17 10l5 2" stroke-width="2" stroke-linecap="round"/></g>';
+    if (icon === "database" && s !== "glyph" && s !== "badge") {
+      var db = '<ellipse cx="0" cy="20" rx="24" ry="7" fill="currentColor" opacity=".10"/>';
+      for (var y = 9; y >= -9; y -= 9) {
+        db += '<g transform="translate(0 ' + y + ')" stroke="currentColor" stroke-width=".95">' +
+          '<path d="M-21 0v5.5a21 8.5 0 0 0 42 0V0" fill="#101c2f"/>' +
+          '<ellipse rx="21" ry="8.5" fill="#0d1d32"/><ellipse rx="21" ry="8.5" fill="currentColor" fill-opacity=".24"/>' +
+          '<path d="M-15 8.5l4.5 1.8" stroke-width="1.8" stroke-linecap="round"/></g>';
       }
-      return art + '<ellipse class="hc-core" cy="-11" rx="10" ry="4" fill="currentColor"/>';
+      return db + '<ellipse class="hc-core" cy="-9" rx="9" ry="3.5" fill="currentColor"/>';
     }
-    for (var offset of [10,0,-10]) {
-      art += '<g transform="translate(0 '+offset+')" stroke="currentColor" stroke-linejoin="round" stroke-width="1">' +
-        '<path d="M-27 0l27 14 27-14v5L0 19-27 5Z" fill="#132038"/>' +
-        '<path d="M0 14L27 0v5L0 19Z" fill="currentColor" fill-opacity=".44"/>' +
-        '<path d="M-27 0L0-14 27 0 0 14Z" fill="#111d30"/>' +
-        '<path d="M-27 0L0-14 27 0 0 14Z" fill="currentColor" fill-opacity=".28"/></g>';
+
+    var art = "";
+    var centerDot = '<circle class="hc-core" r="5" fill="currentColor"/>' +
+      '<circle r="9.5" fill="none" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.4"/>';
+    var emblem = iconMarkup
+      ? '<g transform="translate(-11 -11) scale(0.9167)">' + iconMarkup + "</g>"
+      : centerDot;
+
+    if (s === "glyph") {
+      art += '<circle r="21" fill="currentColor" fill-opacity="0.11" stroke="currentColor" stroke-opacity="0.30" stroke-width="1.2"/>';
+      art += iconMarkup
+        ? '<g transform="translate(-12.5 -12.5) scale(1.0417)">' + iconMarkup + "</g>"
+        : centerDot;
+      return art;
     }
-    return art + '<path class="hc-core" d="M-13-10L0-17 13-10 0-3Z" fill="currentColor"/>';
+
+    if (s === "badge") {
+      art += '<rect x="-26" y="-14" width="52" height="28" rx="14" fill="currentColor" fill-opacity="0.20" stroke="currentColor" stroke-width="1.5"/>';
+      art += iconMarkup
+        ? '<g transform="translate(-9 -9) scale(0.75)">' + iconMarkup + "</g>"
+        : '<circle class="hc-core" r="4.5" fill="currentColor"/>';
+      return art;
+    }
+
+    if (s === "editorial") {
+      if (sh === "circle") {
+        art += '<circle r="20" fill="var(--ed-paper, var(--hc-lesson-paper, #101621))" stroke="currentColor" stroke-width="1.5"/>';
+        art += '<circle r="17" fill="currentColor" fill-opacity="0.07"/>';
+      } else if (sh === "pill") {
+        art += '<rect x="-28" y="-17" width="56" height="34" rx="17" fill="var(--ed-paper, var(--hc-lesson-paper, #101621))" stroke="currentColor" stroke-width="1.5"/>';
+        art += '<rect x="-25" y="-14" width="50" height="28" rx="14" fill="currentColor" fill-opacity="0.06"/>';
+      } else {
+        art += '<rect x="-26" y="-19" width="52" height="38" rx="10" fill="var(--ed-paper, var(--hc-lesson-paper, #101621))" stroke="currentColor" stroke-width="1.5"/>';
+        art += '<path d="M-16 -19h32" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>';
+        art += '<rect x="-24" y="-16" width="48" height="32" rx="8" fill="currentColor" fill-opacity="0.05"/>';
+      }
+      return art + emblem;
+    }
+
+    // Default "card": inviting Living Notebook rounded surface.
+    if (sh === "circle") {
+      art += '<ellipse cx="0" cy="21" rx="18" ry="4" fill="currentColor" opacity="0.10"/>';
+      art += '<circle r="20" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-opacity="0.58" stroke-width="1.5"/>';
+      art += '<circle r="15" fill="none" stroke="currentColor" stroke-opacity="0.20" stroke-width="1"/>';
+    } else if (sh === "pill") {
+      art += '<ellipse cx="0" cy="20" rx="24" ry="4" fill="currentColor" opacity="0.10"/>';
+      art += '<rect x="-29" y="-17" width="58" height="34" rx="17" fill="currentColor" fill-opacity="0.13" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.5"/>';
+    } else {
+      art += '<ellipse cx="0" cy="21" rx="23" ry="4" fill="currentColor" opacity="0.10"/>';
+      art += '<rect x="-27" y="-19" width="54" height="38" rx="12" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.5"/>';
+      art += '<path d="M-14 -12h28" stroke="currentColor" stroke-opacity="0.18" stroke-width="1" stroke-linecap="round"/>';
+    }
+    return art + emblem;
   }
 
   // Give each connection its own lane. Keep prose off the wires, particularly
   // when several connections share one endpoint.
+  // A general node grid wraps after four nodes. With eight items this
+  // sends the first four wires through the second row of labels. Give a
+  // compact partition two stable rows and one shared label per row.
+  function placeQuickPartition(nodes, edges, state, part) {
+    var count = nodes.length - part.size;
+    var per = part.size / count;
+    var top = state.y + 41, bottom = top + 66;
+    var cell = (state.width - 8) / part.size;
+    var radius = Math.min(13, cell / 2 - 2);
+    var option = state.interaction.options.find(function (o) { return o.value === count; });
+    var marks = [], wires = [];
+    function x(i, n) { return 4 + (i + 0.5) * (state.width - 8) / n; }
+    function label(y, text) {
+      marks.push('<text x="' + state.width / 2 + '" y="' + y +
+        '" fill="' + state.ink + '" text-anchor="middle" font-size="13" font-weight="600">' + esc(text) + '</text>');
+    }
+    label(top - 24, part.size + " " + part.label);
+    label(bottom + 33, option.label);
+    var points = new Map();
+    nodes.forEach(function (node, i) {
+      var item = i < part.size, j = item ? i : i - part.size;
+      var cx = x(j, item ? part.size : count), cy = item ? top : bottom;
+      var tone = (item ? Math.floor(j / per) : j) % state.tones.length;
+      var color = state.tones[tone];
+      points.set(node.id, { x: cx, color: color });
+      var shape = item ? '<circle r="' + radius + '"' :
+        '<rect x="' + (-radius) + '" y="' + (-radius) + '" width="' + radius * 2 +
+        '" height="' + radius * 2 + '" rx="4"';
+      marks.push('<g data-node="' + esc(node.id) + '" role="button" tabindex="0" aria-pressed="false" aria-label="Trace ' +
+        esc(node.label) + '" data-tone="' + tone + '" transform="translate(' + cx + ' ' + cy + ')">' +
+        shape + ' fill="' + color + '" fill-opacity=".11" stroke="' + color + '" stroke-width="1.6"/>' +
+        '<text y="4" font-size="11" font-weight="600" text-anchor="middle" fill="' + state.ink + '">' + (j + 1) + '</text></g>');
+    });
+    edges.forEach(function (edge) {
+      var from = points.get(edge.from), to = points.get(edge.to);
+      wires.push('<g data-from="' + esc(edge.from) + '" data-to="' + esc(edge.to) +
+        '"><path class="hc-wire" pathLength="1" fill="none" stroke-width="1.8" stroke="' + to.color +
+        '" d="M' + from.x + ' ' + (top + radius) + ' C' + from.x + ' ' + (top + 35) +
+        ' ' + to.x + ' ' + (bottom - 35) + ' ' + to.x + ' ' + (bottom - radius) + '"/></g>');
+    });
+    state.fragments.push('<g font-family="' + FONT + '">' + wires.join("") + marks.join("") + '</g>');
+    state.y = bottom + 40;
+  }
+
   function placeNetwork(nodes, links, state) {
     var W = state.width, cols = Math.min(4, nodes.length);
     var cell = (W - 8) / cols;
-    var lines = nodes.map(function (n) { return wrapText(n.label, cell - 10, 12, state.measure); });
-    var pos = new Map(), y = state.y + 10;
+    var lines = nodes.map(function (n) { return wrapText(n.label, Math.max(44, cell - 10), 12, state.measure); });
+    var pos = new Map(), y = state.y + 8;
     var edges = links.filter(function (e) {
       return nodes.some(n => n.id === e.from) && nodes.some(n => n.id === e.to) && !isHidden(state, e);
     });
+    var partition = state.quick && state.interaction && state.interaction.partition;
+    if (partition && edges.length === partition.size && nodes.length > partition.size &&
+        state.width >= partition.size * 20 + 8) {
+      return placeQuickPartition(nodes, edges, state, partition);
+    }
     var routes = [], bodies = [], labels = new Map();
     for (var i = 0; i < nodes.length; i += cols) {
       var group = nodes.slice(i, i + cols);
       var lanes = edges.filter(e => group.some(n => n.id === e.from) && group.some(n => n.id === e.to)).length;
-      y += 33 + (lanes ? 20 + 11 * lanes : 0);
+      y += 28 + (lanes ? 18 + 10 * lanes : 0);
       group.forEach(function (n, j) {
         var x = W / 2 + (j - (group.length - 1) / 2) * cell;
+        var toneIdx = typeof n.tone === "number" ? clamp(n.tone, 0, 3) : 0;
         var c = tone(state, n);
-        pos.set(n.id, { x: x, y: y });
+        pos.set(n.id, { x: x, y: y, labelLines: lines[i + j].length });
         var interactive = edges.some(e => e.from === n.id || e.to === n.id);
-        var attrs = interactive ? ' data-node="'+esc(n.id)+'" role="button" tabindex="0" aria-pressed="false" aria-label="Trace '+esc(n.label)+'"' : '';
-        var glyph = '<g'+attrs+'><g transform="translate(' + x + ' ' + y + ')" class="' + highlightClass(state,n) + '" color="' + c + '">' +
-          nodeGlyph(n.shape) + '</g>';
-        lines[i+j].forEach(function (line, k) {
-          glyph += '<text x="' + x + '" y="' + (y + 49 + k * 15) + '" text-anchor="middle" font-size="12" font-weight="550" fill="' + state.ink + '">' + esc(line) + '</text>';
+        var styleAttr = ' data-node-style="' + esc(n.style || (state.editorial ? "editorial" : "card")) + '"';
+        var iconAttr = n.icon ? ' data-node-icon="' + esc(n.icon) + '"' : "";
+        var attrs = (interactive ? ' data-node="' + esc(n.id) + '" role="button" tabindex="0" aria-pressed="false" aria-label="Trace ' + esc(n.label) + '"' : "") +
+          ' data-tone="' + toneIdx + '"' + styleAttr + iconAttr;
+        var glyph = '<g' + attrs + '><g transform="translate(' + x + " " + y + ')" class="' + highlightClass(state, n) + ' hc-node-card" color="' + c + '">' +
+          nodeGlyph(n.shape, n.icon, n.style || (state.editorial ? "editorial" : "card")) + "</g>";
+        lines[i + j].forEach(function (line, k) {
+          glyph += '<text x="' + x + '" y="' + (y + 38 + k * 15) + '" text-anchor="middle" font-size="12" font-weight="550" fill="' + state.ink + '">' + esc(line) + "</text>";
         });
         bodies.push(glyph + "</g>");
       });
-      y += 50 + 15 * Math.max(...lines.slice(i,i+cols).map(l => l.length));
+      y += 40 + 15 * Math.max(...lines.slice(i, i + cols).map(l => l.length));
     }
-    edges.sort((a,b) => Math.abs(pos.get(a.from).x-pos.get(a.to).x) - Math.abs(pos.get(b.from).x-pos.get(b.to).x));
+    edges.sort((a, b) => Math.abs(pos.get(a.from).x - pos.get(a.to).x) - Math.abs(pos.get(b.from).x - pos.get(b.to).x));
     var lanesByRow = new Map();
-    edges.forEach(function (e,index) {
+    edges.forEach(function (e, index) {
       var a = pos.get(e.from), b = pos.get(e.to);
-      var c = labels.get(e.label)?.color || state.tones[index % state.tones.length];
+      var edgeToneIdx = typeof e.tone === "number" ? clamp(e.tone, 0, 3) : (index % state.tones.length);
+      var c = labels.get(e.label)?.color || state.tones[edgeToneIdx];
       var lane = lanesByRow.get(a.y) || 0;
-      lanesByRow.set(a.y,lane+1);
-      var start = a.y - 27, end = b.y - 27;
-      var top = start - 24 - 14 * lane;
-      var d = 'M'+a.x+' '+start+' C'+a.x+' '+top+' '+b.x+' '+top+' '+b.x+' '+end;
+      lanesByRow.set(a.y, lane + 1);
+      var start = a.y - 21, end = b.y - 21;
+      var top = start - 22 - 12 * lane;
+      var d = "M" + a.x + " " + start + " C" + a.x + " " + top + " " + b.x + " " + top + " " + b.x + " " + end;
+      var arrowHead = "";
       if (a.y !== b.y) {
-        var side = a.x < W/2 ? 3 : W-3;
-        d = 'M'+a.x+' '+a.y+' C'+side+' '+a.y+' '+side+' '+b.y+' '+b.x+' '+b.y;
+        var goingDown = a.y < b.y;
+        var sy1 = goingDown ? (a.y + 24 + (a.labelLines || 1) * 15) : (a.y - 21);
+        var ey1 = goingDown ? (b.y - 22) : (b.y + 24 + (b.labelLines || 1) * 15);
+        var my1 = (sy1 + ey1) / 2;
+        d = "M" + a.x.toFixed(1) + " " + sy1.toFixed(1) + " C" + a.x.toFixed(1) + " " + my1.toFixed(1) + " " +
+          b.x.toFixed(1) + " " + my1.toFixed(1) + " " + b.x.toFixed(1) + " " + ey1.toFixed(1);
+        if (e.style === "arrow") {
+          arrowHead = goingDown
+            ? '<path d="M' + (b.x - 4) + " " + (ey1 - 6) + " l4 6 4 -6" + '" fill="none" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+            : '<path d="M' + (b.x - 4) + " " + (ey1 + 6) + " l4 -6 4 6" + '" fill="none" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+        }
+      } else if (e.style === "arrow") {
+        arrowHead = '<path d="M' + (b.x - 4) + " " + (end - 6) + ' l4 6 4 -6" fill="none" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
       }
-      var dash = e.style === 'dashed' ? ' stroke-dasharray="4 5"' : '';
-      var pair = ' data-from="'+esc(e.from)+'" data-to="'+esc(e.to)+'"';
-      routes.push('<g'+pair+'><path '+(dash ? '' : 'pathLength="1" ')+'class="hc-wire" d="'+d+'" fill="none" stroke="'+c+'" stroke-width="1.6"'+dash+'/>');
-      if (e.style === 'arrow' && a.y === b.y) {
-        routes.push('<path d="M'+(b.x-4)+' '+(end-6)+' l4 6 4 -6" fill="none" stroke="'+c+'" stroke-width="2"/>');
-      }
-      routes.push('</g>');
+      var dash = e.style === "dashed" ? ' stroke-dasharray="4 5"' : "";
+      var pair = ' data-from="' + esc(e.from) + '" data-to="' + esc(e.to) + '" data-tone="' + edgeToneIdx + '"';
+      routes.push("<g" + pair + '><path ' + (dash ? "" : 'pathLength="1" ') + 'class="hc-wire" d="' + d + '" fill="none" stroke="' + c + '" stroke-width="1.7" stroke-linecap="round"' + dash + "/>" + arrowHead + "</g>");
       if (e.label) {
-        if (!labels.has(e.label)) labels.set(e.label, { text:e.label, color:c, pair:pair });
+        if (!labels.has(e.label)) labels.set(e.label, { text: e.label, color: c, pair: pair });
         else labels.get(e.label).pair = ""; // A shared legend applies to multiple paths.
       }
     });
-    state.fragments.push('<g font-family="'+FONT+'">'+routes.join("")+bodies.join("")+'</g>');
+    state.fragments.push('<g font-family="' + FONT + '">' + routes.join("") + bodies.join("") + "</g>");
     state.y = y;
     labels.forEach(function (l) {
-      state.fragments.push('<g'+l.pair+'>');
+      state.fragments.push("<g" + l.pair + ">");
       var rows = wrapText(l.text, W - 42, 12, state.measure);
-      state.fragments.push('<rect x="12" y="'+(state.y+4)+'" width="12" height="2" rx="1" fill="'+l.color+'"/>');
+      state.fragments.push('<rect x="12" y="' + (state.y + 4) + '" width="12" height="2" rx="1" fill="' + l.color + '"/>');
       rows.forEach(function (row) {
-        state.fragments.push('<text x="32" y="'+(state.y+9)+'" font-family="'+FONT+'" font-size="12" fill="'+state.inkSoft+'">'+esc(row)+'</text>');
+        state.fragments.push('<text x="32" y="' + (state.y + 9) + '" font-family="' + FONT + '" font-size="12" fill="' + state.inkSoft + '">' + esc(row) + "</text>");
         state.y += 17;
       });
       state.fragments.push("</g>");
@@ -1213,60 +1631,184 @@
     return "hc-clip-" + raw.replace(/[^A-Za-z0-9_-]/g, "-");
   }
 
+  function buildPlotFillData(elem, state, params, fillParams, curveAsts, xAxis, yAxis, sx, sy, paperBg, labelSize, isEditorial) {
+    var pathFrags = [];
+    var labelFrags = [];
+    var animT = elem.animate === true ? (state.t || 0) : 0;
+    var evalParams = elem.animate === true ? Object.assign({ t: animT }, params) : params;
+    var fills = (elem.fills || []).slice(0, 3);
+    fills.forEach(function (fill, fi) {
+      if (!fill || !Array.isArray(fill.between) || fill.between.length !== 2) return;
+      var ast0 = curveAsts[fill.between[0]];
+      if (!ast0) return;
+      var ast1 = fill.between[1] === null ? null : curveAsts[fill.between[1]];
+      var fx0 = xAxis.min;
+      var fx1 = xAxis.max;
+      if (typeof fill.from === "string") {
+        var fAst0 = contract.compileExpr(fill.from, fillParams).ast;
+        var fv0 = fAst0 ? contract.evalExprSafe(fAst0, evalParams) : null;
+        if (typeof fv0 === "number" && isFinite(fv0)) fx0 = fv0;
+      }
+      if (typeof fill.to === "string") {
+        var fAst1 = contract.compileExpr(fill.to, fillParams).ast;
+        var fv1 = fAst1 ? contract.evalExprSafe(fAst1, evalParams) : null;
+        if (typeof fv1 === "number" && isFinite(fv1)) fx1 = fv1;
+      }
+      fx0 = clamp(fx0, xAxis.min, xAxis.max);
+      fx1 = clamp(fx1, xAxis.min, xAxis.max);
+      if (fx1 <= fx0 + 1e-9) return;
+      var steps = 48;
+      var topPts = [];
+      var botPts = [];
+      var bestGap = -1;
+      var midX = (fx0 + fx1) / 2;
+      var midY = (yAxis.min + yAxis.max) / 2;
+      for (var s = 0; s <= steps; s++) {
+        var xv = fx0 + ((fx1 - fx0) * s) / steps;
+        var ep = Object.assign({ x: xv }, evalParams);
+        var y0v = contract.evalExprSafe(ast0, ep);
+        var y1v = ast1 ? contract.evalExprSafe(ast1, ep) : 0;
+        if (typeof y0v !== "number" || !isFinite(y0v) || typeof y1v !== "number" || !isFinite(y1v)) continue;
+        var cy0 = clamp(y0v, yAxis.min, yAxis.max);
+        var cy1 = clamp(y1v, yAxis.min, yAxis.max);
+        topPts.push([sx(xv), sy(cy0)]);
+        botPts.push([sx(xv), sy(cy1)]);
+        var gap = Math.abs(cy0 - cy1);
+        if (gap > bestGap) {
+          bestGap = gap;
+          midX = sx(xv);
+          midY = (sy(cy0) + sy(cy1)) / 2;
+        }
+      }
+      if (topPts.length < 2) return;
+      var d = "M " + topPts[0][0].toFixed(1) + " " + topPts[0][1].toFixed(1);
+      for (var i = 1; i < topPts.length; i++) {
+        d += " L " + topPts[i][0].toFixed(1) + " " + topPts[i][1].toFixed(1);
+      }
+      for (var j = botPts.length - 1; j >= 0; j--) {
+        d += " L " + botPts[j][0].toFixed(1) + " " + botPts[j][1].toFixed(1);
+      }
+      d += " Z";
+      var toneIdx = typeof fill.tone === "number" ? clamp(fill.tone, 0, 3) : (fi % 4);
+      var color = state.tones[toneIdx];
+      pathFrags.push('<path class="hc-plot-fill" data-fill-index="' + fi + '" data-tone="' + toneIdx +
+        '" d="' + d + '" fill="' + color + '" fill-opacity="' + (isEditorial ? "0.14" : "0.18") + '" stroke="none"/>');
+      if (fill.label) {
+        var lw = state.measure(fill.label, labelSize, false, isEditorial ? "legend" : undefined);
+        var bx = clamp(midX - lw / 2, sx(xAxis.min) + 4, Math.max(sx(xAxis.min) + 4, sx(xAxis.max) - lw - 4));
+        var by = clamp(midY + labelSize * 0.35, sy(yAxis.max) + labelSize + 4, sy(yAxis.min) - 4);
+        labelFrags.push('<g class="hc-plot-fill-label" data-tone="' + toneIdx + '">' +
+          '<rect x="' + (bx - 4).toFixed(1) + '" y="' + (by - labelSize + 1).toFixed(1) + '" width="' + (lw + 8).toFixed(1) +
+          '" height="' + (labelSize + 4).toFixed(1) + '" rx="4" fill="' + paperBg + '" fill-opacity="0.9"/>' +
+          '<text x="' + (bx + lw / 2).toFixed(1) + '" y="' + by.toFixed(1) + '" text-anchor="middle" font-family="' + FONT +
+          '" font-size="' + labelSize + '" font-weight="550" fill="' + color + '">' + esc(fill.label) + "</text></g>");
+      }
+    });
+    return { pathFrags: pathFrags, labelFrags: labelFrags };
+  }
+
+  function buildDraggableGuidePill(axis, item, v, pxOrPy, inter, sx, sy, plotL, plotR, plotT, plotB, color, textFill, state) {
+    var gridMax = stepGridMax(inter.min, inter.max, inter.step);
+    var isY = axis === "y";
+    var pillText = fmtWithUnit(v, inter.unit);
+    var pillW = Math.max(38, state.measure(pillText, 11, false) + 12);
+    var pillH = 22;
+    var cx = isY ? clamp(plotL + pillW / 2 + 4, plotL + 4, plotR - 4) : clamp(pxOrPy, plotL + pillW / 2, plotR - pillW / 2);
+    var cy = isY ? clamp(pxOrPy, plotT + pillH / 2, plotB - pillH / 2) : Math.max(plotT + pillH / 2 + 2, plotB - pillH / 2 - 4);
+    var handleData = 'data-hc-handle="true" data-hc-axis="' + axis +
+      '" data-hc-interaction="' + esc(inter.id) +
+      '" data-hc-param="' + esc(inter.param) +
+      '" ' + (isY
+        ? 'data-hc-plot-y0="' + sy(inter.min).toFixed(3) + '" data-hc-plot-y1="' + sy(gridMax).toFixed(3) + '"'
+        : 'data-hc-plot-x0="' + sx(inter.min).toFixed(3) + '" data-hc-plot-x1="' + sx(gridMax).toFixed(3) + '"') +
+      ' data-hc-plot-min="' + inter.min + '" data-hc-plot-max="' + gridMax + '" data-hc-plot-step="' + inter.step + '"';
+    var sliderAttrs = handleData + ' role="slider" tabindex="0" aria-label="' + esc(inter.prompt) +
+      '" aria-valuemin="' + inter.min + '" aria-valuemax="' + gridMax +
+      '" aria-valuenow="' + fmtNum(v) + '" aria-valuetext="' + esc((item.label ? item.label + " " : "") + pillText) + '"';
+    var hitRect = isY
+      ? '<rect x="' + plotL.toFixed(1) + '" y="' + (pxOrPy - 16).toFixed(1) + '" width="' + Math.max(44, plotR - plotL).toFixed(1) + '" height="32" fill="transparent" pointer-events="all"/>'
+      : '<rect x="' + (pxOrPy - 16).toFixed(1) + '" y="' + plotT.toFixed(1) + '" width="32" height="' + Math.max(44, plotB - plotT).toFixed(1) + '" fill="transparent" pointer-events="all"/>';
+    var grip = '<g class="hc-handle hc-guide-handle" data-guide-axis="' + axis + '" ' + handleData + ">" +
+      hitRect +
+      '<rect x="' + (cx - pillW / 2).toFixed(1) + '" y="' + (cy - pillH / 2).toFixed(1) + '" width="' + pillW.toFixed(1) +
+      '" height="' + pillH + '" rx="7" fill="' + color + '" stroke="' + textFill + '" stroke-width="1.2"/>' +
+      '<text x="' + cx.toFixed(1) + '" y="' + (cy + 3.8).toFixed(1) + '" text-anchor="middle" font-family="' + FONT +
+      '" font-size="11" font-weight="600" fill="' + textFill + '">' + esc(pillText) + "</text></g>";
+    return { grip: grip, sliderAttrs: sliderAttrs };
+  }
+
+  function compactLinePlot(elem, state) {
+    return state.quick && !(elem.points || []).length && !(elem.vlines || []).length && !(elem.hlines || []).length &&
+      (state.beat.elements || []).filter(function (e) { return e.t === "plot"; }).length > 1;
+  }
+
   function placePlot(elem, state) {
     if (state.editorial) { placeEditorialPlot(elem, state); return; }
     var pw = state.width - 16;
-    var ph = 170;
+    var ph = compactLinePlot(elem, state) ? 114 : 170;
     var x0 = 14, y0 = state.y + 6;
     var xAxis = elem.x || { min: 0, max: 100 };
     var yAxis = elem.y;
     var params = state.view.params;
-    var compiled = elem.__compiled || {};
+    var anim = elem.animate === true;
+    if (anim) state.hasAnimatedPlot = true;
+    var animT = anim ? (state.t || 0) : 0;
+    var evalParams = anim ? Object.assign({ t: animT }, params) : params;
+    var axisParams = declaredParamsFromState(state);
+    var plotParams = Object.assign({}, axisParams);
+    var fillParams = Object.assign({}, axisParams);
+    if (anim) {
+      plotParams.t = true;
+      fillParams.t = true;
+    }
+    var inter = state.interaction && state.interaction.kind === "drag" ? state.interaction : null;
+    var cid = clipId(state.beat, elem);
     function sx(v) { return x0 + ((v - xAxis.min) / (xAxis.max - xAxis.min)) * (pw - 26); }
     function sy(v) { return y0 + ph - 18 - ((v - yAxis.min) / (yAxis.max - yAxis.min)) * (ph - 30); }
-    var frag = '<g class="' + highlightClass(state, elem) + '">';
+    var plotL = x0 + 2, plotR = x0 + pw - 22, plotT = y0 + 2, plotB = y0 + ph - 18;
+    var frag = '<g class="' + highlightClass(state, elem) + '"' + (anim ? ' data-hc-animate="true"' : "") + ">";
     // Frame + axes
     frag += '<rect x="' + x0 + '" y="' + y0 + '" width="' + (pw - 20) + '" height="' + (ph - 16) + '" rx="8" fill="none" stroke="' + state.inkSoft + '" stroke-opacity="0.35" stroke-width="1"/>';
-    frag += '<path d="M ' + (x0 + 2) + " " + (y0 + ph - 18) + " L " + (x0 + pw - 22) + " " + (y0 + ph - 18) + '" stroke="' + state.inkSoft + '" stroke-width="1.2"/>';
-    frag += '<path d="M ' + (x0 + 2) + " " + (y0 + 2) + " L " + (x0 + 2) + " " + (y0 + ph - 18) + '" stroke="' + state.inkSoft + '" stroke-width="1.2"/>';
+    frag += '<path d="M ' + plotL + " " + plotB + " L " + plotR + " " + plotB + '" stroke="' + state.inkSoft + '" stroke-width="1.2"/>';
+    frag += '<path d="M ' + plotL + " " + plotT + " L " + plotL + " " + plotB + '" stroke="' + state.inkSoft + '" stroke-width="1.2"/>';
     if (yAxis.label) {
       frag += '<text x="' + (x0 + 6) + '" y="' + (y0 + 12) + '" font-family="' + FONT + '" font-size="10.5" fill="' + state.inkSoft + '">' + esc(yAxis.label) + "</text>";
     }
-    // Curves: sample y = f(x) with the bound identifier "x". Their names go
-    // in a legend under the frame, where guide labels cannot collide.
+    // Compile curves once so fills share the exact ASTs.
+    var curveAsts = (elem.curves || []).map(function (curve) {
+      return curve.__ast || contract.compileExpr(curve.expr, plotParams).ast;
+    });
+    var fillData = buildPlotFillData(elem, state, params, fillParams, curveAsts, xAxis, yAxis, sx, sy, "var(--hc-lesson-paper, #080f1b)", 10, false);
+    // Curves: sample y = f(x) with the bound identifier "x" (and "t" when animated).
+    var curveFrags = [];
     var legend = [];
     (elem.curves || []).forEach(function (curve, ci) {
-      var ast = curve.__ast;
-      if (!ast) {
-        var params2 = declaredParamsFromState(state);
-        ast = contract.compileExpr(curve.expr, params2).ast;
-      }
+      var ast = curveAsts[ci];
       if (!ast) return;
-      // Legacy renderer (Editorial off): baseline sampling, unchanged.
       var pts = [];
-      for (var s = 0; s <= 40; s++) {
-        var xv0 = xAxis.min + ((xAxis.max - xAxis.min) * s) / 40;
-        var yv0 = contract.evalExprSafe(ast, Object.assign({ x: xv0 }, params));
+      var sampleCount = anim ? 64 : 40;
+      for (var s = 0; s <= sampleCount; s++) {
+        var xv0 = xAxis.min + ((xAxis.max - xAxis.min) * s) / sampleCount;
+        var yv0 = contract.evalExprSafe(ast, Object.assign({ x: xv0 }, evalParams));
         if (yv0 === null) continue;
         var px0 = sx(xv0), py0 = sy(clamp(yv0, yAxis.min, yAxis.max));
         pts.push((pts.length ? " L " : "M ") + px0.toFixed(1) + " " + py0.toFixed(1));
       }
       if (pts.length > 1) {
         var color = state.tones[ci % 4];
-        frag += '<path d="' + pts.join("") + '" stroke="' + color + '" stroke-width="2" fill="none"' +
-          (curve.style === "dashed" ? ' stroke-dasharray="6 4"' : "") + "/>";
-        if (curve.label) legend.push({ text: curve.label, color: color });
+        curveFrags.push('<path d="' + pts.join("") + '" stroke="' + color + '" stroke-width="2" fill="none"' +
+          (curve.style === "dashed" ? ' stroke-dasharray="6 4"' : "") + "/>");
+        if (curve.label) legend.push({ text: curve.label, color: color, dashed: curve.style === "dashed" });
       }
     });
-    // Vertical / horizontal guide lines at expression values.
-    function guide(listName, axisOf, lineOf) {
-      (elem[listName] || []).forEach(function (item, idx) {
-        var ast = item.__ast || contract.compileExpr(item.at, declaredParamsFromState(state)).ast;
-        if (!ast) return;
-        var v = contract.evalExprSafe(ast, params);
-        if (v === null) return;
-        frag += lineOf(v, item);
-      });
+    if (fillData.pathFrags.length || curveFrags.length) {
+      frag += '<defs><clipPath id="' + cid + '"><rect x="' + (plotL - 1) + '" y="' + (plotT - 1) + '" width="' + (plotR - plotL + 2) +
+        '" height="' + (plotB - plotT + 2) + '" rx="4"/></clipPath></defs>';
+      if (fillData.pathFrags.length) {
+        frag += '<g clip-path="url(#' + cid + ')">' + fillData.pathFrags.join("") + "</g>";
+      }
+      if (curveFrags.length) frag += curveFrags.join("");
+      if (fillData.labelFrags.length) frag += fillData.labelFrags.join("");
     }
     // Guide and point labels must stay inside the plot frame / SVG board even
     // on a 320px card: try the preferred side first, flip to the other side
@@ -1274,7 +1816,7 @@
     // clamp the x so the text never clips against the viewBox.
     function plotLabel(text, startX, endX, y, fill) {
       var w = state.measure(text, 10, false);
-      var minX = x0 + 2, maxX = x0 + pw - 22;
+      var minX = plotL, maxX = plotR;
       var lx, anchor;
       if (startX + w <= maxX) { lx = startX; anchor = "start"; }
       else if (endX - w >= minX) { lx = endX; anchor = "end"; }
@@ -1282,31 +1824,52 @@
       return '<text x="' + lx.toFixed(1) + '" y="' + y + '"' + (anchor === "end" ? ' text-anchor="end"' : "") +
         ' font-family="' + FONT + '" font-size="10" fill="' + fill + '">' + esc(text) + "</text>";
     }
+    var gripFrags = [];
     var vlineLabels = 0;
-    guide("vlines", xAxis, function (v, item) {
-      if (v < xAxis.min || v > xAxis.max) return "";
+    (elem.vlines || []).forEach(function (item) {
+      var ast = item.__ast || contract.compileExpr(item.at, axisParams).ast;
+      if (!ast) return;
+      var v = contract.evalExprSafe(ast, params);
+      if (v === null || v < xAxis.min || v > xAxis.max) return;
       var px = sx(v);
+      var wired = !!(item.draggable && inter && astUsesVar(ast, inter.param));
       var label = "";
       if (item.label) {
-        // Stagger so neighbouring guides keep separate rows; near the right
-        // edge the label reads leftward instead of running off the frame.
         var ly = y0 + 12 + (vlineLabels++ % 3) * 12;
         label = plotLabel(item.label, px + 4, px - 4, ly, state.tones[3]);
       }
-      return '<path d="M ' + px + " " + (y0 + 2) + " L " + px + " " + (y0 + ph - 18) + '" stroke="' + state.tones[3] + '" stroke-width="1.6" stroke-dasharray="4 3"/>' + label;
+      frag += '<path data-guide="v"' + (item.draggable ? ' data-guide-draggable="true"' : "") +
+        ' d="M ' + px + " " + plotT + " L " + px + " " + plotB + '" stroke="' + (wired ? state.tones[0] : state.tones[3]) +
+        '" stroke-width="1.6" stroke-dasharray="4 3"/>' + label;
+      if (wired) {
+        var vg = buildDraggableGuidePill("x", item, v, px, inter, sx, sy, plotL, plotR, plotT, plotB, state.tones[0], "var(--hc-lesson-paper, #080f1b)", state);
+        gripFrags.push(vg.grip);
+        if (!state.handleAttrs) state.handleAttrs = vg.sliderAttrs;
+      }
     });
-    guide("hlines", yAxis, function (v, item) {
-      if (v < yAxis.min || v > yAxis.max) return "";
+    (elem.hlines || []).forEach(function (item) {
+      var ast = item.__ast || contract.compileExpr(item.at, axisParams).ast;
+      if (!ast) return;
+      var v = contract.evalExprSafe(ast, params);
+      if (v === null || v < yAxis.min || v > yAxis.max) return;
       var py = sy(v);
-      return '<path d="M ' + (x0 + 2) + " " + py + " L " + (x0 + pw - 22) + " " + py + '" stroke="' + state.tones[3] + '" stroke-width="1.6" stroke-dasharray="4 3"/>' +
-        (item.label ? plotLabel(item.label, x0 + 6, x0 + pw - 22, py - 4, state.tones[3]) : "");
+      var wired = !!(item.draggable && inter && astUsesVar(ast, inter.param));
+      frag += '<path data-guide="h"' + (item.draggable ? ' data-guide-draggable="true"' : "") +
+        ' d="M ' + plotL + " " + py + " L " + plotR + " " + py + '" stroke="' + (wired ? state.tones[0] : state.tones[3]) +
+        '" stroke-width="1.6" stroke-dasharray="4 3"/>' +
+        (item.label ? plotLabel(item.label, x0 + 6, plotR, py - 4, state.tones[3]) : "");
+      if (wired) {
+        var hg = buildDraggableGuidePill("y", item, v, py, inter, sx, sy, plotL, plotR, plotT, plotB, state.tones[0], "var(--hc-lesson-paper, #080f1b)", state);
+        gripFrags.push(hg.grip);
+        if (!state.handleAttrs) state.handleAttrs = hg.sliderAttrs;
+      }
     });
     (elem.points || []).forEach(function (pt) {
-      var ax = contract.compileExpr(pt.x, declaredParamsFromState(state)).ast;
-      var ay = contract.compileExpr(pt.y, declaredParamsFromState(state)).ast;
+      var ax = contract.compileExpr(pt.x, plotParams).ast;
+      var ay = contract.compileExpr(pt.y, plotParams).ast;
       if (!ax || !ay) return;
-      var xv = contract.evalExprSafe(ax, params);
-      var yv = contract.evalExprSafe(ay, params);
+      var xv = contract.evalExprSafe(ax, evalParams);
+      var yv = contract.evalExprSafe(ay, evalParams);
       if (xv === null || yv === null) return;
       var ppx = sx(clamp(xv, xAxis.min, xAxis.max));
       var ppy = sy(clamp(yv, yAxis.min, yAxis.max));
@@ -1315,11 +1878,16 @@
         frag += plotLabel(pt.label, ppx + 7, ppx - 7, (ppy + 3).toFixed(1), state.ink);
       }
     });
+    if (gripFrags.length) frag += gripFrags.join("");
     var lx = x0 + 2, ly = y0 + ph + 2;
     legend.forEach(function (item) {
       var w = 16 + state.measure(item.text, 10.5, false);
       if (lx + w > x0 + pw - 20 && lx > x0 + 2) { lx = x0 + 2; ly += 14; }
-      frag += '<rect x="' + lx + '" y="' + (ly - 4) + '" width="10" height="2" rx="1" fill="' + item.color + '"/>' +
+      var swatch = item.dashed
+        ? '<line x1="' + lx + '" y1="' + (ly - 3) + '" x2="' + (lx + 11) + '" y2="' + (ly - 3) +
+          '" stroke="' + item.color + '" stroke-width="2" stroke-dasharray="4 2.5" stroke-linecap="round"/>'
+        : '<rect x="' + lx + '" y="' + (ly - 4) + '" width="10" height="2" rx="1" fill="' + item.color + '"/>';
+      frag += swatch +
         '<text x="' + (lx + 14) + '" y="' + ly + '" font-family="' + FONT + '" font-size="10.5" fill="' + item.color + '">' + esc(item.text) + "</text>";
       lx += w + 12;
     });
@@ -1334,14 +1902,26 @@
     var xAxis = elem.x || { min: 0, max: 100 };
     var yAxis = elem.y;
     var params = state.view.params;
+    var anim = elem.animate === true;
+    if (anim) state.hasAnimatedPlot = true;
+    var animT = anim ? (state.t || 0) : 0;
+    var evalParams = anim ? Object.assign({ t: animT }, params) : params;
     var plotL = x0 + 32, plotR = x0 + pw - 22;
     var inter = state.interaction && state.interaction.kind === "drag" ? state.interaction : null;
     var binding = boundDragPoint(elem, inter);
     var axisParams = declaredParamsFromState(state);
+    var plotParams = Object.assign({}, axisParams);
+    var fillParams = Object.assign({}, axisParams);
+    if (anim) {
+      plotParams.t = true;
+      fillParams.t = true;
+    }
     var axisSize = roleSize(state.measure, "axis", 15);
     var readingSize = roleSize(state.measure, "reading", 17);
     var rows = state.readouts || [];
-    var readingText = inter && rows.length ? rows[0].label + "  " + rows[0].value : "";
+    // Quick cards already show the live readout beside the slider. Repeating
+    // it over each chart can obscure the comparison between two plots.
+    var readingText = !state.quick && inter && rows.length ? rows[0].label + "  " + rows[0].value : "";
     var readingW = readingText ? state.measure(readingText, readingSize, false, "reading") : 0;
     // Axis labels are measured and kept inside the verified board: a y label
     // too long for the left gutter moves above the plot (taking its own row
@@ -1354,11 +1934,11 @@
       var halfPlot = (plotR - plotL) / 2;
       if (yLabelW + 8 > halfPlot - readingW / 2) topExtra = 20;
     }
-    var ph = 190 + topExtra;
+    var ph = (compactLinePlot(elem, state) ? 134 : 190) + topExtra;
     var plotT = y0 + 30 + topExtra, plotB = y0 + ph - 30;
     function sx(v) { return plotL + ((v - xAxis.min) / (xAxis.max - xAxis.min)) * (plotR - plotL); }
     function sy(v) { return plotB - ((v - yAxis.min) / (yAxis.max - yAxis.min)) * (plotB - plotT); }
-    var frag = '<g class="' + highlightClass(state, elem) + '">';
+    var frag = '<g class="' + highlightClass(state, elem) + '"' + (anim ? ' data-hc-animate="true"' : "") + ">";
     var cid = clipId(state.beat, elem);
     // Changing value: the interaction's first checked readout in a steady place.
     if (readingText) {
@@ -1377,6 +1957,17 @@
     var zeroY = (yAxis.min <= 0 && 0 <= yAxis.max) ? sy(0) : plotB;
     frag += '<path d="M' + plotL + " " + zeroY.toFixed(1) + "H" + plotR + "M" + zeroX.toFixed(1) + " " + plotT + "V" + plotB +
       '" stroke="var(--ed-ink, currentColor)" opacity=".27" stroke-width="1" fill="none"/>';
+    if (state.quick && isFinite(yAxis.min) && isFinite(yAxis.max) && yAxis.max > yAxis.min) {
+      var qTicks = [yAxis.max];
+      if (yAxis.min < 0 && yAxis.max > 0) qTicks.push(0);
+      qTicks.push(yAxis.min);
+      qTicks.forEach(function (tv) {
+        var ty = sy(tv) + 3.2;
+        frag += '<text class="hc-q-ytick" x="' + (plotL - 5).toFixed(1) + '" y="' + ty.toFixed(1) +
+          '" text-anchor="end" font-family="' + FONT_MONO + '" font-size="9.5" fill="var(--ed-soft, currentColor)" opacity="0.68">' +
+          esc(fmtNum(tv)) + "</text>";
+      });
+    }
     if (xAxis.label) {
       var xLabel = String(xAxis.label);
       var xFits = state.measure(xLabel, axisSize, false, "axis") <= plotR - plotL - 4;
@@ -1408,10 +1999,6 @@
       }
       function inside(box) { return box.x >= plotL - 1 && box.x + box.w <= plotR + 1; }
       var pick = null, pickBox = null;
-      // Passes: 0 = inside the plot and clear of everything; 1 = clear of
-      // everything (may leave the plot edge); 2 = may cross a guide LINE but
-      // never another LABEL; 3 = last resort. A line is tolerable under a
-      // paper backing; two labels on top of each other is not.
       for (var pass = 0; pass < 4 && !pick; pass++) {
         for (var i = 0; i < candidates.length; i++) {
           var c = candidates[i], b = boxOf(c);
@@ -1422,6 +2009,11 @@
         }
       }
       if (!pick) { pick = candidates[0]; pickBox = boxOf(pick); }
+      if (pickBox.x + pickBox.w > plotR + 1 || pickBox.x < plotL - 1) {
+        var clampedX = clamp(pickBox.x, plotL + 1, Math.max(plotL + 1, plotR - pickBox.w - 1));
+        pickBox = { x: clampedX, y: pickBox.y, w: pickBox.w, h: pickBox.h };
+        pick = { x: pick.anchor === "end" ? clampedX + pickBox.w : clampedX, y: pick.y, anchor: pick.anchor };
+      }
       labelBoxes.push(pickBox);
       return { x: pick.x, y: pick.y, anchor: pick.anchor, box: pickBox };
     }
@@ -1432,17 +2024,19 @@
       return '<rect x="' + (b.x - 3).toFixed(1) + '" y="' + (b.y - 1).toFixed(1) + '" width="' + (b.w + 6).toFixed(1) +
         '" height="' + (b.h + 2).toFixed(1) + '" rx="3" fill="var(--ed-paper, #fffefa)"/>';
     }
-    // Curves: the curve that depends on the drag parameter is the changeable
-    // one (blue); invariant curves cycle primary ink -> amber -> soft so two
-    // static curves (demand and supply) stay distinguishable. Structural only.
+    // Curves: compile ASTs once so fills reuse them.
+    var curveAsts = (elem.curves || []).map(function (curve) {
+      return curve.__ast || contract.compileExpr(curve.expr, plotParams).ast;
+    });
+    var fillData = buildPlotFillData(elem, state, params, fillParams, curveAsts, xAxis, yAxis, sx, sy, "var(--ed-paper, #fffefa)", 11, true);
     var curveFrags = [];
     var legend = [];
     var invariantIdx = 0;
     var invariantPalette = ["var(--ed-ink, #232321)", "var(--ed-amber, #995405)", "var(--ed-soft, #696967)"];
-    (elem.curves || []).forEach(function (curve) {
-      var ast = curve.__ast || contract.compileExpr(curve.expr, axisParams).ast;
+    (elem.curves || []).forEach(function (curve, ci) {
+      var ast = curveAsts[ci];
       if (!ast) return;
-      var segments = clippedCurveSegments(ast, params, xAxis, yAxis, 48);
+      var segments = clippedCurveSegments(ast, evalParams, xAxis, yAxis, anim ? 64 : 48);
       var pts = [];
       segments.forEach(function (seg) {
         seg.forEach(function (point, idx) {
@@ -1454,15 +2048,12 @@
       var color = changeable ? "var(--ed-blue, #1267db)" : invariantPalette[invariantIdx++ % invariantPalette.length];
       curveFrags.push('<path d="' + pts.join("") + '" stroke="' + color + '" stroke-width="' + (changeable ? 3 : 2.4) +
         '" fill="none" stroke-linecap="round"' + (curve.style === "dashed" ? ' stroke-dasharray="6 4"' : "") + "/>");
-      if (curve.label) legend.push({ text: curve.label, color: color });
+      if (curve.label) legend.push({ text: curve.label, color: color, dashed: curve.style === "dashed" });
     });
-    // Guides: dashed amber reference lines at expression values (a price
-    // ceiling, a break-even quantity) — the second, consequential mark.
-    // Lines paint here (under the curves); their labels + paper backings are
-    // collected and emitted AFTER the curves so a curve never cuts through
-    // a guide label.
+    // Guides: dashed amber reference lines at expression values.
     var guideColor = "var(--ed-amber, #995405)";
     var guideLabelFrags = [];
+    var gripFrags = [];
     var vlineRow = 0;
     (elem.vlines || []).forEach(function (item) {
       var ast = item.__ast || contract.compileExpr(item.at, axisParams).ast;
@@ -1470,8 +2061,10 @@
       var v = contract.evalExprSafe(ast, params);
       if (typeof v !== "number" || !isFinite(v) || v < xAxis.min || v > xAxis.max) return;
       var px = sx(v);
-      frag += '<path data-guide="v" d="M' + px.toFixed(1) + " " + plotT + "V" + plotB +
-        '" stroke="' + guideColor + '" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>';
+      var wired = !!(item.draggable && inter && astUsesVar(ast, inter.param));
+      frag += '<path data-guide="v"' + (item.draggable ? ' data-guide-draggable="true"' : "") +
+        ' d="M' + px.toFixed(1) + " " + plotT + "V" + plotB +
+        '" stroke="' + (wired ? "var(--ed-blue, #1267db)" : guideColor) + '" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>';
       if (item.label) {
         var vLabel = String(item.label);
         var vCands = [];
@@ -1482,10 +2075,14 @@
         }
         vlineRow++;
         var vPick = placeAxisLabel(vLabel, vCands);
-        guideLabelFrags.push(labelBacking(vPick) + '<text data-role="axis" data-guide-label="v" style="fill:' + guideColor + '" x="' + vPick.x.toFixed(1) +
+        guideLabelFrags.push(labelBacking(vPick) + '<text data-role="axis" data-guide-label="v" style="fill:' + (wired ? "var(--ed-blue, #1267db)" : guideColor) + '" x="' + vPick.x.toFixed(1) +
           '" y="' + vPick.y.toFixed(1) + '"' + (vPick.anchor === "end" ? ' text-anchor="end"' : "") + ">" + esc(vLabel) + "</text>");
       }
-      // Later labels (other guides, point labels) avoid this guide's line.
+      if (wired) {
+        var vg = buildDraggableGuidePill("x", item, v, px, inter, sx, sy, plotL, plotR, plotT, plotB, "var(--ed-blue, #1267db)", "var(--ed-paper, #fffefa)", state);
+        gripFrags.push(vg.grip);
+        if (!state.handleAttrs) state.handleAttrs = vg.sliderAttrs;
+      }
       labelBoxes.push({ x: px - 0.5, y: plotT, w: 1, h: plotB - plotT, line: true });
     });
     (elem.hlines || []).forEach(function (item) {
@@ -1494,11 +2091,11 @@
       var v = contract.evalExprSafe(ast, params);
       if (typeof v !== "number" || !isFinite(v) || v < yAxis.min || v > yAxis.max) return;
       var py = sy(v);
-      frag += '<path data-guide="h" d="M' + plotL + " " + py.toFixed(1) + "H" + plotR +
-        '" stroke="' + guideColor + '" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>';
+      var wired = !!(item.draggable && inter && astUsesVar(ast, inter.param));
+      frag += '<path data-guide="h"' + (item.draggable ? ' data-guide-draggable="true"' : "") +
+        ' d="M' + plotL + " " + py.toFixed(1) + "H" + plotR +
+        '" stroke="' + (wired ? "var(--ed-blue, #1267db)" : guideColor) + '" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>';
       if (item.label) {
-        // Prefer reading right-to-left against the right edge; move to the
-        // left or below the line when a point label already occupies that spot.
         var hLabel = String(item.label);
         var hPick = placeAxisLabel(hLabel, [
           { x: plotR - 4, y: py - 5, anchor: "end" },
@@ -1506,30 +2103,34 @@
           { x: plotR - 4, y: py + 16, anchor: "end" },
           { x: plotL + 4, y: py + 16, anchor: "start" }
         ]);
-        guideLabelFrags.push(labelBacking(hPick) + '<text data-role="axis" data-guide-label="h" style="fill:' + guideColor + '" x="' + hPick.x.toFixed(1) +
+        guideLabelFrags.push(labelBacking(hPick) + '<text data-role="axis" data-guide-label="h" style="fill:' + (wired ? "var(--ed-blue, #1267db)" : guideColor) + '" x="' + hPick.x.toFixed(1) +
           '" y="' + hPick.y.toFixed(1) + '"' + (hPick.anchor === "end" ? ' text-anchor="end"' : "") + ">" + esc(hLabel) + "</text>");
       }
-      // Point labels placed after the guides avoid this line (above/below it).
+      if (wired) {
+        var hg = buildDraggableGuidePill("y", item, v, py, inter, sx, sy, plotL, plotR, plotT, plotB, "var(--ed-blue, #1267db)", "var(--ed-paper, #fffefa)", state);
+        gripFrags.push(hg.grip);
+        if (!state.handleAttrs) state.handleAttrs = hg.sliderAttrs;
+      }
       labelBoxes.push({ x: plotL, y: py - 0.5, w: plotR - plotL, h: 1, line: true });
     });
-    if (curveFrags.length) {
+    if (fillData.pathFrags.length || curveFrags.length) {
       frag += '<defs><clipPath id="' + cid + '"><rect x="' + (plotL - 1) + '" y="' + (plotT - 1) + '" width="' + (plotR - plotL + 2) +
         '" height="' + (plotB - plotT + 2) + '" rx="4"/></clipPath></defs>' +
-        '<g clip-path="url(#' + cid + ')" fill="none" stroke-linecap="round">' + curveFrags.join("") + "</g>";
+        '<g clip-path="url(#' + cid + ')" fill="none" stroke-linecap="round">' +
+        fillData.pathFrags.join("") + curveFrags.join("") + "</g>";
     }
+    if (fillData.labelFrags.length) frag += fillData.labelFrags.join("");
     // Guide labels sit above the curves on their paper backings.
     if (guideLabelFrags.length) frag += guideLabelFrags.join("");
     // Points: a point whose x expression is exactly the drag parameter becomes
-    // the draggable handle; every other point renders as a quiet dot. A point
-    // outside the axis ranges has no honest position on the plot — suppress it
-    // rather than pinning it to the frame edge, detached from its curve.
+    // the draggable handle; every other point renders as a quiet dot.
     var boundIdx = binding ? binding.index : -1;
     var handlePoint = null;
     (elem.points || []).forEach(function (pt, idx) {
-      var ax = contract.compileExpr(pt.x, axisParams).ast;
-      var ay = contract.compileExpr(pt.y, axisParams).ast;
-      var xv = evalPlotPoint(ax, params);
-      var yv = evalPlotPoint(ay, params);
+      var ax = contract.compileExpr(pt.x, plotParams).ast;
+      var ay = contract.compileExpr(pt.y, plotParams).ast;
+      var xv = evalPlotPoint(ax, evalParams);
+      var yv = evalPlotPoint(ay, evalParams);
       if (xv === null || yv === null) return;
       var inFrame = xv >= xAxis.min && xv <= xAxis.max && yv >= yAxis.min && yv <= yAxis.max;
       if (idx === boundIdx && inter) {
@@ -1559,18 +2160,11 @@
       if (typeof curVal !== "number" || !isFinite(curVal)) curVal = hp.xv;
       var valueText = rows.map(function (r) { return r.label + " " + r.value; }).join(", ") ||
         (inter.param + " = " + fmtNum(curVal));
-      // The legal endpoint is the last grid step, not a max that may fall
-      // between steps: range, keys, pointer and ARIA all share it.
       var gridMax = stepGridMax(inter.min, inter.max, inter.step);
-      var handleData = 'data-hc-handle="true" data-hc-interaction="' + esc(inter.id) +
+      var handleData = 'data-hc-handle="true" data-hc-axis="x" data-hc-interaction="' + esc(inter.id) +
         '" data-hc-param="' + esc(inter.param) +
         '" data-hc-plot-x0="' + sx(inter.min).toFixed(3) + '" data-hc-plot-x1="' + sx(gridMax).toFixed(3) +
         '" data-hc-plot-min="' + inter.min + '" data-hc-plot-max="' + gridMax + '" data-hc-plot-step="' + inter.step + '"';
-      // The SVG root carries the slider role/tabindex/aria so keyboard focus
-      // is reliable in WebKit; the handle group keeps the hit target + data.
-      // It stays a slider even when the point is off-frame: arrow keys and
-      // the range fallback keep working, and nothing is drawn at a false
-      // coordinate.
       state.handleAttrs = handleData + ' role="slider" tabindex="0" aria-label="' + esc(inter.prompt) +
         '" aria-valuemin="' + inter.min + '" aria-valuemax="' + gridMax +
         '" aria-valuenow="' + fmtNum(curVal) + '" aria-valuetext="' + esc(valueText) + '"';
@@ -1584,12 +2178,17 @@
           "</g>";
       }
     }
+    if (gripFrags.length) frag += gripFrags.join("");
     // Legend under the plot, only when the model supplied curve labels.
     var lx = x0 + 2, ly = y0 + ph + 2;
     legend.forEach(function (item) {
       var w = 16 + state.measure(item.text, 12, false, "legend");
       if (lx + w > x0 + pw - 20 && lx > x0 + 2) { lx = x0 + 2; ly += 16; }
-      frag += '<rect x="' + lx + '" y="' + (ly - 5) + '" width="10" height="2" rx="1" fill="' + item.color + '"/>' +
+      var edSwatch = item.dashed
+        ? '<line x1="' + lx + '" y1="' + (ly - 4) + '" x2="' + (lx + 11) + '" y2="' + (ly - 4) +
+          '" stroke="' + item.color + '" stroke-width="2.2" stroke-dasharray="4 2.5" stroke-linecap="round"/>'
+        : '<rect x="' + lx + '" y="' + (ly - 5) + '" width="10" height="2" rx="1" fill="' + item.color + '"/>';
+      frag += edSwatch +
         '<text data-role="legend" x="' + (lx + 14) + '" y="' + ly + '">' + esc(item.text) + "</text>";
       lx += w + 12;
     });
@@ -1825,6 +2424,1239 @@
     state.y += lines.length * (size + 3) + 6 + LINE_GAP;
   }
 
+  /* ---- New Living Notebook element renderers ---- */
+
+  function renderRegionOverlay(elem, x0, y0, w, h, state, opts) {
+    opts = opts || {};
+    var rail = opts.quickRail || null;
+    var params = state.view.params || {};
+    var exprParams = declaredParamsFromState(state);
+    var paperBg = state.editorial ? "var(--ed-paper, #fffefa)" : "var(--hc-lesson-paper, #101621)";
+    var frag = "";
+    var visibleRegions = [];
+    var regionsById = {};
+    (elem.regions || []).forEach(function (reg) {
+      if (reg.when) {
+        var ok = evalExprString(reg.when, params, exprParams);
+        if (!ok) return;
+      }
+      visibleRegions.push(reg);
+      regionsById[reg.id] = {
+        reg: reg,
+        px: x0 + reg.x * w,
+        py: y0 + reg.y * h
+      };
+    });
+
+    var placedBoxes = [];
+    if (!rail) {
+      visibleRegions.forEach(function (reg) {
+        var info = regionsById[reg.id];
+        placedBoxes.push({ x: info.px - 12, y: info.py - 12, w: 24, h: 24 });
+      });
+    }
+
+    (elem.flows || []).forEach(function (flow, fi) {
+      if (flow.when) {
+        var fok = evalExprString(flow.when, params, exprParams);
+        if (!fok) return;
+      }
+      var fromObj = regionsById[flow.from];
+      var toObj = regionsById[flow.to];
+      if (!fromObj || !toObj) return;
+      var dx = toObj.px - fromObj.px;
+      var dy = toObj.py - fromObj.py;
+      var dist = Math.hypot(dx, dy) || 1;
+      var rawSpeed = flow.speed !== undefined ? evalExprString(flow.speed, params, exprParams) : 1;
+      var spd = (typeof rawSpeed === "number" && isFinite(rawSpeed) && rawSpeed > 0) ? rawSpeed : 1;
+      var dur = clamp(2.4 / spd, 0.45, 6.0);
+      var fToneIdx = typeof flow.tone === "number" ? clamp(flow.tone, 0, 3) : 0;
+      var fColor = state.tones[fToneIdx];
+
+      // Quick rail: collinear vertical/horizontal passages render crisp centered
+      // internal chevrons instead of curved dashed arcs bulging outside walls.
+      if (rail && (Math.abs(dx) < 12 || Math.abs(dy) < 12)) {
+        var uxC = dx / dist, uyC = dy / dist;
+        var nxC = -uyC, nyC = uxC;
+        var startPad = Math.min(14, dist * 0.16);
+        var endPad = Math.min(14, dist * 0.16);
+        var sxC = fromObj.px + uxC * startPad;
+        var syC = fromObj.py + uyC * startPad;
+        var exC = toObj.px - uxC * endPad;
+        var eyC = toObj.py - uyC * endPad;
+        var chLen = Math.max(0, Math.hypot(exC - sxC, eyC - syC));
+        var nChev = chLen >= 26 ? 2 : 1;
+        frag += '<g class="hc-ill-flow-group" data-flow-from="' + esc(flow.from) + '" data-flow-to="' + esc(flow.to) +
+          '" data-flow-style="chevron" data-tone="' + fToneIdx + '">';
+        frag += '<path class="hc-ill-flow" d="M ' + sxC.toFixed(1) + " " + syC.toFixed(1) +
+          " L " + exC.toFixed(1) + " " + eyC.toFixed(1) +
+          '" fill="none" stroke="#3d1407" stroke-opacity="0.28" stroke-width="1.2" stroke-dasharray="3 4" style="animation-duration:' + dur.toFixed(2) + 's"/>';
+        for (var ci = 0; ci < nChev; ci++) {
+          var frac = nChev === 1 ? 0.5 : (ci === 0 ? 0.32 : 0.7);
+          var mxC = sxC + (exC - sxC) * frac;
+          var myC = syC + (eyC - syC) * frac;
+          var cSz = 3.8;
+          var p1x = mxC - uxC * cSz + nxC * cSz;
+          var p1y = myC - uyC * cSz + nyC * cSz;
+          var tipX = mxC + uxC * (cSz * 0.8);
+          var tipY = myC + uyC * (cSz * 0.8);
+          var p2x = mxC - uxC * cSz - nxC * cSz;
+          var p2y = myC - uyC * cSz - nyC * cSz;
+          var cd = "M " + p1x.toFixed(1) + " " + p1y.toFixed(1) + " L " + tipX.toFixed(1) + " " + tipY.toFixed(1) + " L " + p2x.toFixed(1) + " " + p2y.toFixed(1);
+          frag += '<path d="' + cd + '" fill="none" stroke="#3d1407" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.72"/>';
+          frag += '<path d="' + cd + '" fill="none" stroke="#fff4d6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>';
+        }
+        frag += "</g>";
+        return;
+      }
+
+      var nx = -dy / dist;
+      var ny = dx / dist;
+      var bend = Math.min(28, dist * 0.22) * (fi % 2 === 0 ? 1 : -1);
+      var cpx = (fromObj.px + toObj.px) / 2 + nx * bend;
+      var cpy = (fromObj.py + toObj.py) / 2 + ny * bend;
+      var ux = (toObj.px - cpx);
+      var uy = (toObj.py - cpy);
+      var ulen = Math.hypot(ux, uy) || 1;
+      ux /= ulen; uy /= ulen;
+      var ex = toObj.px - ux * 13;
+      var ey = toObj.py - uy * 13;
+      var sx1 = fromObj.px + ((cpx - fromObj.px) / (Math.hypot(cpx - fromObj.px, cpy - fromObj.py) || 1)) * 11;
+      var sy1 = fromObj.py + ((cpy - fromObj.py) / (Math.hypot(cpx - fromObj.px, cpy - fromObj.py) || 1)) * 11;
+      var arrowAngle = Math.atan2(uy, ux);
+      var ah = 7;
+      var ax1 = ex - ah * Math.cos(arrowAngle - 0.5);
+      var ay1 = ey - ah * Math.sin(arrowAngle - 0.5);
+      var ax2 = ex - ah * Math.cos(arrowAngle + 0.5);
+      var ay2 = ey - ah * Math.sin(arrowAngle + 0.5);
+      frag += '<g class="hc-ill-flow-group" data-flow-from="' + esc(flow.from) + '" data-flow-to="' + esc(flow.to) + '" data-tone="' + fToneIdx + '">';
+      frag += '<path class="hc-ill-flow" d="M ' + sx1.toFixed(1) + " " + sy1.toFixed(1) + " Q " + cpx.toFixed(1) + " " + cpy.toFixed(1) +
+        " " + ex.toFixed(1) + " " + ey.toFixed(1) + '" fill="none" stroke="' + fColor +
+        '" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="6 5" style="animation-duration:' + dur.toFixed(2) + 's"/>';
+      frag += '<polygon points="' + ex.toFixed(1) + "," + ey.toFixed(1) + " " + ax1.toFixed(1) + "," + ay1.toFixed(1) + " " +
+        ax2.toFixed(1) + "," + ay2.toFixed(1) + '" fill="' + fColor + '"/>';
+      if (flow.label) {
+        var mx = 0.25 * sx1 + 0.5 * cpx + 0.25 * ex;
+        var my = 0.25 * sy1 + 0.5 * cpy + 0.25 * ey;
+        var flw = state.measure(flow.label, 10, false) + 10;
+        var fbx = clamp(mx - flw / 2, x0 + 6, x0 + w - flw - 6);
+        var fby = clamp(my - 8, y0 + 6, y0 + h - 22);
+        placedBoxes.push({ x: fbx, y: fby, w: flw, h: 16 });
+        frag += '<rect x="' + fbx.toFixed(1) + '" y="' + fby.toFixed(1) + '" width="' + flw.toFixed(1) +
+          '" height="16" rx="8" fill="' + paperBg + '" fill-opacity="0.92" stroke="' + fColor + '" stroke-opacity="0.45" stroke-width="0.9"/>';
+        frag += '<text x="' + (fbx + flw / 2).toFixed(1) + '" y="' + (fby + 11.5).toFixed(1) +
+          '" text-anchor="middle" font-family="' + FONT + '" font-size="9.5" font-weight="600" fill="' + fColor + '">' + esc(flow.label) + "</text>";
+      }
+      frag += "</g>";
+    });
+
+    // Quick rail: Iris-style non-occluding outer-margin callout cards sorted top-to-bottom.
+    if (rail && visibleRegions.length) {
+      var focusId = visibleRegions[0].id;
+      var sorted = visibleRegions.slice().sort(function (a, b) {
+        return regionsById[a.id].py - regionsById[b.id].py;
+      });
+      var showDetail = rail.w >= 140;
+      var cardH = showDetail ? 44 : 24;
+      var minY = rail.top + cardH / 2 + 2;
+      var maxY = rail.top + rail.h - cardH / 2 - 2;
+      var minSep = Math.min(cardH + 8, sorted.length > 1 ? (maxY - minY) / (sorted.length - 1) : 0);
+      var slotYs = sorted.map(function (reg) {
+        return clamp(regionsById[reg.id].py, minY, maxY);
+      });
+      for (var si = 1; si < slotYs.length; si++) {
+        if (slotYs[si] < slotYs[si - 1] + minSep) slotYs[si] = slotYs[si - 1] + minSep;
+      }
+      if (slotYs[slotYs.length - 1] > maxY) {
+        slotYs[slotYs.length - 1] = maxY;
+        for (var sj = slotYs.length - 2; sj >= 0; sj--) {
+          if (slotYs[sj] > slotYs[sj + 1] - minSep) slotYs[sj] = slotYs[sj + 1] - minSep;
+        }
+      }
+      var clipLabel = function (txt, sz, maxW) {
+        var s = String(txt || "");
+        if (state.measure(s, sz, false) <= maxW) return s;
+        var out = s;
+        while (out.length > 2 && state.measure(out + "…", sz, false) > maxW) out = out.slice(0, -1).trimEnd();
+        return out + "…";
+      };
+      sorted.forEach(function (reg, idx) {
+        var info = regionsById[reg.id];
+        var px = info.px, py = info.py;
+        var slotY = clamp(slotYs[idx], minY, maxY);
+        var isFocus = reg.id === focusId;
+        var rToneIdx = typeof reg.tone === "number" ? clamp(reg.tone, 0, 3) : (idx % 4);
+        var rColor = state.tones[rToneIdx];
+        var elbowX = x0 + w + 2;
+        var leadPath = Math.abs(slotY - py) <= 1.5
+          ? "M " + (px + 4.5).toFixed(1) + " " + py.toFixed(1) + " L " + (rail.x - 1).toFixed(1) + " " + slotY.toFixed(1)
+          : "M " + (px + 4.5).toFixed(1) + " " + py.toFixed(1) + " L " + elbowX.toFixed(1) + " " + py.toFixed(1) +
+            " L " + elbowX.toFixed(1) + " " + slotY.toFixed(1) + " L " + (rail.x - 1).toFixed(1) + " " + slotY.toFixed(1);
+        var cardY = slotY - cardH / 2;
+        var badgeR = 7.2;
+        var badgeX = rail.x + 12;
+        var badgeY = slotY;
+        var textX = rail.x + 24;
+        var textMaxW = Math.max(40, rail.w - 30);
+        var lblTxt = clipLabel(reg.label, 9.8, textMaxW);
+        var detLines = [];
+        if (showDetail && reg.detail) {
+          var wrapped = wrapText(reg.detail, textMaxW, 8.2, state.measure);
+          detLines = wrapped.slice(0, 2);
+          if (wrapped.length > 2) detLines[1] = clipLabel(detLines[1], 8.2, textMaxW);
+        }
+        frag += '<g class="hc-ill-pin" data-region-id="' + esc(reg.id) + '" data-ill-id="' + esc(elem.id || "") +
+          '" data-region-label="' + esc(reg.label) + '" data-region-detail="' + esc(reg.detail || "") +
+          '" data-tone="' + rToneIdx + '" data-rail-rank="' + (idx + 1) + '"' + (isFocus ? ' data-rail-focus="true"' : "") +
+          ' role="button" tabindex="0" aria-pressed="false" aria-label="' + esc(reg.label) + '">';
+        frag += '<path d="' + leadPath + '" fill="none" stroke="' + paperBg + '" stroke-opacity="0.72" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>';
+        frag += '<path d="' + leadPath + '" fill="none" stroke="' + (isFocus ? rColor : state.inkSoft) +
+          '" stroke-width="' + (isFocus ? "1.45" : "1.1") + '" stroke-linecap="round" stroke-linejoin="round"/>';
+        frag += '<circle class="hc-ill-anchor" cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="3.2" fill="' +
+          (isFocus ? rColor : paperBg) + '" stroke="' + (isFocus ? paperBg : state.ink) + '" stroke-width="1.3"/>';
+        frag += '<rect x="' + rail.x.toFixed(1) + '" y="' + cardY.toFixed(1) + '" width="' + rail.w.toFixed(1) + '" height="' + cardH +
+          '" rx="7" fill="' + (isFocus ? rColor : paperBg) + '" fill-opacity="' + (isFocus ? "0.13" : "0.95") +
+          '" stroke="' + (isFocus ? rColor : state.inkSoft) + '" stroke-opacity="' + (isFocus ? "0.92" : "0.32") +
+          '" stroke-width="' + (isFocus ? "1.35" : "0.95") + '"/>';
+        frag += '<circle cx="' + badgeX.toFixed(1) + '" cy="' + badgeY.toFixed(1) + '" r="' + badgeR +
+          '" fill="' + (isFocus ? rColor : paperBg) + '" stroke="' + (isFocus ? rColor : state.ink) + '" stroke-width="1.2"/>';
+        frag += '<text x="' + badgeX.toFixed(1) + '" y="' + (badgeY + 3.2).toFixed(1) + '" text-anchor="middle" font-family="' + FONT +
+          '" font-size="8.8" font-weight="700" fill="' + (isFocus ? paperBg : state.ink) + '">' + (idx + 1) + "</text>";
+        if (detLines.length) {
+          var topY = detLines.length === 1 ? (slotY - 2.5) : (slotY - 7.0);
+          frag += '<text x="' + textX.toFixed(1) + '" y="' + topY.toFixed(1) + '" font-family="' + FONT +
+            '" font-size="9.8" font-weight="' + (isFocus ? "700" : "600") + '" fill="' + state.ink + '">' + esc(lblTxt) + "</text>";
+          detLines.forEach(function (dl, di) {
+            frag += '<text x="' + textX.toFixed(1) + '" y="' + (topY + 11.2 + di * 9.8).toFixed(1) + '" font-family="' + FONT +
+              '" font-size="8.1" fill="' + state.inkSoft + '">' + esc(dl) + "</text>";
+          });
+        } else {
+          frag += '<text x="' + textX.toFixed(1) + '" y="' + (slotY + 3.4).toFixed(1) + '" font-family="' + FONT +
+            '" font-size="9.8" font-weight="' + (isFocus ? "700" : "600") + '" fill="' + state.ink + '">' + esc(lblTxt) + "</text>";
+        }
+        frag += "</g>";
+      });
+      return frag;
+    }
+
+    function overlapsAny(box) {
+      return placedBoxes.some(function (b) {
+        return box.x < b.x + b.w + 3 && box.x + box.w + 3 > b.x &&
+          box.y < b.y + b.h + 3 && box.y + box.h + 3 > b.y;
+      });
+    }
+
+    visibleRegions.forEach(function (reg, idx) {
+      var info = regionsById[reg.id];
+      var px = info.px, py = info.py;
+      var rToneIdx = typeof reg.tone === "number" ? clamp(reg.tone, 0, 3) : (idx % 4);
+      var rColor = state.tones[rToneIdx];
+      var lw = state.measure(reg.label, 10.5, false) + 12;
+      var lh = 19;
+      var cands;
+      var rightC = { x: clamp(px + 14, x0 + 6, x0 + w - lw - 6), y: clamp(py - lh / 2, y0 + 6, y0 + h - lh - 6) };
+      var leftC = { x: clamp(px - 14 - lw, x0 + 6, x0 + w - lw - 6), y: clamp(py - lh / 2, y0 + 6, y0 + h - lh - 6) };
+      var upC = { x: clamp(px - lw / 2, x0 + 6, x0 + w - lw - 6), y: clamp(py - 14 - lh, y0 + 6, y0 + h - lh - 6) };
+      var downC = { x: clamp(px - lw / 2, x0 + 6, x0 + w - lw - 6), y: clamp(py + 14, y0 + 6, y0 + h - lh - 6) };
+      if (reg.x > 0.62) cands = [leftC, upC, downC, rightC];
+      else if (reg.x < 0.38) cands = [rightC, upC, downC, leftC];
+      else cands = idx % 2 === 0 ? [rightC, leftC, downC, upC] : [leftC, rightC, upC, downC];
+      var chosen = cands[0];
+      for (var ci = 0; ci < cands.length; ci++) {
+        var box = { x: cands[ci].x, y: cands[ci].y, w: lw, h: lh };
+        if (!overlapsAny(box)) { chosen = box; break; }
+      }
+      var lx = chosen.x, ly = chosen.y;
+      placedBoxes.push({ x: lx, y: ly, w: lw, h: lh });
+      frag += '<g class="hc-ill-pin" data-region-id="' + esc(reg.id) + '" data-ill-id="' + esc(elem.id || "") +
+        '" data-region-label="' + esc(reg.label) + '" data-region-detail="' + esc(reg.detail || "") +
+        '" data-tone="' + rToneIdx + '" role="button" tabindex="0" aria-pressed="false" aria-label="' + esc(reg.label) + '">';
+      frag += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="13" fill="' + rColor + '" fill-opacity="0.20"/>';
+      frag += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="9.5" fill="' + rColor + '" stroke="' + paperBg + '" stroke-width="2"/>';
+      frag += '<text x="' + px.toFixed(1) + '" y="' + (py + 3.5).toFixed(1) + '" text-anchor="middle" font-family="' + FONT +
+        '" font-size="10" font-weight="700" fill="' + paperBg + '">' + (idx + 1) + "</text>";
+      frag += '<rect x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" width="' + lw.toFixed(1) + '" height="' + lh +
+        '" rx="9.5" fill="' + paperBg + '" fill-opacity="0.93" stroke="' + rColor + '" stroke-opacity="0.55" stroke-width="1"/>';
+      frag += '<text x="' + (lx + lw / 2).toFixed(1) + '" y="' + (ly + 13).toFixed(1) + '" text-anchor="middle" font-family="' + FONT +
+        '" font-size="10.5" font-weight="600" fill="' + state.ink + '">' + esc(reg.label) + "</text>";
+      frag += "</g>";
+    });
+
+    return frag;
+  }
+
+  function resolveArtPaint(val, state, fallback) {
+    if (val === undefined || val === null) return fallback;
+    if (val === "none") return "none";
+    if (typeof val === "number" && isFinite(val)) return state.tones[clamp(Math.round(val), 0, 3)];
+    if (typeof val === "string" && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(val)) return val;
+    return fallback;
+  }
+
+  function artNumOrExpr(val, params, exprParams, fallback) {
+    if (typeof val === "number" && isFinite(val)) return val;
+    if (typeof val === "string") {
+      var res = evalExprString(val, params, exprParams);
+      if (typeof res === "number" && isFinite(res)) return res;
+    }
+    return fallback;
+  }
+
+  function artworkShapeCenter(sh) {
+    if (sh.kind === "circle" || sh.kind === "ellipse") return { x: sh.cx || 0, y: sh.cy || 0 };
+    if (sh.kind === "rect") return { x: (sh.x || 0) + (sh.w || 0) / 2, y: (sh.y || 0) + (sh.h || 0) / 2 };
+    if (sh.kind === "line") return { x: ((sh.x1 || 0) + (sh.x2 || 0)) / 2, y: ((sh.y1 || 0) + (sh.y2 || 0)) / 2 };
+    if ((sh.kind === "polygon" || sh.kind === "polyline") && Array.isArray(sh.points) && sh.points.length) {
+      var sx = 0, sy = 0;
+      sh.points.forEach(function (pt) { sx += pt[0] || 0; sy += pt[1] || 0; });
+      return { x: sx / sh.points.length, y: sy / sh.points.length };
+    }
+    if (sh.kind === "path" && sh.d) {
+      var b = pathBBox(sh.d);
+      return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    }
+    return { x: sh.x || 0, y: sh.y || 0 };
+  }
+
+  function placeArtwork(elem, state) {
+    var artW = typeof elem.width === "number" && isFinite(elem.width) ? elem.width : 400;
+    var artH = typeof elem.height === "number" && isFinite(elem.height) ? elem.height : 280;
+    var w = Math.max(180, state.width - 16);
+    var useQuickRail = !!(state.quick && Array.isArray(elem.regions) && elem.regions.length > 0);
+    var railGap = useQuickRail ? 8 : 0;
+    var railW = useQuickRail ? clamp(Math.round(w * 0.38), 114, 168) : 0;
+    var artDrawW = useQuickRail ? Math.max(144, w - railW - railGap) : w;
+    var scale = artDrawW / artW;
+    var h = Math.round(artH * scale);
+    var x0 = Math.round((state.width - w) / 2);
+    var y0 = state.y + 4;
+    var overlayOpts = useQuickRail ? { quickRail: { x: x0 + artDrawW + railGap, w: railW, top: y0, h: h } } : null;
+    var cid = clipId(state.beat, elem, "art");
+    var gid = cid + "-bg";
+    var bg = elem.bg || "none";
+    var params = state.view.params || {};
+    var exprParams = declaredParamsFromState(state);
+    var artId = elem.id || "";
+    var frag = '<g class="' + highlightClass(state, elem) + ' hc-ill hc-artwork" data-ill-id="' + esc(artId) +
+      '" data-artwork-id="' + esc(artId) + '">';
+    var defs = '<clipPath id="' + cid + '"><rect x="' + x0 + '" y="' + y0 + '" width="' + artDrawW + '" height="' + h + '" rx="12"/></clipPath>';
+    var bgFill = "none";
+    var presets = {
+      sky: ["#9ed2f2", "#eaf4fb", "#f8e8d4"],
+      slate: ["#1b2433", "#243045", "#161d29"],
+      paper: ["#fffefa", "#f6f2e8", "#efe9da"],
+      ocean: ["#0f4c75", "#1b7a9e", "#0b3554"],
+      earth: ["#5a4636", "#3d2f24", "#241b15"]
+    };
+    if (presets[bg]) {
+      var stops = presets[bg];
+      defs += '<linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0%" stop-color="' + stops[0] + '"/>' +
+        '<stop offset="65%" stop-color="' + stops[1] + '"/>' +
+        '<stop offset="100%" stop-color="' + stops[2] + '"/>' +
+        "</linearGradient>";
+      bgFill = "url(#" + gid + ")";
+    } else if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(bg)) {
+      bgFill = bg;
+    }
+    frag += "<defs>" + defs + "</defs>";
+    frag += '<g clip-path="url(#' + cid + ')">';
+    if (bgFill !== "none") {
+      frag += '<rect x="' + x0 + '" y="' + y0 + '" width="' + artDrawW + '" height="' + h + '" fill="' + bgFill + '"/>';
+    }
+    frag += '<g transform="translate(' + x0 + " " + y0 + ") scale(" + scale.toFixed(4) + ')">';
+    (elem.shapes || []).forEach(function (sh) {
+      if (!sh || !sh.kind) return;
+      if (sh.when) {
+        var ok = evalExprString(sh.when, params, exprParams);
+        if (!ok) return;
+      }
+      var defaultFill = (sh.kind === "line" || sh.kind === "polyline") ? "none" : (sh.kind === "text" ? state.ink : state.tones[0]);
+      var defaultStroke = (sh.kind === "line" || sh.kind === "polyline") ? state.ink : "none";
+      var fill = resolveArtPaint(sh.fill, state, defaultFill);
+      var stroke = resolveArtPaint(sh.stroke, state, defaultStroke);
+      var sw = typeof sh.stroke_width === "number" && isFinite(sh.stroke_width) ? sh.stroke_width : (stroke !== "none" ? 1.5 : 0);
+      var dashAttr = sh.dash === "dashed" ? ' stroke-dasharray="6 4"' : sh.dash === "dotted" ? ' stroke-dasharray="2 3"' : "";
+      var op = sh.opacity !== undefined ? clamp(artNumOrExpr(sh.opacity, params, exprParams, 1), 0, 1) : 1;
+      var opAttr = op < 0.999 ? ' opacity="' + op.toFixed(3) + '"' : "";
+      var dx = sh.dx !== undefined ? artNumOrExpr(sh.dx, params, exprParams, 0) : 0;
+      var dy = sh.dy !== undefined ? artNumOrExpr(sh.dy, params, exprParams, 0) : 0;
+      var rot = sh.rotate !== undefined ? artNumOrExpr(sh.rotate, params, exprParams, 0) : 0;
+      var sc = sh.scale !== undefined ? artNumOrExpr(sh.scale, params, exprParams, 1) : 1;
+      if (sc <= 0 || !isFinite(sc)) sc = 1;
+      var tfParts = [];
+      if (dx || dy) tfParts.push("translate(" + dx.toFixed(2) + " " + dy.toFixed(2) + ")");
+      if (rot || Math.abs(sc - 1) > 1e-4) {
+        var c = artworkShapeCenter(sh);
+        tfParts.push("translate(" + c.x.toFixed(2) + " " + c.y.toFixed(2) + ")");
+        if (rot) tfParts.push("rotate(" + rot.toFixed(2) + ")");
+        if (Math.abs(sc - 1) > 1e-4) tfParts.push("scale(" + sc.toFixed(4) + ")");
+        tfParts.push("translate(" + (-c.x).toFixed(2) + " " + (-c.y).toFixed(2) + ")");
+      }
+      var tfAttr = tfParts.length ? ' transform="' + tfParts.join(" ") + '"' : "";
+      var regAttr = sh.region ? ' data-art-region="' + esc(sh.region) + '"' : "";
+      var idAttr = sh.id ? ' data-shape-id="' + esc(sh.id) + '"' : "";
+      var paint = ' fill="' + fill + '" stroke="' + stroke + '"' + (sw ? ' stroke-width="' + sw + '"' : "") + dashAttr;
+      var inner = "";
+      if (sh.kind === "path") {
+        inner = '<path d="' + esc(sh.d || "") + '"' + paint + ' stroke-linecap="round" stroke-linejoin="round"/>';
+      } else if (sh.kind === "polygon" || sh.kind === "polyline") {
+        var ptsStr = (sh.points || []).map(function (pt) { return (pt[0] || 0) + "," + (pt[1] || 0); }).join(" ");
+        inner = "<" + sh.kind + ' points="' + esc(ptsStr) + '"' + paint + ' stroke-linejoin="round" stroke-linecap="round"/>';
+      } else if (sh.kind === "rect") {
+        inner = '<rect x="' + (sh.x || 0) + '" y="' + (sh.y || 0) + '" width="' + (sh.w || 0) + '" height="' + (sh.h || 0) + '"' +
+          (sh.rx ? ' rx="' + sh.rx + '"' : "") + paint + "/>";
+      } else if (sh.kind === "circle") {
+        inner = '<circle cx="' + (sh.cx || 0) + '" cy="' + (sh.cy || 0) + '" r="' + (sh.r || 0) + '"' + paint + "/>";
+      } else if (sh.kind === "ellipse") {
+        inner = '<ellipse cx="' + (sh.cx || 0) + '" cy="' + (sh.cy || 0) + '" rx="' + (sh.rx || 0) + '" ry="' + (sh.ry || 0) + '"' + paint + "/>";
+      } else if (sh.kind === "line") {
+        inner = '<line x1="' + (sh.x1 || 0) + '" y1="' + (sh.y1 || 0) + '" x2="' + (sh.x2 || 0) + '" y2="' + (sh.y2 || 0) + '"' +
+          paint + ' stroke-linecap="round"/>';
+      } else if (sh.kind === "text") {
+        var sz = typeof sh.size === "number" && isFinite(sh.size) ? sh.size : 12;
+        var anch = sh.anchor === "middle" || sh.anchor === "end" ? sh.anchor : "start";
+        inner = '<text x="' + (sh.x || 0) + '" y="' + (sh.y || 0) + '" font-family="' + FONT +
+          '" font-size="' + sz + '" text-anchor="' + anch + '" font-weight="600" fill="' + fill + '"' +
+          (stroke !== "none" ? ' stroke="' + stroke + '" stroke-width="' + sw + '"' : "") + ">" + esc(sh.text || "") + "</text>";
+      }
+      if (inner) {
+        frag += '<g class="hc-art-shape"' + idAttr + regAttr + tfAttr + opAttr + ">" + inner + "</g>";
+      }
+    });
+    frag += "</g></g>";
+    if (bgFill !== "none") {
+      frag += '<rect x="' + x0 + '" y="' + y0 + '" width="' + artDrawW + '" height="' + h + '" rx="12" fill="none" class="hc-art-frame"/>';
+    }
+    frag += renderRegionOverlay(elem, x0, y0, artDrawW, h, state, overlayOpts);
+    frag += "</g>";
+    state.fragments.push(frag);
+    state.y = y0 + h + LINE_GAP + 4;
+  }
+
+  function placeIllustration(elem, state) {
+    var aspect = elem.aspect || "4:3";
+    var ratio = aspect === "16:9" ? 9 / 16 : aspect === "1:1" ? 1 : 3 / 4;
+    var w = Math.max(180, state.width - 16);
+    var h = Math.round(Math.min(400, w * ratio));
+    var x0 = Math.round((state.width - w) / 2);
+    var y0 = state.y + 4;
+    var cid = clipId(state.beat, elem, "ill");
+    var src = elem.src || (state.view && state.view.assets && state.view.assets[elem.id]) || null;
+    var styleName = elem.style || "editorial_ink";
+    var frag = '<g class="' + highlightClass(state, elem) + ' hc-ill" data-ill-id="' + esc(elem.id || "") +
+      '" data-ill-aspect="' + esc(aspect) + '" data-ill-style="' + esc(styleName) + '">';
+    frag += '<defs><clipPath id="' + cid + '"><rect x="' + x0 + '" y="' + y0 + '" width="' + w + '" height="' + h + '" rx="12"/></clipPath></defs>';
+    if (src) {
+      frag += '<rect x="' + x0 + '" y="' + y0 + '" width="' + w + '" height="' + h + '" rx="12" class="hc-ill-bg"/>';
+      frag += '<image class="hc-ill-img" href="' + esc(src) + '" x="' + x0 + '" y="' + y0 +
+        '" width="' + w + '" height="' + h + '" preserveAspectRatio="xMidYMid slice" clip-path="url(#' + cid + ')"/>';
+      frag += '<rect x="' + x0 + '" y="' + y0 + '" width="' + w + '" height="' + h + '" rx="12" fill="none" class="hc-ill-border"/>';
+    } else {
+      // Warm chalk-sketch blueprint placeholder frame before image arrival.
+      frag += '<g class="hc-ill-placeholder" data-ill-placeholder="true" clip-path="url(#' + cid + ')">';
+      frag += '<rect x="' + x0 + '" y="' + y0 + '" width="' + w + '" height="' + h + '" class="hc-ill-bg-placeholder"/>';
+      // Subtle blueprint grid lines.
+      var gridD = "";
+      for (var gx = x0 + 28; gx < x0 + w; gx += 28) gridD += "M" + gx + " " + y0 + "V" + (y0 + h);
+      for (var gy = y0 + 28; gy < y0 + h; gy += 28) gridD += "M" + x0 + " " + gy + "H" + (x0 + w);
+      if (gridD) frag += '<path d="' + gridD + '" class="hc-ill-grid" fill="none"/>';
+      // Corner registration marks.
+      var m = 12;
+      frag += '<path d="M' + (x0 + 14) + " " + (y0 + 14 + m) + "V" + (y0 + 14) + "H" + (x0 + 14 + m) +
+        "M" + (x0 + w - 14 - m) + " " + (y0 + 14) + "H" + (x0 + w - 14) + "V" + (y0 + 14 + m) +
+        "M" + (x0 + 14) + " " + (y0 + h - 14 - m) + "V" + (y0 + h - 14) + "H" + (x0 + 14 + m) +
+        "M" + (x0 + w - 14 - m) + " " + (y0 + h - 14) + "H" + (x0 + w - 14) + "V" + (y0 + h - 14 - m) +
+        '" class="hc-ill-corner" fill="none" stroke-width="1.3" stroke-linecap="round"/>';
+      // Shimmer overlay animated by CSS (disabled in reduced motion).
+      frag += '<rect x="' + x0 + '" y="' + y0 + '" width="' + w + '" height="' + h + '" class="hc-ill-shimmer"/>';
+      // Tasteful centered emblem + caption hint from alt || prompt.
+      var hintIcon = styleName === "cutaway" ? "compass" : styleName === "chalkboard" ? "bulb" : "mountain";
+      var centerX = x0 + w / 2;
+      var hint = String(elem.alt || elem.prompt || "Illustration").trim();
+      var hintLines = wrapText(hint, Math.max(120, w - 56), 11.5, state.measure).slice(0, 3);
+      if (hintLines.length === 3 && hint.length > hintLines.join(" ").length + 2) {
+        hintLines[2] = hintLines[2].slice(0, Math.max(0, hintLines[2].length - 1)).trimEnd() + "…";
+      }
+      var hasRegions = (elem.regions || []).length > 0;
+      var iconY = hasRegions ? (y0 + 26) : (y0 + Math.round(h / 2) - 24);
+      frag += '<g transform="translate(' + (centerX - 11).toFixed(1) + " " + (iconY - 11).toFixed(1) + ') scale(0.92)" class="hc-ill-sketch-icon">' +
+        (ICON_PATHS[hintIcon] || ICON_PATHS.bulb) + "</g>";
+      var textStartY = iconY + 20;
+      hintLines.forEach(function (line, li) {
+        frag += '<text x="' + centerX.toFixed(1) + '" y="' + (textStartY + li * 15).toFixed(1) +
+          '" text-anchor="middle" font-family="' + FONT + '" font-size="11.5" font-style="italic" class="hc-ill-hint">' + esc(line) + "</text>";
+      });
+      var badgeLabel = styleName.replace(/_/g, " ");
+      var badgeW = state.measure(badgeLabel, 9.5, false) + 14;
+      frag += '<rect x="' + (x0 + 12) + '" y="' + (y0 + h - 28) + '" width="' + badgeW + '" height="18" rx="9" class="hc-ill-style-pill"/>' +
+        '<text x="' + (x0 + 12 + badgeW / 2).toFixed(1) + '" y="' + (y0 + h - 15.5) + '" text-anchor="middle" font-family="' + FONT +
+        '" font-size="9.5" class="hc-ill-style-text">' + esc(badgeLabel) + "</text>";
+      frag += "</g>";
+      frag += '<rect x="' + x0 + '" y="' + y0 + '" width="' + w + '" height="' + h + '" rx="12" fill="none" class="hc-ill-placeholder-border"/>';
+    }
+    frag += renderRegionOverlay(elem, x0, y0, w, h, state);
+    frag += "</g>";
+    state.fragments.push(frag);
+    state.y = y0 + h + LINE_GAP + 4;
+  }
+
+  function placeParticles(elem, state) {
+    var comps = elem.compartments || [];
+    if (!comps.length) return;
+    var w = Math.max(180, state.width - 16);
+    var x0 = Math.round((state.width - w) / 2);
+    var y0 = state.y + 6;
+    var hasTwo = comps.length === 2;
+    var gap = hasTwo ? 12 : 0;
+    var cw = hasTwo ? (w - gap) / 2 : w;
+    var hasFlux = !!(elem.flux && elem.flux.expr);
+    var fluxH = hasFlux ? 24 : 0;
+    var headerH = 22;
+    var bodyTop = y0 + fluxH + headerH + 4;
+    var bodyH = 114;
+    var params = state.view.params || {};
+    var exprParams = declaredParamsFromState(state);
+    var paperBg = state.editorial ? "var(--ed-paper, #fffefa)" : "var(--hc-lesson-paper, #101621)";
+    var cid = clipId(state.beat, elem, "pt");
+    var mx = x0 + cw + gap / 2;
+    var memb = hasTwo && elem.membrane ? elem.membrane : null;
+    var membStyle = memb ? (memb.style || "selective") : null;
+    var poreCount = memb && membStyle === "selective" ? clamp(Math.round(memb.pores || 4), 2, 8) : 0;
+    var poreYs = [];
+    if (poreCount > 0) {
+      for (var pi = 0; pi < poreCount; pi++) {
+        poreYs.push(Math.round((bodyTop + ((pi + 1) * bodyH) / (poreCount + 1)) * 10) / 10);
+      }
+    }
+    var compBounds = comps.map(function (c, ci) {
+      var left = ci === 0 ? x0 : x0 + cw + gap;
+      return { id: c.id, x: Math.round(left * 10) / 10, y: bodyTop, w: Math.round(cw * 10) / 10, h: bodyH };
+    });
+
+    var patternDefs = "";
+    var hatchBySpecies = {};
+    var maxCrossR = 4;
+    (elem.species || []).forEach(function (sp, si) {
+      var r = clamp(Number(sp.radius) || 4, 2, 14);
+      if (sp.crosses && r > maxCrossR) maxCrossR = r;
+      if (state.quick && !sp.crosses) {
+        var spToneIdx = typeof sp.tone === "number" ? clamp(sp.tone, 0, 3) : (si % 4);
+        var spColor = state.tones[spToneIdx];
+        var pid = cid + "-sol-" + si;
+        hatchBySpecies[si] = pid;
+        patternDefs += '<pattern id="' + pid + '" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+          '<rect width="5" height="5" fill="' + spColor + '" fill-opacity="0.24"/>' +
+          '<line x1="0" y1="0" x2="0" y2="5" stroke="' + spColor + '" stroke-width="1.65" stroke-opacity="0.88"/></pattern>';
+      }
+    });
+
+    var frag = '<g class="' + highlightClass(state, elem) + ' hc-particles" data-particles-id="' + esc(elem.id || "") +
+      '" data-comp-bounds="' + esc(JSON.stringify(compBounds)) + '"' +
+      (hasTwo ? ' data-membrane-x="' + mx.toFixed(1) + '" data-membrane-style="' + esc(membStyle || "open") + '"' : "") +
+      (poreYs.length ? ' data-pore-ys="' + esc(JSON.stringify(poreYs)) + '"' : "") + ">";
+    if (patternDefs) frag += "<defs>" + patternDefs + "</defs>";
+
+    // Draw chambers and headers.
+    comps.forEach(function (comp, ci) {
+      var b = compBounds[ci];
+      var cToneIdx = typeof comp.tone === "number" ? clamp(comp.tone, 0, 3) : (ci % 4);
+      var cColor = state.tones[cToneIdx];
+      frag += '<g data-compartment="' + esc(comp.id) + '" data-tone="' + cToneIdx + '">';
+      frag += '<rect x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '" rx="12" fill="' + cColor +
+        '" fill-opacity="0.065" stroke="' + cColor + '" stroke-opacity="0.34" stroke-width="1.3"/>';
+      frag += '<text x="' + (b.x + b.w / 2).toFixed(1) + '" y="' + (y0 + fluxH + 15) + '" text-anchor="middle" font-family="' + FONT +
+        '" font-size="11.5" font-weight="600" fill="' + cColor + '">' + esc(comp.label) + "</text>";
+      frag += "</g>";
+    });
+
+    // Draw optional membrane divider.
+    if (memb) {
+      var poreHalf = state.quick
+        ? clamp(Math.max(5.5, maxCrossR * 1.45), 5.5, 9.0)
+        : Math.min(8, bodyH / (Math.max(2, poreCount) * 3.4));
+      if (membStyle === "solid") {
+        frag += '<rect data-membrane="solid" x="' + (mx - 3).toFixed(1) + '" y="' + (bodyTop + 2) + '" width="6" height="' + (bodyH - 4) +
+          '" rx="3" fill="' + state.inkSoft + '" fill-opacity="0.72"/>';
+      } else if (membStyle === "open") {
+        frag += '<path data-membrane="open" d="M ' + mx.toFixed(1) + " " + (bodyTop + 4) + " V " + (bodyTop + bodyH - 4) +
+          '" stroke="' + state.inkSoft + '" stroke-opacity="0.45" stroke-width="1.4" stroke-dasharray="4 5"/>';
+      } else {
+        var curY = bodyTop + 2;
+        poreYs.forEach(function (py) {
+          var segEnd = py - poreHalf;
+          if (segEnd > curY) {
+            frag += '<rect data-membrane="selective" x="' + (mx - 2.5).toFixed(1) + '" y="' + curY.toFixed(1) +
+              '" width="5" height="' + (segEnd - curY).toFixed(1) + '" rx="2.5" fill="' + state.inkSoft + '" fill-opacity="0.75"/>';
+          }
+          if (state.quick) {
+            frag += '<path data-pore="true" d="M ' + (mx - 4).toFixed(1) + " " + (py - poreHalf).toFixed(1) + " H " + (mx + 4).toFixed(1) +
+              " M " + (mx - 4).toFixed(1) + " " + (py + poreHalf).toFixed(1) + " H " + (mx + 4).toFixed(1) +
+              '" stroke="' + state.tones[0] + '" stroke-opacity="0.65" stroke-width="1.2" stroke-linecap="round"/>';
+          } else {
+            frag += '<circle data-pore="true" cx="' + mx.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + (poreHalf * 0.55).toFixed(1) +
+              '" fill="none" stroke="' + state.tones[0] + '" stroke-opacity="0.4" stroke-width="1"/>';
+          }
+          curY = py + poreHalf;
+        });
+        if (curY < bodyTop + bodyH - 2) {
+          frag += '<rect data-membrane="selective" x="' + (mx - 2.5).toFixed(1) + '" y="' + curY.toFixed(1) +
+            '" width="5" height="' + (bodyTop + bodyH - 2 - curY).toFixed(1) + '" rx="2.5" fill="' + state.inkSoft + '" fill-opacity="0.75"/>';
+        }
+      }
+      if (memb.label) {
+        var mlw = state.measure(memb.label, 9.5, false) + 10;
+        frag += '<rect x="' + (mx - mlw / 2).toFixed(1) + '" y="' + (bodyTop + bodyH + 4) + '" width="' + mlw.toFixed(1) +
+          '" height="15" rx="7.5" fill="' + paperBg + '" stroke="' + state.inkSoft + '" stroke-opacity="0.28" stroke-width="0.9"/>';
+        frag += '<text x="' + mx.toFixed(1) + '" y="' + (bodyTop + bodyH + 14.5) + '" text-anchor="middle" font-family="' + FONT +
+          '" font-size="9.5" fill="' + state.inkSoft + '">' + esc(memb.label) + "</text>";
+      }
+    }
+
+    // Seeded deterministic particles inside each chamber (clamped 0..32).
+    var speciesMeta = [];
+    (elem.species || []).forEach(function (sp, si) {
+      var spToneIdx = typeof sp.tone === "number" ? clamp(sp.tone, 0, 3) : (si % 4);
+      var spColor = state.tones[spToneIdx];
+      var rawSpeed = sp.speed !== undefined ? evalExprString(sp.speed, params, exprParams) : 1;
+      var spd = (typeof rawSpeed === "number" && isFinite(rawSpeed)) ? Math.max(0, rawSpeed) : 1;
+      var r = clamp(Number(sp.radius) || 4, 2, 14);
+      var quickSquare = state.quick && !sp.crosses;
+      var hatchId = hatchBySpecies[si] || null;
+      var renderedCounts = [];
+      comps.forEach(function (comp, ci) {
+        var rawCount = evalExprString((sp.counts || [])[ci], params, exprParams);
+        var count = (typeof rawCount === "number" && isFinite(rawCount)) ? clamp(Math.round(rawCount), 0, 32) : 0;
+        renderedCounts.push(count);
+        var b = compBounds[ci];
+        var pad = Math.min(Math.min(b.w, b.h) / 2 - 2, r + 4);
+        var minX = b.x + pad, maxX = b.x + b.w - pad;
+        var minY = b.y + pad, maxY = b.y + b.h - pad;
+        var rng = seededRng(String(elem.id || "p") + ":" + sp.id + ":" + comp.id);
+        for (var k = 0; k < count; k++) {
+          var cx = minX + rng() * Math.max(0, maxX - minX);
+          var cy = minY + rng() * Math.max(0, maxY - minY);
+          var commonAttr = ' data-particle-species="' + esc(sp.id) +
+            '" data-compartment="' + esc(comp.id) +
+            '" data-crosses="' + (sp.crosses ? "true" : "false") +
+            '" data-speed="' + spd.toFixed(2) +
+            '" data-r="' + r + '" data-tone="' + spToneIdx + '"';
+          if (quickSquare) {
+            frag += '<rect class="hc-particle"' + commonAttr + ' data-shape="square"' +
+              ' x="' + (cx - r).toFixed(1) + '" y="' + (cy - r).toFixed(1) +
+              '" width="' + (r * 2).toFixed(1) + '" height="' + (r * 2).toFixed(1) + '" rx="' + (r * 0.32).toFixed(1) +
+              '" fill="' + (hatchId ? "url(#" + hatchId + ")" : spColor) + '" stroke="' + spColor + '" stroke-width="1.25"/>';
+          } else if (state.quick) {
+            frag += '<circle class="hc-particle"' + commonAttr + ' data-shape="circle"' +
+              ' cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + r +
+              '" fill="' + spColor + '" fill-opacity="0.88" stroke="' + paperBg + '" stroke-width="0.9"/>';
+          } else {
+            frag += '<circle class="hc-particle"' + commonAttr +
+              ' cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + r +
+              '" fill="' + spColor + '" fill-opacity="0.86" stroke="' + paperBg + '" stroke-width="0.9"/>';
+          }
+        }
+      });
+      speciesMeta.push({
+        label: sp.label, color: spColor, tone: spToneIdx, r: Math.min(5, r),
+        counts: renderedCounts, square: quickSquare, crosses: !!sp.crosses, hatchId: hatchId
+      });
+    });
+
+    // Flux directional badge in dedicated header lane above tank borders & particles.
+    if (hasFlux) {
+      var fv = evalExprString(elem.flux.expr, params, exprParams);
+      var fVal = (typeof fv === "number" && isFinite(fv)) ? fv : 0;
+      var dir = Math.abs(fVal) < 1e-6 ? "balanced" : fVal > 0 ? "right" : "left";
+      var glyph = dir === "balanced" ? "⇄" : dir === "right" ? "→" : "←";
+      var baseText = elem.flux.label ? elem.flux.label.replace(/[→←⇄]\s*$/, "").trim() : "flux";
+      var fluxText = glyph + " " + (dir === "balanced" ? "balanced" : baseText);
+      var fx = hasTwo ? mx : (x0 + w - 64);
+      var fy = y0 + 10;
+      var fw = Math.max(58, state.measure(fluxText, 10, false) + 16);
+      var fColor = dir === "balanced" ? state.inkSoft : state.tones[0];
+      frag += '<g class="hc-flux-badge" data-flux-dir="' + dir + '" data-flux-value="' + fVal.toFixed(3) + '">';
+      frag += '<rect x="' + clamp(fx - fw / 2, x0 + 4, x0 + w - fw - 4).toFixed(1) + '" y="' + (fy - 8.5).toFixed(1) +
+        '" width="' + fw.toFixed(1) + '" height="18" rx="9" fill="' + paperBg + '" fill-opacity="0.96" stroke="' + fColor + '" stroke-opacity="0.72" stroke-width="1.15"/>';
+      frag += '<text x="' + (clamp(fx - fw / 2, x0 + 4, x0 + w - fw - 4) + fw / 2).toFixed(1) + '" y="' + (fy + 4).toFixed(1) +
+        '" text-anchor="middle" font-family="' + FONT + '" font-size="10" font-weight="600" fill="' + fColor + '">' + esc(fluxText) + "</text></g>";
+    }
+
+    // Live free-water share bars (quick selective membrane: 1 crossing + 1 blocked species).
+    var crossSp = speciesMeta.filter(function (sm) { return sm.crosses; });
+    var blockSp = speciesMeta.filter(function (sm) { return !sm.crosses; });
+    var afterTankY = bodyTop + bodyH + (memb && memb.label ? 24 : 10);
+    if (state.quick && hasTwo && membStyle === "selective" && crossSp.length === 1 && blockSp.length === 1) {
+      var ws = crossSp[0], bs = blockSp[0];
+      var shares = [0, 1].map(function (ci) {
+        var wn = ws.counts[ci] || 0;
+        var sn = bs.counts[ci] || 0;
+        var tot = wn + sn;
+        return { w: wn, s: sn, tot: tot, pct: tot > 0 ? Math.round((100 * wn) / tot) : 0 };
+      });
+      frag += '<g class="hc-particles-share">';
+      [0, 1].forEach(function (ci) {
+        var b = compBounds[ci];
+        var sh = shares[ci];
+        var other = shares[1 - ci];
+        var ww = sh.tot > 0 ? (b.w * sh.w) / sh.tot : 0;
+        var sw = sh.tot > 0 ? Math.max(0, b.w - ww) : 0;
+        var barY = afterTankY;
+        frag += '<g class="hc-share-col" data-share-comp="' + esc(comps[ci].id) + '" data-share-pct="' + sh.pct + '">';
+        frag += '<rect x="' + b.x.toFixed(1) + '" y="' + barY.toFixed(1) + '" width="' + b.w.toFixed(1) + '" height="6" rx="3" fill="' + state.inkSoft + '" fill-opacity="0.12"/>';
+        if (ww > 0.5) {
+          frag += '<rect x="' + b.x.toFixed(1) + '" y="' + barY.toFixed(1) + '" width="' + ww.toFixed(1) + '" height="6" rx="2" fill="' + ws.color + '"/>';
+        }
+        if (sw > 0.5) {
+          frag += '<rect x="' + (b.x + ww).toFixed(1) + '" y="' + barY.toFixed(1) + '" width="' + sw.toFixed(1) + '" height="6" rx="2" fill="' +
+            (bs.hatchId ? "url(#" + bs.hatchId + ")" : bs.color) + '" stroke="' + bs.color + '" stroke-width="0.7"/>';
+        }
+        var shareLabel = "free " + ws.label + " " + sh.pct + "%";
+        if (sh.pct > other.pct && b.w >= 135) shareLabel += " · more hits";
+        else if (sh.pct === other.pct && ci === 0 && b.w >= 135) shareLabel += " · equal";
+        frag += '<text x="' + (b.x + b.w / 2).toFixed(1) + '" y="' + (barY + 17).toFixed(1) + '" text-anchor="middle" font-family="' + FONT +
+          '" font-size="9.4" font-weight="600" fill="' + (sh.pct > other.pct ? ws.color : state.inkSoft) + '">' + esc(shareLabel) + "</text>";
+        frag += "</g>";
+      });
+      frag += "</g>";
+      afterTankY += 28;
+    }
+
+    // Legend chips beneath chambers (and share strip when present).
+    var ly = afterTankY + 8;
+    var lx = x0 + 2;
+    speciesMeta.forEach(function (sm) {
+      var chipText = sm.label + " " + sm.counts.join(" · ");
+      var cwChip = state.measure(chipText, 10.5, false) + 22;
+      if (lx + cwChip > x0 + w && lx > x0 + 2) { lx = x0 + 2; ly += 20; }
+      frag += '<g data-tone="' + sm.tone + '">';
+      if (sm.square) {
+        var lg = Math.max(3, sm.r);
+        frag += '<rect x="' + (lx + 7 - lg) + '" y="' + (ly - 3.5 - lg) + '" width="' + (lg * 2) + '" height="' + (lg * 2) +
+          '" rx="' + (lg * 0.32).toFixed(1) + '" fill="' + (sm.hatchId ? "url(#" + sm.hatchId + ")" : sm.color) +
+          '" stroke="' + sm.color + '" stroke-width="1"/>';
+      } else {
+        frag += '<circle cx="' + (lx + 7) + '" cy="' + (ly - 3.5) + '" r="' + Math.max(3, sm.r) + '" fill="' + sm.color + '"/>';
+      }
+      frag += '<text x="' + (lx + 15) + '" y="' + ly + '" font-family="' + FONT + '" font-size="10.5" fill="' + state.inkSoft + '">' + esc(chipText) + "</text>";
+      frag += "</g>";
+      lx += cwChip + 10;
+    });
+
+    frag += "</g>";
+    state.fragments.push(frag);
+    state.y = ly + 8 + LINE_GAP;
+  }
+
+  function parseStageRef(ref) {
+    var m = /^([A-Za-z][A-Za-z0-9_-]{0,31})\.(center|left|right|top|bottom)$/.exec(String(ref || ""));
+    return m ? { id: m[1], anchor: m[2] } : null;
+  }
+
+  function stageAnchors(cx, cy, ow, oh, rotateDeg, scaleVal) {
+    var rad = (rotateDeg || 0) * Math.PI / 180;
+    var cos = Math.cos(rad), sin = Math.sin(rad);
+    var sc = typeof scaleVal === "number" && isFinite(scaleVal) ? scaleVal : 1;
+    function xf(lx, ly) {
+      var sx = lx * sc, sy = ly * sc;
+      return { x: cx + sx * cos - sy * sin, y: cy + sx * sin + sy * cos };
+    }
+    return {
+      center: xf(0, 0),
+      left: xf(-ow / 2, 0),
+      right: xf(ow / 2, 0),
+      top: xf(0, -oh / 2),
+      bottom: xf(0, oh / 2)
+    };
+  }
+
+  function placeStage(elem, state) {
+    var sw = elem.width || 360;
+    var sh = elem.height || 220;
+    var maxW = Math.max(180, state.width - 16);
+    var stageScale = Math.min(1.25, maxW / sw);
+    var drawnW = sw * stageScale;
+    var drawnH = sh * stageScale;
+    var tx = (state.width - drawnW) / 2;
+    var ty = state.y + 4;
+    var params = state.view.params || {};
+    var exprParams = declaredParamsFromState(state);
+    var paperBg = state.editorial ? "var(--ed-paper, #fffefa)" : "var(--hc-lesson-paper, #101621)";
+    var cid = clipId(state.beat, elem, "stg");
+
+    function evalProp(val, fallback) {
+      if (val === undefined || val === null) return fallback;
+      if (typeof val === "number") return isFinite(val) ? val : null;
+      if (typeof val === "string") return evalExprString(val, params, exprParams);
+      return fallback;
+    }
+
+    // Pass 1: resolve positions, transforms, and anchor tables in author order.
+    var placedList = [];
+    var placedById = {};
+    (elem.objects || []).forEach(function (obj) {
+      if (!obj || !obj.id || !obj.kind) return;
+      if (obj.when) {
+        var wok = evalExprString(obj.when, params, exprParams);
+        if (!wok) return;
+      }
+      var dx = evalProp(obj.dx, 0);
+      var dy = evalProp(obj.dy, 0);
+      var rotate = evalProp(obj.rotate, 0);
+      var sc = evalProp(obj.scale, 1);
+      var length = evalProp(obj.length, 48);
+      var angle = evalProp(obj.angle, 0);
+      var opacity = evalProp(obj.opacity, 1);
+      if (dx === null || dy === null || rotate === null || sc === null || length === null || angle === null || opacity === null) {
+        return;
+      }
+      var bx, by;
+      if (obj.attach) {
+        var aref = parseStageRef(obj.attach);
+        var host = aref ? placedById[aref.id] : null;
+        if (!host || !host.anchors[aref.anchor]) return;
+        bx = host.anchors[aref.anchor].x;
+        by = host.anchors[aref.anchor].y;
+      } else {
+        bx = evalProp(obj.x, sw / 2);
+        by = evalProp(obj.y, sh / 2);
+        if (bx === null || by === null) return;
+      }
+      var cx = bx + dx;
+      var cy = by + dy;
+      var r = obj.r || 16;
+      var ow = 0, oh = 0;
+      switch (obj.kind) {
+        case "circle": case "atom": ow = r * 2; oh = r * 2; break;
+        case "rect": ow = obj.w || 48; oh = obj.h || 28; break;
+        case "bar": ow = obj.w || 160; oh = obj.h || 10; break;
+        case "triangle": ow = obj.w || 32; oh = obj.h || 26; break;
+        case "weight": ow = obj.w || 32; oh = obj.h || 26; break;
+        case "lens": ow = obj.w || 16; oh = obj.h || 72; break;
+        case "prism": ow = obj.w || 44; oh = obj.h || 40; break;
+        case "wave": ow = obj.w || 80; oh = obj.h || 24; break;
+        case "bucket": ow = obj.w || 40; oh = obj.h || 36; break;
+        case "spring": ow = Math.max(8, length); oh = obj.h || 16; break;
+        case "label": ow = 0; oh = 14; break;
+        default: ow = 0; oh = 0; break;
+      }
+      var item = {
+        obj: obj, cx: cx, cy: cy, ow: ow, oh: oh, r: r,
+        rotate: rotate, scale: sc, length: length, angle: angle,
+        opacity: clamp(opacity, 0, 1),
+        anchors: stageAnchors(cx, cy, ow, oh, rotate, sc)
+      };
+      placedList.push(item);
+      placedById[obj.id] = item;
+    });
+
+    // Pass 2: render shapes + connecting elements (resolving `to`).
+    var hatchId = cid + "-hatch";
+    var isBarsStage = elem.id === "bars" || elem.id === "shift_bars";
+    var isShiftBars = elem.id === "shift_bars";
+    var barPatternDefs = "";
+    var barPatternByTone = {};
+    if (placedList.some(function (it) { return it.obj.kind === "bar" && it.obj.style === "dashed"; })) {
+      [0, 1, 2, 3].forEach(function (ti) {
+        var bpid = cid + "-bh-" + ti;
+        barPatternByTone[ti] = bpid;
+        barPatternDefs += '<pattern id="' + bpid + '" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+          '<rect width="6" height="6" fill="' + state.tones[ti] + '" fill-opacity="0.14"/>' +
+          '<line x1="0" y1="0" x2="0" y2="6" stroke="' + state.tones[ti] + '" stroke-width="1.8" stroke-opacity="0.72"/></pattern>';
+      });
+    }
+    var frag = '<g class="' + highlightClass(state, elem) + ' hc-stage" data-stage-id="' + esc(elem.id || "") + '">';
+    frag += '<defs><pattern id="' + hatchId + '" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">' +
+      '<path d="M0 0V5" stroke="' + state.inkSoft + '" stroke-opacity="0.38" stroke-width="1.3"/></pattern>' + barPatternDefs + "</defs>";
+    frag += '<g transform="translate(' + tx.toFixed(1) + " " + ty.toFixed(1) + ") scale(" + stageScale.toFixed(4) + ')">';
+    frag += '<rect x="0" y="0" width="' + sw + '" height="' + sh + '" rx="12" fill="' + state.inkSoft + '" fill-opacity="0.045" stroke="' +
+      state.inkSoft + '" stroke-opacity="0.18" stroke-width="1"/>';
+
+    placedList.forEach(function (it) {
+      var obj = it.obj;
+      var tIdx = typeof obj.tone === "number" ? clamp(obj.tone, 0, 3) : 0;
+      var color = state.tones[tIdx];
+      var dash = obj.style === "dashed" ? ' stroke-dasharray="5 4"' : "";
+      var opAttr = it.opacity < 1 ? ' opacity="' + it.opacity.toFixed(2) + '"' : "";
+      var wrapperStart = '<g data-stage-obj="' + esc(obj.id) + '" data-stage-kind="' + esc(obj.kind) + '" data-tone="' + tIdx + '"' + opAttr +
+        ' data-cx="' + it.cx.toFixed(1) + '" data-cy="' + it.cy.toFixed(1) + '">';
+
+      // Connecting primitives resolved in stage world coordinates.
+      if (obj.kind === "arrow" || obj.kind === "ray" || obj.kind === "spring" || obj.kind === "bond") {
+        var x1 = it.cx, y1 = it.cy;
+        var x2, y2;
+        if (obj.to) {
+          var tref = parseStageRef(obj.to);
+          var tgt = tref ? placedById[tref.id] : null;
+          if (!tgt || !tgt.anchors[tref.anchor]) return;
+          x2 = tgt.anchors[tref.anchor].x;
+          y2 = tgt.anchors[tref.anchor].y;
+        } else {
+          var rad = it.angle * Math.PI / 180;
+          x2 = x1 + Math.cos(rad) * it.length;
+          y2 = y1 + Math.sin(rad) * it.length;
+        }
+        var ddx = x2 - x1, ddy = y2 - y1;
+        var len = Math.hypot(ddx, ddy) || 1;
+        var ang = Math.atan2(ddy, ddx);
+        var inner = "";
+        if (obj.kind === "arrow") {
+          var ah = Math.min(10, Math.max(6, len * 0.25));
+          var bx1 = x2 - ah * Math.cos(ang - 0.52);
+          var by1 = y2 - ah * Math.sin(ang - 0.52);
+          var bx2 = x2 - ah * Math.cos(ang + 0.52);
+          var by2 = y2 - ah * Math.sin(ang + 0.52);
+          var shaftX = x2 - ah * 0.7 * Math.cos(ang);
+          var shaftY = y2 - ah * 0.7 * Math.sin(ang);
+          inner += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + shaftX.toFixed(1) + '" y2="' + shaftY.toFixed(1) +
+            '" stroke="' + color + '" stroke-width="2.8" stroke-linecap="round"' + dash + "/>";
+          inner += '<polygon points="' + x2.toFixed(1) + "," + y2.toFixed(1) + " " + bx1.toFixed(1) + "," + by1.toFixed(1) + " " +
+            bx2.toFixed(1) + "," + by2.toFixed(1) + '" fill="' + color + '"/>';
+        } else if (obj.kind === "ray") {
+          var midX = (x1 + x2) / 2, midY = (y1 + y2) / 2;
+          inner += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) +
+            '" stroke="' + color + '" stroke-width="2.2" stroke-linecap="round"' + dash + "/>";
+          inner += '<path d="M ' + (midX - 5 * Math.cos(ang - 0.65)).toFixed(1) + " " + (midY - 5 * Math.sin(ang - 0.65)).toFixed(1) +
+            " L " + midX.toFixed(1) + " " + midY.toFixed(1) + " L " +
+            (midX - 5 * Math.cos(ang + 0.65)).toFixed(1) + " " + (midY - 5 * Math.sin(ang + 0.65)).toFixed(1) +
+            '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+        } else if (obj.kind === "spring") {
+          var coils = Math.max(4, Math.round(len / 10));
+          var amp = Math.min(8, (obj.h || 16) / 2);
+          var nx = -ddy / len, ny = ddx / len;
+          var spD = "M " + x1.toFixed(1) + " " + y1.toFixed(1);
+          for (var c = 1; c < coils; c++) {
+            var frac = c / coils;
+            var side = c % 2 === 0 ? amp : -amp;
+            spD += " L " + (x1 + ddx * frac + nx * side).toFixed(1) + " " + (y1 + ddy * frac + ny * side).toFixed(1);
+          }
+          spD += " L " + x2.toFixed(1) + " " + y2.toFixed(1);
+          inner += '<path d="' + spD + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"' + dash + "/>";
+        } else {
+          inner += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) +
+            '" stroke="' + color + '" stroke-width="2.1" stroke-linecap="round"' + (obj.style === "dashed" ? ' stroke-dasharray="5 4"' : "") + "/>";
+        }
+        if (obj.label) {
+          var lmx = (x1 + x2) / 2;
+          var lmy = (y1 + y2) / 2;
+          var isVert = Math.abs(ddx) < Math.abs(ddy);
+          var lblX = isVert ? lmx + (x1 > sw * 0.72 ? -10 : 10) : lmx;
+          var lblY = isVert ? lmy + 4 : lmy - 9;
+          var anchor = isVert ? (x1 > sw * 0.72 ? "end" : "start") : "middle";
+          inner += '<text x="' + lblX.toFixed(1) + '" y="' + lblY.toFixed(1) + '" text-anchor="' + anchor + '" font-family="' + FONT +
+            '" font-size="11" font-weight="600" fill="' + color + '">' + esc(obj.label) + "</text>";
+        }
+        frag += wrapperStart + inner + "</g>";
+        return;
+      }
+
+      // Local-space shapes with rotate & scale around center.
+      var tf = "translate(" + it.cx.toFixed(1) + " " + it.cy.toFixed(1) + ")" +
+        (it.rotate ? " rotate(" + it.rotate.toFixed(1) + ")" : "") +
+        (it.scale !== 1 ? " scale(" + it.scale.toFixed(3) + ")" : "");
+      var art = "";
+      var hw = it.ow / 2, hh = it.oh / 2;
+      switch (obj.kind) {
+        case "circle":
+          art = '<circle r="' + it.r + '" fill="' + color + '" fill-opacity="0.18" stroke="' + color + '" stroke-width="1.8"' + dash + "/>";
+          break;
+        case "rect":
+          if (isBarsStage && obj.id === "bars_zero") {
+            art = '<rect x="-0.85" y="' + (-hh) + '" width="1.7" height="' + it.oh + '" fill="' + state.ink + '" fill-opacity="0.72"/>' +
+              '<text y="' + (hh + 11).toFixed(1) + '" text-anchor="middle" font-family="' + FONT + '" font-size="8.8" font-weight="600" fill="' + state.inkSoft + '">0</text>';
+          } else {
+            art = '<rect x="' + (-hw) + '" y="' + (-hh) + '" width="' + it.ow + '" height="' + it.oh +
+              '" rx="4" fill="' + color + '" fill-opacity="0.18" stroke="' + color + '" stroke-width="1.6"' + dash + "/>";
+          }
+          break;
+        case "bar":
+          if (obj.style === "dashed" && barPatternByTone[tIdx]) {
+            art = '<rect x="' + (-hw) + '" y="' + (-hh) + '" width="' + it.ow + '" height="' + it.oh +
+              '" rx="' + Math.min(3, hh) + '" fill="url(#' + barPatternByTone[tIdx] + ')" stroke="' + color +
+              '" stroke-width="1.35" stroke-dasharray="4 2"/>';
+          } else {
+            art = '<rect x="' + (-hw) + '" y="' + (-hh) + '" width="' + it.ow + '" height="' + it.oh +
+              '" rx="' + Math.min(4, hh) + '" fill="' + color + '" fill-opacity="0.90" stroke="' + color + '" stroke-width="1.2"/>';
+          }
+          if (isShiftBars) {
+            if (obj.style === "dashed") {
+              art += '<polygon points="' + (hw + 9).toFixed(1) + ",-4 " + (hw + 13).toFixed(1) + ",0 " + (hw + 9).toFixed(1) + ",4 " + (hw + 5).toFixed(1) + ',0" fill="' + paperBg + '" stroke="' + color + '" stroke-width="1.4"/>';
+            } else {
+              art += '<circle cx="' + (hw + 9).toFixed(1) + '" cy="0" r="3.4" fill="' + color + '"/>';
+            }
+          }
+          break;
+        case "triangle":
+          art = '<path d="M 0 ' + (-hh) + " L " + (-hw) + " " + hh + " H " + hw + ' Z" fill="' + color +
+            '" fill-opacity="0.18" stroke="' + color + '" stroke-width="1.9" stroke-linejoin="round"' + dash + "/>" +
+            '<rect x="' + (-hw - 5) + '" y="' + (hh + 1) + '" width="' + (it.ow + 10) + '" height="5" fill="url(#' + hatchId + ')"/>' +
+            '<circle cy="' + (-hh) + '" r="3.2" fill="' + color + '"/>';
+          break;
+        case "weight":
+          art = '<path d="M -7 ' + (-hh) + " V " + (-hh - 5) + " Q -7 " + (-hh - 11) + " 0 " + (-hh - 11) + " Q 7 " + (-hh - 11) + " 7 " + (-hh - 5) + " V " + (-hh) +
+            '" fill="none" stroke="' + color + '" stroke-width="2.2"/>' +
+            '<rect x="' + (-hw) + '" y="' + (-hh) + '" width="' + it.ow + '" height="' + it.oh +
+            '" rx="5" fill="' + color + '" fill-opacity="0.16" stroke="' + color + '" stroke-width="1.8"/>';
+          break;
+        case "lens":
+          art = '<path d="M 0 ' + (-hh) + " Q " + (hw * 1.8) + " 0 0 " + hh + " Q " + (-hw * 1.8) + " 0 0 " + (-hh) +
+            ' Z" fill="' + color + '" fill-opacity="0.22" stroke="' + color + '" stroke-width="1.7"/>' +
+            '<line x1="0" y1="' + (-hh + 6) + '" x2="0" y2="' + (hh - 6) + '" stroke="' + paperBg + '" stroke-opacity="0.55" stroke-width="1"/>';
+          break;
+        case "prism":
+          art = '<polygon points="0,' + (-hh) + " " + (-hw) + "," + hh + " " + hw + "," + hh +
+            '" fill="' + color + '" fill-opacity="0.18" stroke="' + color + '" stroke-width="1.8" stroke-linejoin="round"/>';
+          break;
+        case "wave": {
+          var wd = "M " + (-hw) + " 0";
+          for (var ws = 1; ws <= 24; ws++) {
+            var wx = -hw + (it.ow * ws) / 24;
+            var wy = -Math.sin((ws / 24) * TWO_PI * 2) * (hh * 0.85);
+            wd += " L " + wx.toFixed(1) + " " + wy.toFixed(1);
+          }
+          art = '<path d="' + wd + '" fill="none" stroke="' + color + '" stroke-width="2.2" stroke-linecap="round"' + dash + "/>";
+          break;
+        }
+        case "bucket":
+          art = '<path d="M ' + (-hw) + " " + (-hh) + " L " + (-hw + 5) + " " + hh + " H " + (hw - 5) + " L " + hw + " " + (-hh) +
+            '" fill="' + color + '" fill-opacity="0.10" stroke="' + color + '" stroke-width="1.8" stroke-linejoin="round"/>' +
+            '<path d="M ' + (-hw + 2.5) + " 2 H " + (hw - 2.5) + " L " + (hw - 5) + " " + hh + " H " + (-hw + 5) +
+            ' Z" fill="' + color + '" fill-opacity="0.28"/>';
+          break;
+        case "atom":
+          art = '<ellipse rx="' + it.r + '" ry="' + (it.r * 0.42).toFixed(1) + '" transform="rotate(28)" fill="none" stroke="' + color + '" stroke-width="1.3"/>' +
+            '<ellipse rx="' + it.r + '" ry="' + (it.r * 0.42).toFixed(1) + '" transform="rotate(-28)" fill="none" stroke="' + color + '" stroke-width="1.3"/>' +
+            '<circle r="' + Math.max(3, it.r * 0.28).toFixed(1) + '" fill="' + color + '"/>' +
+            '<circle cx="' + (it.r * 0.72).toFixed(1) + '" cy="' + (it.r * 0.25).toFixed(1) + '" r="2.2" fill="' + color + '"/>';
+          break;
+        case "label": {
+          var txt = obj.label || "";
+          if (isBarsStage && /^lbl_/.test(obj.id)) {
+            art = '<text y="3.5" text-anchor="end" font-family="' + FONT + '" font-size="10.4" font-weight="600" fill="' + state.ink + '">' + esc(txt) + "</text>";
+          } else if (isBarsStage && /^val_/.test(obj.id)) {
+            art = '<text y="3.5" text-anchor="start" font-family="' + FONT + '" font-size="10.2" font-weight="700" fill="' + state.ink + '">' + esc(txt) + "</text>";
+          } else if (isBarsStage && obj.id === "bars_unit") {
+            art = '<text y="3.5" text-anchor="middle" font-family="' + FONT + '" font-size="10.2" font-weight="700" fill="' + state.inkSoft + '">' + esc(txt) + "</text>";
+          } else {
+            var lw = state.measure(txt, 11, false) + 10;
+            art = '<rect x="' + (-lw / 2).toFixed(1) + '" y="-9" width="' + lw.toFixed(1) + '" height="17" rx="5" fill="' + paperBg + '" fill-opacity="0.88"/>' +
+              '<text y="3.5" text-anchor="middle" font-family="' + FONT + '" font-size="11" font-weight="600" fill="' + color + '">' + esc(txt) + "</text>";
+          }
+          break;
+        }
+        default:
+          break;
+      }
+      if (obj.label && obj.kind !== "label") {
+        var insideWeight = obj.kind === "weight" || obj.kind === "circle" || obj.kind === "rect";
+        var ly = insideWeight ? 4 : (-hh - 7);
+        art += '<text y="' + ly.toFixed(1) + '" text-anchor="middle" font-family="' + FONT +
+          '" font-size="10.5" font-weight="600" fill="' + (insideWeight ? state.ink : color) + '">' + esc(obj.label) + "</text>";
+      }
+      frag += wrapperStart + '<g transform="' + tf + '">' + art + "</g></g>";
+    });
+
+    frag += "</g></g>";
+    state.fragments.push(frag);
+    state.y = ty + drawnH + 8 + LINE_GAP;
+  }
+
+  function placeStoryboard(elem, state) {
+    var params = state.view.params || {};
+    var exprParams = declaredParamsFromState(state);
+    var panels = (elem.panels || []).filter(function (p) {
+      if (!p) return false;
+      if (p.when) {
+        var ok = evalExprString(p.when, params, exprParams);
+        if (!ok) return false;
+      }
+      return true;
+    });
+    if (!panels.length) return;
+    var layout = elem.layout || "split";
+    var W = Math.max(180, state.width - 16);
+    var x0 = Math.round((state.width - W) / 2);
+    var y0 = state.y + 4;
+    var paperBg = state.editorial ? "var(--ed-paper, #fffefa)" : "var(--hc-lesson-paper, #101621)";
+    var statusMeta = state.quick ? {
+      known: { text: "hears it", dash: "", op: "1" },
+      hidden: { text: "cannot hear", dash: ' stroke-dasharray="5 3"', op: "0.84" },
+      revealed: { text: "now hears", dash: "", op: "1" },
+      active: { text: "active", dash: "", op: "1" },
+      dim: { text: "quiet", dash: ' stroke-dasharray="3 3"', op: "0.58" }
+    } : {
+      known: { text: "known", dash: "", op: "1" },
+      hidden: { text: "hidden", dash: ' stroke-dasharray="5 3"', op: "0.86" },
+      revealed: { text: "revealed", dash: "", op: "1" },
+      active: { text: "active", dash: "", op: "1" },
+      dim: { text: "dim", dash: ' stroke-dasharray="3 3"', op: "0.58" }
+    };
+
+    var frag = '<g class="' + highlightClass(state, elem) + ' hc-storyboard" data-storyboard-id="' + esc(elem.id || "") +
+      '" data-storyboard-layout="' + esc(layout) + '">';
+
+    function renderPanelContent(panel, px, py, pw, toneIdx, color, panelIdx) {
+      var st = panel.status ? (statusMeta[panel.status] || null) : null;
+      var hasIcon = !!(panel.icon && Object.prototype.hasOwnProperty.call(ICON_PATHS, panel.icon));
+      var actorText = panel.actor || panel.date || "";
+      var hasHeaderMeta = !!(hasIcon || actorText || st);
+      var dualContrast = !!(state.quick && panels.length === 2 && !st && !hasHeaderMeta);
+      var innerW = pw - 20;
+      var headerH = hasHeaderMeta ? 26 : 8;
+      var curY = py + headerH + (hasHeaderMeta ? 14 : 13);
+      var titleX = px + (dualContrast ? 24 : 10);
+      var titleMaxW = dualContrast ? Math.max(40, innerW - 14) : innerW;
+      var titleLines = wrapText(panel.title, titleMaxW, 11.5, state.measure);
+      var speechLines = panel.speech ? wrapText(panel.speech, innerW - 14, 10.5, state.measure) : [];
+      var quoteLines = panel.quote ? wrapText("\u201c" + panel.quote + "\u201d", innerW - 10, 10, function (t, sz, m) {
+        return Math.ceil(state.measure(t, sz, m) * 1.05);
+      }) : [];
+      var body = "";
+      if (hasHeaderMeta) {
+        body += '<path d="M ' + (px + 10) + " " + py + " H " + (px + pw - 10) + " Q " + (px + pw) + " " + py + " " + (px + pw) + " " + (py + 10) +
+          " V " + (py + headerH) + " H " + px + " V " + (py + 10) + " Q " + px + " " + py + " " + (px + 10) + " " + py + ' Z" fill="' + color + '" fill-opacity="' +
+          (panel.status === "hidden" ? "0.06" : "0.14") + '"/>';
+        var hx = px + 9;
+        if (hasIcon) {
+          body += '<g transform="translate(' + hx + " " + (py + 5) + ') scale(0.667)" color="' + color + '">' + ICON_PATHS[panel.icon] + "</g>";
+          hx += 20;
+        }
+        var swPill = st ? (state.measure(st.text, 8.8, false) + 10) : 0;
+        if (actorText) {
+          var maxActorW = Math.max(0, (px + pw - (st ? swPill + 12 : 8)) - hx);
+          var clippedActor = actorText.slice(0, 18);
+          while (clippedActor.length > 1 && state.measure(clippedActor, 10, false) > maxActorW) {
+            clippedActor = clippedActor.slice(0, -1);
+          }
+          if (clippedActor.length < actorText.length && clippedActor.length > 2) {
+            clippedActor = clippedActor.slice(0, -1).trimEnd() + "…";
+          }
+          if (maxActorW >= 18) {
+            body += '<text x="' + hx + '" y="' + (py + 17) + '" font-family="' + FONT + '" font-size="10" font-weight="650" fill="' + color + '">' + esc(clippedActor) + "</text>";
+          }
+        }
+        if (st) {
+          body += '<rect x="' + (px + pw - swPill - 7) + '" y="' + (py + 5.5) + '" width="' + swPill + '" height="15" rx="7.5" fill="' + color + '" fill-opacity="' + (panel.status === "hidden" ? "0.08" : "0.22") +
+            '" stroke="' + color + '" stroke-opacity="' + (panel.status === "hidden" ? "0.78" : "0.55") + '" stroke-width="' + (panel.status === "hidden" ? "1.1" : "0.8") + '"' + (panel.status === "hidden" ? ' stroke-dasharray="3 2"' : "") + "/>";
+          body += '<text x="' + (px + pw - swPill / 2 - 7).toFixed(1) + '" y="' + (py + 16) + '" text-anchor="middle" font-family="' + FONT +
+            '" font-size="8.8" font-weight="650" fill="' + color + '">' + esc(st.text) + "</text>";
+        }
+      } else {
+        body += '<rect x="' + (px + 10) + '" y="' + (py + 1) + '" width="' + Math.max(0, pw - 20) + '" height="4" rx="2" fill="' + color + '" fill-opacity="0.72"/>';
+      }
+      if (dualContrast) {
+        if (panelIdx === 0) {
+          var dyM = curY - 4;
+          body += '<polygon data-contrast-marker="diamond" points="' + (px + 14) + "," + (dyM - 4.2) + " " + (px + 18.2) + "," + dyM + " " +
+            (px + 14) + "," + (dyM + 4.2) + " " + (px + 9.8) + "," + dyM + '" fill="' + paperBg + '" stroke="' + color + '" stroke-width="1.5"/>';
+        } else {
+          body += '<circle data-contrast-marker="circle" cx="' + (px + 14) + '" cy="' + (curY - 4) + '" r="4.0" fill="' + color + '"/>';
+        }
+      }
+      titleLines.forEach(function (line, i) {
+        body += '<text x="' + titleX + '" y="' + (curY + i * 14) + '" font-family="' + FONT + '" font-size="11.5" font-weight="650" fill="' + state.ink + '">' + esc(line) + "</text>";
+      });
+      curY += titleLines.length * 14 + 4;
+      if (speechLines.length) {
+        var bh = speechLines.length * 13.5 + 12;
+        body += '<rect x="' + (px + 9) + '" y="' + curY + '" width="' + (pw - 18) + '" height="' + bh +
+          '" rx="8" fill="' + color + '" fill-opacity="0.08" stroke="' + color + '" stroke-opacity="0.28" stroke-width="0.9"/>';
+        speechLines.forEach(function (line, i) {
+          body += '<text x="' + (px + 16) + '" y="' + (curY + 14 + i * 13.5) + '" font-family="' + FONT + '" font-size="10.5" fill="' + state.ink + '">' + esc(line) + "</text>";
+        });
+        curY += bh + 7;
+      }
+      if (quoteLines.length) {
+        var qh = quoteLines.length * 13;
+        body += '<path d="M ' + (px + 11) + " " + (curY + 1) + " V " + (curY + qh) + '" stroke="' + color + '" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>';
+        quoteLines.forEach(function (line, i) {
+          body += '<text x="' + (px + 18) + '" y="' + (curY + 10 + i * 13) + '" font-family="Charter, Georgia, serif" font-style="italic" font-size="10" fill="' + state.inkSoft + '">' + esc(line) + "</text>";
+        });
+        curY += qh + 6;
+      }
+      return { body: body, height: Math.max(hasHeaderMeta ? 76 : 60, curY - py + 6), st: st, dualContrast: dualContrast };
+    }
+
+    if (layout === "timeline") {
+      var railX = x0 + 62;
+      var cardX = railX + 18;
+      var cardW = Math.max(120, W - (cardX - x0));
+      var cy = y0 + 4;
+      var centers = [];
+      panels.forEach(function (panel, idx) {
+        var toneIdx = typeof panel.tone === "number" ? clamp(panel.tone, 0, 3) : (idx % 4);
+        var color = state.tones[toneIdx];
+        var rendered = renderPanelContent(panel, cardX, cy, cardW, toneIdx, color, idx);
+        var midY = cy + 16;
+        centers.push({ y: midY, color: color });
+        if (panel.date) {
+          frag += '<text x="' + (railX - 12) + '" y="' + (midY + 3.5) + '" text-anchor="end" font-family="' + FONT_MONO +
+            '" font-size="10" font-weight="600" fill="' + color + '">' + esc(panel.date) + "</text>";
+        }
+        var op = rendered.st ? rendered.st.op : "1";
+        var dash = rendered.st ? rendered.st.dash : "";
+        frag += '<g data-panel-id="' + esc(panel.id) + '" data-tone="' + toneIdx + '" data-status="' + esc(panel.status || "") + '" opacity="' + op + '">';
+        frag += '<rect x="' + cardX + '" y="' + cy + '" width="' + cardW + '" height="' + rendered.height + '" rx="10" fill="' + paperBg +
+          '" stroke="' + color + '" stroke-opacity="0.45" stroke-width="1.2"' + dash + "/>";
+        frag += rendered.body + "</g>";
+        cy += rendered.height + 10;
+      });
+      if (centers.length > 1) {
+        frag += '<line x1="' + railX + '" y1="' + centers[0].y + '" x2="' + railX + '" y2="' + centers[centers.length - 1].y +
+          '" stroke="' + state.inkSoft + '" stroke-opacity="0.35" stroke-width="2"/>';
+      }
+      centers.forEach(function (c) {
+        frag += '<circle cx="' + railX + '" cy="' + c.y + '" r="5.5" fill="' + c.color + '" stroke="' + paperBg + '" stroke-width="2"/>';
+      });
+      frag += "</g>";
+      state.fragments.push(frag);
+      state.y = cy + LINE_GAP;
+      return;
+    }
+
+    // "split" and "strip": grid cards (strip adds chevron connectors between panels).
+    var gap = layout === "strip" ? 16 : 10;
+    var cols = panels.length <= 2 ? panels.length : (W >= 420 ? Math.min(3, panels.length) : 2);
+    var pw = Math.floor((W - gap * (cols - 1)) / cols);
+    var rowY = y0;
+    for (var start = 0; start < panels.length; start += cols) {
+      var slice = panels.slice(start, start + cols);
+      var built = slice.map(function (panel, j) {
+        var toneIdx = typeof panel.tone === "number" ? clamp(panel.tone, 0, 3) : ((start + j) % 4);
+        var color = state.tones[toneIdx];
+        var px = x0 + j * (pw + gap);
+        var r = renderPanelContent(panel, px, rowY, pw, toneIdx, color, start + j);
+        return { panel: panel, px: px, toneIdx: toneIdx, color: color, r: r, panelIdx: start + j };
+      });
+      var maxH = Math.max.apply(null, built.map(function (b) { return b.r.height; }));
+      built.forEach(function (b, j) {
+        var op = b.r.st ? b.r.st.op : "1";
+        var dash = b.r.st ? b.r.st.dash : (b.r.dualContrast && b.panelIdx === 0 ? ' stroke-dasharray="5 3"' : "");
+        var strokeW = (b.panel.status === "active" || b.panel.status === "revealed") ? "1.6"
+          : (b.panel.status === "hidden" ? "1.45" : (b.r.dualContrast && b.panelIdx === 1 ? "1.45" : "1.1"));
+        frag += '<g data-panel-id="' + esc(b.panel.id) + '" data-tone="' + b.toneIdx + '" data-status="' + esc(b.panel.status || "") + '" opacity="' + op + '">';
+        frag += '<rect x="' + b.px + '" y="' + rowY + '" width="' + pw + '" height="' + maxH + '" rx="10" fill="' + paperBg +
+          '" stroke="' + b.color + '" stroke-opacity="' + (b.panel.status === "active" || b.panel.status === "revealed" ? "0.78" : (b.panel.status === "hidden" ? "0.72" : (b.r.dualContrast ? "0.68" : "0.42"))) +
+          '" stroke-width="' + strokeW + '"' + dash + "/>";
+        if (b.panel.status === "hidden") {
+          frag += '<rect x="' + (b.px + 1) + '" y="' + (rowY + 1) + '" width="' + Math.max(0, pw - 2) + '" height="' + Math.max(0, maxH - 2) +
+            '" rx="9" fill="' + state.inkSoft + '" fill-opacity="0.06" pointer-events="none"/>';
+        }
+        frag += b.r.body + "</g>";
+        if (layout === "strip" && j < built.length - 1) {
+          var cx = b.px + pw + gap / 2;
+          var cy = rowY + maxH / 2;
+          frag += '<path class="hc-sb-chevron" d="M ' + (cx - 3.5).toFixed(1) + " " + (cy - 5).toFixed(1) + " L " + (cx + 2.5).toFixed(1) + " " + cy.toFixed(1) +
+            " L " + (cx - 3.5).toFixed(1) + " " + (cy + 5).toFixed(1) + '" fill="none" stroke="' + state.inkSoft + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+        }
+      });
+      rowY += maxH + 10;
+    }
+    frag += "</g>";
+    state.fragments.push(frag);
+    state.y = rowY + LINE_GAP;
+  }
+
   function measureLesson(lesson, view, options) {
     options = options || {};
     var cardWidth = options.cardWidth || CARD_WIDTH;
@@ -1975,7 +3807,7 @@
     } catch (_e) {}
   }
 
-  function patchSvgTree(live, next, reduced) {
+  function patchSvgTree(live, next, reduced, quiet) {
     var attrs = next.attributes || [];
     for (var i = 0; i < attrs.length; i++) {
       var name = attrs[i].name, value = attrs[i].value;
@@ -1983,7 +3815,7 @@
       live.setAttribute(name, value);
       // A moved path (wire, curve, guide) eases in; reversible mid-flight
       // because the next paint patches the same live object again.
-      if (name === "d") flashChangedMark(live, reduced);
+      if (name === "d" && !quiet) flashChangedMark(live, reduced);
     }
     var liveAttrs = live.attributes || [];
     for (var j = liveAttrs.length - 1; j >= 0; j--) {
@@ -1994,9 +3826,17 @@
       if (nc[k].nodeType === 3) {
         if (lc[k].textContent !== nc[k].textContent) lc[k].textContent = nc[k].textContent;
       } else if (nc[k].nodeType === 1) {
-        patchSvgTree(lc[k], nc[k], reduced);
+        patchSvgTree(lc[k], nc[k], reduced, quiet);
       }
     }
+  }
+
+  function isBeatVisibleForTier(beat, filterTier) {
+    if (!beat || !beat.depth_tier) return true;
+    var tier = filterTier || "mechanism";
+    if (tier === "formal") return true;
+    if (tier === "intuition") return beat.depth_tier === "intuition";
+    return beat.depth_tier === "intuition" || beat.depth_tier === "mechanism";
   }
 
   function createLessonCanvas(host, adapters) {
@@ -2011,6 +3851,13 @@
     var cardBeatEls = {};
     var rafPending = false;
     var disposed = false;
+    // Unified motion loop state (animated plots + live particle physics).
+    var animPlaying = true;
+    var animTime = 0;
+    var motionRafId = null;
+    var motionLastTs = 0;
+    var particleSims = {};
+    var beatRenderSpecs = {};
 
     function prefersReducedMotion() {
       if (typeof ad.prefersReducedMotion === "function") {
@@ -2141,25 +3988,29 @@
       // A gesture belongs to the lesson it started on: a new lesson arriving
       // mid-drag must never be steered by the old pointer.
       if (!ls || ls.lessonId !== handleDrag.lessonId) { cancelHandleDrag(); return; }
+      var axis = handleDrag.axis || "x";
       // Re-read the live handle mapping: a revision or re-measure can change
       // the plot transform while the pointer is still down.
-      var live = handleDrag.vis ? handleDrag.vis.querySelector("[data-hc-handle]") : null;
+      var live = handleDrag.vis
+        ? (handleDrag.vis.querySelector('[data-hc-handle][data-hc-axis="' + axis + '"]') || handleDrag.vis.querySelector("[data-hc-handle]"))
+        : null;
       if (live) {
-        var lx0 = parseFloat(live.getAttribute("data-hc-plot-x0"));
-        var lx1 = parseFloat(live.getAttribute("data-hc-plot-x1"));
+        var lv0 = parseFloat(live.getAttribute(axis === "y" ? "data-hc-plot-y0" : "data-hc-plot-x0"));
+        var lv1 = parseFloat(live.getAttribute(axis === "y" ? "data-hc-plot-y1" : "data-hc-plot-x1"));
         var lmin = parseFloat(live.getAttribute("data-hc-plot-min"));
         var lmax = parseFloat(live.getAttribute("data-hc-plot-max"));
         var lstep = parseFloat(live.getAttribute("data-hc-plot-step"));
-        if (isFinite(lx0) && isFinite(lx1) && isFinite(lmin) && isFinite(lmax)) {
-          handleDrag.x0 = lx0; handleDrag.x1 = lx1; handleDrag.min = lmin; handleDrag.max = lmax;
+        if (isFinite(lv0) && isFinite(lv1) && isFinite(lmin) && isFinite(lmax)) {
+          handleDrag.v0 = lv0; handleDrag.v1 = lv1; handleDrag.min = lmin; handleDrag.max = lmax;
           handleDrag.step = isFinite(lstep) ? lstep : 0;
         }
       }
       var p = handleSvgPoint(ev);
       if (!p) return;
-      var span = handleDrag.x1 - handleDrag.x0;
-      if (!(span > 0)) return;
-      var raw = handleDrag.min + ((p.x - handleDrag.x0) / span) * (handleDrag.max - handleDrag.min);
+      var span = handleDrag.v1 - handleDrag.v0;
+      if (Math.abs(span) < 1e-6) return;
+      var coord = axis === "y" ? p.y : p.x;
+      var raw = handleDrag.min + ((coord - handleDrag.v0) / span) * (handleDrag.max - handleDrag.min);
       if (!isFinite(raw)) return;
       // Same snap rule as the reducer (relative to min) so pointer drags,
       // keys and the range fallback always land on identical values.
@@ -2232,19 +4083,21 @@
       settleReveal();
       var svgEl = h.ownerSVGElement || (h.tagName && String(h.tagName).toLowerCase() === "svg" ? h : null);
       var vis = svgEl && svgEl.parentNode ? svgEl.parentNode : null;
-      var x0 = parseFloat(h.getAttribute("data-hc-plot-x0"));
-      var x1 = parseFloat(h.getAttribute("data-hc-plot-x1"));
+      var axis = h.getAttribute("data-hc-axis") || "x";
+      var v0 = parseFloat(h.getAttribute(axis === "y" ? "data-hc-plot-y0" : "data-hc-plot-x0"));
+      var v1 = parseFloat(h.getAttribute(axis === "y" ? "data-hc-plot-y1" : "data-hc-plot-x1"));
       var min = parseFloat(h.getAttribute("data-hc-plot-min"));
       var max = parseFloat(h.getAttribute("data-hc-plot-max"));
       var step = parseFloat(h.getAttribute("data-hc-plot-step"));
-      if (!isFinite(x0) || !isFinite(x1) || !isFinite(min) || !isFinite(max)) return;
+      if (!isFinite(v0) || !isFinite(v1) || !isFinite(min) || !isFinite(max)) return;
       cancelHandleDrag();
       handleDrag = {
         pointerId: ev.pointerId,
         lessonId: state.activeLessonId,
         interactionId: h.getAttribute("data-hc-interaction"),
         param: h.getAttribute("data-hc-param"),
-        x0: x0, x1: x1, min: min, max: max, step: isFinite(step) ? step : 0,
+        axis: axis,
+        v0: v0, v1: v1, min: min, max: max, step: isFinite(step) ? step : 0,
         vis: vis
       };
       try { if (h.setPointerCapture) h.setPointerCapture(ev.pointerId); } catch (_e) {}
@@ -2264,6 +4117,304 @@
       vis.addEventListener("keydown", handleKeydown);
     }
 
+    function stopMotionLoop() {
+      if (motionRafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(motionRafId);
+      }
+      motionRafId = null;
+      motionLastTs = 0;
+    }
+
+    function syncParticleSim(beatId, vis) {
+      var group = vis.querySelector("[data-particles-id]");
+      if (!group) {
+        delete particleSims[beatId];
+        return;
+      }
+      var pid = group.getAttribute("data-particles-id") || "";
+      var boundsRaw = group.getAttribute("data-comp-bounds") || "[]";
+      var poresRaw = group.getAttribute("data-pore-ys") || "[]";
+      var membX = parseFloat(group.getAttribute("data-membrane-x"));
+      var membStyle = group.getAttribute("data-membrane-style") || "";
+      // Particles may be circles (crossing species, e.g. water) or rounded
+      // squares (blocked species, e.g. solute, in Quick Explain mode); both
+      // carry the same data-* coordinates contract.
+      var marks = Array.from(group.querySelectorAll(".hc-particle"));
+      var sig = pid + "|" + boundsRaw + "|" + marks.map(function (c) {
+        return c.getAttribute("data-particle-species") + ":" + c.getAttribute("data-compartment") + ":" + c.getAttribute("data-speed");
+      }).join(",");
+      if (particleSims[beatId] && particleSims[beatId].sig === sig && particleSims[beatId].particles.length === marks.length) {
+        particleSims[beatId].group = group;
+        particleSims[beatId].particles.forEach(function (p, i) { p.el = marks[i]; });
+        return;
+      }
+      var compBounds = [];
+      var poreYs = [];
+      try { compBounds = JSON.parse(boundsRaw); } catch (_e) {}
+      try { poreYs = JSON.parse(poresRaw); } catch (_e) {}
+      var rng = seededRng(beatId + ":" + pid);
+      var particles = marks.map(function (el) {
+        var cid = el.getAttribute("data-compartment") || "";
+        var compIdx = compBounds.findIndex(function (b) { return b.id === cid; });
+        if (compIdx < 0) compIdx = 0;
+        var b = compBounds[compIdx] || { x: 0, y: 0, w: 120, h: 100 };
+        var r = parseFloat(el.getAttribute("data-r")) || 4;
+        var speed = Math.max(0, parseFloat(el.getAttribute("data-speed")) || 1);
+        var ang = rng() * TWO_PI;
+        var vel = 22 + speed * 26;
+        var isRect = String(el.tagName).toLowerCase() === "rect";
+        var px = isRect
+          ? ((parseFloat(el.getAttribute("x")) || 0) + r)
+          : parseFloat(el.getAttribute("cx"));
+        var py = isRect
+          ? ((parseFloat(el.getAttribute("y")) || 0) + r)
+          : parseFloat(el.getAttribute("cy"));
+        return {
+          el: el,
+          isRect: isRect,
+          species: el.getAttribute("data-particle-species") || "",
+          compIdx: compIdx,
+          x: (typeof px === "number" && isFinite(px)) ? px : (b.x + b.w / 2),
+          y: (typeof py === "number" && isFinite(py)) ? py : (b.y + b.h / 2),
+          vx: Math.cos(ang) * vel,
+          vy: Math.sin(ang) * vel,
+          r: r,
+          crosses: el.getAttribute("data-crosses") === "true"
+        };
+      });
+      particleSims[beatId] = {
+        sig: sig,
+        group: group,
+        compBounds: compBounds,
+        poreYs: poreYs,
+        membraneX: isFinite(membX) ? membX : null,
+        membraneStyle: membStyle,
+        particles: particles
+      };
+    }
+
+    function stepParticles(dtSec) {
+      Object.keys(particleSims).forEach(function (beatId) {
+        var sim = particleSims[beatId];
+        var beatEl = cardBeatEls[beatId];
+        if (!sim || !beatEl || beatEl.hidden || !sim.group || !sim.group.isConnected) return;
+        var comps = sim.compBounds;
+        if (!comps.length) return;
+        var list = sim.particles;
+        var twoComps = comps.length === 2;
+        var hasPores = twoComps && (sim.membraneStyle === "open" || sim.poreYs.length > 0);
+        for (var i = 0; i < list.length; i++) {
+          var p = list[i];
+          var b = comps[p.compIdx] || comps[0];
+          var pad = Math.min(Math.min(b.w, b.h) / 2 - 2, p.r + 2);
+          var minX = b.x + pad, maxX = b.x + b.w - pad;
+          var minY = b.y + pad, maxY = b.y + b.h - pad;
+          p.x += p.vx * dtSec;
+          p.y += p.vy * dtSec;
+          if (p.y < minY) { p.y = minY; p.vy = Math.abs(p.vy); }
+          else if (p.y > maxY) { p.y = maxY; p.vy = -Math.abs(p.vy); }
+
+          var hitMembrane = (p.compIdx === 0 && p.x > maxX) || (p.compIdx === 1 && p.x < minX);
+          if (hitMembrane && twoComps && hasPores && p.crosses && sim.membraneStyle !== "solid") {
+            var nearPore = sim.membraneStyle === "open" || sim.poreYs.some(function (py) {
+              return Math.abs(p.y - py) < 9;
+            });
+            if (nearPore) {
+              // Paired exchange keeps compartment counts 100% honest while
+              // visibly moving crossing species through pores.
+              var otherIdx = p.compIdx === 0 ? 1 : 0;
+              var partner = null;
+              for (var j = 0; j < list.length; j++) {
+                if (j !== i && list[j].species === p.species && list[j].compIdx === otherIdx && list[j].crosses) {
+                  partner = list[j];
+                  break;
+                }
+              }
+              if (partner) {
+                var ob = comps[otherIdx];
+                var pySwap = p.y;
+                p.compIdx = otherIdx;
+                p.x = otherIdx === 1 ? (ob.x + pad + 1) : (ob.x + ob.w - pad - 1);
+                p.vx = otherIdx === 1 ? Math.abs(p.vx) : -Math.abs(p.vx);
+                partner.compIdx = otherIdx === 0 ? 1 : 0;
+                var pb = comps[partner.compIdx];
+                partner.x = partner.compIdx === 1 ? (pb.x + pad + 1) : (pb.x + pb.w - pad - 1);
+                partner.y = clamp(pySwap, pb.y + pad, pb.y + pb.h - pad);
+                partner.vx = partner.compIdx === 1 ? Math.abs(partner.vx) : -Math.abs(partner.vx);
+                continue;
+              }
+            }
+          }
+          if (p.x < minX) { p.x = minX; p.vx = Math.abs(p.vx); }
+          else if (p.x > maxX) { p.x = maxX; p.vx = -Math.abs(p.vx); }
+        }
+        for (var k = 0; k < list.length; k++) {
+          var pt = list[k];
+          if (pt.el) {
+            if (pt.isRect) {
+              pt.el.setAttribute("x", (pt.x - pt.r).toFixed(1));
+              pt.el.setAttribute("y", (pt.y - pt.r).toFixed(1));
+            } else {
+              pt.el.setAttribute("cx", pt.x.toFixed(1));
+              pt.el.setAttribute("cy", pt.y.toFixed(1));
+            }
+          }
+        }
+      });
+    }
+
+    function stepAnimatedPlots() {
+      var ls = activeLesson(state);
+      if (!ls || !card) return;
+      var view = computeView(ls);
+      Object.keys(beatRenderSpecs).forEach(function (beatId) {
+        var spec = beatRenderSpecs[beatId];
+        var beatEl = cardBeatEls[beatId];
+        if (!spec || !spec.animated || !beatEl || beatEl.hidden) return;
+        var vis = beatEl.querySelector(".hc-lesson-visual");
+        var liveSvg = vis ? vis.querySelector("svg") : null;
+        if (!vis || !liveSvg) return;
+        var rendered = renderBeatSvg(spec.renderBeat, view, Object.assign({}, spec.options, { t: animTime }));
+        var tmp = doc.createElement("div");
+        tmp.innerHTML = rendered.svg;
+        var nextSvg = tmp.firstElementChild;
+        if (nextSvg && svgSameShape(liveSvg, nextSvg)) {
+          patchSvgTree(liveSvg, nextSvg, false, true);
+          vis.lastSvg = rendered.svg;
+        }
+      });
+    }
+
+    function needsMotionLoop() {
+      if (disposed || prefersReducedMotion()) return false;
+      var hasAnim = animPlaying && Object.keys(beatRenderSpecs).some(function (id) {
+        return beatRenderSpecs[id].animated && cardBeatEls[id] && !cardBeatEls[id].hidden;
+      });
+      var hasParts = Object.keys(particleSims).some(function (id) {
+        return cardBeatEls[id] && !cardBeatEls[id].hidden && particleSims[id].particles.length > 0;
+      });
+      return hasAnim || hasParts;
+    }
+
+    function ensureMotionLoop() {
+      if (!needsMotionLoop()) {
+        stopMotionLoop();
+        return;
+      }
+      if (motionRafId !== null || typeof requestAnimationFrame !== "function") return;
+      motionLastTs = 0;
+      function tick(ts) {
+        motionRafId = null;
+        if (!needsMotionLoop()) { motionLastTs = 0; return; }
+        var dtMs = motionLastTs ? Math.min(64, Math.max(0, ts - motionLastTs)) : 16;
+        motionLastTs = ts;
+        if (animPlaying && Object.keys(beatRenderSpecs).some(function (id) {
+          return beatRenderSpecs[id].animated && cardBeatEls[id] && !cardBeatEls[id].hidden;
+        })) {
+          animTime = (animTime + (dtMs / ANIM_CYCLE_MS) * TWO_PI) % TWO_PI;
+          stepAnimatedPlots();
+        }
+        stepParticles(dtMs / 1000);
+        motionRafId = requestAnimationFrame(tick);
+      }
+      motionRafId = requestAnimationFrame(tick);
+    }
+
+    function bindIllustrationEvents(vis, beatId) {
+      if (!vis || vis.__hcIllBound) return;
+      vis.__hcIllBound = true;
+      function syncPins(illId, activeId, previewId) {
+        var detailBar = vis.querySelector(".hc-ill-detail");
+        var chosenId = previewId !== undefined && previewId !== null ? previewId : activeId;
+        var chosenPin = null;
+        vis.querySelectorAll('.hc-ill-pin[data-ill-id="' + illId + '"]').forEach(function (pin) {
+          var rid = pin.getAttribute("data-region-id");
+          var isAct = !!chosenId && rid === chosenId;
+          pin.setAttribute("aria-pressed", String(!!activeId && rid === activeId));
+          pin.classList.toggle("is-active", isAct);
+          pin.classList.toggle("is-dim", !!chosenId && !isAct);
+          if (isAct) chosenPin = pin;
+        });
+        vis.querySelectorAll('.hc-ill[data-ill-id="' + illId + '"]').forEach(function (container) {
+          if (chosenId) container.setAttribute("data-active-region", chosenId);
+          else container.removeAttribute("data-active-region");
+          container.querySelectorAll(".hc-art-shape[data-art-region]").forEach(function (shEl) {
+            var sr = shEl.getAttribute("data-art-region");
+            shEl.classList.toggle("is-art-spot", !!chosenId && sr === chosenId);
+            shEl.classList.toggle("is-art-dim", !!chosenId && sr !== chosenId);
+          });
+        });
+        if (chosenPin) {
+          var lbl = chosenPin.getAttribute("data-region-label") || "";
+          var detail = chosenPin.getAttribute("data-region-detail") || "";
+          var toneVal = chosenPin.getAttribute("data-tone") || "0";
+          if (!detailBar) {
+            detailBar = doc.createElement("div");
+            detailBar.className = "hc-ill-detail";
+            detailBar.setAttribute("role", "region");
+            vis.appendChild(detailBar);
+          }
+          detailBar.setAttribute("data-tone", toneVal);
+          detailBar.hidden = false;
+          detailBar.innerHTML = "";
+          var strong = doc.createElement("strong");
+          strong.textContent = lbl;
+          detailBar.appendChild(strong);
+          if (detail) {
+            var span = doc.createElement("span");
+            span.textContent = " — " + detail;
+            detailBar.appendChild(span);
+          }
+        } else if (detailBar) {
+          detailBar.hidden = true;
+        }
+      }
+      vis.__hcSyncPins = syncPins;
+      function handlePinActivate(ev) {
+        var pin = ev.target && ev.target.closest ? ev.target.closest("[data-region-id]") : null;
+        if (!pin) return;
+        if (ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " ") return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        var ls = activeLesson(state);
+        if (!ls) return;
+        if (!ls.activeRegions) ls.activeRegions = {};
+        var illId = pin.getAttribute("data-ill-id") || "";
+        var rid = pin.getAttribute("data-region-id");
+        var next = ls.activeRegions[illId] === rid ? null : rid;
+        ls.activeRegions[illId] = next;
+        syncPins(illId, next, null);
+      }
+      vis.addEventListener("click", handlePinActivate);
+      vis.addEventListener("keydown", handlePinActivate);
+      vis.addEventListener("pointerover", function (ev) {
+        var pin = ev.target && ev.target.closest ? ev.target.closest("[data-region-id]") : null;
+        if (!pin) return;
+        var ls = activeLesson(state);
+        var illId = pin.getAttribute("data-ill-id") || "";
+        var act = ls && ls.activeRegions ? ls.activeRegions[illId] : null;
+        syncPins(illId, act, pin.getAttribute("data-region-id"));
+      });
+      vis.addEventListener("pointerout", function (ev) {
+        var pin = ev.target && ev.target.closest ? ev.target.closest("[data-region-id]") : null;
+        if (!pin) return;
+        var ls = activeLesson(state);
+        var illId = pin.getAttribute("data-ill-id") || "";
+        var act = ls && ls.activeRegions ? ls.activeRegions[illId] : null;
+        syncPins(illId, act, null);
+      });
+      void beatId;
+    }
+
+    function acceptAsset(assetEvent) {
+      if (disposed || !assetEvent || typeof assetEvent !== "object") {
+        return { accepted: false, reason: "disposed" };
+      }
+      var res = applyLessonAsset(state, assetEvent);
+      if (res.accepted) schedulePaint();
+      return res;
+    }
+
     function dispatch(action) {
       try {
         reduceLessonEvent(state, action);
@@ -2274,11 +4425,32 @@
       schedulePaint();
     }
 
+    // Quick Explain negotiation: the parent decides per update (per active
+    // request). isQuickExplain may answer with a boolean or directly with a
+    // composition ("picture"/"sentence"); quickComposition overrides and both
+    // default to "picture". Without an isQuickExplain adapter quick mode is
+    // never active, so the default presentation is byte-for-byte unchanged.
+    function quickOptsFor(event) {
+      if (typeof ad.isQuickExplain !== "function") return { quick: false, quickComposition: "picture" };
+      var verdict = safeCall(ad.isQuickExplain, event);
+      var comp = typeof ad.quickComposition === "function" ? safeCall(ad.quickComposition, event) : null;
+      if (verdict === "sentence" || verdict === "picture") {
+        return { quick: true, quickComposition: verdict };
+      }
+      if (comp === "sentence" || comp === "picture") {
+        return { quick: !!verdict, quickComposition: comp };
+      }
+      return { quick: !!verdict, quickComposition: "picture" };
+    }
+
     function accept(event) {
       if (disposed || !event || typeof event !== "object") return { accepted: false };
+      var qo = quickOptsFor(event);
       var opts = {
         sourceIds: typeof ad.getSourceIds === "function" ? safeCall(ad.getSourceIds, event) : null,
         verifiedCrop: typeof ad.isVerifiedCrop === "function" ? !!safeCall(ad.isVerifiedCrop, event) : false,
+        quick: qo.quick,
+        quickComposition: qo.quickComposition,
         onRejected: function (info) {
           if (typeof ad.onRejected === "function") {
             try { ad.onRejected(info); } catch (_e) {}
@@ -2378,6 +4550,16 @@
           if (ev.target && ev.target.closest && ev.target.closest("input,button,select,textarea,[role=slider]")) return;
           clearNavFocus();
         });
+        // Quick Explain dismisses with Escape (the compact view keeps the
+        // reader in flow; the full card keeps its existing behavior).
+        card.addEventListener("keydown", function (ev) {
+          if (ev.key !== "Escape" || ev.defaultPrevented) return;
+          var cur = activeLesson(state);
+          if (!quickLessonPlan(cur).active) return;
+          if (typeof ad.onDismiss !== "function") return;
+          ev.preventDefault();
+          try { ad.onDismiss(); } catch (_e) {}
+        });
         root.appendChild(card);
       }
       var editorial = isEditorial();
@@ -2397,6 +4579,22 @@
       card.setAttribute("data-reduced-motion", reduced ? "true" : "false");
       card.classList.toggle("hc-reduced-motion", reduced);
 
+      // Quick Explain plan: computed once per paint; every compact-view
+      // decision below follows it. The default path is unchanged when
+      // plan.active is false.
+      var plan = quickLessonPlan(ls);
+      if (plan.active) {
+        card.setAttribute("data-quick", "true");
+        card.setAttribute("data-quick-composition", plan.composition);
+        card.setAttribute("aria-label", lesson.subject || "Quick explanation");
+      } else {
+        card.removeAttribute("data-quick");
+        card.removeAttribute("data-quick-composition");
+        // Only the ink path keeps a card-level aria-label (it re-sets it
+        // below); the default panel has none, so quick must not leave one.
+        card.removeAttribute("aria-label");
+      }
+
       delete card.dataset.ink;
       card.querySelectorAll(".hc-lesson-beat[hidden]").forEach(step => { step.hidden = false; });
       // Header
@@ -2407,11 +4605,15 @@
       var oldClose = card.querySelector(".hc-lesson-close");
       if (oldClose) oldClose.remove();
       header.innerHTML = "";
-      var h1 = doc.createElement("div");
-      h1.className = "hc-lesson-subject";
-      h1.textContent = lesson.subject || "Explanation";
-      if (editorial) h1.setAttribute("data-role", "subject");
-      header.appendChild(h1);
+      // Quick view: the selected phrase already names the topic on the page,
+      // so the card never repeats the subject title.
+      if (!plan.active) {
+        var h1 = doc.createElement("div");
+        h1.className = "hc-lesson-subject";
+        h1.textContent = lesson.subject || "Explanation";
+        if (editorial) h1.setAttribute("data-role", "subject");
+        header.appendChild(h1);
+      }
       if (lesson.depth) {
         var meta = doc.createElement("div");
         meta.className = "hc-lesson-meta";
@@ -2429,16 +4631,69 @@
         header.appendChild(close);
       }
 
+      // Depth tier segmented filter (Intuition · Mechanism · Formal) if any beat carries depth_tier.
+      var hasDepthTiers = (lesson.beats || []).some(function (b) { return !!b.depth_tier; });
+      if (hasDepthTiers && !ls.depthTierFilter) ls.depthTierFilter = "mechanism";
+      var oldTier = card.querySelector(".hc-depth-filter");
+      if (hasDepthTiers && !plan.active) {
+        var tierBar = oldTier || doc.createElement("div");
+        tierBar.className = "hc-depth-filter";
+        tierBar.setAttribute("data-depth-filter", "true");
+        tierBar.setAttribute("role", "group");
+        tierBar.setAttribute("aria-label", "Explanation depth");
+        tierBar.innerHTML = "";
+        [["intuition", "Intuition"], ["mechanism", "Mechanism"], ["formal", "Formal"]].forEach(function (spec) {
+          var tBtn = doc.createElement("button");
+          tBtn.type = "button";
+          tBtn.className = "hc-depth-btn" + (ls.depthTierFilter === spec[0] ? " is-active" : "");
+          tBtn.textContent = spec[1];
+          tBtn.setAttribute("data-tier-value", spec[0]);
+          tBtn.setAttribute("aria-pressed", String(ls.depthTierFilter === spec[0]));
+          tBtn.addEventListener("click", function () {
+            ls.depthTierFilter = spec[0];
+            if (spec[0] === "formal") {
+              var firstFormal = (lesson.beats || []).find(function (b) { return b.depth_tier === "formal"; });
+              if (firstFormal) { ls.inkBeat = firstFormal.id; ls.focusPending = true; }
+            } else {
+              var curBeat = (lesson.beats || []).find(function (b) { return b.id === ls.inkBeat; });
+              if (curBeat && !isBeatVisibleForTier(curBeat, spec[0])) {
+                var firstVis = (lesson.beats || []).find(function (b) { return isBeatVisibleForTier(b, spec[0]); });
+                if (firstVis) { ls.inkBeat = firstVis.id; ls.focusPending = true; }
+              }
+            }
+            schedulePaint();
+          });
+          tierBar.appendChild(tBtn);
+        });
+        header.after ? header.after(tierBar) : card.insertBefore(tierBar, header.nextSibling);
+      } else if (oldTier && oldTier.parentNode) {
+        oldTier.parentNode.removeChild(oldTier);
+      }
+
       // Beats (progressive: keyed by id, new beats animate in)
       var seen = {};
       (lesson.beats || []).forEach(function (beat) {
         seen[beat.id] = true;
-        paintBeat(beat, ls, view, reduced);
+        paintBeat(beat, ls, view, reduced, plan);
+        var bEl = cardBeatEls[beat.id];
+        if (bEl && plan.active) {
+          // Quick view: exactly the planned beat is visible; later records
+          // keep the active drawing stable instead of stacking more chrome.
+          bEl.hidden = beat.id !== plan.beatId;
+        } else if (bEl && hasDepthTiers && !isBeatVisibleForTier(beat, ls.depthTierFilter)) {
+          bEl.hidden = true;
+          bEl.setAttribute("data-tier-hidden", "true");
+        } else if (bEl) {
+          bEl.hidden = false;
+          bEl.removeAttribute("data-tier-hidden");
+        }
       });
       Object.keys(cardBeatEls).forEach(function (id) {
         if (!seen[id] && cardBeatEls[id] && cardBeatEls[id].parentNode) {
           cardBeatEls[id].parentNode.removeChild(cardBeatEls[id]);
           delete cardBeatEls[id];
+          delete beatRenderSpecs[id];
+          delete particleSims[id];
         }
       });
 
@@ -2446,7 +4701,10 @@
       var footer = ensureChild(card, "footer", "hc-lesson-footer");
       card.appendChild(footer);
       footer.innerHTML = "";
+      // Quick view: no "opens" — optional depth stays reachable through the
+      // parent's existing follow-up, never auto-expanded here.
       (lesson.expandable || []).forEach(function (topic) {
+        if (plan.active) return;
         var chip = doc.createElement("button");
         chip.type = "button";
         chip.className = "hc-chip";
@@ -2462,28 +4720,31 @@
 
       var nav = ensureChild(card, "nav", "hc-lesson-nav");
       card.appendChild(nav);
-      var steps = lesson.beats.map(b => cardBeatEls[b.id]);
+      var visibleBeats = plan.active
+        ? (lesson.beats || []).filter(function (b) { return b.id === plan.beatId; })
+        : (hasDepthTiers
+          ? (lesson.beats || []).filter(function (b) { return isBeatVisibleForTier(b, ls.depthTierFilter); })
+          : (lesson.beats || []));
+      if (!visibleBeats.length && (lesson.beats || []).length) visibleBeats = lesson.beats.slice(0, 1);
+      var steps = visibleBeats.map(b => cardBeatEls[b.id]);
 
       function currentIndex() {
         if (card.dataset.ink) {
-          var inkIdx = lesson.beats.findIndex(b => b.id === ls.inkBeat);
+          var inkIdx = visibleBeats.findIndex(b => b.id === ls.inkBeat);
           return inkIdx < 0 ? 0 : inkIdx;
         }
         if (ls.navFocus !== undefined && ls.navFocus !== null && ls.navFocus >= 0 && ls.navFocus < steps.length) return ls.navFocus;
         var current = 0;
-        steps.forEach(function (step,i) {
+        steps.forEach(function (step, i) {
           if (step.offsetTop <= card.scrollTop + header.offsetHeight + 8) current = i;
         });
-        if (card.scrollTop > 0 && card.scrollHeight - card.clientHeight - card.scrollTop < 2) current = steps.length-1;
+        if (card.scrollTop > 0 && card.scrollHeight - card.clientHeight - card.scrollTop < 2) current = steps.length - 1;
         return current;
       }
 
       function jumpTo(i, event) {
-        i = clamp(i, 0, lesson.beats.length - 1);
-        ls.inkBeat = lesson.beats[i].id;
-        // An explicit step choice wins over scroll-position inference: in the
-        // panel the last step cannot always scroll to the header line, so a
-        // clamped scroll would otherwise report the following step.
+        i = clamp(i, 0, visibleBeats.length - 1);
+        ls.inkBeat = visibleBeats[i].id;
         ls.navFocus = i;
         ls.focusPending = true;
         ls.pointerJump = !!(event && event.detail) && !reduced;
@@ -2491,70 +4752,80 @@
           schedulePaint();
           return;
         }
-        // Panel mode still repaints: the focused drawing follows the reader
-        // (Editorial composes the focused step's control and its effect).
-        card.scrollTo({top: steps[i].offsetTop - header.offsetHeight, behavior: reduced || !(event && event.detail) ? "instant" : "smooth"});
+        card.scrollTo({ top: steps[i].offsetTop - header.offsetHeight, behavior: reduced || !(event && event.detail) ? "instant" : "smooth" });
         schedulePaint();
       }
 
       function updatePrevNext(current) {
         var prevBtn = nav.querySelector(".hc-lesson-prev"), nextBtn = nav.querySelector(".hc-lesson-next");
         if (prevBtn) prevBtn.disabled = current <= 0;
-        if (nextBtn) nextBtn.disabled = current >= lesson.beats.length - 1;
+        if (nextBtn) nextBtn.disabled = current >= visibleBeats.length - 1;
       }
 
-      var navKey = ls.lessonId + JSON.stringify(lesson.beats.map(b => [b.id,b.caption,!!b.interaction]));
+      var navKey = plan.active
+        ? "quick:" + plan.beatId
+        : ls.lessonId + ":" + (ls.depthTierFilter || "all") + JSON.stringify(visibleBeats.map(b => [b.id, b.caption, !!b.interaction]));
       if (nav.dataset.steps !== navKey) {
         nav.dataset.steps = navKey;
         nav.replaceChildren();
-        lesson.beats.forEach(function (beat, i) {
+        // Quick view: no step navigation — one beat, nothing to jump between.
+        visibleBeats.forEach(function (beat, i) {
+          if (plan.active) return;
           var jump = doc.createElement("button");
           jump.type = "button";
-          jump.textContent = beat.interaction ? "Try it" : String(i+1).padStart(2,"0");
+          jump.textContent = beat.interaction ? "Try it" : String(i + 1).padStart(2, "0");
           jump.title = beat.caption;
-          jump.setAttribute("aria-label", "Step " + (i+1) + ". " + beat.caption);
+          jump.setAttribute("aria-label", "Step " + (i + 1) + ". " + beat.caption);
           jump.addEventListener("click", function (event) { jumpTo(i, event); });
           nav.appendChild(jump);
         });
-        // Quiet back/next (the design's "back, next, All steps, close"): they
-        // mirror the numbered jumps and keep keyboard order stable.
-        [["hc-lesson-prev", "‹", "Previous step", -1], ["hc-lesson-next", "›", "Next step", 1]].forEach(function (spec) {
-          var btn = doc.createElement("button");
-          btn.type = "button";
-          btn.className = spec[0];
-          btn.textContent = spec[1];
-          btn.setAttribute("aria-label", spec[2]);
-          btn.addEventListener("click", function (event) { jumpTo(currentIndex() + spec[3], event); });
-          nav.appendChild(btn);
-        });
+        if (!plan.active) {
+          [["hc-lesson-prev", "‹", "Previous step", -1], ["hc-lesson-next", "›", "Next step", 1]].forEach(function (spec) {
+            var btn = doc.createElement("button");
+            btn.type = "button";
+            btn.className = spec[0];
+            btn.textContent = spec[1];
+            btn.setAttribute("aria-label", spec[2]);
+            btn.addEventListener("click", function (event) { jumpTo(currentIndex() + spec[3], event); });
+            nav.appendChild(btn);
+          });
+        }
       }
       function markCurrent() {
         if (!card) return;
         var current = currentIndex();
-        Array.from(nav.children).slice(0, steps.length).forEach((btn,i) => btn.setAttribute("aria-current", i === current ? "step" : "false"));
+        Array.from(nav.children).slice(0, steps.length).forEach((btn, i) => btn.setAttribute("aria-current", i === current ? "step" : "false"));
         updatePrevNext(current);
       }
-      // Never measure for ink while a previous paint left the card compact:
-      // compact CSS hides the beats/nav, so the probe would see a header-only
-      // height and place a title-only "ink" card. layoutCard re-applies
-      // compact only if the full lesson still fails to fit.
       card.removeAttribute("data-compact");
+      if (plan.active) {
+        // The quick beat is the focused beat for placement, Editorial focus
+        // composition and ink pinning alike; navigation is gone, so nothing
+        // else can move it.
+        if (ls.inkBeat !== plan.beatId) { ls.inkBeat = plan.beatId; ls.focusPending = false; }
+        card.onscroll = null;
+      }
       if (placeInk(ls, steps, header, nav)) {
         var selected = cardBeatEls[ls.inkBeat];
         if (ls.pointerJump && selected && selected.animate) {
-          selected.animate([{opacity:0,transform:"translateY(4px)"},{opacity:1,transform:"translateY(0)"}],
-            { duration:180, easing:"cubic-bezier(.23,1,.32,1)" });
+          selected.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "translateY(0)" }],
+            { duration: 180, easing: "cubic-bezier(.23,1,.32,1)" });
         }
       } else {
         card.onscroll = markCurrent;
         layoutCard(ls, view);
         if (ls.focusPending && cardBeatEls[ls.inkBeat]) {
-          card.scrollTop = cardBeatEls[ls.inkBeat].offsetTop - header.offsetHeight;
+          if (steps.length && cardBeatEls[ls.inkBeat] === steps[0]) {
+            card.scrollTop = 0;
+          } else {
+            card.scrollTop = Math.max(0, cardBeatEls[ls.inkBeat].offsetTop - header.offsetHeight);
+          }
         }
         markCurrent();
       }
       ls.pointerJump = false;
       ls.focusPending = false;
+      ensureMotionLoop();
       if (typeof ad.onGeometryChanged === "function") {
         try { ad.onGeometryChanged({ lesson_id: ls.lessonId }); } catch (_e) {}
       }
@@ -2564,7 +4835,8 @@
       }
     }
 
-    function paintBeat(beat, ls, view, reduced) {
+    function paintBeat(beat, ls, view, reduced, plan) {
+      plan = plan || quickLessonPlan(ls);
       var el = cardBeatEls[beat.id];
       var isNew = false;
       if (!el) {
@@ -2577,11 +4849,85 @@
         isNew = !reduced && !ls.final;
       }
       el.setAttribute("data-basis", beat.basis || "background");
+      if (beat.depth_tier) el.setAttribute("data-depth-tier", beat.depth_tier);
+      else el.removeAttribute("data-depth-tier");
+      if (plan.active && beat.id === plan.beatId) el.setAttribute("data-quick-composition", plan.composition);
+      else el.removeAttribute("data-quick-composition");
       var editorial = isEditorial();
-      if (el.getAttribute("data-caption") !== (beat.caption || "")) {
+      var capSig = (beat.caption || "") + "|" + JSON.stringify(beat.terms || []);
+      if (el.getAttribute("data-caption-sig") !== capSig) {
+        el.setAttribute("data-caption-sig", capSig);
         el.setAttribute("data-caption", beat.caption || "");
         var cap = ensureChild(el, "caption", "hc-lesson-caption");
-        cap.textContent = beat.caption || "";
+        var terms = Array.isArray(beat.terms) ? beat.terms : [];
+        cap.innerHTML = "";
+        var captionText = beat.caption || "";
+        var matchedWords = {};
+        function bindSpotlight(node, toneVal) {
+          var on = function () { el.setAttribute("data-spotlight-tone", String(toneVal)); };
+          var off = function () {
+            if (el.getAttribute("data-spotlight-tone") === String(toneVal)) {
+              el.removeAttribute("data-spotlight-tone");
+            }
+          };
+          node.addEventListener("pointerenter", on);
+          node.addEventListener("pointerleave", off);
+          node.addEventListener("focus", on);
+          node.addEventListener("blur", off);
+        }
+        if (terms.length && captionText) {
+          // Non-overlapping longest-first case-insensitive term highlighting.
+          var sorted = terms.slice().sort(function (a, b) { return String(b.word).length - String(a.word).length; });
+          var matches = [];
+          sorted.forEach(function (term) {
+            if (!term || !term.word) return;
+            var re = new RegExp(escapeRe(term.word), "gi");
+            var m;
+            while ((m = re.exec(captionText)) !== null) {
+              var s = m.index, e = s + m[0].length;
+              var overlaps = matches.some(function (x) { return s < x.e && e > x.s; });
+              if (!overlaps) {
+                matches.push({ s: s, e: e, text: m[0], tone: term.tone, word: term.word });
+                matchedWords[String(term.word).toLowerCase()] = true;
+              }
+            }
+          });
+          matches.sort(function (a, b) { return a.s - b.s; });
+          var cursor = 0;
+          matches.forEach(function (m) {
+            if (m.s > cursor) cap.appendChild(doc.createTextNode(captionText.slice(cursor, m.s)));
+            var span = doc.createElement("span");
+            span.className = "hc-term";
+            span.setAttribute("data-term-tone", String(m.tone));
+            span.setAttribute("tabindex", "0");
+            span.textContent = m.text;
+            bindSpotlight(span, m.tone);
+            cap.appendChild(span);
+            cursor = m.e;
+          });
+          if (cursor < captionText.length) cap.appendChild(doc.createTextNode(captionText.slice(cursor)));
+        } else {
+          cap.textContent = captionText;
+        }
+        // Unmatched terms appear as compact pill chips right below the caption.
+        var unmatched = terms.filter(function (t) { return t && t.word && !matchedWords[String(t.word).toLowerCase()]; });
+        var oldChips = el.querySelector(".hc-term-chips");
+        if (unmatched.length) {
+          var chipRow = ensureChild(el, "term-chips", "hc-term-chips");
+          if (cap.nextSibling !== chipRow) el.insertBefore(chipRow, cap.nextSibling);
+          chipRow.innerHTML = "";
+          unmatched.forEach(function (term) {
+            var chip = doc.createElement("span");
+            chip.className = "hc-term-chip";
+            chip.setAttribute("data-term-tone", String(term.tone));
+            chip.setAttribute("tabindex", "0");
+            chip.textContent = term.word;
+            bindSpotlight(chip, term.tone);
+            chipRow.appendChild(chip);
+          });
+        } else if (oldChips && oldChips.parentNode) {
+          oldChips.parentNode.removeChild(oldChips);
+        }
       }
       var capEl = el.querySelector(".hc-lesson-caption");
       if (capEl) {
@@ -2591,26 +4937,39 @@
       // Visual area (reflows to the ink board width when placement narrowed
       // it, or to the panel's real width in Editorial panel mode)
       var boardWidth = ls.inkWidth ? ls.inkWidth - 48 : (ls.panelWidth ? ls.panelWidth - 28 : CARD_WIDTH);
-      // Editorial focus: the focused step draws ONE picture — its own marks
-      // plus the marks its control drives, even when those arrive in later
-      // beats — so the thing you touch and the thing it changes stay in
-      // sight together. "All steps" keeps the per-beat review view.
       var renderBeat = beat;
-      if (editorial && !ls.showAll && ls.lesson && ls.lesson.beats && ls.lesson.beats.length) {
+      if (editorial && (!ls.showAll || plan.active) && ls.lesson && ls.lesson.beats && ls.lesson.beats.length) {
         var focusedBeatId = ls.inkBeat && cardBeatEls[ls.inkBeat] ? ls.inkBeat : ls.lesson.beats[0].id;
         if (beat.id === focusedBeatId) {
           var composed = composeFocusedBeat(ls, beat.id, view);
           if (composed) renderBeat = composed;
         }
       }
-      var rendered = renderBeatSvg(renderBeat, view, { measure: measure, cardWidth: boardWidth, editorial: editorial,
+      var svgOptions = {
+        measure: measure, cardWidth: boardWidth, editorial: editorial,
+        quick: plan.active,
         focused: editorial && !ls.showAll,
+        t: reduced ? 0 : animTime,
         ink: "var(--hc-lesson-ink)", inkSoft: "var(--hc-lesson-muted)",
-        tones: [0,1,2,3].map(i => "var(--hc-tone-" + i + ", " + TONES[i] + ")")
-      });
+        tones: [0, 1, 2, 3].map(i => "var(--hc-tone-" + i + ", " + TONES[i] + ")")
+      };
+      // Quick view, prose-only answer: the key sentence stands alone — no
+      // blank board mounts beside it.
+      var quickProseOnly = plan.active && beat.id === plan.beatId && !plan.showVisual;
+      var rendered = quickProseOnly ? null : renderBeatSvg(renderBeat, view, svgOptions);
+      var isAnimBeat = rendered ? rendered.svg.indexOf('data-hc-animate="true"') >= 0 : false;
+      if (quickProseOnly) delete beatRenderSpecs[beat.id];
+      else beatRenderSpecs[beat.id] = { renderBeat: renderBeat, options: svgOptions, animated: isAnimBeat };
       var vis = ensureChild(el, "visual", "hc-lesson-visual");
       bindHandleEvents(vis);
-      if (vis.lastSvg !== rendered.svg || vis.lastWidth !== boardWidth) {
+      bindIllustrationEvents(vis, beat.id);
+      if (quickProseOnly) {
+        var deadSvg = vis.querySelector("svg");
+        if (deadSvg) deadSvg.remove();
+        vis.lastSvg = null;
+        vis.lastWidth = null;
+      }
+      if (rendered && (vis.lastSvg !== rendered.svg || vis.lastWidth !== boardWidth)) {
         var active = doc.activeElement;
         var focusKey = null;
         if (active && vis.contains(active) && active.closest) {
@@ -2619,15 +4978,21 @@
         }
         vis.lastSvg = rendered.svg;
         vis.lastWidth = boardWidth;
-        var liveSvg = vis.firstElementChild;
+        var liveSvg = vis.querySelector("svg");
         var tmp = doc.createElement("div");
         tmp.innerHTML = rendered.svg;
         var nextSvg = tmp.firstElementChild;
         if (liveSvg && nextSvg && String(liveSvg.tagName).toLowerCase() === "svg" &&
             svgSameShape(liveSvg, nextSvg)) {
-          patchSvgTree(liveSvg, nextSvg, reduced);
+          patchSvgTree(liveSvg, nextSvg, reduced, isAnimBeat);
         } else {
-          vis.innerHTML = rendered.svg;
+          // Preserve non-SVG siblings (anim toggle button, illustration detail bar).
+          var oldDetail = vis.querySelector(".hc-ill-detail");
+          var oldToggle = vis.querySelector(".hc-anim-toggle");
+          if (liveSvg) liveSvg.remove();
+          vis.insertBefore(nextSvg || doc.createTextNode(""), vis.firstChild);
+          if (oldToggle) vis.appendChild(oldToggle);
+          if (oldDetail) vis.appendChild(oldDetail);
         }
         if (focusKey) {
           var nextHandle = vis.querySelector('[data-hc-handle][data-hc-interaction="' + focusKey + '"]');
@@ -2636,8 +5001,71 @@
           }
         }
       }
+      // Animated plot Play/Pause pill button.
+      var toggleBtn = vis.querySelector(".hc-anim-toggle");
+      if (isAnimBeat) {
+        if (!toggleBtn) {
+          toggleBtn = doc.createElement("button");
+          toggleBtn.type = "button";
+          toggleBtn.className = "hc-anim-toggle";
+          toggleBtn.setAttribute("data-hc-anim-toggle", "true");
+          toggleBtn.addEventListener("click", function () {
+            animPlaying = !animPlaying;
+            card.querySelectorAll("[data-hc-anim-toggle]").forEach(function (btn) {
+              var on = animPlaying && !prefersReducedMotion();
+              btn.setAttribute("aria-pressed", String(on));
+              btn.textContent = on ? "❚❚ Pause" : "▶ Play";
+            });
+            ensureMotionLoop();
+          });
+          vis.appendChild(toggleBtn);
+        }
+        var playingNow = animPlaying && !reduced;
+        toggleBtn.setAttribute("aria-pressed", String(playingNow));
+        toggleBtn.textContent = playingNow ? "❚❚ Pause" : "▶ Play";
+        toggleBtn.disabled = reduced;
+      } else if (toggleBtn && toggleBtn.parentNode) {
+        toggleBtn.parentNode.removeChild(toggleBtn);
+      }
+      // Restore active illustration region callout across repaints.
+      if (vis.__hcSyncPins && ls.activeRegions) {
+        vis.querySelectorAll(".hc-ill[data-ill-id]").forEach(function (illEl) {
+          var iid = illEl.getAttribute("data-ill-id") || "";
+          if (ls.activeRegions[iid]) vis.__hcSyncPins(iid, ls.activeRegions[iid], null);
+        });
+      }
+      // Sync live particle physics loop for this beat.
+      syncParticleSim(beat.id, vis);
+      // Sal Khan curiosity prompt (`predict`) above controls.
+      var oldPredict = el.querySelector(".hc-predict");
+      var existingControls = el.querySelector(".hc-lesson-controls");
+      if (beat.predict && !plan.active) {
+        var predEl = ensureChild(el, "predict", "hc-predict");
+        predEl.textContent = beat.predict;
+        if (existingControls && predEl.nextSibling !== existingControls) {
+          el.insertBefore(predEl, existingControls);
+        }
+      } else if (oldPredict && oldPredict.parentNode) {
+        oldPredict.parentNode.removeChild(oldPredict);
+      }
       // Interaction controls
-      paintInteraction(beat, ls, view, el);
+      paintInteraction(beat, ls, view, el, plan);
+      // Discovery moment banner (`aha`): evaluate `aha.when` against params.
+      var ahaEl = el.querySelector(".hc-aha");
+      var ahaOn = false;
+      if (beat.aha && beat.aha.when && beat.aha.text && !plan.active) {
+        var ahaAst = ls.compiled && ls.compiled.aha ? ls.compiled.aha[beat.id] : null;
+        if (!ahaAst) ahaAst = contract.compileExpr(beat.aha.when, declaredParams(ls.lesson)).ast;
+        ahaOn = !!(ahaAst && contract.evalExprSafe(ahaAst, view.params));
+      }
+      if (ahaOn) {
+        ahaEl = ensureChild(el, "aha", "hc-aha");
+        ahaEl.setAttribute("role", "status");
+        ahaEl.textContent = "\u2728 " + beat.aha.text;
+        ahaEl.hidden = false;
+      } else if (ahaEl && ahaEl.parentNode) {
+        ahaEl.parentNode.removeChild(ahaEl);
+      }
       // Progressive entrance: only new beats animate; a click settles them.
       if (isNew) {
         card.setAttribute("data-animating", "true");
@@ -2666,9 +5094,21 @@
       };
     }
 
-    function paintInteraction(beat, ls, view, el) {
+    function paintInteraction(beat, ls, view, el, plan) {
+      plan = plan || quickLessonPlan(ls);
       var inter = beat.interaction;
       var holder = ensureChild(el, "controls", "hc-lesson-controls");
+      // Quick view: at most one control — the one bound to the quick beat.
+      // Other beats are hidden, so their controls unmount entirely.
+      if (plan.active && beat.id !== plan.beatId) {
+        if (holder.getAttribute("data-interaction")) {
+          holder.removeAttribute("data-interaction");
+          holder.removeAttribute("data-sig");
+          delete holder.dataset.rangeSpec;
+          holder.innerHTML = "";
+        }
+        return;
+      }
       if (!inter) {
         if (holder.childNodes.length) holder.innerHTML = "";
         return;
@@ -2848,21 +5288,29 @@
       var beats = ls.lesson.beats;
       if (!surface || ls.drag || !steps.length || ls.phase === "partial" && ls.final) return false;
       var index = Math.max(0, beats.findIndex(b => b.id === ls.inkBeat));
+      var plan = quickLessonPlan(ls);
 
-      var mode = ensureChild(card, "mode", "hc-lesson-mode");
-      var toggle = doc.createElement("button");
-      toggle.type = "button";
-      toggle.addEventListener("click", function () {
-        ls.showAll = !ls.showAll;
-        ls.focusPending = true;
-        schedulePaint();
-      });
-      mode.appendChild(toggle);
-      toggle.textContent = ls.showAll ? "Focus" : "All steps";
-      toggle.setAttribute("aria-pressed", String(!!ls.showAll));
-      header.insertBefore(mode, header.querySelector(".hc-lesson-close"));
-      mode.hidden = !ls.showAll;
-      if (ls.showAll) return false;
+      var mode = null;
+      if (!plan.active) {
+        mode = ensureChild(card, "mode", "hc-lesson-mode");
+        var toggle = doc.createElement("button");
+        toggle.type = "button";
+        toggle.addEventListener("click", function () {
+          ls.showAll = !ls.showAll;
+          ls.focusPending = true;
+          schedulePaint();
+        });
+        mode.appendChild(toggle);
+        toggle.textContent = ls.showAll ? "Focus" : "All steps";
+        toggle.setAttribute("aria-pressed", String(!!ls.showAll));
+        header.insertBefore(mode, header.querySelector(".hc-lesson-close"));
+        mode.hidden = !ls.showAll;
+        if (ls.showAll) return false;
+      } else {
+        // Quick view: no Focus/All-steps switch — one beat is the whole view.
+        var staleMode = card.querySelector(".hc-lesson-mode");
+        if (staleMode && staleMode.parentNode) staleMode.parentNode.removeChild(staleMode);
+      }
 
       // Keep one stable canvas, even when streaming changes the number of beats.
       card.dataset.ink = "dark";
@@ -2873,9 +5321,11 @@
       card.setAttribute("aria-label", ls.lesson.subject || "Lesson");
       steps.forEach((step,i) => { step.hidden = i !== index; });
       var close = header.querySelector(".hc-lesson-close");
-      mode.hidden = false;
-      nav.appendChild(mode);
-      if (close) nav.appendChild(close);
+      if (!plan.active) {
+        mode.hidden = false;
+        nav.appendChild(mode);
+        if (close) nav.appendChild(close);
+      }
       var obstacles = safeCall(ad.getObstacles);
 
       // A stable placement wins: once a drawing fits at a width, every later
@@ -2991,9 +5441,14 @@
         card.style.minHeight = "";
         if (ls.inkWidth) { delete ls.inkWidth; repaintBeats(); }
         if (isEditorial()) card.setAttribute("data-tone", ls.inkTone || "dark");
-        steps.forEach(step => { step.hidden = false; });
-        if (close) header.appendChild(close);
-        mode.hidden = true;
+        if (plan.active) {
+          // Quick view falls back to the panel with only its beat visible.
+          steps.forEach((step, i) => { step.hidden = i !== index; });
+        } else {
+          steps.forEach(step => { step.hidden = false; });
+          if (close) header.appendChild(close);
+          if (mode) mode.hidden = true;
+        }
         return false;
       }
       // The probe loop above can leave the card at the last width it tried.
@@ -3140,8 +5595,22 @@
       };
       var placements = safeCall(ad.solveLayout, viewport, obstacles, [scene]);
       var placement = placements && placements[0] || null;
-      var rect = placement && placement.rect;
       var dragged = ls.drag && typeof ls.drag.x === "number";
+
+      // Before collapsing Quick Explain into a pin, try the narrow reading
+      // column. The same solver still has to clear every protected obstacle.
+      if (ls.quick && !dragged && !ls.pinExpanded && placement &&
+          (placement.pin || placement.dock) && scene.width > 320) {
+        card.style.width = "320px";
+        if (isEditorial()) { ls.panelWidth = 320; repaintBeats(); }
+        var narrow = Object.assign({}, scene, { width: card.offsetWidth, height: card.offsetHeight });
+        var retry = safeCall(ad.solveLayout, viewport, obstacles, [narrow]);
+        if (retry && retry[0] && retry[0].rect && !retry[0].pin && !retry[0].dock) {
+          placement = retry[0];
+          scene = narrow;
+        }
+      }
+      var rect = placement && placement.rect;
 
       // Honor the solver's placement type: a pin or dock means the full card
       // does not fit anywhere safe. Collapse instead of floating over text.
@@ -3235,24 +5704,31 @@
 
     function clearCard() {
       cancelHandleDrag();
+      stopMotionLoop();
+      particleSims = {};
+      beatRenderSpecs = {};
+      animTime = 0;
       if (card && card.parentNode) card.parentNode.removeChild(card);
       card = null;
       cardBeatEls = {};
     }
 
     function clear() {
+      stopMotionLoop();
       state = createLessonState();
       clearCard();
     }
 
     function dispose() {
       disposed = true;
+      stopMotionLoop();
       clearCard();
       if (root && root.parentNode) root.parentNode.removeChild(root);
     }
 
     return {
       accept: accept,
+      acceptAsset: acceptAsset,
       updateGeometry: function () { schedulePaint(); },
       clear: clear,
       dispose: dispose,
@@ -3265,9 +5741,11 @@
   return {
     VERSION: VERSION,
     RECOVERY_HINT: RECOVERY_HINT,
+    ICON_PATHS: ICON_PATHS,
     createLessonState: createLessonState,
     cloneLessonState: cloneLessonState,
     applyLessonUpdate: applyLessonUpdate,
+    applyLessonAsset: applyLessonAsset,
     reduceLessonEvent: reduceLessonEvent,
     computeView: computeView,
     composeFocusedBeat: composeFocusedBeat,
@@ -3284,6 +5762,8 @@
     stepGridMax: stepGridMax,
     declaredParams: declaredParams,
     revealTargets: revealTargets,
+    quickCompositionOf: quickCompositionOf,
+    quickLessonPlan: quickLessonPlan,
     wrapText: wrapText,
     fmtNum: fmtNum,
     createLessonCanvas: createLessonCanvas

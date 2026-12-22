@@ -1,0 +1,50 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "direct",
+    "case": "grouping"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Eight query heads share two key/value heads evenly.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "How much does one KV head serve?",
+  "raw_output": "{\"id\":\"b1\",\"caption\":\"Eight query heads share two key/value heads evenly, so each KV head serves four query heads.\",\"basis\":\"source\",\"sources\":[\"o1\"],\"elements\":[{\"t\":\"text\",\"id\":\"w1\",\"text\":\"Eight query heads share two key/value heads evenly — each KV head serves 8 ÷ 2 = 4 query heads.\",\"style\":\"ink\",\"mark\":\"underline\"}]}",
+  "input": {
+    "v": 2,
+    "subject": "Eight query heads share two key/value heads evenly, so each",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "Eight query heads share two key/value heads evenly, so each KV head serves four query heads.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "text",
+            "id": "w1",
+            "text": "Eight query heads share two key/value heads evenly — each KV head serves 8 ÷ 2 = 4 query heads.",
+            "style": "ink",
+            "mark": "underline"
+          }
+        ]
+      }
+    ]
+  }
+}

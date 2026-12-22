@@ -1,0 +1,570 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Beneath a stratovolcano lies a magma chamber connected to the summit crater by a central conduit and often smaller side vents.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.56,
+   "h": 0.03
+  },
+  {
+   "id": "o2",
+   "text": "Rising pressure from expanding gas pushes magma upward through cracks, eventually driving ash and gas out of the summit plume.",
+   "x": 0.22,
+   "y": 0.35,
+   "w": 0.56,
+   "h": 0.03
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Volcano cutaway in pure vector artwork",
+  "depth": "simulation",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "depth_tier": "intuition",
+    "caption": "Tap the magma chamber, conduit, side vent, or ash plume inside this vector cutaway. Slide the pressure to swell the chamber and wake each vent.",
+    "predict": "Drag pressure up from 50% to 75% or 100%. Watch the glowing chamber swell — which exit wakes up last?",
+    "aha": {
+     "when": "pressure >= 75",
+     "text": "Summit eruption! Past our illustrative 75% mark, gas and ash burst above the crater into a billowing plume with flying sparks."
+    },
+    "terms": [
+     {
+      "word": "magma chamber",
+      "tone": 1
+     },
+     {
+      "word": "conduit",
+      "tone": 0
+     },
+     {
+      "word": "side vent",
+      "tone": 2
+     },
+     {
+      "word": "ash plume",
+      "tone": 3
+     }
+    ],
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "artwork",
+      "id": "volc_art",
+      "width": 400,
+      "height": 280,
+      "bg": "sky",
+      "shapes": [
+       {
+        "id": "sh_sunglow",
+        "kind": "circle",
+        "cx": 82,
+        "cy": 58,
+        "r": 46,
+        "fill": "#FFE8B8",
+        "opacity": 0.38
+       },
+       {
+        "id": "sh_sun",
+        "kind": "circle",
+        "cx": 82,
+        "cy": 58,
+        "r": 21,
+        "fill": "#FFF5D6",
+        "opacity": 0.92
+       },
+       {
+        "id": "sh_haze",
+        "kind": "ellipse",
+        "cx": 200,
+        "cy": 176,
+        "rx": 195,
+        "ry": 26,
+        "fill": "#FDE6C4",
+        "opacity": 0.48
+       },
+       {
+        "id": "sh_ridges",
+        "kind": "path",
+        "d": "M 0 180 L 0 152 L 48 134 L 96 158 L 135 180 Z M 265 180 L 312 146 L 356 128 L 400 148 L 400 180 Z",
+        "fill": "#C1B09E",
+        "opacity": 0.64
+       },
+       {
+        "id": "sh_basalt",
+        "kind": "rect",
+        "x": 0,
+        "y": 224,
+        "w": 400,
+        "h": 56,
+        "fill": "#2F2A33"
+       },
+       {
+        "id": "sh_shale",
+        "kind": "polygon",
+        "points": [
+         [0, 206],
+         [120, 202],
+         [280, 208],
+         [400, 204],
+         [400, 228],
+         [0, 228]
+        ],
+        "fill": "#6A4E42"
+       },
+       {
+        "id": "sh_sandstone",
+        "kind": "polygon",
+        "points": [
+         [0, 186],
+         [110, 183],
+         [290, 188],
+         [400, 185],
+         [400, 208],
+         [0, 208]
+        ],
+        "fill": "#C88A55"
+       },
+       {
+        "id": "sh_strata_hi",
+        "kind": "polyline",
+        "points": [
+         [0, 196],
+         [128, 193],
+         [272, 198],
+         [400, 195]
+        ],
+        "fill": "none",
+        "stroke": "#E7B98A",
+        "stroke_width": 1.5,
+        "opacity": 0.55
+       },
+       {
+        "id": "sh_topsoil",
+        "kind": "polygon",
+        "points": [
+         [0, 175],
+         [95, 174],
+         [305, 175],
+         [400, 174],
+         [400, 188],
+         [0, 188]
+        ],
+        "fill": "#6F8A49"
+       },
+       {
+        "id": "sh_cone",
+        "kind": "path",
+        "d": "M 72 178 Q 146 142 178 78 L 222 78 Q 254 142 328 178 Z",
+        "fill": "#5A4B4E",
+        "stroke": "#3B3135",
+        "stroke_width": 1.2
+       },
+       {
+        "id": "sh_cone_shd",
+        "kind": "path",
+        "d": "M 200 78 L 222 78 Q 254 142 328 178 L 200 178 Z",
+        "fill": "#3B3137",
+        "opacity": 0.45
+       },
+       {
+        "id": "sh_bands_l",
+        "kind": "path",
+        "d": "M 106 158 L 119 149 L 192 162 L 192 172 Z M 136 135 L 146 125 L 192 139 L 192 149 Z",
+        "fill": "#84685E",
+        "opacity": 0.84
+       },
+       {
+        "id": "sh_bands_r",
+        "kind": "path",
+        "d": "M 294 158 L 281 149 L 208 162 L 208 172 Z M 264 135 L 254 125 L 208 139 L 208 149 Z",
+        "fill": "#503E42",
+        "opacity": 0.8
+       },
+       {
+        "id": "sh_snow_l",
+        "kind": "path",
+        "d": "M 157 112 Q 169 94 178 78 L 200 78 L 200 101 Q 188 97 180 107 Q 170 101 157 112 Z",
+        "fill": "#F8FAFC"
+       },
+       {
+        "id": "sh_snow_r",
+        "kind": "path",
+        "d": "M 200 78 L 222 78 Q 231 94 243 112 Q 230 100 220 108 Q 211 97 200 101 Z",
+        "fill": "#D5E2F0"
+       },
+       {
+        "id": "sh_crater",
+        "kind": "ellipse",
+        "cx": 200,
+        "cy": 79,
+        "rx": 22,
+        "ry": 4.5,
+        "fill": "#2D2225"
+       },
+       {
+        "id": "sh_magma_halo",
+        "kind": "ellipse",
+        "region": "magma",
+        "cx": 200,
+        "cy": 242,
+        "rx": 74,
+        "ry": 26,
+        "fill": "#FF5A1F",
+        "opacity": 0.32,
+        "scale": "0.78 + pressure / 260"
+       },
+       {
+        "id": "sh_magma_out",
+        "kind": "ellipse",
+        "region": "magma",
+        "cx": 200,
+        "cy": 242,
+        "rx": 68,
+        "ry": 22,
+        "fill": "#E85D04",
+        "stroke": "#9D2B14",
+        "stroke_width": 1.2,
+        "scale": "0.78 + pressure / 260"
+       },
+       {
+        "id": "sh_magma_core",
+        "kind": "ellipse",
+        "region": "magma",
+        "cx": 200,
+        "cy": 242,
+        "rx": 44,
+        "ry": 12,
+        "fill": "#FFBA08",
+        "opacity": 0.92,
+        "scale": "0.78 + pressure / 260"
+       },
+       {
+        "id": "sh_conduit_out",
+        "kind": "path",
+        "region": "conduit",
+        "d": "M 189 226 L 193 80 L 207 80 L 211 226 Z",
+        "fill": "#9D2B14"
+       },
+       {
+        "id": "sh_conduit_core",
+        "kind": "path",
+        "region": "conduit",
+        "d": "M 194 226 L 196 80 L 204 80 L 206 226 Z",
+        "fill": "#FF7B00",
+        "opacity": "0.62 + pressure / 280"
+       },
+       {
+        "id": "sh_sidevent",
+        "kind": "path",
+        "region": "sidevent",
+        "when": "pressure >= 50",
+        "d": "M 204 152 Q 236 144 265 135 Q 272 138 278 148",
+        "fill": "none",
+        "stroke": "#FF6D00",
+        "stroke_width": 6,
+        "opacity": 0.92
+       },
+       {
+        "id": "sh_steam",
+        "kind": "path",
+        "when": "pressure < 75",
+        "d": "M 198 74 Q 190 56 202 42 Q 210 32 204 20",
+        "fill": "none",
+        "stroke": "#E2E8F0",
+        "stroke_width": 4,
+        "opacity": 0.72
+       },
+       {
+        "id": "sh_plume_col",
+        "kind": "path",
+        "region": "plume",
+        "when": "pressure >= 75",
+        "d": "M 191 80 Q 186 58 164 46 L 236 46 Q 214 58 209 80 Z",
+        "fill": "#525866",
+        "opacity": 0.92
+       },
+       {
+        "id": "sh_plume_l",
+        "kind": "ellipse",
+        "region": "plume",
+        "when": "pressure >= 75",
+        "cx": 168,
+        "cy": 44,
+        "rx": 34,
+        "ry": 20,
+        "fill": "#646B7A"
+       },
+       {
+        "id": "sh_plume_r",
+        "kind": "ellipse",
+        "region": "plume",
+        "when": "pressure >= 75",
+        "cx": 234,
+        "cy": 45,
+        "rx": 36,
+        "ry": 19,
+        "fill": "#525866"
+       },
+       {
+        "id": "sh_plume_top",
+        "kind": "ellipse",
+        "region": "plume",
+        "when": "pressure >= 75",
+        "cx": 200,
+        "cy": 34,
+        "rx": 46,
+        "ry": 22,
+        "fill": "#8891A3"
+       },
+       {
+        "id": "sh_sparks",
+        "kind": "path",
+        "region": "plume",
+        "when": "pressure >= 75",
+        "d": "M 194 78 Q 176 52 158 64 M 206 78 Q 226 48 246 62 M 200 76 L 198 56",
+        "fill": "none",
+        "stroke": "#FFB703",
+        "stroke_width": 2.2,
+        "dash": "dashed"
+       }
+      ],
+      "regions": [
+       {
+        "id": "magma",
+        "label": "Magma chamber",
+        "x": 0.5,
+        "y": 0.86,
+        "tone": 1,
+        "detail": "Deep underground reservoir of molten rock packed with dissolved water vapor, carbon dioxide, and sulfur gases."
+       },
+       {
+        "id": "conduit",
+        "label": "Central conduit",
+        "x": 0.5,
+        "y": 0.56,
+        "tone": 0,
+        "detail": "The main vertical pipe linking the magma chamber to the summit crater; falling pressure lets gas bubbles expand as magma rises."
+       },
+       {
+        "id": "sidevent",
+        "label": "Side vent",
+        "x": 0.67,
+        "y": 0.49,
+        "tone": 2,
+        "detail": "A weaker crack on the flank that wakes at moderate illustrative pressure, venting steam or a small glowing lava trickle.",
+        "when": "pressure >= 50"
+       },
+       {
+        "id": "plume",
+        "label": "Ash plume",
+        "x": 0.5,
+        "y": 0.18,
+        "tone": 3,
+        "detail": "Gas-rich magma fragments into fine volcanic ash when it erupts into open air, towering into a billowing crown.",
+        "when": "pressure >= 75"
+       }
+      ],
+      "flows": [
+       {
+        "from": "magma",
+        "to": "conduit",
+        "label": "rising magma",
+        "tone": 1,
+        "speed": "0.4 + pressure / 50"
+       },
+       {
+        "from": "conduit",
+        "to": "sidevent",
+        "label": "flank vent",
+        "tone": 2,
+        "speed": "0.3 + pressure / 60",
+        "when": "pressure >= 50"
+       },
+       {
+        "from": "conduit",
+        "to": "plume",
+        "label": "ash blast",
+        "tone": 3,
+        "speed": "0.5 + pressure / 40",
+        "when": "pressure >= 75"
+       }
+      ]
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Low simmer: only a calm steam wisp rises while magma pools below.",
+      "style": "margin",
+      "when": "pressure < 75"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Illustrative threshold crossed: summit ash plume and sparks active!",
+      "style": "badge",
+      "when": "pressure >= 75"
+     }
+    ],
+    "interaction": {
+     "kind": "drag",
+     "id": "x_art_press",
+     "prompt": "Dial the magma chamber pressure.",
+     "param": "pressure",
+     "min": 0,
+     "max": 100,
+     "step": 25,
+     "start": 50,
+     "unit": "%",
+     "readouts": [
+      {
+       "label": "chamber pressure (%)",
+       "expr": "pressure"
+      },
+      {
+       "label": "eruption stage",
+       "expr": "pressure >= 75"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b2",
+    "depth_tier": "mechanism",
+    "caption": "Like shaking a sealed soda bottle, deep rock traps gas inside molten magma. As magma climbs and pressure drops, bubbles swell until foam blasts upward.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "sequence",
+      "id": "seq_art_gas",
+      "items": [
+       {
+        "label": "Deep pressure",
+        "sub": "gas stays dissolved"
+       },
+       {
+        "label": "Magma climbs",
+        "sub": "less rock overhead"
+       },
+       {
+        "label": "Bubbles swell",
+        "sub": "density drops fast"
+       },
+       {
+        "label": "Ash blasts out",
+        "sub": "summit plume rises"
+       }
+      ],
+      "emphasis": [
+       2,
+       3
+      ]
+     },
+     {
+      "t": "text",
+      "id": "t_art_soda",
+      "text": "Expanding bubbles make the rising magma lighter and frothier than the rock around it — accelerating upward like an uncorked soda."
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "depth_tier": "formal",
+    "caption": "Decompression melting supplies magma below, while high silica viscosity traps gas inside thick stratovolcano lavas and fuels explosive eruptions.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "node",
+      "id": "n_art_hisi",
+      "label": "High silica (thick lava)",
+      "shape": "box",
+      "tone": 1
+     },
+     {
+      "t": "node",
+      "id": "n_art_exp",
+      "label": "Trapped gas → ash plume",
+      "shape": "box",
+      "tone": 3
+     },
+     {
+      "t": "node",
+      "id": "n_art_losi",
+      "label": "Low silica (runny lava)",
+      "shape": "box",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "n_art_eff",
+      "label": "Gas escapes → gentle flow",
+      "shape": "box",
+      "tone": 2
+     },
+     {
+      "t": "link",
+      "from": "n_art_hisi",
+      "to": "n_art_exp",
+      "style": "arrow",
+      "label": "stratovolcano"
+     },
+     {
+      "t": "link",
+      "from": "n_art_losi",
+      "to": "n_art_eff",
+      "style": "arrow",
+      "label": "shield volcano"
+     },
+     {
+      "t": "note",
+      "target": "n_art_exp",
+      "text": "Illustrative disclosure: this vector cutaway, chamber swelling, and 50%/75% thresholds are simplified visuals, not physical constants.",
+      "style": "margin"
+     },
+     {
+      "t": "text",
+      "id": "t_art_take",
+      "text": "Thick magma holds gas hostage — until falling pressure turns it into an explosive plume.",
+      "style": "accent"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "Volcano components match the supplied text; vector geometry, chamber scale, and 50%/75% pressure thresholds are illustrative.",
+    "basis": "illustration"
+   },
+   {
+    "beat": "b2",
+    "text": "Gas exsolution and bubble expansion during magma ascent are standard volcanology background.",
+    "basis": "background"
+   },
+   {
+    "beat": "b3",
+    "text": "Decompression melting and silica-driven viscosity contrast are standard geology background.",
+    "basis": "background"
+   }
+  ],
+  "expandable": [
+   "Decompression melting at depth",
+   "Shield vs. stratovolcano shapes",
+   "Seismic tremor before eruptions"
+  ]
+ }
+}

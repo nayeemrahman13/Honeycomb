@@ -1,0 +1,58 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "brief",
+    "case": "lever"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "On a balanced seesaw, a 12 N child sits 1 m left of the fulcrum while a 6 N child sits 2 m right of the fulcrum.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "Which way does the seesaw tip?",
+  "raw_output": "{\"say\":\"It stays balanced: 12 N × 1 m = 12 N·m on the left equals 6 N × 2 m = 12 N·m on the right.\",\"basis\":\"source\",\"show\":[\"equation\",\"12 N × 1 m = 6 N × 2 m\"]}",
+  "input": {
+    "v": 2,
+    "subject": "It stays balanced: 12 N × 1 m = 12 N·m on the left equals 6 N × 2 m = 12 N·m on",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "It stays balanced: 12 N × 1 m = 12 N·m on the left equals 6 N × 2 m = 12 N·m on the right.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "equation",
+            "id": "eq",
+            "expression": "12 N × 1 m = 6 N × 2 m"
+          }
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b1",
+        "text": "It stays balanced: 12 N × 1 m = 12 N·m on the left equals 6 N × 2 m = 12 N·m on the right.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,539 @@
+{
+  "name": "live_volcano",
+  "ok": true,
+  "prompt": "Inside a stratovolcano, rising pressure forces molten magma up the central conduit and out the crater as an ash plume.",
+  "ttfpo_ms": 1676.8,
+  "first_asset_ms": null,
+  "wall_ms": 4152.1,
+  "beat_count": 4,
+  "elements_used": [
+    "artwork",
+    "link",
+    "node",
+    "text"
+  ],
+  "assets_emitted": 0,
+  "error": null,
+  "events": [
+    {
+      "ev": "lesson_update",
+      "ms": 1676.8,
+      "rev": 1
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 2368.0,
+      "rev": 2
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 3837.8,
+      "rev": 3
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 4150.8,
+      "rev": 4
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 4152.0,
+      "rev": 5
+    },
+    {
+      "ev": "swarm_done",
+      "ms": 4152.1,
+      "rev": 5
+    }
+  ],
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Inside a stratovolcano, rising pressure forces molten magma up the central conduit and out the crater as an ash plume.",
+      "x": 0.1,
+      "y": 0.2,
+      "w": 0.6,
+      "h": 0.05
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "input": {
+    "v": 2,
+    "subject": "Stratovolcano: pressure drives magma up the conduit",
+    "depth": "relationship",
+    "anchor": "o1",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "A stratovolcano is a pressure route: molten rock rises from a chamber, climbs the central conduit, and exits at the crater.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "artwork",
+            "id": "aw1",
+            "width": 420.0,
+            "height": 300.0,
+            "bg": "sky",
+            "regions": [
+              {
+                "id": "chamber",
+                "label": "Magma chamber",
+                "x": 0.5,
+                "y": 0.84,
+                "tone": 1,
+                "detail": "Molten rock under pressure"
+              },
+              {
+                "id": "conduit",
+                "label": "Central conduit",
+                "x": 0.5,
+                "y": 0.55,
+                "tone": 2,
+                "detail": "The upward path"
+              },
+              {
+                "id": "crater",
+                "label": "Crater",
+                "x": 0.5,
+                "y": 0.2,
+                "tone": 3,
+                "detail": "Exit point"
+              },
+              {
+                "id": "plume",
+                "label": "Ash plume",
+                "x": 0.5,
+                "y": 0.08,
+                "tone": 0,
+                "detail": "Material thrown upward"
+              }
+            ],
+            "flows": [
+              {
+                "from": "chamber",
+                "to": "conduit",
+                "label": "magma rises",
+                "tone": 1,
+                "speed": "1.2"
+              },
+              {
+                "from": "conduit",
+                "to": "crater",
+                "label": "pressure pushes",
+                "tone": 2,
+                "speed": "1.4"
+              },
+              {
+                "from": "crater",
+                "to": "plume",
+                "label": "eruption",
+                "tone": 3,
+                "speed": "1.6"
+              }
+            ],
+            "shapes": [
+              {
+                "kind": "polygon",
+                "points": [
+                  [
+                    0.0,
+                    230.0
+                  ],
+                  [
+                    420.0,
+                    230.0
+                  ],
+                  [
+                    420.0,
+                    300.0
+                  ],
+                  [
+                    0.0,
+                    300.0
+                  ]
+                ],
+                "fill": "#6c584c"
+              },
+              {
+                "kind": "polygon",
+                "points": [
+                  [
+                    70.0,
+                    230.0
+                  ],
+                  [
+                    190.0,
+                    70.0
+                  ],
+                  [
+                    230.0,
+                    70.0
+                  ],
+                  [
+                    350.0,
+                    230.0
+                  ]
+                ],
+                "fill": "#4a4e69"
+              },
+              {
+                "kind": "polygon",
+                "points": [
+                  [
+                    190.0,
+                    70.0
+                  ],
+                  [
+                    230.0,
+                    70.0
+                  ],
+                  [
+                    250.0,
+                    230.0
+                  ],
+                  [
+                    170.0,
+                    230.0
+                  ]
+                ],
+                "fill": "#e76f51"
+              },
+              {
+                "kind": "ellipse",
+                "cx": 210.0,
+                "cy": 250.0,
+                "rx": 70.0,
+                "ry": 24.0,
+                "fill": "#e76f51"
+              },
+              {
+                "kind": "ellipse",
+                "cx": 210.0,
+                "cy": 58.0,
+                "rx": 34.0,
+                "ry": 18.0,
+                "fill": "#9d4edd"
+              },
+              {
+                "kind": "polygon",
+                "points": [
+                  [
+                    196.0,
+                    58.0
+                  ],
+                  [
+                    224.0,
+                    58.0
+                  ],
+                  [
+                    250.0,
+                    10.0
+                  ],
+                  [
+                    170.0,
+                    10.0
+                  ]
+                ],
+                "fill": "#b8b8ff"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b2",
+        "caption": "The key relationship is pressure: magma is forced upward through the narrow conduit and out the crater.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "node",
+            "id": "n1",
+            "label": "Magma chamber",
+            "shape": "circle",
+            "icon": "flame",
+            "style": "card",
+            "tone": 1
+          },
+          {
+            "t": "node",
+            "id": "n2",
+            "label": "Central conduit",
+            "shape": "pill",
+            "icon": "arrow",
+            "style": "card",
+            "tone": 2
+          },
+          {
+            "t": "node",
+            "id": "n3",
+            "label": "Crater",
+            "shape": "circle",
+            "icon": "volcano",
+            "style": "card",
+            "tone": 3
+          },
+          {
+            "t": "node",
+            "id": "n4",
+            "label": "Ash plume",
+            "shape": "pill",
+            "icon": "cloud",
+            "style": "card",
+            "tone": 0
+          },
+          {
+            "t": "link",
+            "from": "n1",
+            "to": "n2",
+            "style": "arrow",
+            "label": "rising pressure"
+          },
+          {
+            "t": "link",
+            "from": "n2",
+            "to": "n3",
+            "style": "arrow",
+            "label": "magma up"
+          },
+          {
+            "t": "link",
+            "from": "n3",
+            "to": "n4",
+            "style": "arrow",
+            "label": "eruption"
+          }
+        ]
+      },
+      {
+        "id": "b3",
+        "caption": "Change the pressure and watch the same route: low pressure keeps magma low; high pressure drives it to the crater.",
+        "basis": "illustration",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "artwork",
+            "id": "aw2",
+            "width": 420.0,
+            "height": 300.0,
+            "bg": "sky",
+            "regions": [
+              {
+                "id": "chamber",
+                "label": "Magma chamber",
+                "x": 0.5,
+                "y": 0.84,
+                "tone": 1,
+                "detail": "Molten rock under pressure"
+              },
+              {
+                "id": "conduit",
+                "label": "Central conduit",
+                "x": 0.5,
+                "y": 0.55,
+                "tone": 2,
+                "detail": "The upward path"
+              },
+              {
+                "id": "crater",
+                "label": "Crater",
+                "x": 0.5,
+                "y": 0.2,
+                "tone": 3,
+                "detail": "Exit point"
+              },
+              {
+                "id": "plume",
+                "label": "Ash plume",
+                "x": 0.5,
+                "y": 0.08,
+                "tone": 0,
+                "detail": "Material thrown upward"
+              }
+            ],
+            "flows": [
+              {
+                "from": "chamber",
+                "to": "conduit",
+                "label": "magma rises",
+                "tone": 1,
+                "speed": "1.2"
+              },
+              {
+                "from": "conduit",
+                "to": "crater",
+                "label": "pressure pushes",
+                "tone": 2,
+                "speed": "1.4"
+              },
+              {
+                "from": "crater",
+                "to": "plume",
+                "label": "eruption",
+                "tone": 3,
+                "speed": "1.6"
+              }
+            ],
+            "shapes": [
+              {
+                "kind": "polygon",
+                "points": [
+                  [
+                    0.0,
+                    230.0
+                  ],
+                  [
+                    420.0,
+                    230.0
+                  ],
+                  [
+                    420.0,
+                    300.0
+                  ],
+                  [
+                    0.0,
+                    300.0
+                  ]
+                ],
+                "fill": "#6c584c"
+              },
+              {
+                "kind": "polygon",
+                "points": [
+                  [
+                    70.0,
+                    230.0
+                  ],
+                  [
+                    190.0,
+                    70.0
+                  ],
+                  [
+                    230.0,
+                    70.0
+                  ],
+                  [
+                    350.0,
+                    230.0
+                  ]
+                ],
+                "fill": "#4a4e69"
+              },
+              {
+                "kind": "polygon",
+                "points": [
+                  [
+                    190.0,
+                    70.0
+                  ],
+                  [
+                    230.0,
+                    70.0
+                  ],
+                  [
+                    250.0,
+                    230.0
+                  ],
+                  [
+                    170.0,
+                    230.0
+                  ]
+                ],
+                "fill": "#e76f51"
+              },
+              {
+                "kind": "ellipse",
+                "cx": 210.0,
+                "cy": 250.0,
+                "rx": 70.0,
+                "ry": 24.0,
+                "fill": "#e76f51"
+              },
+              {
+                "kind": "ellipse",
+                "cx": 210.0,
+                "cy": 58.0,
+                "rx": 34.0,
+                "ry": 18.0,
+                "fill": "#9d4edd"
+              },
+              {
+                "kind": "polygon",
+                "points": [
+                  [
+                    196.0,
+                    58.0
+                  ],
+                  [
+                    224.0,
+                    58.0
+                  ],
+                  [
+                    250.0,
+                    10.0
+                  ],
+                  [
+                    170.0,
+                    10.0
+                  ]
+                ],
+                "fill": "#b8b8ff"
+              }
+            ]
+          }
+        ],
+        "interaction": {
+          "kind": "drag",
+          "id": "x1",
+          "prompt": "Drag pressure up and down to see how far magma is pushed.",
+          "param": "P",
+          "min": 0.0,
+          "max": 100.0,
+          "step": 5.0,
+          "start": 50.0,
+          "readouts": [
+            {
+              "label": "magma height",
+              "expr": "P"
+            }
+          ]
+        }
+      },
+      {
+        "id": "b4",
+        "caption": "So the sentence clicks: pressure is the engine, the conduit is the path, and the crater is where the plume escapes.",
+        "basis": "interpretation",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "text",
+            "id": "w1",
+            "text": "Pressure → conduit → crater → plume",
+            "style": "accent",
+            "mark": "underline"
+          }
+        ]
+      }
+    ],
+    "expandable": [
+      "magma chamber",
+      "central conduit",
+      "crater",
+      "ash plume",
+      "pressure"
+    ]
+  },
+  "asset_meta": []
+}

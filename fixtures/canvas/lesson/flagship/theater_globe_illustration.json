@@ -1,0 +1,314 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Shakespeare's Globe Theatre featured a wooden thrust stage projecting into an open-air pit surrounded by standing groundlings and three tiers of covered galleries.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.56,
+   "h": 0.03
+  },
+  {
+   "id": "o2",
+   "text": "Because actors stood inches from the pit, a speaker could angle an aside toward the crowd while another character on the far side of the stage remained unaware.",
+   "x": 0.22,
+   "y": 0.35,
+   "w": 0.56,
+   "h": 0.03
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Inside the Globe: staging an aside",
+  "depth": "relationship",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "depth_tier": "intuition",
+    "caption": "On the Globe's thrust stage, actors stood beside the groundlings. Toggle between an aside and a line spoken aloud to feel dramatic irony snap open.",
+    "predict": "One actor whispers an aside toward the pit while another stands across the stage. What changes if that line is spoken aloud?",
+    "aha": {
+     "when": "mode == 1",
+     "text": "The secret jumps the stage! Once both the groundlings and the listener hear it, the knowledge gap hits zero and irony becomes confrontation."
+    },
+    "terms": [
+     {
+      "word": "thrust stage",
+      "tone": 2
+     },
+     {
+      "word": "groundlings",
+      "tone": 0
+     },
+     {
+      "word": "aside",
+      "tone": 1
+     },
+     {
+      "word": "dramatic irony",
+      "tone": 3
+     }
+    ],
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "illustration",
+      "id": "globe_ill",
+      "prompt": "Warm storybook cutaway of Shakespeare's open-air Globe Theatre in afternoon light: thatched circular roof, three curved tiers of timber galleries packed with spectators, standing groundlings filling the pit around a protruding wooden thrust stage, one actor on the right whispering toward the crowd, and a red-cloaked actor unaware on the far left. Soft ink lines, gouache washes, text-free.",
+      "style": "storybook",
+      "aspect": "4:3",
+      "alt": "Cutaway of Shakespeare's Globe Theatre with timber galleries, groundlings in the pit, a thrust stage, a whispering speaker, and an unaware listener.",
+      "regions": [
+       {
+        "id": "pit",
+        "label": "Groundlings in the pit",
+        "x": 0.45,
+        "y": 0.84,
+        "tone": 0,
+        "detail": "Standing spectators packed inches from the wooden stage in shared daylight, turning them into an active partner in every secret."
+       },
+       {
+        "id": "stage",
+        "label": "Thrust stage",
+        "x": 0.5,
+        "y": 0.66,
+        "tone": 2,
+        "detail": "A wide platform jutting into the yard on three sides, erasing the invisible wall between performers and audience."
+       },
+       {
+        "id": "whisper",
+        "label": "Speaker (aside)",
+        "x": 0.63,
+        "y": 0.59,
+        "tone": 1,
+        "detail": "Angles body and voice down toward the pit so the crowd catches the motive before the character across the boards does."
+       },
+       {
+        "id": "unaware",
+        "label": "Unaware listener",
+        "x": 0.37,
+        "y": 0.55,
+        "tone": 3,
+        "detail": "Stands just steps away on the far side of the stage, yet by theatrical convention cannot hear a whispered aside aimed at the crowd."
+       }
+      ],
+      "flows": [
+       {
+        "from": "whisper",
+        "to": "pit",
+        "label": "aside",
+        "tone": 1,
+        "speed": "1",
+        "when": "mode == 0"
+       },
+       {
+        "from": "whisper",
+        "to": "pit",
+        "label": "voice",
+        "tone": 0,
+        "speed": "1.2",
+        "when": "mode == 1"
+       },
+       {
+        "from": "whisper",
+        "to": "unaware",
+        "label": "heard!",
+        "tone": 3,
+        "speed": "1.3",
+        "when": "mode == 1"
+       }
+      ]
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Aside convention: the line reaches only the pit, leaving the listener across the stage in the dark.",
+      "style": "badge",
+      "when": "mode == 0"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Spoken aloud: a staging what-if showing how dramatic irony vanishes once everyone hears.",
+      "style": "margin",
+      "when": "mode == 1"
+     }
+    ],
+    "interaction": {
+     "kind": "value",
+     "id": "x_globe_mode",
+     "prompt": "How is the line delivered?",
+     "param": "mode",
+     "options": [
+      {
+       "value": 0,
+       "label": "Whispered aside"
+      },
+      {
+       "value": 1,
+       "label": "Spoken aloud"
+      }
+     ],
+     "readouts": [
+      {
+       "label": "crowd knows",
+       "expr": "1"
+      },
+      {
+       "label": "listener knows",
+       "expr": "mode"
+      },
+      {
+       "label": "irony gap",
+       "expr": "1 - mode"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b2",
+    "depth_tier": "mechanism",
+    "caption": "Unlike a darkened movie hall behind a frame, the Globe bathed actors and crowd in the same afternoon sun — making every aside feel like a live conspiracy.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "node",
+      "id": "n_gl_day",
+      "label": "Shared daylight & pit",
+      "shape": "pill",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "n_gl_eye",
+      "label": "Close eye contact",
+      "shape": "box",
+      "tone": 1
+     },
+     {
+      "t": "node",
+      "id": "n_gl_pact",
+      "label": "Crowd joins the secret",
+      "shape": "box",
+      "tone": 2
+     },
+     {
+      "t": "node",
+      "id": "n_gl_irony",
+      "label": "Tension builds on stage",
+      "shape": "box",
+      "tone": 3
+     },
+     {
+      "t": "link",
+      "from": "n_gl_day",
+      "to": "n_gl_eye",
+      "style": "arrow",
+      "label": "intimacy"
+     },
+     {
+      "t": "link",
+      "from": "n_gl_eye",
+      "to": "n_gl_pact",
+      "style": "arrow",
+      "label": "aside"
+     },
+     {
+      "t": "link",
+      "from": "n_gl_pact",
+      "to": "n_gl_irony",
+      "style": "arrow",
+      "label": "asymmetry"
+     },
+     {
+      "t": "text",
+      "id": "t_gl_mech",
+      "text": "Standing within arm's reach of the boards, spectators could read a glance aimed straight at them — turning a single sentence into two different realities."
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "depth_tier": "formal",
+    "caption": "Thrust-stage blocking encodes knowledge directly in space: stage architecture itself becomes the engine of dramatic irony.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "sequence",
+      "id": "seq_gl_arch",
+      "items": [
+       {
+        "label": "Open-air light",
+        "sub": "crowd stays visible"
+       },
+       {
+        "label": "Three-sided pit",
+        "sub": "no fourth wall"
+       },
+       {
+        "label": "Angled aside",
+        "sub": "secret splits room"
+       },
+       {
+        "label": "Knowledge gap",
+        "sub": "sustains suspense"
+       }
+      ],
+      "emphasis": [
+       2,
+       3
+      ]
+     },
+     {
+      "t": "text",
+      "id": "t_gl_form",
+      "text": "Modern proscenium stages frame actors behind an invisible glass wall; the Globe wrapped spectators around the action so alliances shifted with a step toward the pit."
+     },
+     {
+      "t": "text",
+      "id": "t_gl_take",
+      "text": "In thrust-stage theatre, a whisper across wood is stronger than a shout across rows.",
+      "style": "accent"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "Globe architecture and aside convention come from the supplied summary; spoken-aloud mode is a staging what-if, with no fabricated Shakespeare quotes.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ]
+   },
+   {
+    "beat": "b2",
+    "text": "Connecting shared daylight and thrust-stage intimacy to audience complicity is standard theatre-history background.",
+    "basis": "background"
+   },
+   {
+    "beat": "b3",
+    "text": "Comparing thrust-stage blocking with proscenium fourth-wall staging is standard dramaturgy background.",
+    "basis": "background"
+   }
+  ],
+  "expandable": [
+   "Proscenium vs. thrust staging",
+   "Soliloquy vs. aside",
+   "Reconstructed Globe acoustics"
+  ]
+ }
+}

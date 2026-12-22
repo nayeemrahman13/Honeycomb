@@ -1,0 +1,102 @@
+[
+  {
+    "say": "The tea cools from 95°C toward room temperature: 78°C at 3:10, 61°C at 3:30, then steady at 55°C by 4:00.",
+    "basis": "source",
+    "show": ["bars", "°C", ["3:00", 95], ["3:10", 78], ["3:30", 61], ["4:00", 55]]
+  },
+  {
+    "say": "Water molecules jiggle faster when hotter; as the tea cools they slow, and at 55°C they match the room's average energy.",
+    "basis": "background",
+    "show": ["plain"]
+  },
+  {
+    "say": "In D minor the progression i–iv–V7–i moves Dm to Gm to A7 and resolves back to Dm, one chord per measure.",
+    "basis": "source",
+    "show": ["order", "Dm", "Gm", "A7", "Dm"]
+  },
+  {
+    "say": "'Nice' shifted over time: Latin nescius meant ignorant, Middle English foolish, 18th-century precise, then modern friendly.",
+    "basis": "source",
+    "show": ["order", "ignorant", "foolish", "precise", "friendly"]
+  },
+  {
+    "say": "Bergen gets the most annual precipitation at 2250 mm — five times Kirkenes, which gets 450 mm.",
+    "basis": "source",
+    "show": ["bars", "mm", ["Bergen", 2250], ["Trondheim", 1400], ["Lillehammer", 850], ["Kirkenes", 450]]
+  },
+  {
+    "say": "From one seed the crawl fans out to three linked pages, then each links to two more, skipping visited pages to avoid loops.",
+    "basis": "source",
+    "show": ["bars", "pages", ["seed", 1], ["depth 1", 3], ["depth 2", 6]]
+  },
+  {
+    "say": "The passage doesn't cover how fetch, parse, and index overlap — can you share the crawler's pipeline or architecture?",
+    "basis": "source",
+    "show": ["ask"]
+  },
+  {
+    "say": "As the ferry fare rose from 8 to 12 to 15 kroner, daily riders fell from 240 to 180 to 150.",
+    "basis": "source",
+    "show": ["bars", "riders/day", ["8 kr", 240], ["12 kr", 180], ["15 kr", 150]]
+  },
+  {
+    "say": "Riders pay more per crossing and the operator's daily take rises, but the passage says nothing about shopkeepers.",
+    "basis": "interpretation",
+    "show": ["contrast", ["Riders", "pay 8 → 15 kroner per crossing"], ["Operator", "daily take 1920 → 2250 kroner"]]
+  },
+  {
+    "say": "Critics praise the album with painting terms: reverb as broad brushstrokes, and pedal steel framing the final track in a wash.",
+    "basis": "source",
+    "show": ["plain"]
+  },
+  {
+    "say": "Three sources disagree on the 1897 mill fire: a dropped lantern, a split boiler seam, or boys smoking in the loft.",
+    "basis": "source",
+    "show": ["link", ["Alderman", "lantern"], ["coroner", "boiler seam"], ["oral history", "smoking boys"]]
+  },
+  {
+    "say": "Sunlight hits bright ice and bounces off; as ice retreats, dark ocean absorbs more heat, which melts more ice — a feedback loop.",
+    "basis": "background",
+    "show": ["order", "sunlight hits ice", "ice reflects most", "ice retreats", "ocean absorbs heat", "more ice melts"]
+  },
+  {
+    "say": "The heater uses the most energy at 6 kWh, ahead of the fridge at 3.6 kWh and the dryer at 2 kWh.",
+    "basis": "source",
+    "show": ["bars", "kWh", ["Heater", 6], ["Fridge", 3.6], ["Dryer", 2]]
+  },
+  {
+    "say": "How many laundry days per week, and what is your electricity rate? Heater uses 42 kWh/week, fridge 25.2 kWh/week.",
+    "basis": "source",
+    "show": ["ask"]
+  },
+  {
+    "say": "From T2 the line runs Docklands → Museum → Central, where it branches to Circle and Riverside.",
+    "basis": "source",
+    "show": ["link", ["T2", "Docklands"], ["Docklands", "Museum"], ["Museum", "Central"], ["Central", "Riverside"]]
+  },
+  {
+    "say": "The passage says the train runs on schedule but doesn't say what is blocking release — can you share the release status?",
+    "basis": "source",
+    "show": ["ask"]
+  },
+  {
+    "say": "Equal waves half a period apart cancel: each crest meets a trough, giving zero (amplitudes 1 and 1, 0.5 turns, illustrative).",
+    "basis": "background",
+    "show": ["waves", 1, 1, 0.5]
+  },
+  {
+    "say": "A conduit is the central channel that connects a volcano's magma chamber to its crater.",
+    "basis": "source",
+    "show": ["plain"]
+  },
+  {
+    "say": "Each KV head serves four query heads, since eight query heads split evenly across two KV heads.",
+    "basis": "source",
+    "show": ["split", 8, "query", 2, "group"]
+  },
+  {
+    "say": "Half a turn apart, the amplitude-1 crest meets the amplitude-0.5 trough, leaving a weaker wave of amplitude 0.5.",
+    "basis": "background",
+    "show": ["waves", 1, 0.5, 0.5]
+  }
+]

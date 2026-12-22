@@ -1,0 +1,460 @@
+{
+  "source_ids": ["o1", "o2"],
+  "verified_crop": true,
+  "cases": [
+    {
+      "name": "valid layered volcano artwork with all shape kinds, expr transforms, regions, flows, and region link",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Volcano cutaway",
+        "depth": "architecture",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Magma rises from the chamber through the conduit to erupt at the crater.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "artwork",
+                "id": "art1",
+                "width": 440,
+                "height": 300,
+                "bg": "paper",
+                "regions": [
+                  { "id": "chamber", "label": "Magma chamber", "x": 0.5, "y": 0.82, "tone": 1, "detail": "Molten rock reservoir." },
+                  { "id": "crater", "label": "Crater vent", "x": 0.5, "y": 0.22, "tone": 1, "detail": "Surface opening." }
+                ],
+                "flows": [
+                  { "from": "chamber", "to": "crater", "label": "magma", "tone": 1, "speed": "0.5 + pressure", "when": "pressure > 0" }
+                ],
+                "shapes": [
+                  { "id": "ground", "kind": "rect", "x": 0, "y": 210, "w": 440, "h": 90, "rx": 4, "fill": "#8b6f47", "stroke": "none" },
+                  { "id": "cone", "kind": "polygon", "points": [[80, 210], [200, 70], [240, 70], [360, 210]], "fill": 0, "stroke": "#333", "stroke_width": 2 },
+                  { "id": "conduit", "kind": "path", "region": "chamber", "d": "M 205 245 C 205 180 210 120 215 70 L 225 70 C 230 120 235 180 235 245 Z", "fill": "#d94f30", "opacity": "0.4 + 0.6 * pressure" },
+                  { "id": "magma_pool", "kind": "ellipse", "region": "chamber", "cx": 220, "cy": 252, "rx": 70, "ry": 26, "fill": 1, "scale": "0.9 + 0.2 * pressure" },
+                  { "id": "plume_line", "kind": "polyline", "points": [[220, 68], [212, 42], [228, 22]], "fill": "none", "stroke": "#555", "stroke_width": 2, "dash": "dashed", "when": "pressure > 0.2" },
+                  { "id": "sun", "kind": "circle", "cx": 380, "cy": 46, "r": 18, "fill": "#f2c14e", "stroke": "none", "dx": 0, "dy": "pressure * -4", "rotate": 0 },
+                  { "id": "fault", "kind": "line", "x1": 40, "y1": 240, "x2": 140, "y2": 285, "stroke": 2, "stroke_width": 1.5, "dash": "dotted" },
+                  { "id": "lbl", "kind": "text", "x": 220, "y": 288, "text": "Magma Chamber", "size": 12, "anchor": "middle", "fill": "#222" }
+                ]
+              }
+            ],
+            "interaction": {
+              "kind": "drag",
+              "id": "d1",
+              "prompt": "Raise chamber pressure.",
+              "param": "pressure",
+              "min": 0,
+              "max": 1,
+              "step": 0.1,
+              "start": 0.5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "valid artwork with hex bg and arc path commands",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Lens arc",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Curved lens using relative and arc SVG path commands.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "artwork",
+                "id": "art2",
+                "bg": "#eef4f8",
+                "shapes": [
+                  { "kind": "path", "d": "M 180 60 a 60 120 0 0 1 0 160 q -30 -80 0 -160 z", "fill": "#a8d0e6", "stroke": "#1e3d59", "stroke_width": 2, "dash": "solid" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects url() in fill and bad hex in stroke",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Unsafe paint",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Paint values allow none, tone 0..3, or #RGB/#RRGGBB.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "artwork",
+                "id": "a1",
+                "shapes": [
+                  { "kind": "rect", "x": 10, "y": 10, "w": 40, "h": 40, "fill": "url(#evil)", "stroke": "#12345" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects named color and boolean fill",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Named color and bool",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Rejects CSS named colors and booleans.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "artwork",
+                "id": "a1",
+                "shapes": [
+                  { "kind": "circle", "cx": 50, "cy": 50, "r": 20, "fill": "red", "stroke": true }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects bad command and NaN in artwork path.d",
+      "expect_ok": false,
+      "error_codes": ["INVALID_PATH"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad art path",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Only safe SVG path commands and finite numbers are allowed.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "artwork",
+                "id": "a1",
+                "shapes": [
+                  { "kind": "path", "d": "M 0 0 X 10 10" },
+                  { "kind": "path", "d": "M 0 0 L NaN 10" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects artwork path exceeding 900 characters",
+      "expect_ok": false,
+      "error_codes": ["INVALID_PATH"],
+      "lesson": {
+        "v": 2,
+        "subject": "Long art path",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Path length is capped at 900 characters.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "artwork",
+                "id": "a1",
+                "shapes": [
+                  {
+                    "kind": "path",
+                    "d": "M 0 0 L 100.123456 200.123456 L 101.123456 201.123456 L 102.123456 202.123456 L 103.123456 203.123456 L 104.123456 204.123456 L 105.123456 205.123456 L 106.123456 206.123456 L 107.123456 207.123456 L 108.123456 208.123456 L 109.123456 209.123456 L 110.123456 210.123456 L 111.123456 211.123456 L 112.123456 212.123456 L 113.123456 213.123456 L 114.123456 214.123456 L 115.123456 215.123456 L 116.123456 216.123456 L 117.123456 217.123456 L 118.123456 218.123456 L 119.123456 219.123456 L 120.123456 220.123456 L 121.123456 221.123456 L 122.123456 222.123456 L 123.123456 223.123456 L 124.123456 224.123456 L 125.123456 225.123456 L 126.123456 226.123456 L 127.123456 227.123456 L 128.123456 228.123456 L 129.123456 229.123456 L 130.123456 230.123456 L 131.123456 231.123456 L 132.123456 232.123456 L 133.123456 233.123456 L 134.123456 234.123456 L 135.123456 235.123456 L 136.123456 236.123456 L 137.123456 237.123456"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects artwork path exceeding 96 commands",
+      "expect_ok": false,
+      "error_codes": ["INVALID_PATH"],
+      "lesson": {
+        "v": 2,
+        "subject": "Too many art path commands",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Path commands are capped at 96.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "artwork",
+                "id": "a1",
+                "shapes": [
+                  {
+                    "kind": "path",
+                    "d": "M 0 0 L 1 1 L 2 2 L 3 3 L 4 4 L 5 5 L 6 6 L 7 7 L 8 8 L 9 9 L 1 2 L 2 3 L 3 4 L 4 5 L 5 6 L 6 7 L 7 8 L 8 9 L 9 0 L 0 1 L 1 1 L 2 2 L 3 3 L 4 4 L 5 5 L 6 6 L 7 7 L 8 8 L 9 9 L 1 2 L 2 3 L 3 4 L 4 5 L 5 6 L 6 7 L 7 8 L 8 9 L 9 0 L 0 1 L 1 1 L 2 2 L 3 3 L 4 4 L 5 5 L 6 6 L 7 7 L 8 8 L 9 9 L 1 2 L 2 3 L 3 4 L 4 5 L 5 6 L 6 7 L 7 8 L 8 9 L 9 0 L 0 1 L 1 1 L 2 2 L 3 3 L 4 4 L 5 5 L 6 6 L 7 7 L 8 8 L 9 9 L 1 2 L 2 3 L 3 4 L 4 5 L 5 6 L 6 7 L 7 8 L 8 9 L 9 0 L 0 1 L 1 1 L 2 2 L 3 3 L 4 4 L 5 5 L 6 6 L 7 7 L 8 8 L 9 9 L 1 2 L 2 3 L 3 4 L 4 5 L 5 6 L 6 7 L 7 8 L 8 9 L 9 0 L 0 1 L 1 1"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects unknown region ref on shape",
+      "expect_ok": false,
+      "error_codes": ["UNKNOWN_REF"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad shape region",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Shape region must exist in artwork.regions.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "artwork",
+                "id": "a1",
+                "regions": [{ "id": "r1", "label": "Top", "x": 0.5, "y": 0.2 }],
+                "shapes": [{ "kind": "circle", "region": "missing", "cx": 100, "cy": 100, "r": 12 }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects unknown flow ref on artwork",
+      "expect_ok": false,
+      "error_codes": ["UNKNOWN_REF"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad artwork flow",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Flow ends must exist in artwork.regions.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "artwork",
+                "id": "a1",
+                "regions": [{ "id": "r1", "label": "Top", "x": 0.5, "y": 0.2 }],
+                "flows": [{ "from": "r1", "to": "nowhere" }],
+                "shapes": [{ "kind": "circle", "cx": 100, "cy": 100, "r": 12 }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects empty shapes array",
+      "expect_ok": false,
+      "error_codes": ["BAD_RANGE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Empty shapes",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Artwork needs at least one shape.",
+            "basis": "illustration",
+            "elements": [{ "t": "artwork", "id": "a1", "shapes": [] }]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects more than 36 shapes",
+      "expect_ok": false,
+      "error_codes": ["BAD_RANGE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Too many shapes",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Artwork allows at most 36 shapes.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "artwork",
+                "id": "a1",
+                "shapes": [
+                  { "kind": "circle", "cx": 10, "cy": 10, "r": 2 },
+                  { "kind": "circle", "cx": 20, "cy": 10, "r": 2 },
+                  { "kind": "circle", "cx": 30, "cy": 10, "r": 2 },
+                  { "kind": "circle", "cx": 40, "cy": 10, "r": 2 },
+                  { "kind": "circle", "cx": 50, "cy": 10, "r": 2 },
+                  { "kind": "circle", "cx": 60, "cy": 10, "r": 2 },
+                  { "kind": "circle", "cx": 70, "cy": 10, "r": 2 },
+                  { "kind": "circle", "cx": 80, "cy": 10, "r": 2 },
+                  { "kind": "circle", "cx": 90, "cy": 10, "r": 2 },
+                  { "kind": "circle", "cx": 100, "cy": 10, "r": 2 },
+                  { "kind": "circle", "cx": 10, "cy": 20, "r": 2 },
+                  { "kind": "circle", "cx": 20, "cy": 20, "r": 2 },
+                  { "kind": "circle", "cx": 30, "cy": 20, "r": 2 },
+                  { "kind": "circle", "cx": 40, "cy": 20, "r": 2 },
+                  { "kind": "circle", "cx": 50, "cy": 20, "r": 2 },
+                  { "kind": "circle", "cx": 60, "cy": 20, "r": 2 },
+                  { "kind": "circle", "cx": 70, "cy": 20, "r": 2 },
+                  { "kind": "circle", "cx": 80, "cy": 20, "r": 2 },
+                  { "kind": "circle", "cx": 90, "cy": 20, "r": 2 },
+                  { "kind": "circle", "cx": 100, "cy": 20, "r": 2 },
+                  { "kind": "circle", "cx": 10, "cy": 30, "r": 2 },
+                  { "kind": "circle", "cx": 20, "cy": 30, "r": 2 },
+                  { "kind": "circle", "cx": 30, "cy": 30, "r": 2 },
+                  { "kind": "circle", "cx": 40, "cy": 30, "r": 2 },
+                  { "kind": "circle", "cx": 50, "cy": 30, "r": 2 },
+                  { "kind": "circle", "cx": 60, "cy": 30, "r": 2 },
+                  { "kind": "circle", "cx": 70, "cy": 30, "r": 2 },
+                  { "kind": "circle", "cx": 80, "cy": 30, "r": 2 },
+                  { "kind": "circle", "cx": 90, "cy": 30, "r": 2 },
+                  { "kind": "circle", "cx": 100, "cy": 30, "r": 2 },
+                  { "kind": "circle", "cx": 10, "cy": 40, "r": 2 },
+                  { "kind": "circle", "cx": 20, "cy": 40, "r": 2 },
+                  { "kind": "circle", "cx": 30, "cy": 40, "r": 2 },
+                  { "kind": "circle", "cx": 40, "cy": 40, "r": 2 },
+                  { "kind": "circle", "cx": 50, "cy": 40, "r": 2 },
+                  { "kind": "circle", "cx": 60, "cy": 40, "r": 2 },
+                  { "kind": "circle", "cx": 70, "cy": 40, "r": 2 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects zero or negative r, w, and h",
+      "expect_ok": false,
+      "error_codes": ["BAD_RANGE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad dims",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "r, w, h must be strictly positive.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "artwork",
+                "id": "a1",
+                "shapes": [
+                  { "kind": "circle", "cx": 40, "cy": 40, "r": 0 },
+                  { "kind": "rect", "x": 10, "y": 10, "w": -5, "h": 0 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects unknown param in scale, opacity, and when",
+      "expect_ok": false,
+      "error_codes": ["UNKNOWN_PARAM"],
+      "lesson": {
+        "v": 2,
+        "subject": "Unknown expr params",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Shape expressions only reference declared params.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "artwork",
+                "id": "a1",
+                "shapes": [
+                  { "kind": "circle", "cx": 40, "cy": 40, "r": 12, "scale": "boom", "opacity": "fade", "when": "show == 1" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects invalid kind, bg, dash, anchor, and malformed points tuple",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad enums and points",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Invalid artwork enums and points tuples are rejected.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "artwork",
+                "id": "a1",
+                "bg": "neon",
+                "shapes": [
+                  { "kind": "star", "x": 10, "y": 10 },
+                  { "kind": "text", "x": 20, "y": 20, "text": "Hi", "anchor": "justify", "dash": "wavy" },
+                  { "kind": "polygon", "points": [[10, 20], [30]] }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects bg hex with trailing newline",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Trailing newline bg",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Hex regex rejects trailing newlines.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "artwork",
+                "id": "a1",
+                "bg": "#abc\n",
+                "shapes": [{ "kind": "circle", "cx": 40, "cy": 40, "r": 10 }]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

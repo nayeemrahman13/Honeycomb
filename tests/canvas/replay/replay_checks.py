@@ -51,6 +51,26 @@ FLAGSHIP_CASES = [
     "cs_grouped_query_attention_compact", "econ_price_ceiling", "english_dramatic_irony",
 ]
 ALL_CASES = REVIEW_CASES + FLAGSHIP_CASES
+SHOWCASE_CASES = [
+    "biology_osmosis_particles",
+    "physics_lever_stage",
+    "geology_volcano_artwork",
+    "geology_volcano_cutaway",
+    "theater_globe_illustration",
+    "literature_othello_storyboard",
+    "physics_wave_living",
+    "chemistry_catalysis_energy",
+]
+SHOWCASE_EXPECTED_KINDS: dict[str, list[str]] = {
+    "biology_osmosis_particles": ["particles"],
+    "physics_lever_stage": ["stage"],
+    "geology_volcano_artwork": ["artwork"],
+    "geology_volcano_cutaway": ["illustration"],
+    "theater_globe_illustration": ["illustration"],
+    "literature_othello_storyboard": ["storyboard"],
+    "physics_wave_living": ["plot"],
+    "chemistry_catalysis_energy": ["plot", "particles"],
+}
 
 SURFACES = ["light", "dark", "dense"]
 WIDTHS = [320, 448]
@@ -126,6 +146,10 @@ def all_fixture_cases(originals: bool = False) -> list[FixtureCase]:
     return [resolve_fixture(n, originals=originals) for n in ALL_CASES]
 
 
+def showcase_fixture_cases() -> list[FixtureCase]:
+    return [resolve_fixture(n) for n in SHOWCASE_CASES]
+
+
 # --------------------------------------------------------------------------
 # Interaction derivation (mirrors expandPartitions / initialParams)
 # --------------------------------------------------------------------------
@@ -163,6 +187,7 @@ def derive_interactions(fixture: dict) -> list[dict]:
                     "kind": "value",
                     "id": str(part.get("id")) + ":ctrl",
                     "param": groups.get("param"),
+                    "start": groups.get("start"),
                     "options": [
                         {"value": k, "label": f"{k} {part.get('groupLabel', '')}{'s' if k > 1 else ''}"}
                         for k in (groups.get("choices") or [])
@@ -187,7 +212,8 @@ def initial_params(interactions: list[dict]) -> dict:
             params[inter.get("param")] = _snap_to_step(start, lo, hi, step)
         elif kind == "value":
             if inter.get("options"):
-                params[inter.get("param")] = inter["options"][0].get("value")
+                values = [option.get("value") for option in inter["options"]]
+                params[inter.get("param")] = inter.get("start") if inter.get("start") in values else values[0]
             elif inter.get("input"):
                 params[inter.get("param")] = inter["input"].get("min")
     return params
@@ -264,13 +290,53 @@ class Finding:
         return {"check": self.check, "ok": self.ok, "detail": self.detail, "severity": self.severity}
 
 
+def svg_structure_changed(before: dict, after: dict) -> bool:
+    """Return True when both snapshots carry non-empty svgStructureHash values that differ."""
+    hb = before.get("svgStructureHash")
+    ha = after.get("svgStructureHash")
+    return bool(isinstance(hb, str) and isinstance(ha, str) and hb and ha and hb != ha)
+
+
+def check_showcase(meta: dict, trace: list[dict]) -> list[Finding]:
+    """Verify showcase primary visual modality and genuine SVG/structure mutation."""
+    name = meta.get("name", "")
+    expected = SHOWCASE_EXPECTED_KINDS.get(name, [])
+    if not expected:
+        return []
+    by_stage: dict[str, dict] = {}
+    for s in trace:
+        by_stage.setdefault(s.get("stage"), s)
+    opening = by_stage.get("opening") or (trace[0] if trace else {})
+    observed = set(opening.get("visualKinds") or [])
+    missing = [k for k in expected if k not in observed]
+    findings = [
+        Finding(
+            "showcase.visual_kinds",
+            not missing,
+            f"expected={expected} observed={sorted(observed)}" + (f" missing={missing}" if missing else ""),
+        )
+    ]
+    before = by_stage.get("focus")
+    after = by_stage.get("change")
+    if before is not None and after is not None:
+        mutated = svg_structure_changed(before, after)
+        findings.append(
+            Finding(
+                "showcase.svg_geometry_mutated",
+                mutated,
+                f"svgStructureHash {before.get('svgStructureHash')!r} -> {after.get('svgStructureHash')!r}",
+            )
+        )
+    return findings
+
+
 # Extension point: per-fixture assertions keyed by fixture name.  Each
 # callable receives (case_meta, trace) and returns a list of Finding.
 # Example:
 #   def check_econ_price_ceiling(meta, trace):
 #       return [Finding("price_ceiling_caps", ..., ...)]
 #   CHECKS["econ_price_ceiling"] = check_econ_price_ceiling
-CHECKS: dict[str, callable] = {}
+CHECKS: dict[str, callable] = {name: check_showcase for name in SHOWCASE_CASES}
 
 
 def _rect_close(a: dict | None, b: dict | None, tol: float = 1.0) -> bool:
@@ -614,6 +680,13 @@ def _snapshot_summary(snap: dict) -> dict:
         "marks": sum(len(s.get("marks") or []) for s in (snap.get("visibleSvg") or [])),
         "svgTexts": (snap.get("visibleText") or {}).get("svg"),
         "readouts": snap.get("readouts"),
+        "visualKinds": snap.get("visualKinds"),
+        "svgStructureHash": snap.get("svgStructureHash"),
+        "hasAha": snap.get("hasAha"),
+        "hasPredict": snap.get("hasPredict"),
+        "hasDepthSwitch": snap.get("hasDepthSwitch"),
+        "illustrationLoaded": snap.get("illustrationLoaded"),
+        "illustrationPlaceholder": snap.get("illustrationPlaceholder"),
         "clipping": {k: (len(v) if isinstance(v, list) else v) for k, v in c.items()},
         "clippingDetail": {k: v[:4] for k, v in c.items() if isinstance(v, list) and v},
         "errors": snap.get("errors"),
@@ -830,6 +903,8 @@ def parse_args(argv=None):
     ap.add_argument("--originals", action="store_true",
                     help="use the raw render-review captures instead of fixtures/canvas/lesson/review/ fixed copies")
     ap.add_argument("--all", action="store_true", help="run all 18 review cases (default + Editorial, dark, 448)")
+    ap.add_argument("--showcase", action="store_true",
+                    help="run all 6 showcase cases across Editorial light and dark surfaces (default width 448)")
     ap.add_argument("--matrix", action="store_true", help="run all 18 cases x surfaces x widths x editorial")
     ap.add_argument("--quick", action="store_true", help="with --matrix: dark surface, both widths, both modes (72 cells)")
     ap.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1), help="parallel cases (chrome only)")
@@ -847,6 +922,13 @@ def build_specs(args) -> list[CaseSpec]:
     specs: list[CaseSpec] = []
     if args.list:
         return []
+    if args.showcase:
+        for fx in showcase_fixture_cases():
+            for surface in ("light", "dark"):
+                specs.append(CaseSpec(fx, surface=surface, width=args.width or 448, editorial=True,
+                                      viewport=(vw, vh), shots_dir=args.shots,
+                                      include_trace=args.include_trace))
+        return specs
     if args.matrix or args.all:
         cases = all_fixture_cases(originals=args.originals)
         if args.matrix:
@@ -866,7 +948,7 @@ def build_specs(args) -> list[CaseSpec]:
                                               include_trace=args.include_trace))
         return specs
     if not args.fixture and not args.fixture_file:
-        raise SystemExit("provide --fixture, --fixture-file, --all or --matrix (or --list)")
+        raise SystemExit("provide --fixture, --fixture-file, --showcase, --all or --matrix (or --list)")
     for name in args.fixture:
         specs.append(CaseSpec(resolve_fixture(name, originals=args.originals), surface=args.surface, width=args.width,
                               editorial=args.editorial, viewport=(vw, vh), shots_dir=args.shots,

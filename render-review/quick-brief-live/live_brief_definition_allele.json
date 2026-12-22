@@ -1,0 +1,60 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "brief",
+    "case": "definition_allele"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "An allele is one variant form of a single gene located at a specific position on a chromosome.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "What is an allele?",
+  "raw_output": "{\"say\":\"An allele is one variant form of a single gene at a specific chromosome position.\",\"basis\":\"source\",\"show\":[\"plain\"]}",
+  "input": {
+    "v": 2,
+    "subject": "An allele is one variant form of a single gene at a specific chromosome",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "An allele is one variant form of a single gene at a specific chromosome position.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "note",
+            "id": "prov",
+            "target": "$caption",
+            "text": "Grounded in the selected source text.",
+            "style": "margin"
+          }
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b1",
+        "text": "An allele is one variant form of a single gene at a specific chromosome position.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "brief",
+    "case": "aside"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "In an aside at the Globe, an actor speaks a secret plan directly to the groundlings while the other character on stage cannot hear it.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "Who hears the aside?",
+  "raw_output": "{\"say\":\"The groundlings hear the aside; the other character on stage does not.\",\"basis\":\"source\",\"show\":[\"contrast\",[\"Groundlings\",\"hear the secret plan\",\"known\"],[\"Other character\",\"cannot hear it\",\"hidden\"]]}",
+  "input": {
+    "v": 2,
+    "subject": "The groundlings hear the aside; the other character on stage does not.",
+    "depth": "relationship",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "The groundlings hear the aside; the other character on stage does not.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "storyboard",
+            "id": "sb",
+            "layout": "split",
+            "panels": [
+              {
+                "id": "p1",
+                "title": "Groundlings",
+                "icon": "eye",
+                "tone": 0,
+                "speech": "hear the secret plan",
+                "status": "known"
+              },
+              {
+                "id": "p2",
+                "title": "Other character",
+                "icon": "lock",
+                "tone": 1,
+                "speech": "cannot hear it",
+                "status": "hidden"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b1",
+        "text": "The groundlings hear the aside; the other character on stage does not.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ]
+      }
+    ]
+  }
+}

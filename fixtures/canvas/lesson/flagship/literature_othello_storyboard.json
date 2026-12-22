@@ -1,0 +1,291 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Paraphrase, Act 3 Scene 3: Iago secretly plants doubt in Othello's mind and pockets Desdemona's dropped handkerchief, planning to frame her as unfaithful.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.56,
+   "h": 0.03
+  },
+  {
+   "id": "o2",
+   "text": "Paraphrase, Act 3 Scene 3: Alone with the audience, Iago announces his scheme to leave the handkerchief in Cassio's room as false proof.",
+   "x": 0.22,
+   "y": 0.35,
+   "w": 0.56,
+   "h": 0.03
+  },
+  {
+   "id": "o3",
+   "text": "Paraphrase, Act 3 Scene 3: Believing Iago to be honest, Othello demands visible proof of Desdemona's betrayal without knowing the proof was staged.",
+   "x": 0.22,
+   "y": 0.4,
+   "w": 0.56,
+   "h": 0.03
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2",
+  "o3"
+ ],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Dramatic irony in Othello (Act 3, Scene 3)",
+  "depth": "relationship",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "depth_tier": "intuition",
+    "caption": "Two columns, one scene. Toggle Iago's confession between a private aside (as staged) and a what-if version spoken aloud to see the knowledge gap open and snap shut.",
+    "predict": "Iago tells the audience his handkerchief plot while Othello can't hear. What happens to the suspense if Othello hears it too?",
+    "aha": {
+     "when": "mode == 1",
+     "text": "The trap snaps open! Once Othello hears the same line we did, the knowledge gap hits zero — dread turns into immediate confrontation."
+    },
+    "terms": [
+     {
+      "word": "dramatic irony",
+      "tone": 0
+     },
+     {
+      "word": "aside",
+      "tone": 1
+     },
+     {
+      "word": "asymmetry",
+      "tone": 2
+     },
+     {
+      "word": "peripeteia",
+      "tone": 3
+     }
+    ],
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2",
+     "o3"
+    ],
+    "elements": [
+     {
+      "t": "storyboard",
+      "id": "sb_oth",
+      "layout": "split",
+      "panels": [
+       {
+        "id": "p_aud",
+        "title": "What the audience knows",
+        "actor": "Audience",
+        "icon": "eye",
+        "tone": 0,
+        "status": "known",
+        "speech": "We watch Iago pocket the handkerchief and explain the trap.",
+        "quote": "Iago announces his scheme to leave the handkerchief in Cassio's room as false proof."
+       },
+       {
+        "id": "p_oth0",
+        "title": "What Othello knows",
+        "actor": "Othello",
+        "icon": "lock",
+        "tone": 1,
+        "status": "hidden",
+        "speech": "He misses the theft and trusts the trap-maker as an honest friend.",
+        "quote": "Othello demands visible proof of Desdemona's betrayal without knowing the proof was staged.",
+        "when": "mode == 0"
+       },
+       {
+        "id": "p_oth1",
+        "title": "What Othello hears (what-if)",
+        "actor": "Othello",
+        "icon": "eye",
+        "tone": 2,
+        "status": "revealed",
+        "speech": "He hears the plot aloud — the false proof collapses before it starts.",
+        "quote": "Iago announces his scheme to leave the handkerchief in Cassio's room as false proof.",
+        "when": "mode == 1"
+       }
+      ]
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "As staged: irony gap = 1. Every word Othello speaks hurts because we know the trap.",
+      "style": "badge",
+      "when": "mode == 0"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Counterfactual staging: not in the play, used to isolate what the knowledge gap creates.",
+      "style": "margin",
+      "when": "mode == 1"
+     }
+    ],
+    "interaction": {
+     "kind": "value",
+     "id": "x_mode",
+     "prompt": "How does Iago deliver his plan?",
+     "param": "mode",
+     "options": [
+      {
+       "value": 0,
+       "label": "Whispered aside"
+      },
+      {
+       "value": 1,
+       "label": "Spoken aloud"
+      }
+     ],
+     "readouts": [
+      {
+       "label": "audience knows",
+       "expr": "1"
+      },
+      {
+       "label": "Othello knows",
+       "expr": "mode"
+      },
+      {
+       "label": "irony gap",
+       "expr": "1 - mode"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b2",
+    "depth_tier": "mechanism",
+    "caption": "Dramatic irony lives in the gap between the two columns: your mind tracks both Othello's sincere belief and the disaster waiting right behind it.",
+    "basis": "interpretation",
+    "elements": [
+     {
+      "t": "node",
+      "id": "n_aud",
+      "label": "Audience knows the scheme",
+      "shape": "pill",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "n_hero",
+      "label": "Othello trusts staged proof",
+      "shape": "box",
+      "tone": 1
+     },
+     {
+      "t": "node",
+      "id": "n_gap",
+      "label": "Knowledge gap widens",
+      "shape": "box",
+      "tone": 2
+     },
+     {
+      "t": "node",
+      "id": "n_tens",
+      "label": "Tragic suspense spikes",
+      "shape": "box",
+      "tone": 3
+     },
+     {
+      "t": "link",
+      "from": "n_aud",
+      "to": "n_gap",
+      "style": "arrow",
+      "label": "sees danger"
+     },
+     {
+      "t": "link",
+      "from": "n_hero",
+      "to": "n_gap",
+      "style": "arrow",
+      "label": "blind to trap"
+     },
+     {
+      "t": "link",
+      "from": "n_gap",
+      "to": "n_tens",
+      "style": "arrow",
+      "label": "fuels dread"
+     },
+     {
+      "t": "text",
+      "id": "t_gap",
+      "text": "If Othello didn't trust Iago — or if we were kept in the dark too — the scene would feel surprising, not heartbreaking."
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "depth_tier": "formal",
+    "caption": "Classical criticism traces tragic irony across four beats: the gap is set up, stretched past rescue, and closed only after the reversal strikes.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "sequence",
+      "id": "seq_irony",
+      "items": [
+       {
+        "label": "Exposition",
+        "sub": "plot shown to us"
+       },
+       {
+        "label": "Asymmetry",
+        "sub": "gap drives tension"
+       },
+       {
+        "label": "Peripeteia",
+        "sub": "fatal reversal"
+       },
+       {
+        "label": "Recognition",
+        "sub": "truth arrives late"
+       }
+      ],
+      "emphasis": [
+       1,
+       3
+      ]
+     },
+     {
+      "t": "text",
+      "id": "t_oth_take",
+      "text": "Dramatic irony turns ordinary words into double edges — calm on stage, terrifying in the seats.",
+      "style": "accent"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "All quoted phrases are drawn verbatim from the supplied Act 3 Scene 3 paraphrases; no Shakespearean verse is invented. Spoken-aloud mode is a what-if.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2",
+     "o3"
+    ]
+   },
+   {
+    "beat": "b2",
+    "text": "Reading suspense as driven by the gap between audience and hero knowledge is literary interpretation.",
+    "basis": "interpretation"
+   },
+   {
+    "beat": "b3",
+    "text": "The sequence exposition → asymmetry → peripeteia → recognition adapts standard classical tragedy terminology.",
+    "basis": "background"
+   }
+  ],
+  "expandable": [
+   "Anagnorisis in Greek tragedy",
+   "Dramatic vs. situational irony",
+   "Unreliable narrators in drama"
+  ]
+ }
+}

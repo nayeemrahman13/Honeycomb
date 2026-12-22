@@ -1165,7 +1165,7 @@ button.hc-pin{
 
   // Capabilities advertised by /api/health. Both default off; if health is
   // unavailable the legacy controls stay in place (rollout safety).
-  const CAPS = { loaded: false, simpleDock: false, canvasV1: false, warmConnection: false };
+  const CAPS = { loaded: false, simpleDock: false, canvasV1: false, canvasV2: false, quickExplain: false, quickWriter: null, warmConnection: false, lessonImageGen: false, lessonImageProvider: null };
 
   // Single session state rendered by the simple dock (owned by the host).
   const session = {
@@ -1196,6 +1196,7 @@ button.hc-pin{
     sessionId: null,
     requestId: null,
     requestKind: null, // 'manual' | 'automatic'
+    quickExplain: false,
     localInteractions: 0,
     verifiedCrop: false,
     geometry: null,
@@ -2064,28 +2065,40 @@ button.hc-pin{
     }
 
     /* -- visible ink is observed from the runtime callbacks, not assumed -- */
-    function inspectLessonCard() {
+    // A text-only fallback also has an SVG wrapper. Require actual marks on
+    // screen and ownership by this request before counting a visible drawing.
+    function inspectLessonCard(requestId) {
       const out = { card: false, drawing: false, control: false };
       let root = null;
       try {
+        if (!lessonRuntime || lessonRuntime.getState().requestId !== requestId ||
+            canvasState.sceneOwnerRequestId !== requestId) return out;
         root = lessonRuntime && typeof lessonRuntime.getElement === 'function' ? lessonRuntime.getElement() : null;
       } catch (_e) { root = null; }
       if (!root) return out;
       const card = root.querySelector('.hc-lesson-card');
       if (!card) return out;
+      const bounds = card.getBoundingClientRect();
+      function inView(el) {
+        const r = el.getBoundingClientRect();
+        return Math.min(r.right, bounds.right, innerWidth) > Math.max(r.left, bounds.left, 0) &&
+          Math.min(r.bottom, bounds.bottom, innerHeight) > Math.max(r.top, bounds.top, 0) &&
+          getComputedStyle(el).visibility === 'visible';
+      }
+      if (!inView(card)) return out;
       out.card = true;
       try {
         const svgs = card.querySelectorAll('.hc-lesson-beat svg');
         for (let i = 0; i < svgs.length; i++) {
-          const r = svgs[i].getBoundingClientRect();
-          if (r.width > 1 && r.height > 1) { out.drawing = true; break; }
+          if (inView(svgs[i]) && svgs[i].querySelector('path,rect,circle,line,polyline,polygon,ellipse,image')) {
+            out.drawing = true; break;
+          }
         }
         const controls = card.querySelectorAll('.hc-lesson-beat [data-hc-handle], .hc-lesson-beat input:not([disabled]), .hc-lesson-beat select:not([disabled]), .hc-lesson-beat button:not([disabled])');
         for (let j = 0; j < controls.length; j++) {
           const el = controls[j];
           if (el.disabled) continue;
-          const r = el.getBoundingClientRect();
-          if (r.width > 1 && r.height > 1) { out.control = true; break; }
+          if (inView(el)) { out.control = true; break; }
         }
       } catch (_e) {}
       return out;
@@ -2094,9 +2107,10 @@ button.hc-pin{
     function inspectCard() {
       const rec = activeRecord();
       if (!rec) return;
-      const st = inspectLessonCard();
+      if (!rec.counts.accepted_updates) return;
+      const st = inspectLessonCard(rec.request_id);
       if (!st.card) return;
-      if (st.drawing) mark(rec.request_id, 'visible_drawing');
+      if (st.drawing && rec.milestones.first_validated_relationship != null) mark(rec.request_id, 'visible_drawing');
       if (st.control) mark(rec.request_id, 'enabled_control');
       if (rec.flags.final && !rec.closed) mark(rec.request_id, 'completion');
     }
@@ -4027,6 +4041,7 @@ button.hc-pin{
       case 'ink_layer': mergeServerInk(data && data.annotations); return true;
       case 'scene_update': handleSceneUpdate(data); return true;
       case 'lesson_update': handleLessonUpdate(data); return true;
+      case 'lesson_asset': handleLessonAsset(data); return true;
       case 'swarm_done': finishSwarmHud(data); onSwarmDoneEvent(data); return true;
       case 'error': showSwarmError(data); onSwarmErrorEvent(data); return true;
     }
@@ -5673,6 +5688,9 @@ button.hc-pin{
     if (lessonRuntime) return lessonRuntime;
     lessonRuntime = rt.createLessonCanvas(cardsLayer, {
       isEditorial: function () { return EDITORIAL; },
+      isQuickExplain: function (update) {
+        return canvasState.quickExplain && update.request_id === canvasState.requestId;
+      },
       getInkSurface() {
         const geo = canvasState.geometry;
         if (!canvasState.verifiedCrop || !state.pendingRegionCrop || !Array.isArray(geo?.ink_zones)) return null;
@@ -5748,17 +5766,13 @@ button.hc-pin{
     return !!(canvasState.usable && canvasState.canvasV === 2 && lessonRuntime);
   }
 
-  // A beat carries a relationship once it draws more than a lone heading or
-  // box: an interaction, or at least two elements with a non-text mark.
+  // The contract accepts one complete scene in one element. A caption,
+  // readout, loose node or evidence note alone does not count.
   function lessonHasRelationship(lesson) {
     const beats = lesson && Array.isArray(lesson.beats) ? lesson.beats : [];
-    for (let i = 0; i < beats.length; i++) {
-      const b = beats[i];
-      if (!b || !Array.isArray(b.elements) || !b.elements.length) continue;
-      if (b.interaction) return true;
-      if (b.elements.length >= 2 && b.elements.some(function (e) { return e && e.t !== 'text'; })) return true;
-    }
-    return false;
+    return beats.some(b => b.elements && b.elements.some(e =>
+      ['link', 'plot', 'matrix', 'sequence', 'partition', 'artwork', 'particles',
+       'stage', 'storyboard', 'path', 'equation', 'illustration'].includes(e.t)));
   }
 
   function handleLessonUpdate(data) {
@@ -5834,6 +5848,19 @@ button.hc-pin{
     return res;
   }
 
+  function handleLessonAsset(data) {
+    if (!data || typeof data !== 'object') return null;
+    if (canvasState.quickExplain) return null;
+    if (!lessonRuntimeActive() || typeof lessonRuntime.acceptAsset !== 'function') return null;
+    if (data.request_id !== canvasState.requestId) return null; // superseded / stale
+    if (canvasState.requestKind === 'automatic' && isManualAnswerActive()) return null;
+    try {
+      return lessonRuntime.acceptAsset(data) || null;
+    } catch (_e) {
+      return null;
+    }
+  }
+
   // A v2 stream cut before its final revision keeps the last useful drawing,
   // marked partial, rather than erasing what the learner already saw.
   function finalizeInterruptedLesson(requestId) {
@@ -5866,6 +5893,7 @@ button.hc-pin{
     state.busy = true;
     state.suppressLegacyForActiveStream = true;
     canvasState.requestId = payload.request_id;
+    canvasState.quickExplain = payload.quick_explain === true;
     canvasState.localInteractions = 0;
     session.diagnostics = {};
     canvasState.requestKind = automatic ? 'automatic' : 'manual';
@@ -5891,6 +5919,10 @@ button.hc-pin{
         if (ev === 'lesson_update') {
           const res = handleLessonUpdate(data);
           if (res && res.accepted && res.final) gotFinal = true;
+          return;
+        }
+        if (ev === 'lesson_asset') {
+          handleLessonAsset(data);
           return;
         }
         if (ev === 'swarm_done') {
@@ -6127,6 +6159,10 @@ button.hc-pin{
         ocr_blocks: blocks,
         session_id: canvasState.sessionId,
       });
+      if (CAPS.quickExplain && !automatic) {
+        canvasPayload.quick_explain = true;
+        if (CAPS.quickWriter === 'brief') canvasPayload.quick_writer = 'brief';
+      }
       runRegionSwarm(legacyPayload, { automatic, requestId: rid, question, blocks, canvasPayload });
     } else {
       if (canvasRequiredButUnavailable()) { denyLegacyFallback(automatic); return; }
@@ -6241,9 +6277,15 @@ button.hc-pin{
     CAPS.simpleDock = health.simple_dock === true;
     CAPS.canvasV1 = health.canvas_v1 === true;
     CAPS.canvasV2 = health.canvas_v2 === true;
+    CAPS.quickExplain = CAPS.canvasV2 && health.quick_explain === true;
+    CAPS.quickWriter = (CAPS.quickExplain && health.quick_writer === 'brief') ? 'brief' : null;
     // Warm-connection experiment (server advertises it only when
     // HONEYCOMB_WARM_CONNECTION=1 — health flag `warm_connection`).
     CAPS.warmConnection = health.warm_connection === true;
+    CAPS.lessonImageGen = health.lesson_image_gen === true;
+    CAPS.lessonImageProvider = typeof health.lesson_image_provider === 'string' && health.lesson_image_provider
+      ? health.lesson_image_provider
+      : null;
     // v2 (generative diagrams) takes precedence when both are advertised;
     // the per-request canvas_v then rides the same guarded routes.
     canvasState.canvasV = CAPS.canvasV2 ? 2 : 1;

@@ -1,0 +1,226 @@
+{
+  "kind": "lesson",
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Osmosis moves water across a semi-permeable membrane toward the side with higher solute concentration.",
+      "x": 0.1,
+      "y": 0.2,
+      "w": 0.6,
+      "h": 0.05
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "provenance": {
+    "origin": "render-review/v2-showcase/live_osmosis.json (saved live output, unchanged)",
+    "derived_by": "lesson_quick_checks.refine_quick_lesson",
+    "note": "Regression fixture for the quick-explain osmosis rebind: drag S now drives the visible solute counts, neutral labels and derived direction. Replayed/fixed evidence, not hand-authored."
+  },
+  "input": {
+    "v": 2,
+    "subject": "Osmosis across a semi-permeable membrane",
+    "depth": "relationship",
+    "anchor": "o1",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "Water crosses the membrane toward the side with more solute — the solute itself stays put.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "particles",
+            "id": "pt1",
+            "compartments": [
+              {
+                "id": "left",
+                "label": "left compartment",
+                "tone": 0
+              },
+              {
+                "id": "right",
+                "label": "right compartment",
+                "tone": 1
+              }
+            ],
+            "membrane": {
+              "style": "selective",
+              "pores": 4,
+              "label": "semipermeable"
+            },
+            "species": [
+              {
+                "id": "w",
+                "label": "water",
+                "radius": 4.0,
+                "tone": 0,
+                "crosses": true,
+                "counts": [
+                  "11",
+                  "11"
+                ],
+                "speed": "1.2"
+              },
+              {
+                "id": "s",
+                "label": "solute",
+                "radius": 7.0,
+                "tone": 2,
+                "crosses": false,
+                "counts": [
+                  "2",
+                  "S"
+                ],
+                "speed": "0.7"
+              }
+            ],
+            "flux": {
+              "expr": "(S > 2) - (S < 2)",
+              "label": "net water movement"
+            }
+          },
+          {
+            "t": "note",
+            "id": "osm_note",
+            "target": "pt1",
+            "text": "Illustrative counts. Equal volumes and pressure. Only water can cross.",
+            "style": "margin"
+          }
+        ],
+        "interaction": {
+          "kind": "drag",
+          "id": "x1",
+          "prompt": "Drag the right solute count to see the drawing change direction.",
+          "param": "S",
+          "min": 0.0,
+          "max": 20.0,
+          "step": 1.0,
+          "start": 10.0,
+          "readouts": [
+            {
+              "label": "solute on left",
+              "expr": "2"
+            },
+            {
+              "label": "solute on right",
+              "expr": "S"
+            },
+            {
+              "label": "difference (right-left)",
+              "expr": "S - 2"
+            }
+          ]
+        }
+      },
+      {
+        "id": "b2",
+        "caption": "Water moves both ways, but more leaves the dilute side than returns — that imbalance is the net flow.",
+        "basis": "background",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "node",
+            "id": "n1",
+            "label": "low solute side",
+            "shape": "circle",
+            "icon": "droplet",
+            "style": "editorial",
+            "tone": 0
+          },
+          {
+            "t": "node",
+            "id": "n2",
+            "label": "high solute side",
+            "shape": "circle",
+            "icon": "droplet",
+            "style": "editorial",
+            "tone": 1
+          },
+          {
+            "t": "link",
+            "from": "n1",
+            "to": "n2",
+            "style": "arrow",
+            "label": "more water out"
+          },
+          {
+            "t": "link",
+            "from": "n2",
+            "to": "n1",
+            "style": "dashed",
+            "label": "less water back"
+          }
+        ],
+        "interaction": {
+          "kind": "select",
+          "id": "x2",
+          "prompt": "What happens to the net flow if both sides have equal solute?",
+          "options": [
+            {
+              "label": "Equal solute on both sides",
+              "value": "equal",
+              "reveal": [
+                "w1"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "b3",
+        "caption": "With equal solute, water still crosses both ways — but the net flow drops to zero.",
+        "basis": "interpretation",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "text",
+            "id": "w1",
+            "text": "Net flow = 0 when solute is balanced on both sides.",
+            "style": "accent",
+            "mark": "underline"
+          }
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b1",
+        "text": "Osmosis is the net movement of water across a semi-permeable membrane toward higher solute concentration.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ]
+      },
+      {
+        "beat": "b2",
+        "text": "Water molecules cross in both directions; the side with more solute pulls in more water than it loses.",
+        "basis": "background",
+        "sources": [
+          "o1"
+        ]
+      },
+      {
+        "beat": "b3",
+        "text": "When solute concentrations are equal, water exchange is balanced and net flow is zero.",
+        "basis": "interpretation",
+        "sources": [
+          "o1"
+        ]
+      }
+    ],
+    "expandable": [
+      "osmotic pressure",
+      "tonicity",
+      "diffusion"
+    ]
+  }
+}

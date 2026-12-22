@@ -27,7 +27,17 @@ parse_lesson_records(text) -> {header, beats, claims, errors},
 choose_representation(ctx) -> {kind, reason},
 relationship_first_enabled(), lesson_system_prompt(),
 beat_is_complete_relationship(beat), experiment_bound_to_opening(opening, beat),
-relationship_first_checks(lesson, source_text="")
+relationship_first_checks(lesson, source_text=""),
+
+Quick Explain (opt-in, docs/LENS_QUICK_EXPLAIN.md §4):
+quick_explain_enabled(ctx), quick_writer_mode(ctx), QUICK_WRITERS,
+quick_output_token_cap(ctx) -> int,
+QUICK_MAX_OUTPUT_TOKENS, QUICK_GEOMETRY_MAX_OUTPUT_TOKENS,
+QUICK_BRIEF_MAX_OUTPUT_TOKENS,
+quick_system_prompt(kind), quick_context_for_model(ctx, spec=None),
+build_quick_messages(ctx), quick_brief_context_for_model(ctx),
+build_quick_brief_messages(ctx), stream_quick_brief_lesson(client, ctx, on_prefix, usage),
+stream_quick_lesson(client, ctx, on_prefix, usage)
 """
 
 import json
@@ -45,6 +55,15 @@ MAX_SUBJECT = 80
 # ~800-1,500 output tokens of NDJSON; the depth hint steers length, this cap
 # only stops runaway generations and must never cut a lesson short.
 MAX_OUTPUT_TOKENS = 2400
+# Quick Explain caps (docs/LENS_QUICK_EXPLAIN.md §4): one beat aims at
+# 150-350 generated tokens. Geometry-heavy representations (stage, artwork)
+# need more room, so they get a larger hard cap via quick_output_token_cap.
+# Caps are client ceilings only: a cut after the complete first beat is
+# accepted; a cut inside it fails grounded, it is never half-shown.
+QUICK_MAX_OUTPUT_TOKENS = 350
+QUICK_GEOMETRY_MAX_OUTPUT_TOKENS = 600
+QUICK_BRIEF_MAX_OUTPUT_TOKENS = 350
+QUICK_WRITERS = ("direct", "brief")
 
 
 class LessonPlanError(Exception):
@@ -542,6 +561,34 @@ def parse_function_spec(text, blocks=None):
     return None
 
 
+_PARTICLES_CUE_RE = re.compile(
+    r"\b(osmosis|diffusion|semipermeable|semi-permeable|concentration gradient|"
+    r"gas law|ideal gas|boyle'?s?\s+law|charles'?s?\s+law|kinetic theory|"
+    r"brownian|collision rate|limiting reagent|molarity|solute|solvent|"
+    r"permeable membrane|selective membrane)\b",
+    re.I,
+)
+_STAGE_CUE_RE = re.compile(
+    r"\b(lever|fulcrum|torque|pulley|balance scale|balance beam|seesaw|"
+    r"inclined plane|spring constant|hooke'?s?\s+law|pendulum|prism|"
+    r"refraction|concave lens|convex lens|focal length|orbital|orbit)\b",
+    re.I,
+)
+_ILLUSTRATION_CUE_RE = re.compile(
+    r"\b(volcano|magma chamber|anatomy|heart valve|cross[- ]section|cutaway|"
+    r"nephron|mitochondri\w*|chloroplast|ecosystem|food web|watershed|"
+    r"tectonic|glacier|coral reef|hurricane|cathedral|aqueduct|"
+    r"internal combustion|jet engine|turbine)\b",
+    re.I,
+)
+_ARTWORK_CUTAWAY_RE = re.compile(
+    r"\b(volcano|magma chamber|stratovolcano|heart valve|anatomy|nephron|"
+    r"mitochondri\w*|chloroplast|cross[- ]section|cutaway|internal combustion|"
+    r"jet engine|turbine)\b",
+    re.I,
+)
+
+
 def _representation_spec(ctx):
     """The relationship-based representation for this selection (with spec)."""
     blocks = effective_blocks(ctx)
@@ -568,6 +615,18 @@ def _representation_spec(ctx):
     if eq:
         return {"kind": "equation", "reason": "an equation to solve step by step",
                 "equation": eq}
+    if _PARTICLES_CUE_RE.search(text or ""):
+        return {"kind": "particles",
+                "reason": "kinetic particle process: concentrations, collisions or membrane flow"}
+    if _STAGE_CUE_RE.search(text or ""):
+        return {"kind": "stage",
+                "reason": "physical mechanism: interacting parts, forces or optical paths"}
+    if _ARTWORK_CUTAWAY_RE.search(text or ""):
+        return {"kind": "artwork",
+                "reason": "scientific cutaway: pure layered SVG with exact pin alignment and instant render"}
+    if _ILLUSTRATION_CUE_RE.search(text or ""):
+        return {"kind": "illustration",
+                "reason": "concrete physical scene: cutaway layers, regions and flows"}
     if len(blocks) >= 2:
         return {"kind": "network",
                 "reason": "genuine network: separate parts joined by a link"}
@@ -660,21 +719,44 @@ Output STRICT RULES — one JSON record per line (NDJSON), no prose, no code fen
 
 ELEMENTS (each beat needs 1..6; ids must be unique across the WHOLE lesson; reference earlier elements by id):
 - {"t":"text","id":"w1","text":"...","style":"ink|accent|proposed","mark":"underline|circle"}
-- {"t":"node","id":"n1","label":"...","shape":"box|circle|pill","tone":0..3}
+- {"t":"node","id":"n1","label":"...","shape":"box|circle|pill","icon":"bulb","style":"editorial|card|glyph|badge","tone":0..3}
+  Semantic icons (pick one instead of generic boxes): arrow, atom, battery, bolt, book, brain, bridge, bulb, cell, chart, chip, clock, cloud, code, coin, compass, crowd, database, dna, droplet, eye, factory, flag, flame, flask, gear, globe, heart, house, key, leaf, lens, lever, lock, magnet, membrane, molecule, mountain, music, network, person, planet, prism, pulley, scale, scroll, server, shield, ship, speech, stage, star, sun, thermometer, thought, tree, volcano, water, wave, wind.
 - {"t":"link","from":"n1","to":"n2","style":"solid|dashed|arrow|arc","label":"..."}
 - {"t":"equation","id":"e1","expression":"2x + 3 = 11","highlight":["+ 3"]}
 - {"t":"plot","id":"p1","x":{"min":0,"max":60,"label":"quantity"},"y":{"min":0,"max":160,"label":"price"},"curves":[{"expr":"140 - 2*x","label":"demand"},{"expr":"20 + 2*x","label":"supply"}],"points":[{"x":"30","y":"80","label":"equilibrium"}],"hlines":[{"at":"P","label":"ceiling"}],"vlines":[{"at":"(140 - P) / 2","label":"Qd"}]}
-  Plots always use the letter x as the horizontal variable inside curves (write "140 - 2*x", never Q or t). Both axes are required. Any other letter in a plot must be a parameter declared by a drag or value interaction in this lesson.
+  Plots always use the letter x as the horizontal variable inside curves (write "140 - 2*x", never Q or t unless animate is true). Both axes are required. Set "animate": true to bind t (radians, e.g. "sin(2*pi*x - t)"; keep expressions under 24 tokens). Use "fills": [{"between":[0,1],"tone":1,"label":"gap"}] for shaded regions (optional "from"/"to" exprs), and "draggable": true on hlines/vlines bound to a drag param. Any other letter in a plot must be a parameter declared by a drag or value interaction in this lesson.
   Movable point: declare a drag parameter p, make the moving curve depend on p, and set a point's x to p exactly: {"t":"plot","id":"p2","x":{"min":-2,"max":2,"label":"x"},"y":{"min":-1,"max":5,"label":"y"},"curves":[{"expr":"x*x","label":"curve"},{"expr":"2*p*x-p*p","label":"tangent"}],"points":[{"x":"p","y":"p*p","label":""}]} with {"kind":"drag","id":"x5","prompt":"Drag the marked point along the curve.","param":"p","min":-2,"max":2,"step":0.1,"start":1,"readouts":[{"label":"Slope","expr":"2*p"}]}.
 - {"t":"matrix","id":"m1","rows":["tok1","tok2"],"cols":["tok1","tok2"],"marks":[{"r":0,"c":1,"kind":"off"}]}
 - {"t":"sequence","id":"s1","items":[{"label":"tok1"},{"label":"tok2","sub":"pronoun"}],"emphasis":[0],"dim":[1]}
   emphasis marks the hot chip(s); dim de-emphasizes a bounded discarded range (at most 12 indexes).
 - {"t":"partition","id":"a","items":8,"itemLabel":"Q","groupLabel":"KV","groups":{"param":"kv","start":2,"choices":[2,8,1]},"prompt":"Change the number of KV heads (the 8 query heads stay put).","readouts":[{"label":"Q per KV","expr":"8 / kv"}]}
   A partition IS its own control: items must divide evenly into every choice, start must be one of the choices, and the beat must not also declare an interaction. Use it for shared resources (items split into groups).
+- {"t":"particles","id":"pt1","compartments":[{"id":"left","label":"low solute","tone":0},{"id":"right","label":"high solute","tone":1}],"membrane":{"style":"selective","pores":4,"label":"semipermeable"},"species":[{"id":"w","label":"water","radius":4,"tone":0,"crosses":true,"counts":["14","8"],"speed":"1.2"},{"id":"s","label":"solute","radius":7,"tone":2,"crosses":false,"counts":["2","10"],"speed":"0.7"}],"flux":{"expr":"6","label":"net flow"}}
+  Kinetic particle box (1-2 compartments, optional selective/solid/open membrane for 2 compartments, 1-3 species with counts array matching compartment count, optional flux arrow). Use for osmosis, diffusion, gas laws, reaction collisions and limiting reagents.
+- {"t":"stage","id":"st1","width":360,"height":220,"objects":[{"id":"fulc","kind":"triangle","x":180,"y":155,"w":32,"h":28,"tone":0},{"id":"beam","kind":"bar","x":180,"y":136,"w":240,"h":10,"angle":"0","tone":1},{"id":"wt","kind":"weight","attach":"beam.left","w":26,"h":26,"tone":2,"label":"load"}]}
+  Parametric 2D scene (width 120..560, height 80..360; object kinds: circle|rect|bar|triangle|weight|arrow|spring|ray|lens|prism|wave|bucket|atom|bond|label; anchors: center|left|right|top|bottom; attach references an earlier object, to may link any object). Use for levers, optics, pulleys, balance scales, orbits and molecular mechanics.
+- {"t":"storyboard","id":"sb1","layout":"split","panels":[{"id":"p1","title":"Public speech","actor":"Speaker","icon":"speech","tone":0,"speech":"What everyone hears","quote":"verbatim line","status":"known"},{"id":"p2","title":"Hidden aside","actor":"Speaker","icon":"eye","tone":2,"speech":"What only the reader knows","status":"hidden"}]}
+  Layout is split|strip|timeline (2-4 panels; status known|hidden|revealed|active|dim). Use for literature, history, dramatic irony and cause/effect timelines.
+- {"t":"artwork","id":"aw1","width":400,"height":280,"bg":"sky","shapes":[{"kind":"polygon","points":[[0,200],[400,200],[400,280],[0,280]],"fill":"#6c584c"},{"kind":"polygon","region":"magma","points":[[90,200],[185,80],[215,80],[310,200]],"fill":"#4a4e69"},{"kind":"ellipse","region":"magma","cx":200,"cy":240,"rx":56,"ry":20,"fill":"#e76f51"}],"regions":[{"id":"magma","label":"Magma chamber","x":0.5,"y":0.85,"tone":1,"detail":"Pressurized molten rock"}],"flows":[]}
+  Pure instant layered SVG (width 120..560, height 80..400; bg none|paper|slate|sky|ocean|earth or #hex; 1..36 shapes: path|polygon|polyline|rect|circle|ellipse|line|text; fill/stroke none|0..3|#hex; optional region link, dx/dy/rotate/scale/opacity exprs, regions and flows). PREFER artwork for scientific/mechanical cutaways, anatomy, volcanoes, optics, cells and machines — razor-sharp, exact pin alignment, no raster image dispatch!
+- {"t":"illustration","id":"il1","prompt":"Cutaway interior of Shakespeare's Globe Theatre with tiered wooden galleries, thrust stage, and actors","style":"storybook","aspect":"4:3","alt":"Globe Theatre stage","regions":[{"id":"r1","label":"Thrust stage","x":0.5,"y":0.66,"tone":0,"detail":"Open stage surrounded by viewers"},{"id":"r2","label":"Groundlings","x":0.45,"y":0.84,"tone":1,"detail":"Standing audience close to actors"}],"flows":[{"from":"r1","to":"r2","label":"aside","tone":1,"speed":"1.2"}]}
+  Two-layer painterly illustration (style editorial_ink|watercolor|cutaway|chalkboard|storybook; aspect 4:3|16:9|1:1). Write a vivid scene prompt with NO text, NO labels, NO numbers! Use illustration for historical, theatrical, literary, or atmospheric scenes; put interactive regions at x,y in 0.04..0.96 with short detail text and optional animated flows.
 - {"t":"path","id":"g1","d":"M 100 80 L 140 80 ...","label":"...","rotate":"angle","fill":"none","stroke":2,"width":2,"style":"solid|dashed"}
   Paths in one beat share one coordinate scene (place them in the same coordinate space); style "dashed" is for a bond or link that is not a solid stroke.
 - {"t":"note","target":"n1 or $caption","text":"...","style":"margin|badge"}
 Any element may carry "when":"<expr>" to appear only when its condition holds; select/step options and steps may "reveal", "hide" or "highlight" element ids for conditional text.
+
+4-MODALITY ROUTER (pick the modality that makes the mechanism tangible):
+1. Precision Math & Logic Board: plot (animate: true with t in radians, fills, draggable lines), equation, matrix, sequence, partition.
+2. 60 fps Explorable Toybox: particles (osmosis, diffusion, gases, collisions), stage (levers, optics, pulleys, balance scales, orbits, bonds), storyboard (literature, history, dramatic irony, timelines).
+3. Instant Cutaway SVG & Two-Layer Illustration: artwork (pure layered SVG: exact pin alignment, no raster image dispatch) for volcanoes, anatomy, optics, cells and machines; illustration (text-free painterly prompt + interactive regions + animated flows) for historical, theatrical, literary and atmospheric scenes.
+4. Living Margin / Clean Icons: node with semantic icon and style editorial|card|glyph|badge.
+
+SAL KHAN PEDAGOGY FIELDS (optional on any beat):
+- "predict": short playful question inviting discovery before revealing the answer (<=180 chars).
+- "aha": {"when":"<expr>","text":"..."} warm insight when the learner hits the key state (<=180 chars).
+- "depth_tier": "intuition|mechanism|formal" (lead with intuition, then mechanism and formal).
+- "terms": [{"word":"...","tone":0..3}] color-linking caption words to diagram tones.
 
 EXPRESSIONS (wherever you see expr/at/rotate/when) use ONLY: numbers, parameters you declared, + - * / %, comparisons, && ||, the constant pi, and the functions min max abs floor ceil round sin cos sqrt (sin and cos take radians; sqrt needs a non-negative argument). Example: "max((140 - P) / 2 - (P - 20) / 2, 0)". A name is a parameter only after a drag or value interaction declares it with "param"; derived quantities are written out as expressions of declared parameters, never as new names. With no interaction, use numbers only.
 
@@ -773,7 +855,10 @@ def lesson_system_prompt():
 # kinds render a relationship on their own. text/note are prose, a lone node
 # is a lone box, and an equation is not a drawing of a relationship. Two
 # labeled viewpoints with conditional text count as a relationship too.
-_RELATIONSHIP_ELEMENT_KINDS = frozenset(("link", "plot", "matrix", "sequence", "path", "partition"))
+_RELATIONSHIP_ELEMENT_KINDS = frozenset((
+    "link", "plot", "matrix", "sequence", "path", "partition",
+    "artwork", "illustration", "particles", "stage", "storyboard",
+))
 _ILLUSTRATION_LABEL_RE = re.compile(
     r"\b(example|illustrative|for instance|e\.g\.|suppose|assume|assumption|"
     r"simplified|schematic|hypothetical|say)\b",
@@ -819,13 +904,63 @@ def _mentions_param(expr, param):
 
 def _element_mentions_param(elem, param):
     texts = [elem.get("when"), elem.get("rotate")]
-    if elem.get("t") == "plot":
+    kind = elem.get("t")
+    if kind == "plot":
         texts += [c.get("expr") for c in elem.get("curves") or [] if isinstance(c, dict)]
         texts += [g.get("at") for g in (elem.get("vlines") or []) + (elem.get("hlines") or []) if isinstance(g, dict)]
         texts += [p.get("x") for p in elem.get("points") or [] if isinstance(p, dict)]
         texts += [p.get("y") for p in elem.get("points") or [] if isinstance(p, dict)]
-    if elem.get("t") == "partition":
+        for fill in elem.get("fills") or []:
+            if isinstance(fill, dict):
+                texts.append(fill.get("from"))
+                texts.append(fill.get("to"))
+    elif kind == "partition":
         texts.append((elem.get("groups") or {}).get("param"))
+    elif kind == "artwork":
+        for sh in elem.get("shapes") or []:
+            if isinstance(sh, dict):
+                texts.append(sh.get("when"))
+                for field in ("dx", "dy", "rotate", "scale", "opacity"):
+                    val = sh.get(field)
+                    if isinstance(val, str):
+                        texts.append(val)
+        for reg in elem.get("regions") or []:
+            if isinstance(reg, dict):
+                texts.append(reg.get("when"))
+        for flow in elem.get("flows") or []:
+            if isinstance(flow, dict):
+                texts.append(flow.get("when"))
+                texts.append(flow.get("speed"))
+    elif kind == "illustration":
+        for reg in elem.get("regions") or []:
+            if isinstance(reg, dict):
+                texts.append(reg.get("when"))
+        for flow in elem.get("flows") or []:
+            if isinstance(flow, dict):
+                texts.append(flow.get("when"))
+                texts.append(flow.get("speed"))
+    elif kind == "particles":
+        for sp in elem.get("species") or []:
+            if isinstance(sp, dict):
+                counts = sp.get("counts")
+                if isinstance(counts, list):
+                    texts += counts
+                texts.append(sp.get("speed"))
+        flux = elem.get("flux")
+        if isinstance(flux, dict):
+            texts.append(flux.get("expr"))
+    elif kind == "stage":
+        for obj in elem.get("objects") or []:
+            if isinstance(obj, dict):
+                texts.append(obj.get("when"))
+                for field in ("x", "y", "dx", "dy", "rotate", "scale", "length", "angle", "opacity"):
+                    val = obj.get(field)
+                    if isinstance(val, str):
+                        texts.append(val)
+    elif kind == "storyboard":
+        for panel in elem.get("panels") or []:
+            if isinstance(panel, dict):
+                texts.append(panel.get("when"))
     return any(_mentions_param(t, param) for t in texts)
 
 
@@ -891,6 +1026,35 @@ def _relationship_complete(beat):
                 return True
         elif t == "path":
             if isinstance(e.get("d"), str) and e["d"].strip():
+                return True
+        elif t == "artwork":
+            shapes = e.get("shapes")
+            if isinstance(shapes, list) and shapes and all(
+                isinstance(s, dict) and s.get("kind") in lesson_contract.ARTWORK_SHAPE_KINDS for s in shapes
+            ):
+                return True
+        elif t == "illustration":
+            if isinstance(e.get("prompt"), str) and len(e["prompt"].strip()) >= lesson_contract.LIMITS["min_prompt_ill"]:
+                return True
+        elif t == "particles":
+            comps = e.get("compartments")
+            species = e.get("species")
+            if (isinstance(comps, list) and 1 <= len(comps) <= lesson_contract.LIMITS["max_compartments"]
+                    and isinstance(species, list) and 1 <= len(species) <= lesson_contract.LIMITS["max_species"]
+                    and all(isinstance(sp, dict) and isinstance(sp.get("counts"), list)
+                            and len(sp["counts"]) == len(comps) for sp in species)):
+                return True
+        elif t == "stage":
+            objs = e.get("objects")
+            if (isinstance(objs, list) and objs
+                    and all(isinstance(o, dict) and o.get("kind") in lesson_contract.STAGE_KINDS
+                            and isinstance(o.get("id"), str) and o["id"] for o in objs)):
+                return True
+        elif t == "storyboard":
+            panels = e.get("panels")
+            if (isinstance(panels, list) and len(panels) >= lesson_contract.LIMITS["min_panels"]
+                    and all(isinstance(p, dict) and isinstance(p.get("id"), str) and p["id"]
+                            and isinstance(p.get("title"), str) and p["title"].strip() for p in panels)):
                 return True
     return _is_viewpoint_beat(beat)
 
@@ -1043,6 +1207,30 @@ def _relationship_signature(beat):
             sig.append(("matrix", tuple(e.get("rows") or []), tuple(e.get("cols") or [])))
         elif t == "path":
             sig.append(("path", str(e.get("d") or "")))
+        elif t == "artwork":
+            sig.append((
+                "artwork",
+                len(e.get("shapes") or []),
+                tuple(r.get("id") for r in e.get("regions") or [] if isinstance(r, dict)),
+            ))
+        elif t == "illustration":
+            sig.append(("illustration", str(e.get("prompt") or "")))
+        elif t == "particles":
+            sig.append((
+                "particles",
+                tuple(c.get("id") for c in e.get("compartments") or [] if isinstance(c, dict)),
+                tuple(s.get("id") for s in e.get("species") or [] if isinstance(s, dict)),
+            ))
+        elif t == "stage":
+            sig.append((
+                "stage",
+                tuple(o.get("id") for o in e.get("objects") or [] if isinstance(o, dict)),
+            ))
+        elif t == "storyboard":
+            sig.append((
+                "storyboard",
+                tuple(p.get("id") for p in e.get("panels") or [] if isinstance(p, dict)),
+            ))
         elif t == "text" and isinstance(e.get("text"), str):
             sig.append(("text", e["text"]))
     return sig
@@ -1300,6 +1488,21 @@ def _derive_subject(ctx, beats):
 # ---------------------------------------------------------------------------
 
 
+def _source_quote(ctx, limit):
+    """The first source block's own text and its single source id.
+
+    Never quotes the user's question as a source, and never joins text from
+    several blocks under one source id."""
+    blocks = effective_blocks(ctx)
+    if not blocks:
+        return "", []
+    block = blocks[0]
+    text = _clip(block.get("text") or "", limit)
+    if not text:
+        return "", []
+    return text, [block["id"]]
+
+
 def local_lesson(ctx):
     """Deterministic offline lesson. Generic and form-based only: it quotes
     the authorized source and reacts to *shapes* of content (a changing
@@ -1526,6 +1729,800 @@ def recovery_lesson(reason, blocks=None, verified_crop=False):
 
 
 # ---------------------------------------------------------------------------
+# Quick Explain (docs/LENS_QUICK_EXPLAIN.md §4): ONE complete self-contained
+# beat per selection, ONE model request, a short representation-specific
+# prompt. Opt-in only: flags.quick_explain on a fresh circle request. The
+# normal path (flag off) is unchanged. No extra pipeline, no raster
+# illustration, no image-generation prompt ever leaves this mode.
+# ---------------------------------------------------------------------------
+
+_QUICK_GEOMETRY_KINDS = frozenset(("stage", "artwork"))
+# Kinds whose quick beat must open on a complete relationship that renders
+# alone (equation and plain-text answers may stand without a drawing).
+_QUICK_RELATIONSHIP_KINDS = frozenset((
+    "partition", "sequence", "viewpoints", "plot", "particles", "stage",
+    "artwork", "network",
+))
+# Quick Explain omits the pedagogy fields: one sentence, one picture.
+_QUICK_PEDAGOGY_FIELDS = ("predict", "aha", "depth_tier", "terms")
+_QUICK_BLOCKS_TO_MODEL = 6
+_QUICK_BLOCK_TEXT = 320
+
+
+def _flag_true(ctx, name):
+    """A flag counts only when it is the explicit boolean True."""
+    return (ctx.get("flags") or {}).get(name) is True
+
+
+def quick_explain_enabled(ctx):
+    """True for an opt-in Quick Explain request: a fresh (non-follow-up)
+    circle with flags.quick_explain set to the explicit boolean True. Every
+    other kind keeps today's full-lesson path, flag or not."""
+    ctx = normalize_lesson_context(ctx)
+    if ctx.get("kind") != "circle" or ctx.get("followup"):
+        return False
+    return _flag_true(ctx, "quick_explain")
+
+
+def quick_writer_mode(ctx):
+    """Return ``"brief"`` when the compact writer is explicitly opted into on
+    a fresh Quick Explain circle request, else ``"direct"``."""
+    ctx = normalize_lesson_context(ctx)
+    if not quick_explain_enabled(ctx):
+        return "direct"
+    raw = (ctx.get("flags") or {}).get("quick_writer")
+    return "brief" if raw == "brief" else "direct"
+
+
+def _ambiguous_selection(ctx):
+    """An ink mark or a crop with no readable text: the reader's intent is
+    ambiguous, so quick mode lets the model choose an accurate compact record
+    or answer directly instead of forcing generic nodes and labels."""
+    return _flag_true(ctx, "has_user_ink") or not effective_blocks(ctx)
+
+
+# A typed question can ask for a comparison or a definition even when the
+# source text carries a narrow cue-based grammar (particles, stage, artwork).
+_COMPARISON_QUESTION_RE = re.compile(
+    r"\b(compare|comparison|contrast|difference between|differ(?:s|ence)?|"
+    r"versus|vs\.?|similarit(?:y|ies))\b",
+    re.I,
+)
+_DEFINITION_QUESTION_RE = re.compile(
+    r"\b(define|definition of|meaning of|what does .{1,80}? mean|what is|what are|"
+    r"what's|what do(?:es)? .{1,60}? stand for)\b",
+    re.I,
+)
+
+
+def _question_override_kind(ctx):
+    """Comparison and definition questions can override the narrow source
+    grammar: they change what the reader needs to see."""
+    question = ctx.get("question") or ""
+    if _COMPARISON_QUESTION_RE.search(question):
+        return "network"
+    if _DEFINITION_QUESTION_RE.search(question):
+        return "text"
+    return None
+
+
+def _quick_representation_spec(ctx):
+    """Quick Explain routing: same relationship rules, but raster
+    illustration is redirected to a safe vector cutaway (never an image
+    request), and ambiguous inputs may choose among compact records."""
+    ctx = normalize_lesson_context(ctx)
+    spec = _representation_spec(ctx)
+    if _ambiguous_selection(ctx):
+        return {"kind": "choice",
+                "reason": "ambiguous selection: choose a compact visual record or a direct answer"}
+    if spec["kind"] in ("particles", "stage", "artwork", "illustration", "network", "text"):
+        override = _question_override_kind(ctx)
+        if override == "network":
+            return {"kind": "network",
+                    "reason": "comparison question: how the things named relate"}
+        if override == "text":
+            return {"kind": "text",
+                    "reason": "definition question: a direct answer in words"}
+    if spec["kind"] == "illustration":
+        return {"kind": "artwork",
+                "reason": "vector cutaway: pure layered SVG instead of a raster illustration"}
+    return spec
+
+
+def quick_output_token_cap(ctx):
+    """The client output-token ceiling for one Quick Explain request.
+
+    The compact brief writer uses QUICK_BRIEF_MAX_OUTPUT_TOKENS. In direct
+    mode, geometry-heavy representations (stage, artwork) get the larger hard
+    cap; everything else gets the routine cap.
+    """
+    ctx = normalize_lesson_context(ctx)
+    if quick_writer_mode(ctx) == "brief":
+        return QUICK_BRIEF_MAX_OUTPUT_TOKENS
+    spec = _quick_representation_spec(ctx)
+    if spec["kind"] in _QUICK_GEOMETRY_KINDS:
+        return QUICK_GEOMETRY_MAX_OUTPUT_TOKENS
+    return QUICK_MAX_OUTPUT_TOKENS
+
+
+_QUICK_ICONS = ", ".join(sorted(lesson_contract.NODE_ICONS))
+
+_QUICK_SYSTEM_HEAD = """You are the quick tutor inside Honeycomb Lens. The reader circled something and needs one useful picture and one sentence, fast.
+
+Identify the confusing relationship. Choose a view that makes it visible. State it in one sentence. Add a control only when changing it teaches something. Preserve the distinction between source claims and schematic examples.
+
+OUTPUT — exactly ONE JSON record on ONE line (NDJSON; no prose, no code fences, no markdown), then stop:
+{"id":"b1","caption":"<=140 chars: the one relationship, in the learner's words","basis":"source|background|illustration|interpretation","sources":["<source id from blocks>"],"elements":[ ... exactly one representation, below ... ],"interaction":{ ... optional, at most one ... }}
+
+"""
+
+_QUICK_GRAMMARS = {
+    "text": """ELEMENTS (1..3) — a plain statement, definition or unknown subject:
+- {"t":"text","id":"w1","text":"...","style":"ink|accent","mark":"underline|circle"}
+- {"t":"node","id":"n1","label":"...","shape":"box|circle|pill","icon":"bulb","tone":0..3} — icon optional, one of: %s
+- {"t":"link","from":"n1","to":"n2","style":"solid|dashed|arrow","label":"..."}
+Answer in one sentence. A text element quoting the key words is enough; add a node/link pair only when the sentence names two things and their relation. A straightforward definition can stand alone.""" % _QUICK_ICONS,
+    "equation": """ELEMENTS (1..3, all in this record; without a step control emit exactly ONE):
+- {"t":"equation","id":"e1","expression":"2x + 3 = 11","highlight":["+ 3"]}
+Optional step control that reveals later lines — every revealed id must be an equation element IN THIS SAME record:
+- "interaction":{"kind":"step","id":"x1","prompt":"...","steps":[{"label":"remove 3 from both sides","reveal":["e2"],"highlight":["e1"]}]}""",
+    "partition": """ELEMENT (exactly one; a partition IS its own control, no separate interaction):
+- {"t":"partition","id":"a","items":8,"itemLabel":"Q","groupLabel":"KV","groups":{"param":"kv","start":2,"choices":[2,8,1]},"prompt":"Change the number of KV heads (the 8 query heads stay put).","readouts":[{"label":"Q per KV","expr":"8 / kv"}]}
+items must divide evenly into EVERY choice; start must be one of the choices; take the counts from the source.""",
+    "sequence": """ELEMENT (exactly one):
+- {"t":"sequence","id":"s1","items":[{"label":"tok1"},{"label":"tok2","sub":"pronoun"}],"emphasis":[0],"dim":[1]}
+Quote the source's own steps as the labels. emphasis marks the hot step; dim (optional, at most 12 indexes) de-emphasizes the discarded range.""",
+    "viewpoints": """ELEMENT (exactly one) — differing knowledge, an aside, or a comparison of viewpoints:
+- {"t":"storyboard","id":"sb1","layout":"split","panels":[{"id":"p1","title":"Public speech","actor":"Speaker","icon":"speech","tone":0,"speech":"What everyone hears","quote":"verbatim line from the page","status":"known"},{"id":"p2","title":"Hidden aside","actor":"Speaker","icon":"eye","tone":2,"speech":"What only the reader knows","status":"hidden"}]}
+2..4 panels; each needs id and title, status is known|hidden|revealed|active|dim. Quote the page verbatim in "quote"; NEVER invent quotes. Label who knows what directly — no "known"/"hidden" badges without the speech saying it.""",
+    "plot": """ELEMENT (exactly one):
+- {"t":"plot","id":"p1","x":{"min":0,"max":60,"label":"quantity"},"y":{"min":0,"max":160,"label":"price"},"curves":[{"expr":"140 - 2*x","label":"demand"}],"points":[{"x":"30","y":"80","label":"equilibrium"}]}
+Both axes are required; x is the horizontal variable inside curve expressions. Optional drag control bound to this same plot (declare p, make a point or curve use it):
+- "interaction":{"kind":"drag","id":"x1","prompt":"Drag the point along the curve.","param":"p","min":-2,"max":2,"step":0.1,"start":1,"readouts":[{"label":"y","expr":"p*p"}]} with a point {"x":"p","y":"p*p"}.""",
+    "particles": """ELEMENT (exactly one) — osmosis, diffusion, gases, collisions:
+- {"t":"particles","id":"pt1","compartments":[{"id":"left","label":"low solute","tone":0},{"id":"right","label":"high solute","tone":1}],"membrane":{"style":"selective","pores":4,"label":"semipermeable"},"species":[{"id":"w","label":"water","radius":4,"tone":0,"crosses":true,"counts":["14","8"],"speed":"1.2"},{"id":"s","label":"solute","radius":7,"tone":2,"crosses":false,"counts":["2","10"],"speed":"0.7"}],"flux":{"expr":"(10 > 2) - (10 < 2)","label":"net water direction"}}
+1-2 compartments, 1-3 species; every species' counts array must match the compartment count. Take counts from the source; label illustrative counts in the caption ("Example: ..."). flux is optional: when present it must be a direction only (-1, 0 or +1) derived from the drawn counts or a declared control parameter, never a constant magnitude or measured rate like 6. Show direction qualitatively — never report a particle-count difference as measured flow.""",
+    "stage": """ELEMENT (exactly one) — levers, optics, pulleys, balances, orbits:
+- {"t":"stage","id":"st1","width":360,"height":220,"objects":[{"id":"fulc","kind":"triangle","x":180,"y":155,"w":32,"h":28,"tone":0},{"id":"beam","kind":"bar","x":180,"y":136,"w":240,"h":10,"angle":"0","tone":1},{"id":"wt","kind":"weight","attach":"beam.left","w":26,"h":26,"tone":2,"label":"load"}]}
+width 120..560, height 80..360. Object kinds: circle|rect|bar|triangle|weight|arrow|spring|ray|lens|prism|wave|bucket|atom|bond|label. anchors center|left|right|top|bottom; "attach" must reference an earlier object of the same stage. Optional drag/value control whose param the object positions (x/y/angle expressions) actually use.""",
+    "artwork": """ELEMENT (exactly one) — a scientific cutaway as PURE layered SVG (instant, sharp, never an image prompt):
+- {"t":"artwork","id":"aw1","width":400,"height":280,"bg":"sky","shapes":[{"kind":"polygon","points":[[0,200],[400,200],[400,280],[0,280]],"fill":"#6c584c"},{"kind":"ellipse","region":"magma","cx":200,"cy":240,"rx":56,"ry":20,"fill":"#e76f51"}],"regions":[{"id":"magma","label":"Magma chamber","x":0.5,"y":0.85,"tone":1,"detail":"Pressurized molten rock"}],"flows":[]}
+width 120..560, height 80..400; bg none|paper|slate|sky|ocean|earth or #hex; 1..36 shapes of kind path|polygon|polyline|rect|circle|ellipse|line|text; fill/stroke none|0..3|#hex; optional "region" link. Regions sit at x,y in 0..1 over the drawing. Keep to the few shapes that expose the mechanism: outer contour, the highlighted passage, the diagnostic detail.""",
+    "network": """ELEMENTS (2..5, all in this record) — a genuine network or comparison:
+- {"t":"node","id":"n1","label":"...","shape":"box|circle|pill","icon":"bulb","tone":0..3} — icon optional, one of: %s
+- {"t":"link","from":"n1","to":"n2","style":"solid|dashed|arrow|arc","label":"..."}
+Show the actual examples from the source, not generic labels; different tones for distinct roles.""" % _QUICK_ICONS,
+    "choice": """ELEMENTS — the selection is ambiguous (an image, ink, or little readable text). Choose ONE accurate record below that fits what you see, or a direct answer. Do not default to generic boxes:
+- Direct answer: {"t":"text","id":"w1","text":"...","style":"ink"} (or a node/link pair only when naming two related things)
+- Equation: {"t":"equation","id":"e1","expression":"2x + 3 = 11"}
+- Plot: {"t":"plot","id":"p1","x":{"min":0,"max":60,"label":"x"},"y":{"min":0,"max":160,"label":"y"},"curves":[{"expr":"140 - 2*x","label":"demand"}]}
+- Sequence: {"t":"sequence","id":"s1","items":[{"label":"first"},{"label":"second"}]}
+- Partition: {"t":"partition","id":"a","items":8,"itemLabel":"Q","groupLabel":"KV","groups":{"param":"kv","start":2,"choices":[2,8,1]},"prompt":"Change the number of KV heads.","readouts":[{"label":"Q per KV","expr":"8 / kv"}]}
+- Storyboard: {"t":"storyboard","id":"sb1","layout":"split","panels":[{"id":"p1","title":"What is public","icon":"speech","status":"known"},{"id":"p2","title":"What is hidden","icon":"eye","status":"hidden"}]}
+- Particles: {"t":"particles","id":"pt1","compartments":[{"id":"left","label":"left"},{"id":"right","label":"right"}],"species":[{"id":"w","label":"water","radius":4,"tone":0,"crosses":true,"counts":["14","8"]},{"id":"s","label":"solute","radius":7,"tone":2,"crosses":false,"counts":["2","10"]}]}
+- Stage: {"t":"stage","id":"st1","width":360,"height":220,"objects":[{"id":"fulc","kind":"triangle","x":180,"y":155,"w":32,"h":28},{"id":"beam","kind":"bar","x":180,"y":136,"w":240,"h":10},{"id":"wt","kind":"weight","attach":"beam.left","w":26,"h":26,"label":"load"}]}
+- Artwork (vector cutaway): {"t":"artwork","id":"aw1","width":400,"height":280,"bg":"paper","shapes":[{"kind":"polygon","points":[[0,200],[400,200],[400,280],[0,280]],"fill":"#6c584c"},{"kind":"ellipse","region":"magma","cx":200,"cy":240,"rx":56,"ry":20,"fill":"#e76f51"}],"regions":[{"id":"magma","label":"Magma chamber","x":0.5,"y":0.85,"tone":1,"detail":"Pressurized molten rock"}]}
+- Nodes+links (genuine network): {"t":"node","id":"n1","label":"...","icon":"bulb"},{"t":"node","id":"n2","label":"...","icon":"arrow"},{"t":"link","from":"n1","to":"n2","style":"arrow","label":"..."}
+Never emit an "illustration" element or any raster image in this mode.""",
+}
+
+_QUICK_RULES = """RULES:
+- Output exactly ONE record, then stop. No header, no claims, no prose, no code fences.
+- The record is complete and self-contained: everything it references is inside it and it renders alone.
+- Never emit an "illustration" element or any image-generation prompt in this mode.
+- basis "source" only when the supplied blocks literally support it; "illustration" for your own example (say so in the caption, e.g. "Example: ..." or "Assume ..."); "interpretation" for a reading of prose; "background" for outside knowledge.
+- Cite the source ids you used in "sources". When flags.has_crop_image is true the attached image is exactly what the reader circled (and any ink); cite no source ids for what only the image shows.
+- At most one interaction, and only when moving it changes the drawing itself — never a control that only changes a number readout. No predict, aha, depth_tier or terms fields.
+- No titles, no "You circled", no filler. Use the learner's own words, numbers and notation.
+- Expressions (expr/at/angle/when) use ONLY numbers, parameters the interaction declares, + - * / %, comparisons, && ||, pi, and min max abs floor ceil round sin cos sqrt. With no interaction, numbers only.
+- If you cannot support an accurate drawing for this representation, emit the honest one-sentence answer as a text element instead — never a guessed drawing."""
+
+
+def quick_system_prompt(kind):
+    """The short Quick Explain system prompt: shared framing, the grammar for
+    exactly one representation, and the quick rules. Never contains the
+    illustration grammar or any image-generation instruction."""
+    grammar = _QUICK_GRAMMARS.get(kind) or _QUICK_GRAMMARS["text"]
+    return _QUICK_SYSTEM_HEAD + grammar + "\n\n" + _QUICK_RULES
+
+
+def _quick_parsed_spec(spec):
+    """Locally parsed, contract-shaped grounding for the quick prompt: the
+    exact numbers/expressions the planner already derived from the source,
+    when the representation has them. Cue-based kinds have none."""
+    kind = spec.get("kind")
+    if kind == "sequence":
+        return {k: v for k, v in spec.items() if k not in ("kind", "reason", "clauses")}
+    if kind in ("partition", "viewpoints", "plot", "equation"):
+        return {k: v for k, v in spec.items() if k not in ("kind", "reason")}
+    return None
+
+
+def _quick_crop(ctx):
+    if effective_blocks(ctx) and not _flag_true(ctx, "has_user_ink"):
+        return ""
+    return crop_image_for_model(ctx)
+
+
+def quick_context_for_model(ctx, spec=None):
+    """Bounded Quick Explain payload: fewer blocks, shorter clips, the
+    representation hint and its locally parsed spec. ids and text only —
+    never geometry, never placement, never the prior lesson (crop privacy:
+    the authorized crop itself is attached only via crop_image_for_model)."""
+    ctx = normalize_lesson_context(ctx)
+    spec = spec if spec is not None else _quick_representation_spec(ctx)
+    blocks = effective_blocks(ctx)
+    payload = {
+        "request_kind": "circle",
+        "question": ctx.get("question") or "",
+        "blocks": [
+            {"id": b["id"], "text": _clip(b["text"], _QUICK_BLOCK_TEXT)}
+            for b in blocks[:_QUICK_BLOCKS_TO_MODEL]
+        ],
+        "representation": {"kind": spec["kind"], "reason": spec["reason"]},
+        "flags": {
+            "has_user_ink": _flag_true(ctx, "has_user_ink"),
+            "has_crop_image": bool(_quick_crop(ctx)),
+        },
+    }
+    parsed = _quick_parsed_spec(spec)
+    if parsed:
+        payload["parsed"] = parsed
+    return payload
+
+
+def build_quick_messages(ctx):
+    """The one Quick Explain request: short representation-specific system
+    prompt, compact payload, plus the authorized crop only when the normal
+    crop-privacy rule already allows it."""
+    ctx = normalize_lesson_context(ctx)
+    spec = _quick_representation_spec(ctx)
+    payload = quick_context_for_model(ctx, spec)
+    text = json.dumps(payload, ensure_ascii=False)
+    image = _quick_crop(ctx)
+    content = text
+    if image:
+        content = [
+            {"type": "text", "text": text},
+            {"type": "image_url", "image_url": {"url": image}},
+        ]
+    return [
+        {"role": "system", "content": quick_system_prompt(spec["kind"])},
+        {"role": "user", "content": content},
+    ]
+
+
+def _is_raster_element(elem):
+    """Raster illustration or any element carrying image data."""
+    return isinstance(elem, dict) and (
+        elem.get("t") == "illustration" or "src" in elem or "data_url" in elem
+    )
+
+
+def _beat_has_raster(beat):
+    elements = beat.get("elements")
+    return not isinstance(elements, list) or any(_is_raster_element(e) for e in elements)
+
+
+def _quick_beat_acceptable(beat, require_relationship):
+    """The Quick Explain bar for the one beat: no raster element, evidence
+    (a cited source or evidence text), labeled illustrative values, a legal
+    control bound to the drawing it claims to move (a control that only
+    alters readouts is rejected), and a complete relationship whenever a
+    drawing is attempted. An honest text-only answer always qualifies; a
+    guessed or partial drawing never does."""
+    if not isinstance(beat, dict) or _beat_has_raster(beat):
+        return False
+    if not _beat_has_evidence(beat):
+        return False
+    if not _beat_labels_illustration(beat) or not _beat_control_legal(beat):
+        return False
+    elements = [e for e in beat.get("elements") or [] if isinstance(e, dict)]
+    inter = beat.get("interaction")
+    if isinstance(inter, dict):
+        if inter.get("kind") not in ("drag", "value", "select", "step"):
+            return False
+        if not _interaction_bound_to_elements(inter, elements):
+            return False
+    complete = beat_is_complete_relationship(beat)
+    kinds = {e.get("t") for e in elements}
+    if kinds & _RELATIONSHIP_ELEMENT_KINDS and not complete:
+        return False  # a partial drawing never stands in for a relationship
+    if require_relationship and not complete:
+        return bool(kinds & {"text", "note", "equation"})
+    return True
+
+
+def _quick_lesson(ctx, beat, subject=None):
+    """Wrap the one quick beat as a complete v2 lesson."""
+    lesson = {
+        "v": 2,
+        "subject": _clip_subject(subject) or _derive_subject(ctx, [beat]),
+        "depth": "simple",
+        "beats": [beat],
+    }
+    if ctx.get("selection") is not None and ctx["selection"].get("verified"):
+        lesson["anchor"] = "selection"
+    else:
+        ids = source_ids(ctx)
+        if ids:
+            lesson["anchor"] = ids[0]
+    return lesson
+
+
+def _quick_refine(lesson, ctx):
+    """The required quick refinement pass (lesson_quick_checks). Imported
+    lazily because that module uses planner helpers itself."""
+    import lesson_quick_checks
+    refined = lesson_quick_checks.refine_quick_lesson(lesson, ctx)
+    if lesson_quick_checks.find_unbound_controls(refined):
+        return None
+    return refined
+
+
+def _quick_expose(beat, ctx, sid, vcrop, require_relationship):
+    """Validate -> refine -> revalidate the prospective quick beat.
+
+    The contract-valid original goes through the scientific refiner first,
+    so an unbound control can be repaired (rebound to the drawing) before it
+    is ever rejected; only when the refined result is still not acceptable
+    does the fallback try the drawing with the control stripped. Raster
+    elements are blocked before any exposure. Returns the lesson safe to
+    expose, or None when no candidate survives."""
+    if not isinstance(beat, dict) or _beat_has_raster(beat):
+        return None
+    base = {k: v for k, v in beat.items() if k not in _QUICK_PEDAGOGY_FIELDS}
+    # The storyboard can explain a line in its own words. A quotation,
+    # however, must occur verbatim in a cited block, even on a verified crop.
+    if any(isinstance(e, dict) and e.get("t") == "storyboard" for e in base["elements"]):
+        cited = base.get("sources") if isinstance(base.get("sources"), list) else []
+        evidence = [b["text"] for b in effective_blocks(ctx) if b["id"] in cited]
+        def panel_copy(panel):
+            if not isinstance(panel, dict) or "quote" not in panel:
+                return panel
+            quote = panel.get("quote")
+            if isinstance(quote, str) and any(quote in text for text in evidence):
+                return panel
+            return {k: v for k, v in panel.items() if k != "quote"}
+        base["elements"] = [
+            dict(elem, panels=[panel_copy(panel) for panel in elem["panels"]])
+            if (isinstance(elem, dict) and elem.get("t") == "storyboard"
+                and isinstance(elem.get("panels"), list)) else elem
+            for elem in base["elements"]
+        ]
+    candidates = [base]
+    if isinstance(base.get("interaction"), dict):
+        candidates.append({k: v for k, v in base.items() if k != "interaction"})
+    for candidate in candidates:
+        lesson = _quick_lesson(ctx, candidate)
+        chk = lesson_contract.validate_lesson(lesson, source_ids=sid, verified_crop=vcrop)
+        if not chk["ok"]:
+            continue
+        refined = _quick_refine(chk["lesson"], ctx)
+        if not isinstance(refined, dict):
+            continue
+        rbeats = refined.get("beats") if isinstance(refined.get("beats"), list) else None
+        if not rbeats or not isinstance(rbeats[0], dict):
+            continue
+        rbeat = {k: v for k, v in rbeats[0].items() if k not in _QUICK_PEDAGOGY_FIELDS}
+        if not _quick_beat_acceptable(rbeat, require_relationship):
+            continue
+        rlesson = _quick_lesson(ctx, rbeat, subject=refined.get("subject"))
+        rchk = lesson_contract.validate_lesson(rlesson, source_ids=sid, verified_crop=vcrop)
+        if not rchk["ok"]:
+            continue
+        return rchk["lesson"]
+    return None
+
+
+def _retry_beat():
+    """Explicit retry when there is no readable source data to quote."""
+    return {
+        "id": "b1",
+        "caption": "I need readable source text or a clearer selection to answer. Circle it again, or ask once more.",
+        "basis": "background",
+        "sources": [],
+        "elements": [{"t": "text", "id": "w1", "text": "Circle it again, or type a question.", "style": "ink"}],
+    }
+
+
+def _local_quick_beat(ctx, drawing=True):
+    """The deterministic offline Quick Explain beat: the local lesson's best
+    opening beat (a real drawing when the shape of the selection supports
+    one), else the first source block's own words underlined, else an
+    explicit retry. Quotes only, never the user's question as a source."""
+    blocks = effective_blocks(ctx)
+    if not blocks:
+        return _retry_beat()
+    if drawing:
+        lesson = local_lesson(ctx)
+        beats = [b for b in lesson.get("beats") or [] if isinstance(b, dict)]
+        for beat in beats:
+            if beat_is_complete_relationship(beat) or any(
+                    e.get("t") == "equation" for e in beat.get("elements", [])):
+                # The offline shape parser can combine several OCR blocks.
+                ids = [b["id"] for b in blocks]
+                if len(ids) <= lesson_contract.LIMITS["max_sources"]:
+                    return dict(beat, sources=ids)
+    quote, ids = _source_quote(ctx, 160)
+    if quote:
+        return {
+            "id": "b1",
+            "caption": "In the page's own words:",
+            "basis": "source",
+            "sources": ids,
+            "elements": [{"t": "text", "id": "w1", "text": quote, "style": "ink", "mark": "underline"}],
+        }
+    return _retry_beat()
+
+
+def _quick_grounded(ctx, sid, vcrop):
+    """Concise grounded failure: the first source block's own words or an
+    explicit retry, no drawing, no model call, nothing invented. Raises only
+    when even this cannot be produced."""
+    lesson = _quick_expose(_local_quick_beat(ctx, drawing=False), ctx, sid, vcrop, False)
+    if lesson is None:
+        raise LessonPlanError(
+            "QUICK_INVALID", "quick explain could not produce a grounded answer"
+        )
+    return lesson
+
+
+class _QuickStreamStop(Exception):
+    """Internal control flow: the complete quick beat is locked; stop
+    consuming generated trailing records."""
+
+
+_JSON_DECODER = json.JSONDecoder()
+
+
+def _drain_quick_buffer(buffer, consume):
+    """Consume complete JSON objects from a streaming text buffer.
+
+    Emits a record as soon as its closing brace arrives — no newline or end
+    of stream required. Returns the unconsumed remainder; stops immediately
+    when ``consume(record)`` returns True (the beat is locked) so trailing
+    records are never parsed. Malformed lines are dropped once a newline
+    confirms they cannot be a single-line NDJSON record.
+    """
+    while True:
+        stripped = buffer.lstrip()
+        if not stripped:
+            return ""
+        if stripped.startswith("```"):
+            nl = stripped.find("\n")
+            if nl == -1:
+                return stripped
+            buffer = stripped[nl + 1:]
+            continue
+        if not stripped.startswith("{"):
+            nl = stripped.find("\n")
+            if nl == -1:
+                return stripped
+            buffer = stripped[nl + 1:]
+            continue
+        try:
+            record, end = _JSON_DECODER.raw_decode(stripped)
+        except ValueError:
+            nl = stripped.find("\n")
+            if nl == -1:
+                return stripped  # incomplete: wait for more deltas
+            buffer = stripped[nl + 1:]
+            continue
+        buffer = stripped[end:]
+        if isinstance(record, dict) and consume(record):
+            return buffer
+
+
+def _merge_usage(client, usage):
+    if usage is None:
+        return
+    last = getattr(client, "last_usage", None)
+    if isinstance(last, dict):
+        usage.update(last)
+
+
+def quick_brief_context_for_model(ctx):
+    """Bounded payload for the compact Quick Explain brief writer.
+
+    Ids and text only — never geometry, placement, prior lesson, or session
+    metadata, and no pre-classification routing call.
+    """
+    ctx = normalize_lesson_context(ctx)
+    blocks = effective_blocks(ctx)
+    return {
+        "request_kind": "circle",
+        "question": ctx.get("question") or "",
+        "blocks": [
+            {"id": b["id"], "text": _clip(b["text"], _QUICK_BLOCK_TEXT)}
+            for b in blocks[:_QUICK_BLOCKS_TO_MODEL]
+        ],
+        "flags": {
+            "has_user_ink": _flag_true(ctx, "has_user_ink"),
+            "has_crop_image": bool(_quick_crop(ctx)),
+        },
+    }
+
+
+def build_quick_brief_messages(ctx):
+    """One compact Quick Explain brief request using the same crop privacy rule."""
+    import lesson_quick_brief
+
+    ctx = normalize_lesson_context(ctx)
+    payload = quick_brief_context_for_model(ctx)
+    text = json.dumps(payload, ensure_ascii=False)
+    image = _quick_crop(ctx)
+    content = text
+    if image:
+        content = [
+            {"type": "text", "text": text},
+            {"type": "image_url", "image_url": {"url": image}},
+        ]
+    return [
+        {"role": "system", "content": lesson_quick_brief.QUICK_BRIEF_SYSTEM_PROMPT},
+        {"role": "user", "content": content},
+    ]
+
+
+def _expose_brief_lesson(lesson, ctx, sid, vcrop):
+    """Validate and check a compiled brief lesson while preserving its claims."""
+    if not isinstance(lesson, dict):
+        return None
+    beats = lesson.get("beats")
+    if not isinstance(beats, list) or len(beats) != 1 or not isinstance(beats[0], dict):
+        return None
+    if _beat_has_raster(beats[0]):
+        return None
+    beat = {k: v for k, v in beats[0].items() if k not in _QUICK_PEDAGOGY_FIELDS}
+    if not _quick_beat_acceptable(beat, False):
+        return None
+    work = dict(lesson, beats=[beat])
+    chk = lesson_contract.validate_lesson(work, source_ids=sid, verified_crop=vcrop)
+    if not chk["ok"] or not chk["complete"]:
+        return None
+    refined = _quick_refine(chk["lesson"], ctx)
+    if not isinstance(refined, dict):
+        return None
+    rbeats = refined.get("beats")
+    if not isinstance(rbeats, list) or len(rbeats) != 1 or not isinstance(rbeats[0], dict):
+        return None
+    rbeat = {k: v for k, v in rbeats[0].items() if k not in _QUICK_PEDAGOGY_FIELDS}
+    if not _quick_beat_acceptable(rbeat, False):
+        return None
+    rchk = lesson_contract.validate_lesson(
+        dict(refined, beats=[rbeat]), source_ids=sid, verified_crop=vcrop
+    )
+    return rchk["lesson"] if rchk["ok"] and rchk["complete"] else None
+
+
+def stream_quick_brief_lesson(client, ctx, on_prefix=None, *, usage=None):
+    """Quick Explain compact brief writer: one model call, compiled locally."""
+    import lesson_quick_brief
+
+    if usage is not None:
+        usage.clear()
+        usage["model_requests"] = 0
+        usage["quick_writer"] = "brief"
+        usage["quick_brief_downgraded"] = False
+        usage["quick_brief_downgrade_reason"] = None
+        usage["quick_brief_form"] = None
+    ctx = normalize_lesson_context(ctx)
+    sid = source_ids(ctx)
+    vcrop = verified_crop(ctx)
+
+    def _fail_grounded():
+        if usage is not None:
+            usage["quick_fallback"] = True
+        lesson = _quick_grounded(ctx, sid, vcrop)
+        if on_prefix is not None:
+            on_prefix(lesson)
+        return lesson
+
+    def _compile_and_expose(record):
+        try:
+            compiled, meta = lesson_quick_brief.compile_brief_or_downgrade(record, ctx)
+        except lesson_quick_brief.BriefCompileError:
+            return None, None
+        exposed = _expose_brief_lesson(compiled, ctx, sid, vcrop)
+        if exposed is None:
+            return None, None
+        if usage is not None:
+            usage["quick_brief_form"] = meta.get("original_form")
+            usage["quick_brief_downgraded"] = bool(meta.get("downgraded"))
+            usage["quick_brief_downgrade_reason"] = meta.get("reason")
+        return exposed, meta
+
+    if client is None:
+        record = lesson_quick_brief.local_quick_brief(ctx)
+        lesson, _meta = _compile_and_expose(record)
+        if lesson is None:
+            return _fail_grounded()
+        if on_prefix is not None:
+            on_prefix(lesson)
+        return lesson
+
+    messages = build_quick_brief_messages(ctx)
+    buffer = []
+    locked = [None]
+    stop_raised = [False]
+    callback_error = [None]
+
+    def _consume_record(record):
+        if locked[0] is not None:
+            return True
+        if not all(k in record for k in ("say", "basis", "show")):
+            return False
+        lesson, _meta = _compile_and_expose(record)
+        if lesson is None:
+            return False
+        locked[0] = lesson
+        if on_prefix is not None:
+            on_prefix(lesson)
+        return True
+
+    def on_delta(delta):
+        if not isinstance(delta, str) or not delta:
+            return
+        if locked[0] is not None:
+            if delta.strip() and not stop_raised[0]:
+                stop_raised[0] = True
+                raise _QuickStreamStop()
+            return
+        buffer.append(delta)
+        try:
+            remaining = _drain_quick_buffer("".join(buffer), _consume_record)
+        except Exception as exc:
+            callback_error[0] = exc
+            raise
+        buffer[:] = [remaining]
+        if locked[0] is not None and remaining.strip() and not stop_raised[0]:
+            stop_raised[0] = True
+            raise _QuickStreamStop()
+
+    if usage is not None:
+        usage["model_requests"] = usage.get("model_requests", 0) + 1
+    returned = None
+    try:
+        returned = client.stream_json(messages, on_delta)
+    except _QuickStreamStop:
+        pass
+    except Exception:
+        if callback_error[0] is not None:
+            raise callback_error[0]
+        if locked[0] is not None:
+            return locked[0]
+        return _fail_grounded()
+    finally:
+        _merge_usage(client, usage)
+
+    if locked[0] is None:
+        if isinstance(returned, dict):
+            _consume_record(returned)
+        else:
+            text = returned if isinstance(returned, str) and returned.strip() else "".join(buffer)
+            _drain_quick_buffer(text, _consume_record)
+    if locked[0] is not None:
+        return locked[0]
+    return _fail_grounded()
+
+
+def stream_quick_lesson(client, ctx, on_prefix=None, *, usage=None):
+    """Quick Explain: ONE complete self-contained v2 beat, one model request.
+
+    Emits at most one prefix, and only after the beat passes the full v2
+    contract, the Quick Explain bar and the lesson_quick_checks refinement
+    (then revalidation) — a partial or misleading drawing is never exposed.
+    A complete JSON beat is exposed as soon as its closing brace arrives
+    (no newline or stream end needed); trailing generated records are never
+    consumed. Real client usage is preserved and cancellation propagates.
+    Raises LessonPlanError only when even the grounded answer cannot be
+    produced safely.
+    """
+    if quick_writer_mode(ctx) == "brief":
+        return stream_quick_brief_lesson(client, ctx, on_prefix, usage=usage)
+    if usage is not None:
+        usage.clear()
+        usage["model_requests"] = 0
+    sid = source_ids(ctx)
+    vcrop = verified_crop(ctx)
+    spec = _quick_representation_spec(ctx)
+    kind = spec["kind"]
+    require_relationship = kind in _QUICK_RELATIONSHIP_KINDS
+
+    def _expose(beat, require=None):
+        return _quick_expose(
+            beat, ctx, sid, vcrop,
+            require_relationship if require is None else require,
+        )
+
+    def _fail_grounded():
+        lesson = _quick_grounded(ctx, sid, vcrop)
+        if on_prefix is not None:
+            on_prefix(lesson)
+        return lesson
+
+    if client is None:  # offline: deterministic local beat, no model call
+        lesson = _expose(_local_quick_beat(ctx))
+        if lesson is None:
+            return _fail_grounded()
+        if on_prefix is not None:
+            on_prefix(lesson)
+        return lesson
+
+    messages = build_quick_messages(ctx)
+    buffer = []
+    locked = [None]
+    stop_raised = [False]
+    callback_error = [None]
+
+    def _consume_record(record):
+        if locked[0] is not None or "elements" not in record:
+            return locked[0] is not None
+        lesson = _expose(record)
+        if lesson is None:
+            return False
+        locked[0] = lesson
+        if on_prefix is not None:
+            on_prefix(lesson)
+        return True
+
+    def on_delta(delta):
+        if not isinstance(delta, str) or not delta:
+            return
+        if locked[0] is not None:
+            # Trailing generated content after the complete beat: stop the
+            # stream once, without consuming it.
+            if delta.strip() and not stop_raised[0]:
+                stop_raised[0] = True
+                raise _QuickStreamStop()
+            return
+        buffer.append(delta)
+        try:
+            remaining = _drain_quick_buffer("".join(buffer), _consume_record)
+        except Exception as exc:
+            callback_error[0] = exc
+            raise
+        buffer[:] = [remaining]
+        if locked[0] is not None and remaining.strip() and not stop_raised[0]:
+            stop_raised[0] = True
+            raise _QuickStreamStop()
+
+    if usage is not None:
+        usage["model_requests"] = usage.get("model_requests", 0) + 1
+    returned = None
+    try:
+        returned = client.stream_json(messages, on_delta)
+    except _QuickStreamStop:
+        pass
+    except Exception:
+        if callback_error[0] is not None:
+            raise callback_error[0]
+        if locked[0] is not None:
+            return locked[0]  # the beat was already complete and exposed
+        if usage is not None:
+            usage["quick_fallback"] = True
+        return _fail_grounded()
+    finally:
+        _merge_usage(client, usage)
+
+    if locked[0] is None:
+        if isinstance(returned, dict) and isinstance(returned.get("beats"), list):
+            for beat in returned["beats"]:
+                if isinstance(beat, dict) and _consume_record(beat):
+                    break
+        else:
+            text = returned if isinstance(returned, str) and returned.strip() else "".join(buffer)
+            _drain_quick_buffer(text, _consume_record)
+    if locked[0] is not None:
+        return locked[0]
+    # Nothing complete arrived: keep a concise grounded answer, never a
+    # silently misleading partial drawing.
+    if usage is not None:
+        usage["quick_fallback"] = True
+    return _fail_grounded()
+
+
+# ---------------------------------------------------------------------------
 # Streaming entry point
 # ---------------------------------------------------------------------------
 
@@ -1554,6 +2551,11 @@ def stream_lesson(client, ctx, on_prefix=None, *, usage=None):
             if ctx.get("kind") == "automatic":
                 return None  # background scans stay quiet on empty screens
             return recovery_lesson("empty", blocks)
+
+    if quick_explain_enabled(ctx):
+        # Opt-in Quick Explain (docs/LENS_QUICK_EXPLAIN.md §4): one complete
+        # beat, one model request. The normal path below is unchanged.
+        return stream_quick_lesson(client, ctx, on_prefix, usage=usage)
 
     if client is None:
         lesson = local_lesson(ctx) if not ctx.get("followup") else _local_followup(ctx)

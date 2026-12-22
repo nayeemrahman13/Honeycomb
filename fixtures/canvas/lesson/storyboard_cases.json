@@ -1,0 +1,205 @@
+{
+  "source_ids": ["o1", "o2"],
+  "verified_crop": true,
+  "cases": [
+    {
+      "name": "valid split storyboard",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Dramatic irony",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "The audience sees what the character does not.",
+            "basis": "interpretation",
+            "elements": [
+              {
+                "t": "storyboard",
+                "id": "sb1",
+                "layout": "split",
+                "panels": [
+                  { "id": "p1", "title": "Audience knows", "actor": "Audience", "icon": "eye", "tone": 2, "quote": "The cup is poisoned.", "status": "known" },
+                  { "id": "p2", "title": "Hero drinks", "actor": "Hero", "icon": "person", "tone": 1, "speech": "To your health!", "status": "hidden", "when": "reveal == 0" }
+                ]
+              }
+            ],
+            "interaction": {
+              "kind": "value",
+              "id": "i1",
+              "prompt": "Reveal the truth.",
+              "param": "reveal",
+              "options": [{ "value": 0, "label": "Hidden" }, { "value": 1, "label": "Revealed" }]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "valid strip storyboard with 3 panels",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Water cycle",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Evaporation, condensation, and precipitation.",
+            "basis": "background",
+            "elements": [
+              {
+                "t": "storyboard",
+                "id": "sb2",
+                "layout": "strip",
+                "panels": [
+                  { "id": "p1", "title": "Evaporate", "icon": "sun", "status": "active" },
+                  { "id": "p2", "title": "Condense", "icon": "cloud", "status": "dim" },
+                  { "id": "p3", "title": "Rain", "icon": "droplet", "status": "revealed" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "valid timeline storyboard with 4 panels and dates",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "History of computing",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Key milestones in computation.",
+            "basis": "background",
+            "elements": [
+              {
+                "t": "storyboard",
+                "id": "sb3",
+                "layout": "timeline",
+                "panels": [
+                  { "id": "p1", "title": "Analytical Engine", "date": "1837", "icon": "gear" },
+                  { "id": "p2", "title": "Turing Machine", "date": "1936", "icon": "scroll" },
+                  { "id": "p3", "title": "Transistor", "date": "1947", "icon": "chip" },
+                  { "id": "p4", "title": "World Wide Web", "date": "1989", "icon": "globe" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects 1 panel storyboard",
+      "expect_ok": false,
+      "error_codes": ["BAD_RANGE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Too few panels",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "A storyboard needs 2..4 panels.",
+            "basis": "background",
+            "elements": [
+              {
+                "t": "storyboard",
+                "id": "sb1",
+                "panels": [{ "id": "p1", "title": "Only one" }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects 5 panel storyboard",
+      "expect_ok": false,
+      "error_codes": ["BAD_RANGE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Too many panels",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "A storyboard allows at most 4 panels.",
+            "basis": "background",
+            "elements": [
+              {
+                "t": "storyboard",
+                "id": "sb1",
+                "panels": [
+                  { "id": "p1", "title": "One" },
+                  { "id": "p2", "title": "Two" },
+                  { "id": "p3", "title": "Three" },
+                  { "id": "p4", "title": "Four" },
+                  { "id": "p5", "title": "Five" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects bad icon on storyboard panel",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad panel icon",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Panel icons must be in NODE_ICONS.",
+            "basis": "background",
+            "elements": [
+              {
+                "t": "storyboard",
+                "id": "sb1",
+                "panels": [
+                  { "id": "p1", "title": "One", "icon": "unicorn" },
+                  { "id": "p2", "title": "Two" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects bad status on storyboard panel",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad panel status",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Panel status must be in STORYBOARD_STATUSES.",
+            "basis": "background",
+            "elements": [
+              {
+                "t": "storyboard",
+                "id": "sb1",
+                "panels": [
+                  { "id": "p1", "title": "One", "status": "archived" },
+                  { "id": "p2", "title": "Two" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+[
+  {
+    "name": "live_wave",
+    "ok": true,
+    "ttfpo_ms": 1254.2,
+    "first_asset_ms": null,
+    "wall_ms": 2725.7,
+    "beat_count": 3,
+    "elements_used": [
+      "equation",
+      "note",
+      "plot"
+    ],
+    "assets_emitted": 0,
+    "error": null
+  },
+  {
+    "name": "live_osmosis",
+    "ok": true,
+    "ttfpo_ms": 1101.5,
+    "first_asset_ms": null,
+    "wall_ms": 2551.3,
+    "beat_count": 3,
+    "elements_used": [
+      "link",
+      "node",
+      "particles",
+      "text"
+    ],
+    "assets_emitted": 0,
+    "error": null
+  },
+  {
+    "name": "live_volcano",
+    "ok": true,
+    "ttfpo_ms": 1676.8,
+    "first_asset_ms": null,
+    "wall_ms": 4152.1,
+    "beat_count": 4,
+    "elements_used": [
+      "artwork",
+      "link",
+      "node",
+      "text"
+    ],
+    "assets_emitted": 0,
+    "error": null
+  },
+  {
+    "name": "live_globe",
+    "ok": true,
+    "ttfpo_ms": 907.7,
+    "first_asset_ms": null,
+    "wall_ms": 3118.4,
+    "beat_count": 2,
+    "elements_used": [
+      "link",
+      "node",
+      "storyboard"
+    ],
+    "assets_emitted": 0,
+    "error": null
+  }
+]

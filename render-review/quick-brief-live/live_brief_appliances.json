@@ -1,0 +1,54 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "brief",
+    "case": "appliances"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "The heater draws 2,000 watts for three hours each evening, the fridge averages 150 watts around the clock, and the tumble dryer gulps 3,000 watts for forty minutes on laundry day.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "Which appliance costs us the most per week?",
+  "raw_output": "{\"say\":\"The heater uses about 42 kWh a week, the fridge 25.2, and the dryer 2 — so the heater costs the most.\",\"basis\":\"interpretation\",\"show\":[\"bars\",\"kWh per week\",[\"Heater\",42],[\"Fridge\",25.2],[\"Dryer\",2]]}",
+  "input": {
+    "v": 2,
+    "subject": "The heater uses about 42 kWh a week, the fridge 25.2, and the dryer 2 — so the",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "The heater uses about 42 kWh a week, the fridge 25.2, and the dryer 2 — so the heater costs the most.",
+        "basis": "interpretation",
+        "elements": [
+          {
+            "t": "note",
+            "id": "prov",
+            "target": "$caption",
+            "text": "One reading of the selection, not a quoted fact.",
+            "style": "margin"
+          }
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b1",
+        "text": "The heater uses about 42 kWh a week, the fridge 25.2, and the dryer 2 — so the heater costs the most.",
+        "basis": "interpretation"
+      }
+    ]
+  }
+}

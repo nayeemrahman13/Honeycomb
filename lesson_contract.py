@@ -33,6 +33,7 @@ eval_expr_safe(ast, params) -> float|None
 validate_lesson(lesson, source_ids, verified_crop) -> dict
 validate_lesson_prefix(lesson, source_ids, verified_crop) -> dict
 validate_lesson_update(update, source_ids, verified_crop) -> dict
+validate_lesson_asset(asset) -> dict
 """
 
 import math
@@ -83,6 +84,39 @@ LIMITS = {
     "max_partition_items": 24,
     "max_partition_choices": 6,
     "max_expanded_marks": 64,
+    "max_prompt_ill": 420,
+    "min_prompt_ill": 6,
+    "max_alt": 160,
+    "max_src_chars": 2000000,
+    "max_asset_dim": 2048,
+    "max_regions": 8,
+    "max_flows": 6,
+    "max_region_label": 48,
+    "max_region_detail": 160,
+    "max_fills": 3,
+    "max_predict": 180,
+    "max_aha": 180,
+    "max_terms": 6,
+    "max_term_word": 40,
+    "max_stage_objects": 20,
+    "max_stage_dim": 500,
+    "max_stage_label": 40,
+    "max_species": 3,
+    "max_compartments": 2,
+    "max_compartment_label": 40,
+    "max_membrane_label": 48,
+    "max_flux_label": 48,
+    "max_panels": 4,
+    "min_panels": 2,
+    "max_panel_title": 48,
+    "max_panel_speech": 160,
+    "max_panel_quote": 140,
+    "max_panel_date": 24,
+    "max_artwork_shapes": 36,
+    "max_art_path_chars": 900,
+    "max_art_path_cmds": 96,
+    "max_art_points": 32,
+    "max_art_text": 40,
 }
 
 BASES = ["source", "background", "illustration", "interpretation"]
@@ -100,6 +134,11 @@ ELEMENT_KINDS = [
     "path",
     "note",
     "partition",
+    "illustration",
+    "particles",
+    "stage",
+    "storyboard",
+    "artwork",
 ]
 INTERACTION_KINDS = ["select", "step", "drag", "value"]
 LINK_STYLES = ["solid", "dashed", "arrow", "arc"]
@@ -109,6 +148,32 @@ NOTE_STYLES = ["margin", "badge"]
 CURVE_STYLES = ["solid", "dashed"]
 MATRIX_MARK_KINDS = ["on", "off", "arc"]
 NODE_SHAPES = ["box", "circle", "pill"]
+NODE_ICONS = [
+    "arrow", "atom", "battery", "bolt", "book", "brain", "bridge", "bulb",
+    "cell", "chart", "chip", "clock", "cloud", "code", "coin", "compass",
+    "crowd", "database", "dna", "droplet", "eye", "factory", "flag", "flame",
+    "flask", "gear", "globe", "heart", "house", "key", "leaf", "lens",
+    "lever", "lock", "magnet", "membrane", "molecule", "mountain", "music", "network",
+    "person", "planet", "prism", "pulley", "scale", "scroll", "server", "shield",
+    "ship", "speech", "stage", "star", "sun", "thermometer", "thought", "tree",
+    "volcano", "water", "wave", "wind",
+]
+NODE_STYLES = ["editorial", "card", "glyph", "badge"]
+ILLUSTRATION_STYLES = ["editorial_ink", "watercolor", "cutaway", "chalkboard", "storybook"]
+ILLUSTRATION_ASPECTS = ["4:3", "16:9", "1:1"]
+MEMBRANE_STYLES = ["selective", "solid", "open"]
+STAGE_KINDS = [
+    "circle", "rect", "bar", "triangle", "weight", "arrow", "spring", "ray",
+    "lens", "prism", "wave", "bucket", "atom", "bond", "label",
+]
+STAGE_ANCHORS = ["center", "left", "right", "top", "bottom"]
+STORYBOARD_LAYOUTS = ["split", "strip", "timeline"]
+STORYBOARD_STATUSES = ["known", "hidden", "revealed", "active", "dim"]
+DEPTH_TIERS = ["intuition", "mechanism", "formal"]
+ARTWORK_SHAPE_KINDS = ["path", "polygon", "polyline", "rect", "circle", "ellipse", "line", "text"]
+ARTWORK_BGS = ["none", "paper", "slate", "sky", "ocean", "earth"]
+ARTWORK_DASHES = ["solid", "dashed", "dotted"]
+ARTWORK_ANCHORS = ["start", "middle", "end"]
 
 ERROR_CODES = [
     "BAD_RANGE",
@@ -170,6 +235,14 @@ ERROR_CODES = [
 
 _ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
 _NUM_RE = re.compile(r"^-?\d+(?:\.\d+)?$")
+_DATA_URL_RE = re.compile(r"\Adata:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+\Z")
+_ANCHOR_REF_RE = re.compile(r"\A([A-Za-z][A-Za-z0-9_-]{0,31})\.(center|left|right|top|bottom)\Z")
+_HEX_COLOR_RE = re.compile(r"\A#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\Z")
+_ART_PATH_CMD_RE = re.compile(r"[MmLlHhVvCcSsQqTtAaZz]")
+_ART_PATH_NUM_RE = re.compile(r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?")
+_ART_PATH_ARITY = {
+    "M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Q": 4, "T": 2, "A": 7, "Z": 0,
+}
 
 
 class ExprError(Exception):
@@ -667,24 +740,95 @@ def validate_path_d(d):
     return True, None
 
 
+def _validate_art_path_d(d):
+    """Validate a layered artwork SVG path (M/L/H/V/C/S/Q/T/A/Z, upper or lower)."""
+    if not _is_string(d) or not d.strip():
+        return False, "art path d must be a non-empty string"
+    text = d.strip()
+    if len(text) > LIMITS["max_art_path_chars"]:
+        return False, "art path exceeds %d characters" % LIMITS["max_art_path_chars"]
+    pos = 0
+    n = len(text)
+    cmds = 0
+    while pos < n:
+        while pos < n and text[pos].isspace():
+            pos += 1
+        if pos >= n:
+            break
+        cm = _ART_PATH_CMD_RE.match(text, pos)
+        if not cm:
+            return False, "invalid art path command at position %d" % (pos + 1)
+        cmd = cm.group(0)
+        pos = cm.end()
+        cmds += 1
+        if cmds == 1 and cmd not in ("M", "m"):
+            return False, "art path must start with M or m"
+        if cmds > LIMITS["max_art_path_cmds"]:
+            return False, "art path exceeds %d commands" % LIMITS["max_art_path_cmds"]
+        arity = _ART_PATH_ARITY[cmd.upper()]
+        nums = 0
+        saw_comma = False
+        while pos < n:
+            while pos < n and text[pos].isspace():
+                pos += 1
+            if pos >= n:
+                break
+            if text[pos] == ",":
+                if nums == 0 or saw_comma:
+                    return False, "invalid comma in art path at position %d" % (pos + 1)
+                saw_comma = True
+                pos += 1
+                continue
+            nm = _ART_PATH_NUM_RE.match(text, pos)
+            if not nm:
+                if saw_comma:
+                    return False, "trailing comma in art path at position %d" % (pos + 1)
+                if _ART_PATH_CMD_RE.match(text, pos):
+                    break
+                return False, "invalid art path token at position %d" % (pos + 1)
+            raw_num = nm.group(0)
+            try:
+                val = float(raw_num)
+            except ValueError:
+                return False, "invalid number in art path: %s" % raw_num
+            if not math.isfinite(val):
+                return False, "art path coordinate is not finite"
+            saw_comma = False
+            nums += 1
+            pos = nm.end()
+        if arity == 0:
+            if nums != 0:
+                return False, "%s takes no arguments" % cmd
+        elif nums == 0 or nums % arity != 0:
+            return False, "command %s requires multiples of %d numbers, got %d" % (cmd, arity, nums)
+    if cmds == 0:
+        return False, "art path must contain at least one command"
+    return True, None
+
+
 # ---------------------------------------------------------------------------
 # Lesson validation
 # ---------------------------------------------------------------------------
 
 _LESSON_KEYS = ["v", "subject", "depth", "anchor", "beats", "claims", "expandable"]
-_BEAT_KEYS = ["id", "caption", "basis", "sources", "elements", "interaction"]
+_BEAT_KEYS = ["id", "caption", "basis", "sources", "elements", "interaction", "predict", "aha", "depth_tier", "terms"]
 _ELEM_COMMON = ["t", "id", "when", "tone"]
 _ELEM_KEYS = {
     "text": _ELEM_COMMON + ["text", "style", "mark"],
-    "node": _ELEM_COMMON + ["label", "shape"],
+    "node": _ELEM_COMMON + ["label", "shape", "icon", "style"],
     "link": _ELEM_COMMON + ["from", "to", "style", "label"],
     "equation": _ELEM_COMMON + ["expression", "highlight"],
-    "plot": _ELEM_COMMON + ["x", "y", "curves", "vlines", "hlines", "points"],
+    "plot": _ELEM_COMMON + ["x", "y", "curves", "vlines", "hlines", "points", "animate", "fills"],
     "matrix": _ELEM_COMMON + ["rows", "cols", "marks"],
     "sequence": _ELEM_COMMON + ["items", "emphasis", "dim"],
     "path": _ELEM_COMMON + ["d", "fill", "stroke", "width", "label", "rotate", "style"],
     "note": _ELEM_COMMON + ["target", "text", "style"],
     "partition": _ELEM_COMMON + ["items", "itemLabel", "groupLabel", "groups", "readouts", "prompt"],
+    "illustration": _ELEM_COMMON + ["prompt", "style", "aspect", "alt", "src", "regions", "flows"],
+    "particles": _ELEM_COMMON + ["compartments", "membrane", "species", "flux"],
+    "stage": _ELEM_COMMON + ["width", "height", "objects"],
+    "storyboard": _ELEM_COMMON + ["layout", "panels"],
+    "artwork": _ELEM_COMMON + ["width", "height", "bg", "shapes", "regions", "flows"],
 }
 _INTERACTION_KEYS = ["kind", "id", "prompt"]
 _OPTION_KEYS = ["value", "label", "reveal", "highlight", "hide", "set"]
@@ -692,6 +836,21 @@ _STEP_KEYS = ["label", "reveal", "highlight", "hide", "set"]
 _READOUT_KEYS = ["label", "expr"]
 _CLAIM_KEYS = ["beat", "text", "basis", "sources"]
 _UPDATE_KEYS = ["v", "request_id", "lesson_id", "rev", "phase", "final", "lesson"]
+_ASSET_REQUIRED_KEYS = ["v", "request_id", "lesson_id", "element_id", "data_url", "width", "height", "elapsed_ms", "cached"]
+_ASSET_KEYS = _ASSET_REQUIRED_KEYS + ["alt", "style"]
+_STAGE_NUMERIC_OR_EXPR = ("x", "y", "dx", "dy", "rotate", "scale", "length", "angle", "opacity")
+_STAGE_POS_DIM = ("w", "h", "r")
+_STAGE_OBJ_KEYS = (
+    "id", "kind", "x", "y", "dx", "dy", "rotate", "scale", "length", "angle",
+    "opacity", "w", "h", "r", "attach", "to", "tone", "style", "label", "when",
+)
+_ART_SHAPE_KEYS = (
+    "id", "kind", "region", "d", "points", "x", "y", "w", "h", "rx", "ry",
+    "cx", "cy", "r", "x1", "y1", "x2", "y2", "text", "size", "anchor",
+    "fill", "stroke", "stroke_width", "opacity", "dash", "dx", "dy",
+    "rotate", "scale", "when",
+)
+_ART_TRANSFORMS = ("dx", "dy", "rotate", "scale")
 
 
 def _check_id(errors, value, path, field="id"):
@@ -722,6 +881,176 @@ def _check_tone(errors, value, path):
         _err(errors, "INVALID_VALUE", path + ".tone", "tone must be an integer 0..3")
         return None
     return int(value)
+
+
+def _check_expr_field(errors, value, path, allowed_params):
+    res = compile_expr(value, allowed_params)
+    if not res["ok"]:
+        for item in res["errors"]:
+            code = "UNKNOWN_PARAM" if item["code"] == "UNKNOWN_PARAM" else "INVALID_EXPR"
+            _err(errors, code, path, item["message"])
+        return None
+    return value
+
+
+def _check_data_url(errors, value, path):
+    if not _is_string(value):
+        _err(errors, "INVALID_TYPE", path, "must be a string")
+        return None
+    if len(value) > LIMITS["max_src_chars"]:
+        _err(errors, "INVALID_VALUE", path, "data URL exceeds %d characters" % LIMITS["max_src_chars"])
+        return None
+    if not _DATA_URL_RE.fullmatch(value):
+        _err(errors, "INVALID_VALUE", path, "must be a valid base64 PNG, JPEG, or WebP data URL")
+        return None
+    return value
+
+
+def _check_art_paint(errors, value, path):
+    if _is_string(value):
+        if value == "none" or _HEX_COLOR_RE.fullmatch(value):
+            return value, True
+        _err(errors, "INVALID_VALUE", path, "must be 'none', a tone 0..3, or a #RGB/#RRGGBB hex color")
+        return None, False
+    if _is_integer_number(value) and 0 <= int(value) <= 3:
+        return int(value), True
+    _err(errors, "INVALID_VALUE", path, "must be 'none', a tone 0..3, or a #RGB/#RRGGBB hex color")
+    return None, False
+
+
+def _validate_regions_and_flows(errors, elem, norm, path, allowed_params):
+    """Validate optional regions and intra-element flows (illustration and artwork)."""
+    seen_region_ids = set()
+    if "regions" in elem and elem["regions"] is not None:
+        regions = elem["regions"]
+        rpath = path + ".regions"
+        if not _is_array(regions):
+            _err(errors, "INVALID_TYPE", rpath, "regions must be an array")
+        elif len(regions) > LIMITS["max_regions"]:
+            _err(errors, "INVALID_VALUE", rpath, "regions exceeds %d items" % LIMITS["max_regions"])
+        else:
+            norm_regions = []
+            for j, reg in enumerate(regions):
+                jpath = "%s[%d]" % (rpath, j)
+                if not _is_object(reg):
+                    _err(errors, "INVALID_TYPE", jpath, "region must be an object")
+                    continue
+                for key in reg.keys():
+                    if key not in ("id", "label", "x", "y", "tone", "detail", "when"):
+                        _err(errors, "EXTRA_FIELD", jpath + "." + str(key), "unknown field: %s" % key)
+                reg_ok = True
+                rentry = {}
+                if "id" not in reg:
+                    _err(errors, "MISSING_FIELD", jpath + ".id", "missing field: id")
+                    reg_ok = False
+                else:
+                    rid = _check_id(errors, reg["id"], jpath)
+                    if rid is None:
+                        reg_ok = False
+                    elif rid in seen_region_ids:
+                        _err(errors, "DUPLICATE_ID", jpath + ".id", "duplicate region id: %s" % rid)
+                        reg_ok = False
+                    else:
+                        seen_region_ids.add(rid)
+                        rentry["id"] = rid
+                if "label" not in reg:
+                    _err(errors, "MISSING_FIELD", jpath + ".label", "missing field: label")
+                    reg_ok = False
+                else:
+                    rlabel = _check_short_text(errors, reg["label"], jpath, "label", LIMITS["max_region_label"], "LABEL_TOO_LONG")
+                    if rlabel is None:
+                        reg_ok = False
+                    else:
+                        rentry["label"] = rlabel
+                for coord in ("x", "y"):
+                    if coord not in reg:
+                        _err(errors, "MISSING_FIELD", jpath + "." + coord, "missing field: %s" % coord)
+                        reg_ok = False
+                    elif not _is_number(reg[coord]):
+                        _err(errors, "INVALID_TYPE", jpath + "." + coord, "%s must be a finite number" % coord)
+                        reg_ok = False
+                    elif reg[coord] < 0.04 or reg[coord] > 0.96:
+                        _err(errors, "BAD_RANGE", jpath + "." + coord, "%s must be between 0.04 and 0.96" % coord)
+                        reg_ok = False
+                    else:
+                        rentry[coord] = float(reg[coord])
+                if "tone" in reg and reg["tone"] is not None:
+                    rtone = _check_tone(errors, reg["tone"], jpath)
+                    if rtone is None:
+                        reg_ok = False
+                    else:
+                        rentry["tone"] = rtone
+                if "detail" in reg and reg["detail"] is not None:
+                    rdetail = _check_short_text(errors, reg["detail"], jpath, "detail", LIMITS["max_region_detail"], "TEXT_TOO_LONG")
+                    if rdetail is None:
+                        reg_ok = False
+                    else:
+                        rentry["detail"] = rdetail
+                if "when" in reg and reg["when"] is not None:
+                    rwhen = _check_expr_field(errors, reg["when"], jpath + ".when", allowed_params)
+                    if rwhen is None:
+                        reg_ok = False
+                    else:
+                        rentry["when"] = rwhen
+                if reg_ok:
+                    norm_regions.append(rentry)
+            if norm_regions:
+                norm["regions"] = norm_regions
+    if "flows" in elem and elem["flows"] is not None:
+        flows = elem["flows"]
+        flpath = path + ".flows"
+        if not _is_array(flows):
+            _err(errors, "INVALID_TYPE", flpath, "flows must be an array")
+        elif len(flows) > LIMITS["max_flows"]:
+            _err(errors, "INVALID_VALUE", flpath, "flows exceeds %d items" % LIMITS["max_flows"])
+        else:
+            norm_flows = []
+            for j, flow in enumerate(flows):
+                jpath = "%s[%d]" % (flpath, j)
+                if not _is_object(flow):
+                    _err(errors, "INVALID_TYPE", jpath, "flow must be an object")
+                    continue
+                for key in flow.keys():
+                    if key not in ("from", "to", "label", "tone", "speed", "when"):
+                        _err(errors, "EXTRA_FIELD", jpath + "." + str(key), "unknown field: %s" % key)
+                flow_ok = True
+                fentry = {}
+                for end in ("from", "to"):
+                    if end not in flow:
+                        _err(errors, "MISSING_FIELD", jpath + "." + end, "missing field: %s" % end)
+                        flow_ok = False
+                    elif not _is_string(flow[end]):
+                        _err(errors, "INVALID_TYPE", jpath + "." + end, "%s must be a string" % end)
+                        flow_ok = False
+                    elif flow[end] not in seen_region_ids:
+                        _err(errors, "UNKNOWN_REF", jpath + "." + end, "unknown region: %s" % flow[end])
+                        flow_ok = False
+                    else:
+                        fentry[end] = flow[end]
+                if "label" in flow and flow["label"] is not None:
+                    flabel = _check_short_text(errors, flow["label"], jpath, "label", LIMITS["max_sublabel"], "LABEL_TOO_LONG")
+                    if flabel is None:
+                        flow_ok = False
+                    else:
+                        fentry["label"] = flabel
+                if "tone" in flow and flow["tone"] is not None:
+                    ftone = _check_tone(errors, flow["tone"], jpath)
+                    if ftone is None:
+                        flow_ok = False
+                    else:
+                        fentry["tone"] = ftone
+                for expr_field in ("speed", "when"):
+                    if expr_field in flow and flow[expr_field] is not None:
+                        val = _check_expr_field(errors, flow[expr_field], jpath + "." + expr_field, allowed_params)
+                        if val is None:
+                            flow_ok = False
+                        else:
+                            fentry[expr_field] = val
+                if flow_ok:
+                    norm_flows.append(fentry)
+            if norm_flows:
+                norm["flows"] = norm_flows
+    return seen_region_ids
 
 
 def _check_sources(errors, value, path, source_set):
@@ -852,6 +1181,16 @@ def _validate_element(errors, elem, path, seen_element_ids, all_element_ids, pen
                 _err(errors, "INVALID_VALUE", path + ".shape", "shape must be one of %s" % ", ".join(NODE_SHAPES))
             else:
                 norm["shape"] = elem["shape"]
+        if "icon" in elem and elem["icon"] is not None:
+            if not _is_string(elem["icon"]) or elem["icon"] not in NODE_ICONS:
+                _err(errors, "INVALID_VALUE", path + ".icon", "icon must be one of %s" % ", ".join(NODE_ICONS))
+            else:
+                norm["icon"] = elem["icon"]
+        if "style" in elem and elem["style"] is not None:
+            if not _is_string(elem["style"]) or elem["style"] not in NODE_STYLES:
+                _err(errors, "INVALID_VALUE", path + ".style", "style must be one of %s" % ", ".join(NODE_STYLES))
+            else:
+                norm["style"] = elem["style"]
     elif kind == "link":
         src = _ref("from")
         dst = _ref("to")
@@ -915,6 +1254,13 @@ def _validate_element(errors, elem, path, seen_element_ids, all_element_ids, pen
             norm[axis_name] = norm_axis
         if "y" not in norm:
             return None
+        animate = False
+        if "animate" in elem and elem["animate"] is not None:
+            if not isinstance(elem["animate"], bool):
+                _err(errors, "INVALID_TYPE", path + ".animate", "animate must be a boolean")
+            else:
+                animate = elem["animate"]
+                norm["animate"] = animate
         curves = elem.get("curves")
         if not _is_array(curves) or not curves:
             _err(errors, "INVALID_VALUE", path + ".curves", "plot requires at least one curve")
@@ -924,8 +1270,13 @@ def _validate_element(errors, elem, path, seen_element_ids, all_element_ids, pen
             return None
         norm_curves = []
         # The x-axis binds the identifier "x" inside curve and point exprs.
+        # When animate is strictly true, "t" is also bound.
         plot_params = set(allowed_params or ())
         plot_params.add("x")
+        fill_params = set(allowed_params or ())
+        if animate:
+            plot_params.add("t")
+            fill_params.add("t")
         for j, curve in enumerate(curves):
             cpath = "%s.curves[%d]" % (path, j)
             if not _is_object(curve):
@@ -950,6 +1301,69 @@ def _validate_element(errors, elem, path, seen_element_ids, all_element_ids, pen
                     nc["style"] = curve["style"]
             norm_curves.append(nc)
         norm["curves"] = norm_curves
+        if "fills" in elem and elem["fills"] is not None:
+            fills = elem["fills"]
+            fpath = path + ".fills"
+            if not _is_array(fills):
+                _err(errors, "INVALID_TYPE", fpath, "fills must be an array")
+            elif len(fills) > LIMITS["max_fills"]:
+                _err(errors, "INVALID_VALUE", fpath, "fills exceeds %d items" % LIMITS["max_fills"])
+            else:
+                clean_fills = []
+                for j, fill in enumerate(fills):
+                    fipath = "%s[%d]" % (fpath, j)
+                    if not _is_object(fill):
+                        _err(errors, "INVALID_TYPE", fipath, "fill must be an object")
+                        continue
+                    for key in fill.keys():
+                        if key not in ("between", "from", "to", "tone", "label"):
+                            _err(errors, "EXTRA_FIELD", fipath + "." + str(key), "unknown field: %s" % key)
+                    fill_ok = True
+                    fentry = {}
+                    if "between" not in fill:
+                        _err(errors, "MISSING_FIELD", fipath + ".between", "missing field: between")
+                        fill_ok = False
+                    else:
+                        between = fill["between"]
+                        if not _is_array(between):
+                            _err(errors, "INVALID_TYPE", fipath + ".between", "between must be an array")
+                            fill_ok = False
+                        elif len(between) != 2:
+                            _err(errors, "INVALID_VALUE", fipath + ".between", "between must have exactly 2 items")
+                            fill_ok = False
+                        else:
+                            b0, b1 = between[0], between[1]
+                            if not _is_integer_number(b0) or int(b0) < 0 or int(b0) >= len(norm_curves):
+                                _err(errors, "INVALID_VALUE", fipath + ".between[0]", "curve index out of range")
+                                fill_ok = False
+                            if b1 is not None and (not _is_integer_number(b1) or int(b1) < 0 or int(b1) >= len(norm_curves)):
+                                _err(errors, "INVALID_VALUE", fipath + ".between[1]", "curve index out of range or null")
+                                fill_ok = False
+                            if fill_ok:
+                                fentry["between"] = [int(b0), None if b1 is None else int(b1)]
+                    for bound_field in ("from", "to"):
+                        if bound_field in fill and fill[bound_field] is not None:
+                            val = _check_expr_field(errors, fill[bound_field], fipath + "." + bound_field, fill_params)
+                            if val is None:
+                                fill_ok = False
+                            else:
+                                fentry[bound_field] = val
+                    if "tone" in fill and fill["tone"] is not None:
+                        ftone = _check_tone(errors, fill["tone"], fipath)
+                        if ftone is None:
+                            fill_ok = False
+                        else:
+                            fentry["tone"] = ftone
+                    if "label" in fill and fill["label"] is not None:
+                        flabel = _check_short_text(errors, fill["label"], fipath, "label", LIMITS["max_sublabel"], "LABEL_TOO_LONG")
+                        if flabel is None:
+                            fill_ok = False
+                        else:
+                            fentry["label"] = flabel
+                    if fill_ok:
+                        clean_fills.append(fentry)
+                if clean_fills:
+                    norm["fills"] = clean_fills
         for list_name, limit, code in (
             ("vlines", "max_vlines", "TOO_MANY_VLINES"),
             ("hlines", "max_vlines", "TOO_MANY_VLINES"),
@@ -972,7 +1386,7 @@ def _validate_element(errors, elem, path, seen_element_ids, all_element_ids, pen
                     _err(errors, "INVALID_TYPE", ipath, "item must be an object")
                     continue
                 for key in item.keys():
-                    allowed = ("at", "label", "style") if list_name in ("vlines", "hlines") else ("x", "y", "label")
+                    allowed = ("at", "label", "style", "draggable") if list_name in ("vlines", "hlines") else ("x", "y", "label")
                     if key not in allowed:
                         _err(errors, "EXTRA_FIELD", ipath + "." + str(key), "unknown field: %s" % key)
                 entry = {}
@@ -984,6 +1398,11 @@ def _validate_element(errors, elem, path, seen_element_ids, all_element_ids, pen
                             _err(errors, code2, ipath + ".at", e["message"])
                         continue
                     entry["at"] = item["at"]
+                    if "draggable" in item and item["draggable"] is not None:
+                        if not isinstance(item["draggable"], bool):
+                            _err(errors, "INVALID_TYPE", ipath + ".draggable", "draggable must be a boolean")
+                        else:
+                            entry["draggable"] = item["draggable"]
                 else:
                     for field in ("x", "y"):
                         res = compile_expr(item.get(field), plot_params)
@@ -1276,6 +1695,856 @@ def _validate_element(errors, elem, path, seen_element_ids, all_element_ids, pen
                     clean_pr.append({"label": prlabel, "expr": pread["expr"]})
                 if clean_pr:
                     norm["readouts"] = clean_pr
+
+    elif kind == "illustration":
+        if "prompt" not in elem:
+            _err(errors, "MISSING_FIELD", path + ".prompt", "missing field: prompt")
+            return None
+        prompt_raw = elem["prompt"]
+        if not _is_string(prompt_raw):
+            _err(errors, "INVALID_TYPE", path + ".prompt", "prompt must be a string")
+            return None
+        prompt_str = prompt_raw.strip()
+        if len(prompt_str) < LIMITS["min_prompt_ill"]:
+            _err(errors, "INVALID_VALUE", path + ".prompt",
+                 "prompt must be at least %d characters" % LIMITS["min_prompt_ill"])
+            return None
+        if len(prompt_str) > LIMITS["max_prompt_ill"]:
+            _err(errors, "PROMPT_TOO_LONG", path + ".prompt",
+                 "prompt exceeds %d characters" % LIMITS["max_prompt_ill"])
+            return None
+        norm["prompt"] = prompt_str
+        if "style" in elem and elem["style"] is not None:
+            if not _is_string(elem["style"]) or elem["style"] not in ILLUSTRATION_STYLES:
+                _err(errors, "INVALID_VALUE", path + ".style",
+                     "style must be one of %s" % ", ".join(ILLUSTRATION_STYLES))
+            else:
+                norm["style"] = elem["style"]
+        if "aspect" in elem and elem["aspect"] is not None:
+            if not _is_string(elem["aspect"]) or elem["aspect"] not in ILLUSTRATION_ASPECTS:
+                _err(errors, "INVALID_VALUE", path + ".aspect",
+                     "aspect must be one of %s" % ", ".join(ILLUSTRATION_ASPECTS))
+            else:
+                norm["aspect"] = elem["aspect"]
+        if "alt" in elem and elem["alt"] is not None:
+            alt = _check_short_text(errors, elem["alt"], path, "alt", LIMITS["max_alt"], "TEXT_TOO_LONG", allow_empty=True)
+            if alt is not None:
+                norm["alt"] = alt
+        if "src" in elem and elem["src"] is not None:
+            src = _check_data_url(errors, elem["src"], path + ".src")
+            if src is not None:
+                norm["src"] = src
+        _validate_regions_and_flows(errors, elem, norm, path, allowed_params)
+
+    elif kind == "particles":
+        comp_count = 0
+        if "compartments" not in elem:
+            _err(errors, "MISSING_FIELD", path + ".compartments", "missing field: compartments")
+        else:
+            comps = elem["compartments"]
+            cpath = path + ".compartments"
+            if not _is_array(comps):
+                _err(errors, "INVALID_TYPE", cpath, "compartments must be an array")
+            elif len(comps) < 1 or len(comps) > LIMITS["max_compartments"]:
+                _err(errors, "BAD_RANGE", cpath, "compartments must have 1..%d items" % LIMITS["max_compartments"])
+            else:
+                comp_count = len(comps)
+                seen_comp_ids = set()
+                norm_comps = []
+                for j, comp in enumerate(comps):
+                    jpath = "%s[%d]" % (cpath, j)
+                    if not _is_object(comp):
+                        _err(errors, "INVALID_TYPE", jpath, "compartment must be an object")
+                        continue
+                    for key in comp.keys():
+                        if key not in ("id", "label", "tone"):
+                            _err(errors, "EXTRA_FIELD", jpath + "." + str(key), "unknown field: %s" % key)
+                    comp_ok = True
+                    centry = {}
+                    if "id" not in comp:
+                        _err(errors, "MISSING_FIELD", jpath + ".id", "missing field: id")
+                        comp_ok = False
+                    else:
+                        cid = _check_id(errors, comp["id"], jpath)
+                        if cid is None:
+                            comp_ok = False
+                        elif cid in seen_comp_ids:
+                            _err(errors, "DUPLICATE_ID", jpath + ".id", "duplicate compartment id: %s" % cid)
+                            comp_ok = False
+                        else:
+                            seen_comp_ids.add(cid)
+                            centry["id"] = cid
+                    if "label" not in comp:
+                        _err(errors, "MISSING_FIELD", jpath + ".label", "missing field: label")
+                        comp_ok = False
+                    else:
+                        clabel = _check_short_text(errors, comp["label"], jpath, "label", LIMITS["max_compartment_label"], "LABEL_TOO_LONG")
+                        if clabel is None:
+                            comp_ok = False
+                        else:
+                            centry["label"] = clabel
+                    if "tone" in comp and comp["tone"] is not None:
+                        ctone = _check_tone(errors, comp["tone"], jpath)
+                        if ctone is None:
+                            comp_ok = False
+                        else:
+                            centry["tone"] = ctone
+                    if comp_ok:
+                        norm_comps.append(centry)
+                if norm_comps:
+                    norm["compartments"] = norm_comps
+        if "membrane" in elem and elem["membrane"] is not None:
+            memb = elem["membrane"]
+            mpath = path + ".membrane"
+            if not _is_object(memb):
+                _err(errors, "INVALID_TYPE", mpath, "membrane must be an object")
+            else:
+                if comp_count != 2:
+                    _err(errors, "INVALID_VALUE", mpath, "membrane requires exactly 2 compartments")
+                for key in memb.keys():
+                    if key not in ("style", "pores", "label"):
+                        _err(errors, "EXTRA_FIELD", mpath + "." + str(key), "unknown field: %s" % key)
+                memb_ok = True
+                mentry = {}
+                mstyle = memb.get("style")
+                if mstyle is None:
+                    mentry["style"] = "selective"
+                elif not _is_string(mstyle) or mstyle not in MEMBRANE_STYLES:
+                    _err(errors, "INVALID_VALUE", mpath + ".style",
+                         "style must be one of %s" % ", ".join(MEMBRANE_STYLES))
+                    memb_ok = False
+                else:
+                    mentry["style"] = mstyle
+                if "pores" in memb and memb["pores"] is not None:
+                    pores = memb["pores"]
+                    if not _is_integer_number(pores) or int(pores) < 2 or int(pores) > 8:
+                        _err(errors, "BAD_RANGE", mpath + ".pores", "pores must be an integer 2..8")
+                        memb_ok = False
+                    else:
+                        mentry["pores"] = int(pores)
+                if "label" in memb and memb["label"] is not None:
+                    mlabel = _check_short_text(errors, memb["label"], mpath, "label", LIMITS["max_membrane_label"], "LABEL_TOO_LONG")
+                    if mlabel is None:
+                        memb_ok = False
+                    else:
+                        mentry["label"] = mlabel
+                if memb_ok and comp_count == 2:
+                    norm["membrane"] = mentry
+        if "species" not in elem:
+            _err(errors, "MISSING_FIELD", path + ".species", "missing field: species")
+        else:
+            species_list = elem["species"]
+            spath = path + ".species"
+            if not _is_array(species_list):
+                _err(errors, "INVALID_TYPE", spath, "species must be an array")
+            elif len(species_list) < 1 or len(species_list) > LIMITS["max_species"]:
+                _err(errors, "BAD_RANGE", spath, "species must have 1..%d items" % LIMITS["max_species"])
+            else:
+                seen_species_ids = set()
+                norm_species = []
+                for j, sp in enumerate(species_list):
+                    jpath = "%s[%d]" % (spath, j)
+                    if not _is_object(sp):
+                        _err(errors, "INVALID_TYPE", jpath, "species entry must be an object")
+                        continue
+                    for key in sp.keys():
+                        if key not in ("id", "label", "radius", "tone", "crosses", "counts", "speed"):
+                            _err(errors, "EXTRA_FIELD", jpath + "." + str(key), "unknown field: %s" % key)
+                    sp_ok = True
+                    sentry = {}
+                    if "id" not in sp:
+                        _err(errors, "MISSING_FIELD", jpath + ".id", "missing field: id")
+                        sp_ok = False
+                    else:
+                        sid = _check_id(errors, sp["id"], jpath)
+                        if sid is None:
+                            sp_ok = False
+                        elif sid in seen_species_ids:
+                            _err(errors, "DUPLICATE_ID", jpath + ".id", "duplicate species id: %s" % sid)
+                            sp_ok = False
+                        else:
+                            seen_species_ids.add(sid)
+                            sentry["id"] = sid
+                    if "label" not in sp:
+                        _err(errors, "MISSING_FIELD", jpath + ".label", "missing field: label")
+                        sp_ok = False
+                    else:
+                        slabel = _check_short_text(errors, sp["label"], jpath, "label", LIMITS["max_sublabel"], "LABEL_TOO_LONG")
+                        if slabel is None:
+                            sp_ok = False
+                        else:
+                            sentry["label"] = slabel
+                    if "radius" not in sp:
+                        _err(errors, "MISSING_FIELD", jpath + ".radius", "missing field: radius")
+                        sp_ok = False
+                    elif not _is_number(sp["radius"]):
+                        _err(errors, "INVALID_TYPE", jpath + ".radius", "radius must be a finite number")
+                        sp_ok = False
+                    elif sp["radius"] < 2.0 or sp["radius"] > 14.0:
+                        _err(errors, "BAD_RANGE", jpath + ".radius", "radius must be between 2 and 14")
+                        sp_ok = False
+                    else:
+                        sentry["radius"] = float(sp["radius"])
+                    if "tone" in sp and sp["tone"] is not None:
+                        stone = _check_tone(errors, sp["tone"], jpath)
+                        if stone is None:
+                            sp_ok = False
+                        else:
+                            sentry["tone"] = stone
+                    if "crosses" in sp and sp["crosses"] is not None:
+                        if not isinstance(sp["crosses"], bool):
+                            _err(errors, "INVALID_TYPE", jpath + ".crosses", "crosses must be a boolean")
+                            sp_ok = False
+                        else:
+                            sentry["crosses"] = sp["crosses"]
+                    else:
+                        sentry["crosses"] = False
+                    if "counts" not in sp:
+                        _err(errors, "MISSING_FIELD", jpath + ".counts", "missing field: counts")
+                        sp_ok = False
+                    elif not _is_array(sp["counts"]):
+                        _err(errors, "INVALID_TYPE", jpath + ".counts", "counts must be an array")
+                        sp_ok = False
+                    else:
+                        counts = sp["counts"]
+                        if comp_count > 0 and len(counts) != comp_count:
+                            _err(errors, "INVALID_VALUE", jpath + ".counts",
+                                 "counts length must match compartments count (%d)" % comp_count)
+                            sp_ok = False
+                        clean_counts = []
+                        for k, cexpr in enumerate(counts):
+                            val = _check_expr_field(errors, cexpr, "%s.counts[%d]" % (jpath, k), allowed_params)
+                            if val is None:
+                                sp_ok = False
+                            else:
+                                clean_counts.append(val)
+                        if sp_ok:
+                            sentry["counts"] = clean_counts
+                    if "speed" in sp and sp["speed"] is not None:
+                        sspeed = _check_expr_field(errors, sp["speed"], jpath + ".speed", allowed_params)
+                        if sspeed is None:
+                            sp_ok = False
+                        else:
+                            sentry["speed"] = sspeed
+                    if sp_ok:
+                        norm_species.append(sentry)
+                if norm_species:
+                    norm["species"] = norm_species
+        if "flux" in elem and elem["flux"] is not None:
+            flux = elem["flux"]
+            fxpath = path + ".flux"
+            if not _is_object(flux):
+                _err(errors, "INVALID_TYPE", fxpath, "flux must be an object")
+            else:
+                for key in flux.keys():
+                    if key not in ("expr", "label"):
+                        _err(errors, "EXTRA_FIELD", fxpath + "." + str(key), "unknown field: %s" % key)
+                flux_ok = True
+                fxentry = {}
+                if "expr" not in flux:
+                    _err(errors, "MISSING_FIELD", fxpath + ".expr", "missing field: expr")
+                    flux_ok = False
+                else:
+                    fxexpr = _check_expr_field(errors, flux["expr"], fxpath + ".expr", allowed_params)
+                    if fxexpr is None:
+                        flux_ok = False
+                    else:
+                        fxentry["expr"] = fxexpr
+                if "label" in flux and flux["label"] is not None:
+                    fxlabel = _check_short_text(errors, flux["label"], fxpath, "label", LIMITS["max_flux_label"], "LABEL_TOO_LONG")
+                    if fxlabel is None:
+                        flux_ok = False
+                    else:
+                        fxentry["label"] = fxlabel
+                if flux_ok:
+                    norm["flux"] = fxentry
+
+    elif kind == "stage":
+        width = 360.0
+        if "width" in elem and elem["width"] is not None:
+            if not _is_number(elem["width"]):
+                _err(errors, "INVALID_TYPE", path + ".width", "width must be a finite number")
+            elif elem["width"] < 120.0 or elem["width"] > 560.0:
+                _err(errors, "BAD_RANGE", path + ".width", "width must be between 120 and 560")
+            else:
+                width = float(elem["width"])
+        height = 220.0
+        if "height" in elem and elem["height"] is not None:
+            if not _is_number(elem["height"]):
+                _err(errors, "INVALID_TYPE", path + ".height", "height must be a finite number")
+            elif elem["height"] < 80.0 or elem["height"] > 360.0:
+                _err(errors, "BAD_RANGE", path + ".height", "height must be between 80 and 360")
+            else:
+                height = float(elem["height"])
+        norm["width"] = width
+        norm["height"] = height
+        if "objects" not in elem:
+            _err(errors, "MISSING_FIELD", path + ".objects", "missing field: objects")
+        else:
+            objects = elem["objects"]
+            opath = path + ".objects"
+            if not _is_array(objects):
+                _err(errors, "INVALID_TYPE", opath, "objects must be an array")
+            elif len(objects) < 1 or len(objects) > LIMITS["max_stage_objects"]:
+                _err(errors, "BAD_RANGE", opath, "objects must have 1..%d items" % LIMITS["max_stage_objects"])
+            else:
+                seen_earlier_ids = set()
+                all_stage_ids = set()
+                pending_to = []
+                norm_objects = []
+                for j, obj in enumerate(objects):
+                    jpath = "%s[%d]" % (opath, j)
+                    if not _is_object(obj):
+                        _err(errors, "INVALID_TYPE", jpath, "stage object must be an object")
+                        continue
+                    for key in obj.keys():
+                        if key not in _STAGE_OBJ_KEYS:
+                            _err(errors, "EXTRA_FIELD", jpath + "." + str(key), "unknown field: %s" % key)
+                    obj_ok = True
+                    oentry = {}
+                    oid = None
+                    if "id" not in obj:
+                        _err(errors, "MISSING_FIELD", jpath + ".id", "missing field: id")
+                        obj_ok = False
+                    else:
+                        oid = _check_id(errors, obj["id"], jpath)
+                        if oid is None:
+                            obj_ok = False
+                        elif oid in all_stage_ids:
+                            _err(errors, "DUPLICATE_ID", jpath + ".id", "duplicate stage object id: %s" % oid)
+                            obj_ok = False
+                        else:
+                            oentry["id"] = oid
+                    if "kind" not in obj:
+                        _err(errors, "MISSING_FIELD", jpath + ".kind", "missing field: kind")
+                        obj_ok = False
+                    elif not _is_string(obj["kind"]) or obj["kind"] not in STAGE_KINDS:
+                        _err(errors, "INVALID_VALUE", jpath + ".kind",
+                             "kind must be one of %s" % ", ".join(STAGE_KINDS))
+                        obj_ok = False
+                    else:
+                        oentry["kind"] = obj["kind"]
+                    for field in _STAGE_NUMERIC_OR_EXPR:
+                        if field in obj and obj[field] is not None:
+                            val = obj[field]
+                            if _is_number(val):
+                                oentry[field] = float(val)
+                            elif _is_string(val):
+                                compiled = _check_expr_field(errors, val, jpath + "." + field, allowed_params)
+                                if compiled is None:
+                                    obj_ok = False
+                                else:
+                                    oentry[field] = compiled
+                            else:
+                                _err(errors, "INVALID_TYPE", jpath + "." + field,
+                                     "%s must be a finite number or expression string" % field)
+                                obj_ok = False
+                    for dim_field in _STAGE_POS_DIM:
+                        if dim_field in obj and obj[dim_field] is not None:
+                            val = obj[dim_field]
+                            if not _is_number(val):
+                                _err(errors, "INVALID_TYPE", jpath + "." + dim_field,
+                                     "%s must be a finite number" % dim_field)
+                                obj_ok = False
+                            elif val <= 0.0 or val > LIMITS["max_stage_dim"]:
+                                _err(errors, "BAD_RANGE", jpath + "." + dim_field,
+                                     "%s must be > 0 and <= %d" % (dim_field, LIMITS["max_stage_dim"]))
+                                obj_ok = False
+                            else:
+                                oentry[dim_field] = float(val)
+                    if "attach" in obj and obj["attach"] is not None:
+                        attach = obj["attach"]
+                        if not _is_string(attach):
+                            _err(errors, "INVALID_TYPE", jpath + ".attach", "attach must be a string")
+                            obj_ok = False
+                        else:
+                            am = _ANCHOR_REF_RE.fullmatch(attach)
+                            if not am:
+                                _err(errors, "INVALID_VALUE", jpath + ".attach",
+                                     "attach must match objId.anchor")
+                                obj_ok = False
+                            elif am.group(1) not in seen_earlier_ids:
+                                _err(errors, "UNKNOWN_REF", jpath + ".attach",
+                                     "attach must reference an earlier object: %s" % am.group(1))
+                                obj_ok = False
+                            else:
+                                oentry["attach"] = attach
+                    if "to" in obj and obj["to"] is not None:
+                        to_ref = obj["to"]
+                        if not _is_string(to_ref):
+                            _err(errors, "INVALID_TYPE", jpath + ".to", "to must be a string")
+                            obj_ok = False
+                        else:
+                            tm = _ANCHOR_REF_RE.fullmatch(to_ref)
+                            if not tm:
+                                _err(errors, "INVALID_VALUE", jpath + ".to",
+                                     "to must match objId.anchor")
+                                obj_ok = False
+                            else:
+                                pending_to.append((jpath + ".to", tm.group(1)))
+                                oentry["to"] = to_ref
+                    if "tone" in obj and obj["tone"] is not None:
+                        otone = _check_tone(errors, obj["tone"], jpath)
+                        if otone is None:
+                            obj_ok = False
+                        else:
+                            oentry["tone"] = otone
+                    if "style" in obj and obj["style"] is not None:
+                        if not _is_string(obj["style"]) or obj["style"] not in CURVE_STYLES:
+                            _err(errors, "INVALID_VALUE", jpath + ".style", "style must be solid or dashed")
+                            obj_ok = False
+                        else:
+                            oentry["style"] = obj["style"]
+                    if "label" in obj and obj["label"] is not None:
+                        olabel = _check_short_text(errors, obj["label"], jpath, "label", LIMITS["max_stage_label"], "LABEL_TOO_LONG")
+                        if olabel is None:
+                            obj_ok = False
+                        else:
+                            oentry["label"] = olabel
+                    if "when" in obj and obj["when"] is not None:
+                        owhen = _check_expr_field(errors, obj["when"], jpath + ".when", allowed_params)
+                        if owhen is None:
+                            obj_ok = False
+                        else:
+                            oentry["when"] = owhen
+                    if oid is not None and oid not in all_stage_ids:
+                        seen_earlier_ids.add(oid)
+                        all_stage_ids.add(oid)
+                    if obj_ok:
+                        norm_objects.append(oentry)
+                for to_path, to_target in pending_to:
+                    if to_target not in all_stage_ids:
+                        _err(errors, "UNKNOWN_REF", to_path, "unknown stage object: %s" % to_target)
+                if norm_objects:
+                    norm["objects"] = norm_objects
+
+    elif kind == "storyboard":
+        layout = "split"
+        if "layout" in elem and elem["layout"] is not None:
+            if not _is_string(elem["layout"]) or elem["layout"] not in STORYBOARD_LAYOUTS:
+                _err(errors, "INVALID_VALUE", path + ".layout",
+                     "layout must be one of %s" % ", ".join(STORYBOARD_LAYOUTS))
+            else:
+                layout = elem["layout"]
+        norm["layout"] = layout
+        if "panels" not in elem:
+            _err(errors, "MISSING_FIELD", path + ".panels", "missing field: panels")
+        else:
+            panels = elem["panels"]
+            ppath = path + ".panels"
+            if not _is_array(panels):
+                _err(errors, "INVALID_TYPE", ppath, "panels must be an array")
+            elif len(panels) < LIMITS["min_panels"] or len(panels) > LIMITS["max_panels"]:
+                _err(errors, "BAD_RANGE", ppath,
+                     "panels must have %d..%d items" % (LIMITS["min_panels"], LIMITS["max_panels"]))
+            else:
+                seen_panel_ids = set()
+                norm_panels = []
+                for j, panel in enumerate(panels):
+                    jpath = "%s[%d]" % (ppath, j)
+                    if not _is_object(panel):
+                        _err(errors, "INVALID_TYPE", jpath, "panel must be an object")
+                        continue
+                    for key in panel.keys():
+                        if key not in ("id", "title", "actor", "icon", "tone", "speech", "quote", "date", "status", "when"):
+                            _err(errors, "EXTRA_FIELD", jpath + "." + str(key), "unknown field: %s" % key)
+                    panel_ok = True
+                    pentry = {}
+                    if "id" not in panel:
+                        _err(errors, "MISSING_FIELD", jpath + ".id", "missing field: id")
+                        panel_ok = False
+                    else:
+                        pid = _check_id(errors, panel["id"], jpath)
+                        if pid is None:
+                            panel_ok = False
+                        elif pid in seen_panel_ids:
+                            _err(errors, "DUPLICATE_ID", jpath + ".id", "duplicate panel id: %s" % pid)
+                            panel_ok = False
+                        else:
+                            seen_panel_ids.add(pid)
+                            pentry["id"] = pid
+                    if "title" not in panel:
+                        _err(errors, "MISSING_FIELD", jpath + ".title", "missing field: title")
+                        panel_ok = False
+                    else:
+                        ptitle = _check_short_text(errors, panel["title"], jpath, "title", LIMITS["max_panel_title"], "LABEL_TOO_LONG")
+                        if ptitle is None:
+                            panel_ok = False
+                        else:
+                            pentry["title"] = ptitle
+                    if "actor" in panel and panel["actor"] is not None:
+                        pactor = _check_short_text(errors, panel["actor"], jpath, "actor", LIMITS["max_sublabel"], "LABEL_TOO_LONG")
+                        if pactor is None:
+                            panel_ok = False
+                        else:
+                            pentry["actor"] = pactor
+                    if "icon" in panel and panel["icon"] is not None:
+                        if not _is_string(panel["icon"]) or panel["icon"] not in NODE_ICONS:
+                            _err(errors, "INVALID_VALUE", jpath + ".icon",
+                                 "icon must be one of %s" % ", ".join(NODE_ICONS))
+                            panel_ok = False
+                        else:
+                            pentry["icon"] = panel["icon"]
+                    if "tone" in panel and panel["tone"] is not None:
+                        ptone = _check_tone(errors, panel["tone"], jpath)
+                        if ptone is None:
+                            panel_ok = False
+                        else:
+                            pentry["tone"] = ptone
+                    if "speech" in panel and panel["speech"] is not None:
+                        pspeech = _check_short_text(errors, panel["speech"], jpath, "speech", LIMITS["max_panel_speech"], "TEXT_TOO_LONG")
+                        if pspeech is None:
+                            panel_ok = False
+                        else:
+                            pentry["speech"] = pspeech
+                    if "quote" in panel and panel["quote"] is not None:
+                        pquote = _check_short_text(errors, panel["quote"], jpath, "quote", LIMITS["max_panel_quote"], "TEXT_TOO_LONG")
+                        if pquote is None:
+                            panel_ok = False
+                        else:
+                            pentry["quote"] = pquote
+                    if "date" in panel and panel["date"] is not None:
+                        pdate = _check_short_text(errors, panel["date"], jpath, "date", LIMITS["max_panel_date"], "LABEL_TOO_LONG")
+                        if pdate is None:
+                            panel_ok = False
+                        else:
+                            pentry["date"] = pdate
+                    if "status" in panel and panel["status"] is not None:
+                        if not _is_string(panel["status"]) or panel["status"] not in STORYBOARD_STATUSES:
+                            _err(errors, "INVALID_VALUE", jpath + ".status",
+                                 "status must be one of %s" % ", ".join(STORYBOARD_STATUSES))
+                            panel_ok = False
+                        else:
+                            pentry["status"] = panel["status"]
+                    if "when" in panel and panel["when"] is not None:
+                        pwhen = _check_expr_field(errors, panel["when"], jpath + ".when", allowed_params)
+                        if pwhen is None:
+                            panel_ok = False
+                        else:
+                            pentry["when"] = pwhen
+                    if panel_ok:
+                        norm_panels.append(pentry)
+                if norm_panels:
+                    norm["panels"] = norm_panels
+
+    elif kind == "artwork":
+        width = 400.0
+        if "width" in elem and elem["width"] is not None:
+            if not _is_number(elem["width"]):
+                _err(errors, "INVALID_TYPE", path + ".width", "width must be a finite number")
+            elif elem["width"] < 120.0 or elem["width"] > 560.0:
+                _err(errors, "BAD_RANGE", path + ".width", "width must be between 120 and 560")
+            else:
+                width = float(elem["width"])
+        height = 280.0
+        if "height" in elem and elem["height"] is not None:
+            if not _is_number(elem["height"]):
+                _err(errors, "INVALID_TYPE", path + ".height", "height must be a finite number")
+            elif elem["height"] < 80.0 or elem["height"] > 400.0:
+                _err(errors, "BAD_RANGE", path + ".height", "height must be between 80 and 400")
+            else:
+                height = float(elem["height"])
+        bg = "none"
+        if "bg" in elem and elem["bg"] is not None:
+            if not _is_string(elem["bg"]):
+                _err(errors, "INVALID_TYPE", path + ".bg", "bg must be a string")
+            elif elem["bg"] not in ARTWORK_BGS and not _HEX_COLOR_RE.fullmatch(elem["bg"]):
+                _err(errors, "INVALID_VALUE", path + ".bg",
+                     "bg must be one of %s or a #RGB/#RRGGBB hex color" % ", ".join(ARTWORK_BGS))
+            else:
+                bg = elem["bg"]
+        norm["width"] = width
+        norm["height"] = height
+        norm["bg"] = bg
+        seen_region_ids = _validate_regions_and_flows(errors, elem, norm, path, allowed_params)
+        if "shapes" not in elem:
+            _err(errors, "MISSING_FIELD", path + ".shapes", "missing field: shapes")
+        else:
+            shapes = elem["shapes"]
+            spath = path + ".shapes"
+            if not _is_array(shapes):
+                _err(errors, "INVALID_TYPE", spath, "shapes must be an array")
+            elif len(shapes) < 1 or len(shapes) > LIMITS["max_artwork_shapes"]:
+                _err(errors, "BAD_RANGE", spath,
+                     "shapes must have 1..%d items" % LIMITS["max_artwork_shapes"])
+            else:
+                seen_shape_ids = set()
+                pending_regions = []
+                norm_shapes = []
+
+                def _check_art_coord(val, cpath, lo, hi, label):
+                    if not _is_number(val):
+                        _err(errors, "INVALID_TYPE", cpath, "%s must be a finite number" % label)
+                        return None
+                    if val < lo or val > hi:
+                        _err(errors, "BAD_RANGE", cpath, "%s must be between %s and %s" % (label, lo, hi))
+                        return None
+                    return float(val)
+
+                def _check_art_pos_dim(val, dpath, label):
+                    if not _is_number(val):
+                        _err(errors, "INVALID_TYPE", dpath, "%s must be a finite number" % label)
+                        return None
+                    if val <= 0.0 or val > 600.0:
+                        _err(errors, "BAD_RANGE", dpath, "%s must be > 0 and <= 600" % label)
+                        return None
+                    return float(val)
+
+                for j, shape in enumerate(shapes):
+                    jpath = "%s[%d]" % (spath, j)
+                    if not _is_object(shape):
+                        _err(errors, "INVALID_TYPE", jpath, "shape must be an object")
+                        continue
+                    for key in shape.keys():
+                        if key not in _ART_SHAPE_KEYS:
+                            _err(errors, "EXTRA_FIELD", jpath + "." + str(key), "unknown field: %s" % key)
+                    s_ok = True
+                    sentry = {}
+                    if "id" in shape and shape["id"] is not None:
+                        sid = _check_id(errors, shape["id"], jpath)
+                        if sid is None:
+                            s_ok = False
+                        elif sid in seen_shape_ids:
+                            _err(errors, "DUPLICATE_ID", jpath + ".id", "duplicate shape id: %s" % sid)
+                            s_ok = False
+                        else:
+                            seen_shape_ids.add(sid)
+                            sentry["id"] = sid
+                    skind = shape.get("kind")
+                    if "kind" not in shape:
+                        _err(errors, "MISSING_FIELD", jpath + ".kind", "missing field: kind")
+                        s_ok = False
+                        skind = None
+                    elif not _is_string(skind) or skind not in ARTWORK_SHAPE_KINDS:
+                        _err(errors, "INVALID_VALUE", jpath + ".kind",
+                             "kind must be one of %s" % ", ".join(ARTWORK_SHAPE_KINDS))
+                        s_ok = False
+                        skind = None
+                    else:
+                        sentry["kind"] = skind
+                    if "region" in shape and shape["region"] is not None:
+                        if not _is_string(shape["region"]):
+                            _err(errors, "INVALID_TYPE", jpath + ".region", "region must be a string")
+                            s_ok = False
+                        else:
+                            pending_regions.append((jpath + ".region", shape["region"]))
+                            sentry["region"] = shape["region"]
+                    if skind == "path":
+                        if "d" not in shape:
+                            _err(errors, "MISSING_FIELD", jpath + ".d", "missing field: d")
+                            s_ok = False
+                        else:
+                            dok, dmsg = _validate_art_path_d(shape["d"])
+                            if not dok:
+                                _err(errors, "INVALID_PATH", jpath + ".d", dmsg)
+                                s_ok = False
+                            else:
+                                sentry["d"] = shape["d"].strip()
+                    elif skind in ("polygon", "polyline"):
+                        if "points" not in shape:
+                            _err(errors, "MISSING_FIELD", jpath + ".points", "missing field: points")
+                            s_ok = False
+                        elif not _is_array(shape["points"]):
+                            _err(errors, "INVALID_TYPE", jpath + ".points", "points must be an array")
+                            s_ok = False
+                        elif len(shape["points"]) < 2 or len(shape["points"]) > LIMITS["max_art_points"]:
+                            _err(errors, "BAD_RANGE", jpath + ".points",
+                                 "points must have 2..%d pairs" % LIMITS["max_art_points"])
+                            s_ok = False
+                        else:
+                            clean_pts = []
+                            for pi, pt in enumerate(shape["points"]):
+                                ppath = "%s.points[%d]" % (jpath, pi)
+                                if not _is_array(pt) or len(pt) != 2:
+                                    _err(errors, "INVALID_VALUE", ppath, "each point must be a [x, y] pair")
+                                    s_ok = False
+                                    continue
+                                px = _check_art_coord(pt[0], ppath + "[0]", -200, 800, "x")
+                                py = _check_art_coord(pt[1], ppath + "[1]", -200, 600, "y")
+                                if px is None or py is None:
+                                    s_ok = False
+                                else:
+                                    clean_pts.append([px, py])
+                            if len(clean_pts) == len(shape["points"]):
+                                sentry["points"] = clean_pts
+                    elif skind == "rect":
+                        for f, lo, hi in (("x", -200, 800), ("y", -200, 600)):
+                            if f not in shape:
+                                _err(errors, "MISSING_FIELD", jpath + "." + f, "missing field: %s" % f)
+                                s_ok = False
+                            else:
+                                cv = _check_art_coord(shape[f], jpath + "." + f, lo, hi, f)
+                                if cv is None:
+                                    s_ok = False
+                                else:
+                                    sentry[f] = cv
+                        for f in ("w", "h"):
+                            if f not in shape:
+                                _err(errors, "MISSING_FIELD", jpath + "." + f, "missing field: %s" % f)
+                                s_ok = False
+                            else:
+                                dv = _check_art_pos_dim(shape[f], jpath + "." + f, f)
+                                if dv is None:
+                                    s_ok = False
+                                else:
+                                    sentry[f] = dv
+                        if "rx" in shape and shape["rx"] is not None:
+                            rv = _check_art_coord(shape["rx"], jpath + ".rx", 0, 100, "rx")
+                            if rv is None:
+                                s_ok = False
+                            else:
+                                sentry["rx"] = rv
+                    elif skind == "circle":
+                        for f, lo, hi in (("cx", -200, 800), ("cy", -200, 600)):
+                            if f not in shape:
+                                _err(errors, "MISSING_FIELD", jpath + "." + f, "missing field: %s" % f)
+                                s_ok = False
+                            else:
+                                cv = _check_art_coord(shape[f], jpath + "." + f, lo, hi, f)
+                                if cv is None:
+                                    s_ok = False
+                                else:
+                                    sentry[f] = cv
+                        if "r" not in shape:
+                            _err(errors, "MISSING_FIELD", jpath + ".r", "missing field: r")
+                            s_ok = False
+                        else:
+                            rv = _check_art_pos_dim(shape["r"], jpath + ".r", "r")
+                            if rv is None:
+                                s_ok = False
+                            else:
+                                sentry["r"] = rv
+                    elif skind == "ellipse":
+                        for f, lo, hi in (("cx", -200, 800), ("cy", -200, 600)):
+                            if f not in shape:
+                                _err(errors, "MISSING_FIELD", jpath + "." + f, "missing field: %s" % f)
+                                s_ok = False
+                            else:
+                                cv = _check_art_coord(shape[f], jpath + "." + f, lo, hi, f)
+                                if cv is None:
+                                    s_ok = False
+                                else:
+                                    sentry[f] = cv
+                        for f in ("rx", "ry"):
+                            if f not in shape:
+                                _err(errors, "MISSING_FIELD", jpath + "." + f, "missing field: %s" % f)
+                                s_ok = False
+                            else:
+                                dv = _check_art_pos_dim(shape[f], jpath + "." + f, f)
+                                if dv is None:
+                                    s_ok = False
+                                else:
+                                    sentry[f] = dv
+                    elif skind == "line":
+                        for f, lo, hi in (("x1", -200, 800), ("y1", -200, 600), ("x2", -200, 800), ("y2", -200, 600)):
+                            if f not in shape:
+                                _err(errors, "MISSING_FIELD", jpath + "." + f, "missing field: %s" % f)
+                                s_ok = False
+                            else:
+                                cv = _check_art_coord(shape[f], jpath + "." + f, lo, hi, f)
+                                if cv is None:
+                                    s_ok = False
+                                else:
+                                    sentry[f] = cv
+                    elif skind == "text":
+                        for f, lo, hi in (("x", -200, 800), ("y", -200, 600)):
+                            if f not in shape:
+                                _err(errors, "MISSING_FIELD", jpath + "." + f, "missing field: %s" % f)
+                                s_ok = False
+                            else:
+                                cv = _check_art_coord(shape[f], jpath + "." + f, lo, hi, f)
+                                if cv is None:
+                                    s_ok = False
+                                else:
+                                    sentry[f] = cv
+                        if "text" not in shape:
+                            _err(errors, "MISSING_FIELD", jpath + ".text", "missing field: text")
+                            s_ok = False
+                        else:
+                            tv = _check_short_text(errors, shape["text"], jpath, "text", LIMITS["max_art_text"], "LABEL_TOO_LONG")
+                            if tv is None:
+                                s_ok = False
+                            else:
+                                sentry["text"] = tv
+                        if "size" in shape and shape["size"] is not None:
+                            sv = _check_art_coord(shape["size"], jpath + ".size", 8, 28, "size")
+                            if sv is None:
+                                s_ok = False
+                            else:
+                                sentry["size"] = sv
+                        if "anchor" in shape and shape["anchor"] is not None:
+                            if not _is_string(shape["anchor"]) or shape["anchor"] not in ARTWORK_ANCHORS:
+                                _err(errors, "INVALID_VALUE", jpath + ".anchor",
+                                     "anchor must be one of %s" % ", ".join(ARTWORK_ANCHORS))
+                                s_ok = False
+                            else:
+                                sentry["anchor"] = shape["anchor"]
+                    for paint_field in ("fill", "stroke"):
+                        if paint_field in shape and shape[paint_field] is not None:
+                            pval, pok = _check_art_paint(errors, shape[paint_field], jpath + "." + paint_field)
+                            if not pok:
+                                s_ok = False
+                            else:
+                                sentry[paint_field] = pval
+                    if "stroke_width" in shape and shape["stroke_width"] is not None:
+                        sw = _check_art_coord(shape["stroke_width"], jpath + ".stroke_width", 0.5, 12, "stroke_width")
+                        if sw is None:
+                            s_ok = False
+                        else:
+                            sentry["stroke_width"] = sw
+                    if "dash" in shape and shape["dash"] is not None:
+                        if not _is_string(shape["dash"]) or shape["dash"] not in ARTWORK_DASHES:
+                            _err(errors, "INVALID_VALUE", jpath + ".dash",
+                                 "dash must be one of %s" % ", ".join(ARTWORK_DASHES))
+                            s_ok = False
+                        else:
+                            sentry["dash"] = shape["dash"]
+                    if "opacity" in shape and shape["opacity"] is not None:
+                        oval = shape["opacity"]
+                        if _is_number(oval):
+                            ov = _check_art_coord(oval, jpath + ".opacity", 0, 1, "opacity")
+                            if ov is None:
+                                s_ok = False
+                            else:
+                                sentry["opacity"] = ov
+                        elif _is_string(oval):
+                            compiled = _check_expr_field(errors, oval, jpath + ".opacity", allowed_params)
+                            if compiled is None:
+                                s_ok = False
+                            else:
+                                sentry["opacity"] = compiled
+                        else:
+                            _err(errors, "INVALID_TYPE", jpath + ".opacity",
+                                 "opacity must be a finite number or expression string")
+                            s_ok = False
+                    for tf in _ART_TRANSFORMS:
+                        if tf in shape and shape[tf] is not None:
+                            tval = shape[tf]
+                            if _is_number(tval):
+                                sentry[tf] = float(tval)
+                            elif _is_string(tval):
+                                compiled = _check_expr_field(errors, tval, jpath + "." + tf, allowed_params)
+                                if compiled is None:
+                                    s_ok = False
+                                else:
+                                    sentry[tf] = compiled
+                            else:
+                                _err(errors, "INVALID_TYPE", jpath + "." + tf,
+                                     "%s must be a finite number or expression string" % tf)
+                                s_ok = False
+                    if "when" in shape and shape["when"] is not None:
+                        swhen = _check_expr_field(errors, shape["when"], jpath + ".when", allowed_params)
+                        if swhen is None:
+                            s_ok = False
+                        else:
+                            sentry["when"] = swhen
+                    if s_ok:
+                        norm_shapes.append(sentry)
+                for reg_path, reg_ref in pending_regions:
+                    if reg_ref not in seen_region_ids:
+                        _err(errors, "UNKNOWN_REF", reg_path, "unknown region: %s" % reg_ref)
+                if norm_shapes:
+                    norm["shapes"] = norm_shapes
 
     if "when" in elem and when_ast is not None:
         norm["when"] = elem["when"]
@@ -1621,6 +2890,74 @@ def _validate_lesson(lesson, source_ids=None, verified_crop=False, require_compl
                 errors, beat["interaction"], bpath + ".interaction",
                 seen_element_ids, all_element_ids, declared_params, pending, require_complete,
             )
+        norm_predict = None
+        if "predict" in beat and beat["predict"] is not None:
+            norm_predict = _check_short_text(errors, beat["predict"], bpath, "predict", LIMITS["max_predict"], "TEXT_TOO_LONG")
+        norm_aha = None
+        if "aha" in beat and beat["aha"] is not None:
+            aha = beat["aha"]
+            apath = bpath + ".aha"
+            if not _is_object(aha):
+                _err(errors, "INVALID_TYPE", apath, "aha must be an object")
+            else:
+                for key in aha.keys():
+                    if key not in ("when", "text"):
+                        _err(errors, "EXTRA_FIELD", apath + "." + str(key), "unknown field: %s" % key)
+                aha_when = None
+                if "when" not in aha:
+                    _err(errors, "MISSING_FIELD", apath + ".when", "missing field: when")
+                else:
+                    aha_when = _check_expr_field(errors, aha["when"], apath + ".when", declared_params)
+                aha_text = None
+                if "text" not in aha:
+                    _err(errors, "MISSING_FIELD", apath + ".text", "missing field: text")
+                else:
+                    aha_text = _check_short_text(errors, aha["text"], apath, "text", LIMITS["max_aha"], "TEXT_TOO_LONG")
+                if aha_when is not None and aha_text is not None:
+                    norm_aha = {"when": aha_when, "text": aha_text}
+        norm_depth_tier = None
+        if "depth_tier" in beat and beat["depth_tier"] is not None:
+            if not _is_string(beat["depth_tier"]) or beat["depth_tier"] not in DEPTH_TIERS:
+                _err(errors, "INVALID_VALUE", bpath + ".depth_tier",
+                     "depth_tier must be one of %s" % ", ".join(DEPTH_TIERS))
+            else:
+                norm_depth_tier = beat["depth_tier"]
+        norm_terms = []
+        if "terms" in beat and beat["terms"] is not None:
+            terms = beat["terms"]
+            tpath = bpath + ".terms"
+            if not _is_array(terms):
+                _err(errors, "INVALID_TYPE", tpath, "terms must be an array")
+            elif len(terms) > LIMITS["max_terms"]:
+                _err(errors, "INVALID_VALUE", tpath, "terms exceeds %d items" % LIMITS["max_terms"])
+            else:
+                for j, term in enumerate(terms):
+                    jpath = "%s[%d]" % (tpath, j)
+                    if not _is_object(term):
+                        _err(errors, "INVALID_TYPE", jpath, "term must be an object")
+                        continue
+                    for key in term.keys():
+                        if key not in ("word", "tone"):
+                            _err(errors, "EXTRA_FIELD", jpath + "." + str(key), "unknown field: %s" % key)
+                    t_ok = True
+                    tword = None
+                    if "word" not in term:
+                        _err(errors, "MISSING_FIELD", jpath + ".word", "missing field: word")
+                        t_ok = False
+                    else:
+                        tword = _check_short_text(errors, term["word"], jpath, "word", LIMITS["max_term_word"], "LABEL_TOO_LONG")
+                        if tword is None:
+                            t_ok = False
+                    ttone = None
+                    if "tone" not in term:
+                        _err(errors, "MISSING_FIELD", jpath + ".tone", "missing field: tone")
+                        t_ok = False
+                    else:
+                        ttone = _check_tone(errors, term["tone"], jpath)
+                        if ttone is None:
+                            t_ok = False
+                    if t_ok:
+                        norm_terms.append({"word": tword, "tone": ttone})
         norm_beat = {}
         if beat_id is not None:
             norm_beat["id"] = beat_id
@@ -1634,6 +2971,14 @@ def _validate_lesson(lesson, source_ids=None, verified_crop=False, require_compl
             norm_beat["elements"] = norm_elements
         if norm_inter is not None:
             norm_beat["interaction"] = norm_inter
+        if norm_predict is not None:
+            norm_beat["predict"] = norm_predict
+        if norm_aha is not None:
+            norm_beat["aha"] = norm_aha
+        if norm_depth_tier is not None:
+            norm_beat["depth_tier"] = norm_depth_tier
+        if norm_terms:
+            norm_beat["terms"] = norm_terms
         norm_beats.append(norm_beat)
 
     norm_claims = []
@@ -1824,3 +3169,101 @@ def validate_lesson_update(update, source_ids=None, verified_crop=False):
         "lesson": normalized_lesson,
     }
     return {"ok": True, "errors": errors, "update": normalized}
+
+
+def validate_lesson_asset(asset):
+    """Validate a lesson_asset SSE envelope carrying a generated illustration."""
+    errors = []
+    if not _is_object(asset):
+        _err(errors, "INVALID_ROOT", "$", "lesson asset must be an object")
+        return {"ok": False, "errors": errors, "asset": None}
+
+    for key in asset.keys():
+        if key not in _ASSET_KEYS:
+            _err(errors, "EXTRA_FIELD", str(key), "unknown field: %s" % key)
+    for field in _ASSET_REQUIRED_KEYS:
+        if field not in asset:
+            _err(errors, "MISSING_FIELD", field, "missing field: %s" % field)
+
+    if "v" in asset:
+        if not _is_number(asset["v"]) or float(asset["v"]) != 2.0:
+            _err(errors, "INVALID_VERSION", "v", "v must be 2")
+
+    for field in ("request_id", "lesson_id"):
+        if field in asset:
+            value = asset[field]
+            if not _is_string(value):
+                _err(errors, "INVALID_TYPE", field, "%s must be a string" % field)
+            elif len(value) == 0 or len(value) > LIMITS["max_" + field]:
+                _err(
+                    errors,
+                    "INVALID_VALUE",
+                    field,
+                    "%s must be a non-empty string up to %d characters" % (field, LIMITS["max_" + field]),
+                )
+
+    if "element_id" in asset:
+        eid = asset["element_id"]
+        if not _is_string(eid):
+            _err(errors, "INVALID_TYPE", "element_id", "element_id must be a string")
+        elif not _ID_RE.fullmatch(eid):
+            _err(errors, "INVALID_ID", "element_id", "invalid id: %s" % eid)
+
+    if "data_url" in asset:
+        _check_data_url(errors, asset["data_url"], "data_url")
+
+    for dim in ("width", "height"):
+        if dim in asset:
+            val = asset[dim]
+            if not _is_number(val):
+                _err(errors, "INVALID_TYPE", dim, "%s must be a number" % dim)
+            elif not _is_integer_number(val) or int(val) < 1 or int(val) > LIMITS["max_asset_dim"]:
+                _err(errors, "BAD_RANGE", dim, "%s must be an integer 1..%d" % (dim, LIMITS["max_asset_dim"]))
+
+    if "elapsed_ms" in asset:
+        val = asset["elapsed_ms"]
+        if not _is_number(val):
+            _err(errors, "INVALID_TYPE", "elapsed_ms", "elapsed_ms must be a finite number")
+        elif val < 0.0:
+            _err(errors, "BAD_RANGE", "elapsed_ms", "elapsed_ms must be >= 0")
+
+    if "cached" in asset:
+        if not isinstance(asset["cached"], bool):
+            _err(errors, "INVALID_TYPE", "cached", "cached must be a boolean")
+
+    norm_alt = None
+    if "alt" in asset and asset["alt"] is not None:
+        if not _is_string(asset["alt"]):
+            _err(errors, "INVALID_TYPE", "alt", "alt must be a string")
+        elif len(asset["alt"]) > LIMITS["max_alt"]:
+            _err(errors, "TEXT_TOO_LONG", "alt", "alt exceeds %d characters" % LIMITS["max_alt"])
+        else:
+            norm_alt = asset["alt"]
+
+    norm_style = None
+    if "style" in asset and asset["style"] is not None:
+        if not _is_string(asset["style"]) or asset["style"] not in ILLUSTRATION_STYLES:
+            _err(errors, "INVALID_VALUE", "style",
+                 "style must be one of %s" % ", ".join(ILLUSTRATION_STYLES))
+        else:
+            norm_style = asset["style"]
+
+    if errors:
+        return {"ok": False, "errors": errors, "asset": None}
+
+    normalized = {
+        "v": 2,
+        "request_id": asset["request_id"],
+        "lesson_id": asset["lesson_id"],
+        "element_id": asset["element_id"],
+        "data_url": asset["data_url"],
+        "width": int(asset["width"]),
+        "height": int(asset["height"]),
+        "elapsed_ms": float(asset["elapsed_ms"]),
+        "cached": asset["cached"],
+    }
+    if norm_alt is not None:
+        normalized["alt"] = norm_alt
+    if norm_style is not None:
+        normalized["style"] = norm_style
+    return {"ok": True, "errors": errors, "asset": normalized}

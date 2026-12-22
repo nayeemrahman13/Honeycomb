@@ -243,6 +243,7 @@ SCREEN_ENDPOINTS = frozenset({
     "/api/swarm-screen",
     "/api/swarm-region",
     "/api/swarm-autopilot",
+    "/api/lesson/illustration",
 })
 
 
@@ -394,6 +395,27 @@ def _canvas_v2_flag_on():
     return _flag_enabled("HONEYCOMB_CANVAS_V2") or _flag_enabled("HONEYCOMB_CANVAS_OFFLINE")
 
 
+def _quick_explain_flag_on():
+    """Quick Explain is an opt-in presentation/generation mode for v2 Circle.
+
+    Advertised and honored only when both HONEYCOMB_QUICK_EXPLAIN and Canvas v2
+    (HONEYCOMB_CANVAS_V2 or offline) are enabled. The default path is unchanged.
+    """
+    return _flag_enabled("HONEYCOMB_QUICK_EXPLAIN") and _canvas_v2_flag_on()
+
+
+def _quick_writer_mode():
+    """Return ``"brief"`` when the compact Quick Explain writer is enabled."""
+    if not _quick_explain_flag_on():
+        return "direct"
+    if (
+        os.getenv("HONEYCOMB_QUICK_WRITER", "").strip().lower() == "brief"
+        or _flag_enabled("HONEYCOMB_QUICK_BRIEF")
+    ):
+        return "brief"
+    return "direct"
+
+
 def _canvas_negotiated(payload):
     """True only when the server switch is on AND the request opted in (v1)."""
     if not _canvas_flag_on():
@@ -472,28 +494,52 @@ def _get_lesson_modules():
     return LESSON_MODS
 
 
+def _get_image_gen():
+    """Lazily import image_gen without failing when unavailable."""
+    try:
+        import image_gen
+
+        return image_gen
+    except Exception:
+        return None
+
+
+def _sanitize_tone(value):
+    if isinstance(value, str):
+        v = value.strip().lower()
+        if v in ("light", "dark"):
+            return v
+    return None
+
+
 def _lesson_model():
     if inference.PROVIDER == "modal":
         return inference.MODEL
     return os.getenv("HONEYCOMB_NEXUS_MODEL", "").strip() or "auto"
 
 
-def _get_lesson_client(payload):
+def _get_lesson_client(context):
     """Lesson planner client: test override, offline local planner, or Nexus.
 
     The provider stays swappable (any object with stream_json works — the
-    buildathon uses RichNexusPlanClient over Nexus model="auto").
+    buildathon uses RichNexusPlanClient over Nexus model="auto"). ``context``
+    is the server-built lesson context (never the raw payload); a Quick
+    Explain context gets that representation's output cap. Mock overrides are
+    kept untouched.
     """
     override = _CANVAS_CLIENT_OVERRIDE
     if override is not None:
         if hasattr(override, "stream_json"):
             return override
-        return override(payload) if callable(override) else override
+        return override(context) if callable(override) else override
     if _offline_mode():
         return None  # deterministic local lesson, no model/network call
     planner = _get_canvas_modules()["planner"]
     lesson_planner = _get_lesson_modules()["planner"]
-    return planner.RichNexusPlanClient(_get_nexus(), model=_lesson_model(), max_tokens=lesson_planner.MAX_OUTPUT_TOKENS)
+    max_tokens = lesson_planner.MAX_OUTPUT_TOKENS
+    if lesson_planner.quick_explain_enabled(context):
+        max_tokens = lesson_planner.quick_output_token_cap(context)
+    return planner.RichNexusPlanClient(_get_nexus(), model=_lesson_model(), max_tokens=max_tokens)
 
 
 def _next_scene_id():
@@ -1754,6 +1800,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/swarm-autopilot",
                     "/api/context/clear",
                     "/api/lesson/warm",
+                    "/api/lesson/illustration",
                 ],
             }
             # Rollout switches are advertised only when enabled so old clients
@@ -1772,8 +1819,28 @@ class Handler(BaseHTTPRequestHandler):
                     lesson_contract_mod = _get_lesson_modules()["contract"]
                     health["lesson_expr_funcs"] = list(lesson_contract_mod.EXPR_FUNCS)
                     health["lesson_expr_consts"] = list(lesson_contract_mod.EXPR_CONSTS)
+                    health["lesson_elements"] = list(lesson_contract_mod.ELEMENT_KINDS)
                 except Exception:
                     pass
+                image_gen_mod = _get_image_gen()
+                try:
+                    img_configured = bool(
+                        image_gen_mod is not None and image_gen_mod.is_configured()
+                    )
+                    img_provider = (
+                        image_gen_mod.provider_name()
+                        if image_gen_mod is not None
+                        else "none"
+                    )
+                except Exception:
+                    img_configured = False
+                    img_provider = "none"
+                health["lesson_image_gen"] = bool(img_configured and not _offline_mode())
+                health["lesson_image_provider"] = img_provider
+            if _quick_explain_flag_on():
+                health["quick_explain"] = True
+                if _quick_writer_mode() == "brief":
+                    health["quick_writer"] = "brief"
             if _offline_mode():
                 health["offline"] = True
             if _warm_connection_enabled():
@@ -1806,6 +1873,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/swarm-autopilot": self._h_swarm_autopilot,
             "/api/context/clear": self._h_context_clear,
             "/api/lesson/warm": self._h_lesson_warm,
+            "/api/lesson/illustration": self._h_lesson_illustration,
         }
         fn = routes.get(path)
         if fn is None:
@@ -2711,7 +2779,7 @@ class Handler(BaseHTTPRequestHandler):
                 traceback.print_exc()
 
         try:
-            client = _get_lesson_client(payload)
+            client = _get_lesson_client(ctx)
             ls_mod = _get_lesson_stream()
             fn = getattr(ls_mod, "stream_lesson_canvas", None) if ls_mod is not None else None
             if fn is None:
@@ -2726,7 +2794,8 @@ class Handler(BaseHTTPRequestHandler):
             if session_key:
                 _CANVAS_SESSIONS.claim(session_key, rid)
             result = fn(
-                ctx, emit, client=client, request_id=rid, lesson_id=lesson_id, on_final=_commit
+                ctx, emit, client=client, request_id=rid, lesson_id=lesson_id,
+                on_final=_commit,
             )
             if isinstance(result, dict) and result.get("ok") and not result.get("quiet") \
                     and not committed["done"]:
@@ -2777,12 +2846,17 @@ class Handler(BaseHTTPRequestHandler):
         # ask; only a background scan may stay quiet.
         manual = question.strip() or payload.get("automatic") is False
         kind = "ask" if manual else "automatic"
+        flags = {}
+        tone = _sanitize_tone(payload.get("tone"))
+        if tone is not None:
+            flags["tone"] = tone
         try:
             ctx = planner.build_lesson_context(
                 kind=kind,
                 question=question,
                 blocks=raw_blocks,
                 selection=None,
+                flags=flags,
                 session_id=session_key or "",
                 now=time.time(),
             )
@@ -2846,13 +2920,23 @@ class Handler(BaseHTTPRequestHandler):
             "prompt": user_prompt,
         }
         has_ink = _is_draw_request(payload)
+        flags = {"canvas_v": 2, "has_user_ink": has_ink}
+        tone = _sanitize_tone(payload.get("tone"))
+        if tone is not None:
+            flags["tone"] = tone
+        # Quick Explain is negotiated only on the v2 Circle route and only when
+        # the server switch is on and the request opts in with an explicit bool.
+        if _quick_explain_flag_on() and payload.get("quick_explain") is True:
+            flags["quick_explain"] = True
+            if _quick_writer_mode() == "brief" and payload.get("quick_writer") == "brief":
+                flags["quick_writer"] = "brief"
         try:
             ctx = planner.build_lesson_context(
                 kind="circle",
                 question=question,
                 blocks=authorized,
                 selection=selection,
-                flags={"canvas_v": 2, "has_user_ink": has_ink},
+                flags=flags,
                 session_id=session_key or "",
                 now=time.time(),
                 crop_image=_crop_data_url(payload, crop_b64),
@@ -2958,6 +3042,81 @@ class Handler(BaseHTTPRequestHandler):
             "ok": True,
             "warmed": status in ("warmed", "already_warm"),
             "status": status,
+        })
+
+    def _h_lesson_illustration(self, payload):
+        """Generate a single Living Notebook illustration via image_gen."""
+        if _offline_mode():
+            self._json(503, {"ok": False, "error": "offline mode"})
+            return
+        contract = _get_lesson_modules()["contract"]
+        min_prompt = contract.LIMITS["min_prompt_ill"]
+        max_prompt = contract.LIMITS["max_prompt_ill"]
+
+        raw_prompt = payload.get("prompt")
+        if not isinstance(raw_prompt, str):
+            self._json(400, {"ok": False, "error": "prompt must be a string"})
+            return
+        prompt = raw_prompt.strip()
+        if len(prompt) < min_prompt or len(prompt) > max_prompt:
+            self._json(400, {
+                "ok": False,
+                "error": f"prompt must be {min_prompt}..{max_prompt} characters",
+            })
+            return
+
+        style = payload.get("style")
+        if style is None:
+            style = "editorial_ink"
+        elif not isinstance(style, str) or style not in contract.ILLUSTRATION_STYLES:
+            self._json(400, {
+                "ok": False,
+                "error": f"style must be one of {', '.join(contract.ILLUSTRATION_STYLES)}",
+            })
+            return
+
+        tone = payload.get("tone")
+        if tone is None:
+            tone = "light"
+        elif not isinstance(tone, str) or tone not in ("light", "dark"):
+            self._json(400, {"ok": False, "error": "tone must be light or dark"})
+            return
+
+        aspect = payload.get("aspect")
+        if aspect is None:
+            aspect = "4:3"
+        elif not isinstance(aspect, str) or aspect not in contract.ILLUSTRATION_ASPECTS:
+            self._json(400, {
+                "ok": False,
+                "error": f"aspect must be one of {', '.join(contract.ILLUSTRATION_ASPECTS)}",
+            })
+            return
+
+        image_gen_mod = _get_image_gen()
+        try:
+            configured = bool(image_gen_mod is not None and image_gen_mod.is_configured())
+        except Exception:
+            configured = False
+        if not configured:
+            self._json(503, {"ok": False, "error": "image generation not configured"})
+            return
+
+        res = image_gen_mod.generate_illustration(
+            prompt, style=style, tone=tone, aspect=aspect
+        )
+        if not isinstance(res, dict) or not res.get("ok"):
+            err = res.get("error") if isinstance(res, dict) else None
+            self._json(502, {"ok": False, "error": str(err or "image generation failed")})
+            return
+        self._json(200, {
+            "ok": True,
+            "data_url": res["data_url"],
+            "mime": res["mime"],
+            "width": res["width"],
+            "height": res["height"],
+            "elapsed_ms": res["elapsed_ms"],
+            "cached": bool(res.get("cached")),
+            "model": res.get("model", ""),
         })
 
     def _h_context_clear(self, payload):

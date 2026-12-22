@@ -1,0 +1,432 @@
+{
+  "source_ids": ["o1", "o2"],
+  "verified_crop": true,
+  "cases": [
+    {
+      "name": "valid illustration with style, aspect, alt, data_url, regions, and flows",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Leaf cross-section",
+        "depth": "architecture",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Sunlight enters the leaf and water travels upward through veins.",
+            "basis": "illustration",
+            "sources": ["o1"],
+            "elements": [
+              {
+                "t": "illustration",
+                "id": "ill1",
+                "prompt": "Clean editorial cutaway diagram of a green leaf showing epidermis, mesophyll cells, and vascular vein.",
+                "style": "editorial_ink",
+                "aspect": "4:3",
+                "alt": "Cutaway diagram of a leaf with sunlight and water pathways.",
+                "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+                "regions": [
+                  { "id": "r_top", "label": "Upper epidermis", "x": 0.5, "y": 0.2, "tone": 0, "detail": "Protective waxy layer." },
+                  { "id": "r_vein", "label": "Xylem vein", "x": 0.5, "y": 0.72, "tone": 2, "when": "flow_on == 1" }
+                ],
+                "flows": [
+                  { "from": "r_vein", "to": "r_top", "label": "water", "tone": 2, "speed": "1 + flow_on", "when": "flow_on == 1" }
+                ]
+              }
+            ],
+            "interaction": {
+              "kind": "value",
+              "id": "i1",
+              "prompt": "Toggle water flow.",
+              "param": "flow_on",
+              "options": [{ "value": 0, "label": "Off" }, { "value": 1, "label": "On" }]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "valid minimal illustration without src, regions, or flows",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Minimal illustration",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Pending generated illustration.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "illustration",
+                "id": "ill1",
+                "prompt": "Watercolor cross-section of a mountain rain shadow."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "valid jpeg and webp data URLs",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "JPEG and WebP data URLs",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Supports jpeg and webp.",
+            "basis": "illustration",
+            "elements": [
+              { "t": "illustration", "id": "ill_j", "prompt": "Chalkboard sketch of a pendulum.", "style": "chalkboard", "aspect": "16:9", "src": "data:image/jpeg;base64,/9j/4AAQSkZJRg==" },
+              { "t": "illustration", "id": "ill_w", "prompt": "Storybook sketch of a river delta.", "style": "storybook", "aspect": "1:1", "src": "data:image/webp;base64,UklGRh4AAABXRUJQ" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects HTTP URL in illustration src",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "HTTP src",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "External URLs are forbidden.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "illustration",
+                "id": "ill1",
+                "prompt": "Editorial diagram of a cell membrane.",
+                "src": "https://example.com/cell.png"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects SVG data URL in illustration src",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "SVG data URL",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "SVG data URLs are forbidden.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "illustration",
+                "id": "ill1",
+                "prompt": "Editorial diagram of a cell membrane.",
+                "src": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects bad flow ref to unknown region",
+      "expect_ok": false,
+      "error_codes": ["UNKNOWN_REF"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad flow ref",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Flow must cite regions defined in the same illustration.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "illustration",
+                "id": "ill1",
+                "prompt": "Cutaway diagram of a heart chamber.",
+                "regions": [{ "id": "r1", "label": "Atrium", "x": 0.4, "y": 0.3 }],
+                "flows": [{ "from": "r1", "to": "missing_region" }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects out-of-range region x and y",
+      "expect_ok": false,
+      "error_codes": ["BAD_RANGE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Out of range region",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Region coordinates stay in 0.04..0.96.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "illustration",
+                "id": "ill1",
+                "prompt": "Cutaway diagram of a volcano.",
+                "regions": [
+                  { "id": "r1", "label": "Left edge", "x": 0.02, "y": 0.5 },
+                  { "id": "r2", "label": "Bottom edge", "x": 0.5, "y": 0.99 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects prompt shorter than 6 stripped characters",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Short prompt",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Prompt too short.",
+            "basis": "illustration",
+            "elements": [
+              { "t": "illustration", "id": "ill1", "prompt": "  leaf " }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects prompt longer than 420 characters",
+      "expect_ok": false,
+      "error_codes": ["PROMPT_TOO_LONG"],
+      "lesson": {
+        "v": 2,
+        "subject": "Long prompt",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Prompt too long.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "illustration",
+                "id": "ill1",
+                "prompt": "A very detailed editorial ink diagram of a chloroplast showing outer membrane, inner membrane, intermembrane space, stroma, grana stacks, thylakoid lumen, ATP synthase complexes, photosystem II, photosystem I, cytochrome b6f, plastoquinone, plastocyanin, ferredoxin, NADP reductase, Calvin cycle enzymes, starch granules, plastoglobules, circular DNA, ribosomes, and crisp labels rendered with warm paper shading and extra padding."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects unknown style and aspect",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad style",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Style must be in allowlist.",
+            "basis": "illustration",
+            "elements": [
+              { "t": "illustration", "id": "ill1", "prompt": "Diagram of a bridge truss.", "style": "photoreal", "aspect": "3:2" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects duplicate region ids",
+      "expect_ok": false,
+      "error_codes": ["DUPLICATE_ID"],
+      "lesson": {
+        "v": 2,
+        "subject": "Dup region",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Region ids must be unique.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "illustration",
+                "id": "ill1",
+                "prompt": "Cutaway diagram of an eye.",
+                "regions": [
+                  { "id": "r1", "label": "Lens", "x": 0.3, "y": 0.5 },
+                  { "id": "r1", "label": "Retina", "x": 0.8, "y": 0.5 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects unknown param in flow speed",
+      "expect_ok": false,
+      "error_codes": ["UNKNOWN_PARAM"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad flow speed",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Flow speed must use declared params.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "illustration",
+                "id": "ill1",
+                "prompt": "Diagram of river flow.",
+                "regions": [
+                  { "id": "r1", "label": "Source", "x": 0.2, "y": 0.3 },
+                  { "id": "r2", "label": "Delta", "x": 0.8, "y": 0.7 }
+                ],
+                "flows": [{ "from": "r1", "to": "r2", "speed": "velocity * 2" }]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "asset_cases": [
+    {
+      "name": "valid lesson_asset with optional alt and style",
+      "expect_ok": true,
+      "asset": {
+        "v": 2,
+        "request_id": "req-1",
+        "lesson_id": "les-1",
+        "element_id": "ill1",
+        "data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "width": 1024,
+        "height": 768,
+        "elapsed_ms": 1240.5,
+        "cached": false,
+        "alt": "Editorial cutaway diagram of a leaf.",
+        "style": "cutaway"
+      }
+    },
+    {
+      "name": "valid minimal lesson_asset cached",
+      "expect_ok": true,
+      "asset": {
+        "v": 2,
+        "request_id": "req-2",
+        "lesson_id": "les-2",
+        "element_id": "ill_2",
+        "data_url": "data:image/webp;base64,UklGRh4AAABXRUJQ",
+        "width": 512,
+        "height": 512,
+        "elapsed_ms": 0,
+        "cached": true
+      }
+    },
+    {
+      "name": "rejects extra field on lesson_asset",
+      "expect_ok": false,
+      "error_codes": ["EXTRA_FIELD"],
+      "asset": {
+        "v": 2,
+        "request_id": "req-3",
+        "lesson_id": "les-3",
+        "element_id": "ill1",
+        "data_url": "data:image/png;base64,AAAA",
+        "width": 64,
+        "height": 64,
+        "elapsed_ms": 10,
+        "cached": false,
+        "url": "https://example.com/nope.png"
+      }
+    },
+    {
+      "name": "rejects SVG data_url on lesson_asset",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "asset": {
+        "v": 2,
+        "request_id": "req-4",
+        "lesson_id": "les-4",
+        "element_id": "ill1",
+        "data_url": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+        "width": 64,
+        "height": 64,
+        "elapsed_ms": 10,
+        "cached": false
+      }
+    },
+    {
+      "name": "rejects bad version and out-of-range dimensions on lesson_asset",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VERSION", "BAD_RANGE"],
+      "asset": {
+        "v": 1,
+        "request_id": "req-5",
+        "lesson_id": "les-5",
+        "element_id": "ill1",
+        "data_url": "data:image/jpeg;base64,/9j/",
+        "width": 4096,
+        "height": 0,
+        "elapsed_ms": -5,
+        "cached": false
+      }
+    },
+    {
+      "name": "rejects missing cached and invalid style on lesson_asset",
+      "expect_ok": false,
+      "error_codes": ["MISSING_FIELD", "INVALID_VALUE"],
+      "asset": {
+        "v": 2,
+        "request_id": "req-6",
+        "lesson_id": "les-6",
+        "element_id": "ill1",
+        "data_url": "data:image/png;base64,AAAA",
+        "width": 128,
+        "height": 128,
+        "elapsed_ms": 50,
+        "style": "oil_paint"
+      }
+    },
+    {
+      "name": "rejects non-boolean cached and bad element_id on lesson_asset",
+      "expect_ok": false,
+      "error_codes": ["INVALID_TYPE", "INVALID_ID"],
+      "asset": {
+        "v": 2,
+        "request_id": "req-7",
+        "lesson_id": "les-7",
+        "element_id": "1bad",
+        "data_url": "data:image/png;base64,AAAA",
+        "width": 128,
+        "height": 128,
+        "elapsed_ms": 50,
+        "cached": "no"
+      }
+    }
+  ]
+}

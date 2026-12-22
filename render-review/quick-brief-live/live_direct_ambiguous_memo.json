@@ -1,0 +1,50 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "direct",
+    "case": "ambiguous_memo"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Since the reorg, the release train has left the station on schedule every second Tuesday, but the memo does not say which teams boarded, what cargo they carried, or why the dashboard's backlog tab is still empty.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "What is blocking the release?",
+  "raw_output": "{\"id\":\"b1\",\"caption\":\"The memo never says which teams boarded or what cargo they carried, so the empty backlog tab can't be explained from it.\",\"basis\":\"source\",\"sources\":[\"o1\"],\"elements\":[{\"t\":\"text\",\"id\":\"w1\",\"text\":\"The memo does not say which teams boarded, what cargo they carried, or why the dashboard's backlog tab is still empty.\",\"style\":\"ink\",\"mark\":\"underline\"}]}",
+  "input": {
+    "v": 2,
+    "subject": "The memo never says which teams boarded or what cargo",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "The memo never says which teams boarded or what cargo they carried, so the empty backlog tab can't be explained from it.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "text",
+            "id": "w1",
+            "text": "The memo does not say which teams boarded, what cargo they carried, or why the dashboard's backlog tab is still empty.",
+            "style": "ink",
+            "mark": "underline"
+          }
+        ]
+      }
+    ]
+  }
+}

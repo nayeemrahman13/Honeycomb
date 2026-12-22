@@ -1,0 +1,310 @@
+{
+  "source_ids": ["o1", "o2"],
+  "verified_crop": true,
+  "cases": [
+    {
+      "name": "valid node icon and style plus beat predict, aha, depth_tier, and terms",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Ohm's law",
+        "depth": "relationship",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Voltage drives current through resistance.",
+            "basis": "source",
+            "sources": ["o1"],
+            "predict": "What happens to current if you double resistance?",
+            "aha": { "when": "R >= 8", "text": "Current drops by half when resistance doubles." },
+            "depth_tier": "intuition",
+            "terms": [
+              { "word": "voltage", "tone": 0 },
+              { "word": "resistance", "tone": 2 }
+            ],
+            "elements": [
+              { "t": "node", "id": "n1", "label": "Battery", "icon": "battery", "style": "editorial" },
+              { "t": "node", "id": "n2", "label": "Bolt", "icon": "bolt", "style": "badge" }
+            ],
+            "interaction": {
+              "kind": "drag",
+              "id": "d1",
+              "prompt": "Vary resistance.",
+              "param": "R",
+              "min": 2,
+              "max": 10,
+              "step": 2,
+              "start": 4
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "valid plot with animate true using t, fills, and draggable hline and vline",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Travelling wave and area",
+        "depth": "simulation",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Watch the wave propagate and fill the area between curves.",
+            "basis": "illustration",
+            "depth_tier": "mechanism",
+            "elements": [
+              {
+                "t": "plot",
+                "id": "p1",
+                "x": { "min": 0, "max": 6.28, "label": "x" },
+                "y": { "min": -2, "max": 2, "label": "y" },
+                "animate": true,
+                "curves": [
+                  { "expr": "sin(x - t)", "label": "wave" },
+                  { "expr": "0.5 * cos(x - t)", "label": "ref", "style": "dashed" }
+                ],
+                "fills": [
+                  { "between": [0, null], "from": "0", "to": "min(pi, t + 1)", "tone": 2, "label": "area" },
+                  { "between": [0, 1], "tone": 1 }
+                ],
+                "hlines": [{ "at": "0.5", "label": "cap", "style": "dashed", "draggable": true }],
+                "vlines": [{ "at": "1.5", "label": "probe", "draggable": false }],
+                "points": [{ "x": "t", "y": "sin(t)", "label": "crest" }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects t in curve when animate is false",
+      "expect_ok": false,
+      "error_codes": ["UNKNOWN_PARAM"],
+      "lesson": {
+        "v": 2,
+        "subject": "Static plot with t",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "t is only bound when animate is true.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "plot",
+                "id": "p1",
+                "x": { "min": 0, "max": 6 },
+                "y": { "min": -2, "max": 2 },
+                "animate": false,
+                "curves": [{ "expr": "sin(x - t)" }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects t in fills.to when animate is omitted",
+      "expect_ok": false,
+      "error_codes": ["UNKNOWN_PARAM"],
+      "lesson": {
+        "v": 2,
+        "subject": "Fill using undeclared t",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "fills cannot use t unless animate is true.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "plot",
+                "id": "p1",
+                "x": { "min": 0, "max": 6 },
+                "y": { "min": -2, "max": 2 },
+                "curves": [{ "expr": "sin(x)" }],
+                "fills": [{ "between": [0, null], "from": "0", "to": "t" }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects out-of-range curve index in plot fills",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad fill index",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Fill indices must refer to existing curves.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "plot",
+                "id": "p1",
+                "x": { "min": 0, "max": 6 },
+                "y": { "min": -2, "max": 2 },
+                "curves": [{ "expr": "sin(x)" }],
+                "fills": [{ "between": [0, 2] }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects unknown param in beat aha.when",
+      "expect_ok": false,
+      "error_codes": ["UNKNOWN_PARAM"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad aha param",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "aha.when must reference declared params.",
+            "basis": "source",
+            "aha": { "when": "ghost > 1", "text": "Surprise!" },
+            "elements": [{ "t": "text", "id": "t1", "text": "Hello" }]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects bad depth_tier",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad depth tier",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "depth_tier must be intuition, mechanism, or formal.",
+            "basis": "source",
+            "depth_tier": "expert",
+            "elements": [{ "t": "text", "id": "t1", "text": "Hello" }]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects bad node icon",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad node icon",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "node.icon must be in NODE_ICONS.",
+            "basis": "source",
+            "elements": [{ "t": "node", "id": "n1", "label": "Mystery", "icon": "spaceship" }]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects bad node style",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad node style",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "node.style must be in NODE_STYLES.",
+            "basis": "source",
+            "elements": [{ "t": "node", "id": "n1", "label": "Mystery", "style": "neon" }]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects non-boolean draggable on hline",
+      "expect_ok": false,
+      "error_codes": ["INVALID_TYPE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad draggable",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "draggable must be a boolean.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "plot",
+                "id": "p1",
+                "x": { "min": 0, "max": 6 },
+                "y": { "min": -2, "max": 2 },
+                "curves": [{ "expr": "sin(x)" }],
+                "hlines": [{ "at": "0", "draggable": "yes" }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects too many beat terms",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Too many terms",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "At most 6 terms per beat.",
+            "basis": "source",
+            "terms": [
+              { "word": "a", "tone": 0 },
+              { "word": "b", "tone": 1 },
+              { "word": "c", "tone": 2 },
+              { "word": "d", "tone": 3 },
+              { "word": "e", "tone": 0 },
+              { "word": "f", "tone": 1 },
+              { "word": "g", "tone": 2 }
+            ],
+            "elements": [{ "t": "text", "id": "t1", "text": "Hello" }]
+          }
+        ]
+      }
+    },
+    {
+      "name": "valid formal depth_tier",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Formal proof",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Formal statement of the relation.",
+            "basis": "source",
+            "depth_tier": "formal",
+            "elements": [{ "t": "equation", "id": "e1", "expression": "V = I * R" }]
+          }
+        ]
+      }
+    }
+  ]
+}

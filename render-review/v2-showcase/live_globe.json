@@ -1,0 +1,192 @@
+{
+  "name": "live_globe",
+  "ok": true,
+  "prompt": "In Shakespeare's Globe Theatre, an aside lets an actor share a secret plan with the groundlings while another character on stage hears nothing.",
+  "ttfpo_ms": 907.7,
+  "first_asset_ms": null,
+  "wall_ms": 3118.4,
+  "beat_count": 2,
+  "elements_used": [
+    "link",
+    "node",
+    "storyboard"
+  ],
+  "assets_emitted": 0,
+  "error": null,
+  "events": [
+    {
+      "ev": "lesson_update",
+      "ms": 907.7,
+      "rev": 1
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 1541.9,
+      "rev": 2
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 2857.4,
+      "rev": 3
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 2993.8,
+      "rev": 4
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 3116.7,
+      "rev": 5
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 3118.2,
+      "rev": 6
+    },
+    {
+      "ev": "swarm_done",
+      "ms": 3118.5,
+      "rev": 6
+    }
+  ],
+  "sources": [
+    {
+      "id": "o1",
+      "text": "In Shakespeare's Globe Theatre, an aside lets an actor share a secret plan with the groundlings while another character on stage hears nothing.",
+      "x": 0.1,
+      "y": 0.2,
+      "w": 0.6,
+      "h": 0.05
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "input": {
+    "v": 2,
+    "subject": "Asides at the Globe: public speech vs hidden knowledge",
+    "depth": "relationship",
+    "anchor": "o1",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "An aside splits the stage into two audiences: the groundlings hear the secret, the other actor on stage does not.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "storyboard",
+            "id": "sb1",
+            "layout": "split",
+            "panels": [
+              {
+                "id": "p1",
+                "title": "Spoken aloud",
+                "actor": "Actor A",
+                "icon": "speech",
+                "tone": 0,
+                "speech": "The line everyone on stage can hear",
+                "quote": "public speech",
+                "status": "known"
+              },
+              {
+                "id": "p2",
+                "title": "The aside",
+                "actor": "Actor A",
+                "icon": "eye",
+                "tone": 2,
+                "speech": "A secret plan shared only with the groundlings",
+                "quote": "hidden plan",
+                "status": "hidden"
+              }
+            ]
+          }
+        ],
+        "depth_tier": "intuition"
+      },
+      {
+        "id": "b2",
+        "caption": "Same actor, same breath — but the aside is aimed past the other character, straight to the crowd at the Globe.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "node",
+            "id": "n1",
+            "label": "Actor A",
+            "shape": "circle",
+            "icon": "person",
+            "style": "editorial",
+            "tone": 0
+          },
+          {
+            "t": "node",
+            "id": "n2",
+            "label": "Groundlings",
+            "shape": "pill",
+            "icon": "crowd",
+            "style": "card",
+            "tone": 2
+          },
+          {
+            "t": "node",
+            "id": "n3",
+            "label": "Actor B on stage",
+            "shape": "circle",
+            "icon": "person",
+            "style": "editorial",
+            "tone": 1
+          },
+          {
+            "t": "link",
+            "from": "n1",
+            "to": "n2",
+            "style": "arrow",
+            "label": "aside heard"
+          },
+          {
+            "t": "link",
+            "from": "n1",
+            "to": "n3",
+            "style": "dashed",
+            "label": "hears nothing"
+          }
+        ],
+        "depth_tier": "mechanism",
+        "terms": [
+          {
+            "word": "groundlings",
+            "tone": 2
+          },
+          {
+            "word": "hears nothing",
+            "tone": 1
+          }
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b1",
+        "text": "An aside is defined by a split audience: the groundlings hear the secret plan, the other character on stage hears nothing.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ]
+      }
+    ],
+    "expandable": [
+      "dramatic irony",
+      "groundlings",
+      "soliloquy vs aside",
+      "stage convention"
+    ]
+  },
+  "asset_meta": []
+}

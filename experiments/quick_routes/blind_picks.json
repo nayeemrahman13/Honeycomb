@@ -1,0 +1,194 @@
+{
+ "ind-01-a": [
+  "plot",
+  "plot"
+ ],
+ "ind-01-b": [
+  "equation",
+  "plot"
+ ],
+ "ind-01-c": [
+  "particles",
+  "particles"
+ ],
+ "ind-01-d": [
+  "plot",
+  "plot"
+ ],
+ "ind-02-a": [
+  "sequence",
+  "sequence"
+ ],
+ "ind-02-b": [
+  "sequence",
+  "sequence"
+ ],
+ "ind-02-c": [
+  "particles",
+  "particles"
+ ],
+ "ind-02-d": [
+  "text",
+  "text"
+ ],
+ "ind-03-a": [
+  "sequence",
+  "sequence"
+ ],
+ "ind-03-b": [
+  "sequence",
+  "sequence"
+ ],
+ "ind-03-c": [
+  "abstain",
+  "abstain"
+ ],
+ "ind-03-d": [
+  "text",
+  "artwork"
+ ],
+ "ind-04-a": [
+  "plot",
+  "plot"
+ ],
+ "ind-04-b": [
+  "plot",
+  "plot"
+ ],
+ "ind-04-c": [
+  "particles",
+  "stage"
+ ],
+ "ind-04-d": [
+  "text",
+  "text"
+ ],
+ "ind-05-a": [
+  "network",
+  "network"
+ ],
+ "ind-05-b": [
+  "network",
+  "network"
+ ],
+ "ind-05-c": [
+  "sequence",
+  "abstain"
+ ],
+ "ind-05-d": [
+  "text",
+  "text"
+ ],
+ "ind-06-a": [
+  "plot",
+  "plot"
+ ],
+ "ind-06-b": [
+  "equation",
+  "plot"
+ ],
+ "ind-06-c": [
+  "viewpoints",
+  "viewpoints"
+ ],
+ "ind-06-d": [
+  "viewpoints",
+  "viewpoints"
+ ],
+ "ind-07-a": [
+  "stage",
+  "artwork"
+ ],
+ "ind-07-b": [
+  "stage",
+  "stage"
+ ],
+ "ind-07-c": [
+  "stage",
+  "stage"
+ ],
+ "ind-07-d": [
+  "text",
+  "text"
+ ],
+ "ind-08-a": [
+  "viewpoints",
+  "viewpoints"
+ ],
+ "ind-08-b": [
+  "matrix",
+  "viewpoints"
+ ],
+ "ind-08-c": [
+  "sequence",
+  "sequence"
+ ],
+ "ind-08-d": [
+  "text",
+  "text"
+ ],
+ "ind-09-a": [
+  "text",
+  "plot"
+ ],
+ "ind-09-b": [
+  "equation",
+  "equation"
+ ],
+ "ind-09-c": [
+  "plot",
+  "stage"
+ ],
+ "ind-09-d": [
+  "network",
+  "network"
+ ],
+ "ind-10-a": [
+  "plot",
+  "plot"
+ ],
+ "ind-10-b": [
+  "plot",
+  "plot"
+ ],
+ "ind-10-c": [
+  "plot",
+  "plot"
+ ],
+ "ind-10-d": [
+  "sequence",
+  "sequence"
+ ],
+ "ind-11-a": [
+  "network",
+  "network"
+ ],
+ "ind-11-b": [
+  "network",
+  "network"
+ ],
+ "ind-11-c": [
+  "stage",
+  "abstain"
+ ],
+ "ind-11-d": [
+  "sequence",
+  "sequence"
+ ],
+ "ind-12-a": [
+  "stage",
+  "stage"
+ ],
+ "ind-12-b": [
+  "equation",
+  "equation"
+ ],
+ "ind-12-c": [
+  "particles",
+  "particles"
+ ],
+ "ind-12-d": [
+  "abstain",
+  "abstain"
+ ]
+}

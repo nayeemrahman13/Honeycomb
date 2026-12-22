@@ -849,5 +849,200 @@ class FollowupTest(unittest.TestCase):
         self.assertIn("dashed", lesson["beats"][0]["caption"].lower())
 
 
+class FourModalityPlannerTest(unittest.TestCase):
+    def test_prompt_new_element_examples_validate(self):
+        def example(marker):
+            line = next(l for l in lp.SYSTEM_PROMPT.splitlines() if marker in l and l.startswith("- {"))
+            return json.loads(line[2:])
+
+        node_line = next(l for l in lp.SYSTEM_PROMPT.splitlines() if '"t":"node"' in l and l.startswith("- {"))
+        self.assertIn('"icon":"bulb"', node_line)
+        self.assertIn('"style":"editorial|card|glyph|badge"', node_line)
+        artwork = example('"t":"artwork"')
+        particles = example('"t":"particles"')
+        stage = example('"t":"stage"')
+        storyboard = example('"t":"storyboard"')
+        illustration = example('"t":"illustration"')
+        node = {"t": "node", "id": "n1", "label": "Energy", "shape": "pill", "icon": "bulb", "style": "editorial", "tone": 1}
+        for elem in (node, artwork, particles, stage, storyboard, illustration):
+            lesson = {
+                "v": 2,
+                "subject": "Modality example",
+                "depth": "relationship",
+                "beats": [{
+                    "id": "b1",
+                    "caption": "Example visual.",
+                    "basis": "illustration",
+                    "elements": [elem],
+                }],
+            }
+            res = lc.validate_lesson(lesson, source_ids=["o1"], verified_crop=True)
+            self.assertTrue(res["ok"], (elem.get("t"), res["errors"]))
+
+    def test_prompt_includes_four_modalities_and_pedagogy_and_swaps_intact(self):
+        for marker in (
+            "4-MODALITY ROUTER",
+            "Precision Math & Logic Board",
+            "60 fps Explorable Toybox",
+            "Instant Cutaway SVG",
+            "Two-Layer Illustration",
+            "Living Margin / Clean Icons",
+            "NO text, NO labels, NO numbers",
+            '"predict"',
+            '"aha"',
+            '"depth_tier"',
+            '"terms"',
+            '"animate": true',
+            '"fills"',
+            '"draggable": true',
+        ):
+            self.assertIn(marker, lp.SYSTEM_PROMPT)
+        # Relationship-first swaps still cleanly replace both target substrings.
+        self.assertIn(lp._PROMPT_RULES_TODAY, lp.SYSTEM_PROMPT)
+        with mock.patch.dict(os.environ, {"HONEYCOMB_RELATIONSHIP_FIRST": "1"}):
+            swapped = lp.lesson_system_prompt()
+        self.assertNotIn(lp._PROMPT_RULES_TODAY, swapped)
+        self.assertIn("First line, the COMPLETE RELATIONSHIP", swapped)
+        self.assertNotIn("- The preview beat needs no interaction", swapped)
+        self.assertIn("4-MODALITY ROUTER", swapped)
+        self.assertIn("flags.blank_circle", swapped)
+
+    def test_relationship_element_kinds_and_complete_checks(self):
+        for kind in ("artwork", "illustration", "particles", "stage", "storyboard"):
+            self.assertIn(kind, lp._RELATIONSHIP_ELEMENT_KINDS)
+
+        def beat(elem, interaction=None):
+            out = {
+                "id": "b1",
+                "caption": "Example: visual check.",
+                "basis": "source",
+                "sources": ["o1"],
+                "elements": [elem],
+            }
+            if interaction is not None:
+                out["interaction"] = interaction
+            return out
+
+        aw = {"t": "artwork", "id": "aw1", "shapes": [{"kind": "circle", "cx": 50, "cy": 50, "r": 20}]}
+        self.assertTrue(lp.beat_is_complete_relationship(beat(aw)))
+        self.assertFalse(lp.beat_is_complete_relationship(beat({"t": "artwork", "id": "aw2", "shapes": []})))
+
+        ill = {"t": "illustration", "id": "il1", "prompt": "Cutaway diagram of a volcano"}
+        self.assertTrue(lp.beat_is_complete_relationship(beat(ill)))
+        self.assertFalse(lp.beat_is_complete_relationship(
+            beat({"t": "illustration", "id": "il2", "prompt": "short"})
+        ))
+
+        parts = {
+            "t": "particles", "id": "pt1",
+            "compartments": [{"id": "l", "label": "left"}, {"id": "r", "label": "right"}],
+            "species": [{"id": "w", "label": "water", "radius": 4, "counts": ["10", "5"]}],
+        }
+        self.assertTrue(lp.beat_is_complete_relationship(beat(parts)))
+        self.assertFalse(lp.beat_is_complete_relationship(beat({
+            "t": "particles", "id": "pt2",
+            "compartments": [{"id": "l", "label": "left"}, {"id": "r", "label": "right"}],
+            "species": [{"id": "w", "label": "water", "radius": 4, "counts": ["10"]}],
+        })))
+
+        stage = {
+            "t": "stage", "id": "st1",
+            "objects": [{"id": "b1", "kind": "bar", "x": 180, "y": 110, "w": 200, "h": 10, "angle": "theta"}],
+        }
+        drag_theta = {
+            "kind": "drag", "id": "x1", "prompt": "Tilt it.", "param": "theta",
+            "min": -20, "max": 20, "step": 1, "start": 0,
+        }
+        self.assertTrue(lp.beat_is_complete_relationship(beat(stage, drag_theta)))
+        self.assertFalse(lp.beat_is_complete_relationship(beat({"t": "stage", "id": "st2", "objects": []})))
+
+        sb = {
+            "t": "storyboard", "id": "sb1", "layout": "split",
+            "panels": [
+                {"id": "p1", "title": "Said", "speech": "All is well."},
+                {"id": "p2", "title": "Thought", "speech": "Not for long.", "when": "reveal > 0"},
+            ],
+        }
+        drag_reveal = {
+            "kind": "drag", "id": "x2", "prompt": "Reveal.", "param": "reveal",
+            "min": 0, "max": 1, "step": 1, "start": 0,
+        }
+        self.assertTrue(lp.beat_is_complete_relationship(beat(sb, drag_reveal)))
+        self.assertFalse(lp.beat_is_complete_relationship(beat({
+            "t": "storyboard", "id": "sb2", "panels": [{"id": "p1", "title": "Only one"}],
+        })))
+
+    def test_element_mentions_param_scans_new_fields(self):
+        self.assertTrue(lp._element_mentions_param({
+            "t": "artwork", "id": "aw1",
+            "shapes": [{"kind": "ellipse", "cx": 50, "cy": 50, "rx": 20, "ry": 10, "scale": "0.8 + pressure / 100"}],
+        }, "pressure"))
+        self.assertTrue(lp._element_mentions_param({
+            "t": "artwork", "id": "aw1",
+            "shapes": [{"kind": "circle", "cx": 50, "cy": 50, "r": 10, "when": "erupt == 1"}],
+        }, "erupt"))
+        self.assertTrue(lp._element_mentions_param({
+            "t": "illustration", "id": "il1", "prompt": "Cutaway volcano",
+            "regions": [{"id": "r1", "label": "Vent", "x": 0.5, "y": 0.5, "when": "pressure > 2"}],
+        }, "pressure"))
+        self.assertTrue(lp._element_mentions_param({
+            "t": "illustration", "id": "il1", "prompt": "Cutaway volcano",
+            "flows": [{"from": "r1", "to": "r2", "speed": "flowRate * 2"}],
+        }, "flowRate"))
+        self.assertTrue(lp._element_mentions_param({
+            "t": "particles", "id": "pt1",
+            "species": [{"id": "w", "counts": ["c", "10 - c"]}],
+        }, "c"))
+        self.assertTrue(lp._element_mentions_param({
+            "t": "particles", "id": "pt1",
+            "species": [{"id": "w", "counts": ["5"], "speed": "temp / 2"}],
+        }, "temp"))
+        self.assertTrue(lp._element_mentions_param({
+            "t": "particles", "id": "pt1",
+            "flux": {"expr": "leftConc - rightConc"},
+        }, "rightConc"))
+        self.assertTrue(lp._element_mentions_param({
+            "t": "stage", "id": "st1",
+            "objects": [{"id": "beam", "kind": "bar", "angle": "tilt * 2"}],
+        }, "tilt"))
+        self.assertTrue(lp._element_mentions_param({
+            "t": "stage", "id": "st1",
+            "objects": [{"id": "beam", "kind": "bar", "when": "showBeam == 1"}],
+        }, "showBeam"))
+        self.assertTrue(lp._element_mentions_param({
+            "t": "storyboard", "id": "sb1",
+            "panels": [{"id": "p1", "title": "A", "when": "act >= 2"}],
+        }, "act"))
+        self.assertTrue(lp._element_mentions_param({
+            "t": "plot", "id": "p1",
+            "fills": [{"between": [0, 1], "from": "a", "to": "b"}],
+        }, "a"))
+        self.assertTrue(lp._element_mentions_param({
+            "t": "plot", "id": "p1",
+            "fills": [{"between": [0, 1], "from": "a", "to": "b"}],
+        }, "b"))
+        self.assertFalse(lp._element_mentions_param({
+            "t": "plot", "id": "p1",
+            "fills": [{"between": [0, 1], "from": "a", "to": "b"}],
+        }, "z"))
+
+    def test_choose_representation_new_modalities(self):
+        cases = [
+            (["Osmosis moves water across a semipermeable membrane"], "particles"),
+            (["Gas law collisions increase when temperature rises"], "particles"),
+            (["A lever balances torque around its fulcrum"], "stage"),
+            (["Light bends through a prism via refraction"], "stage"),
+            (["Cross-section of a volcano showing the magma chamber"], "artwork"),
+            (["Heart valve anatomy controls blood flow direction"], "artwork"),
+            (["A coral reef ecosystem sustains diverse marine life"], "illustration"),
+            (["A Roman aqueduct carried water across valleys"], "illustration"),
+        ]
+        for texts, expected in cases:
+            ctx = _circle_blocks(texts)
+            got = lp.choose_representation(ctx)
+            self.assertEqual(got["kind"], expected, texts)
+            self.assertTrue(got["reason"], texts)
+
+
 if __name__ == "__main__":
     unittest.main()

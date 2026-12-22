@@ -1,0 +1,256 @@
+{
+  "name": "live_wave",
+  "ok": true,
+  "prompt": "Two waves meet: where crests line up they add, where a crest meets a trough they cancel.",
+  "ttfpo_ms": 1254.2,
+  "first_asset_ms": null,
+  "wall_ms": 2725.7,
+  "beat_count": 3,
+  "elements_used": [
+    "equation",
+    "note",
+    "plot"
+  ],
+  "assets_emitted": 0,
+  "error": null,
+  "events": [
+    {
+      "ev": "lesson_update",
+      "ms": 1254.2,
+      "rev": 1
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 2134.8,
+      "rev": 2
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 2525.9,
+      "rev": 3
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 2724.3,
+      "rev": 4
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 2725.6,
+      "rev": 5
+    },
+    {
+      "ev": "swarm_done",
+      "ms": 2725.7,
+      "rev": 5
+    }
+  ],
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Two waves meet: where crests line up they add, where a crest meets a trough they cancel.",
+      "x": 0.1,
+      "y": 0.2,
+      "w": 0.6,
+      "h": 0.05
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "input": {
+    "v": 2,
+    "subject": "Wave interference: crests add, crest meets trough cancels",
+    "depth": "relationship",
+    "anchor": "o1",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "Two waves meet: where crests line up they add, where a crest meets a trough they cancel.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "plot",
+            "id": "p1",
+            "x": {
+              "min": 0.0,
+              "max": 4.0,
+              "label": "position"
+            },
+            "y": {
+              "min": -2.0,
+              "max": 2.0,
+              "label": "height"
+            },
+            "curves": [
+              {
+                "expr": "sin(2*pi*x)",
+                "label": "wave A"
+              },
+              {
+                "expr": "sin(2*pi*x)",
+                "label": "wave B (in phase)"
+              },
+              {
+                "expr": "2*sin(2*pi*x)",
+                "label": "sum: crests add"
+              }
+            ],
+            "points": [
+              {
+                "x": "0.25",
+                "y": "2",
+                "label": "crest + crest"
+              }
+            ]
+          },
+          {
+            "t": "plot",
+            "id": "p2",
+            "x": {
+              "min": 0.0,
+              "max": 4.0,
+              "label": "position"
+            },
+            "y": {
+              "min": -2.0,
+              "max": 2.0,
+              "label": "height"
+            },
+            "curves": [
+              {
+                "expr": "sin(2*pi*x)",
+                "label": "wave A"
+              },
+              {
+                "expr": "-sin(2*pi*x)",
+                "label": "wave B (opposite)"
+              },
+              {
+                "expr": "0",
+                "label": "sum: cancel"
+              }
+            ],
+            "points": [
+              {
+                "x": "0.25",
+                "y": "0",
+                "label": "crest + trough"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b2",
+        "caption": "Slide wave B's phase: the sum swings from double height to flat zero.",
+        "basis": "illustration",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "plot",
+            "id": "p3",
+            "x": {
+              "min": 0.0,
+              "max": 4.0,
+              "label": "position"
+            },
+            "y": {
+              "min": -2.0,
+              "max": 2.0,
+              "label": "height"
+            },
+            "curves": [
+              {
+                "expr": "sin(2*pi*x)",
+                "label": "wave A"
+              },
+              {
+                "expr": "sin(2*pi*x + p)",
+                "label": "wave B (shifted)"
+              },
+              {
+                "expr": "sin(2*pi*x) + sin(2*pi*x + p)",
+                "label": "sum"
+              }
+            ],
+            "points": [
+              {
+                "x": "0.25",
+                "y": "sin(2*pi*0.25) + sin(2*pi*0.25 + p)"
+              }
+            ]
+          }
+        ],
+        "interaction": {
+          "kind": "drag",
+          "id": "x1",
+          "prompt": "Drag to shift wave B's phase and watch the sum.",
+          "param": "p",
+          "min": 0.0,
+          "max": 6.28,
+          "step": 0.1,
+          "start": 0.0,
+          "readouts": [
+            {
+              "label": "sum amplitude",
+              "expr": "2*abs(cos(p/2))"
+            }
+          ]
+        },
+        "predict": "At what phase shift does the sum go completely flat?",
+        "aha": {
+          "when": "abs(p - 3.14) < 0.2",
+          "text": "Half a wavelength out of step: crest meets trough everywhere, and the sum is zero."
+        }
+      },
+      {
+        "id": "b3",
+        "caption": "The rule in one line: the sum's height depends on how far apart the two waves are in phase.",
+        "basis": "interpretation",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "equation",
+            "id": "e1",
+            "expression": "sum amplitude = 2 * cos(phase difference / 2)",
+            "highlight": [
+              "cos(phase difference / 2)"
+            ]
+          },
+          {
+            "t": "note",
+            "target": "e1",
+            "text": "In phase (0) gives 2; opposite (half a cycle) gives 0.",
+            "style": "margin"
+          }
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b2",
+        "text": "Illustrative example: two equal sine waves; the sum amplitude is 2·|cos(p/2)|, peaking at 2 when p = 0 and hitting 0 at p = π.",
+        "basis": "illustration",
+        "sources": [
+          "o1"
+        ]
+      }
+    ],
+    "expandable": [
+      "superposition",
+      "path difference",
+      "constructive vs destructive interference",
+      "phase"
+    ]
+  },
+  "asset_meta": []
+}

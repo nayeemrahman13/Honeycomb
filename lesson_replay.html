@@ -47,9 +47,11 @@ window.addEventListener("unhandledrejection", function (e) {
   #surface[data-surface="dense"] .page { max-width: 38%; }
   #lesson-host { position: absolute; inset: 0; pointer-events: none; }
   #lesson-host .hc-lesson-root, #lesson-host .hc-lesson-card { pointer-events: auto; }
-  #toolbar { position: fixed; z-index: 50; top: 10px; left: 10px; display: flex; gap: 6px; }
-  #toolbar button { font: 12px/1 ui-sans-serif, system-ui; padding: 6px 10px; border-radius: 6px; border: 1px solid #8884; background: #fff2; color: inherit; cursor: pointer; }
-  body[data-surface="light"] #toolbar button { background: #0001; color: #232830; }
+  #toolbar { position: fixed; z-index: 50; top: 10px; left: 10px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100vw - 20px); }
+  #toolbar button, #toolbar select { font: 12px/1 ui-sans-serif, system-ui; padding: 6px 10px; border-radius: 6px; border: 1px solid #8884; background: #fff2; color: inherit; cursor: pointer; }
+  #toolbar select { max-width: 240px; }
+  body[data-surface="light"] #toolbar button, body[data-surface="light"] #toolbar select { background: #0001; color: #232830; }
+  body[data-surface="dark"] #toolbar select option, body[data-surface="dense"] #toolbar select option { background: #161b21; color: #d7dee8; }
 </style>
 </head>
 <body>
@@ -58,8 +60,49 @@ window.addEventListener("unhandledrejection", function (e) {
   <button data-surface="dark">Dark editor</button>
   <button data-surface="dense">Dense split</button>
   <button id="editorial-toggle" aria-pressed="false">Editorial</button>
+  <button id="quick-toggle" aria-pressed="false">Quick</button>
+  <select id="composition-select" aria-label="Quick composition">
+    <option value="picture">Picture first</option>
+    <option value="sentence">Sentence first</option>
+  </select>
+  <select id="cvd-select" aria-label="Color vision simulation">
+    <option value="none">Color: normal</option>
+    <option value="gray">Grayscale</option>
+    <option value="protan">Protanopia</option>
+    <option value="deutan">Deuteranopia</option>
+    <option value="tritan">Tritanopia</option>
+  </select>
+  <select id="fixture-select" aria-label="Fixture">
+    <option value="cs_grouped_query_attention">Grouped-query attention</option>
+    <option value="cs_grouped_query_attention_compact">Grouped-query attention (compact)</option>
+    <option value="algebra_balance_scale">Balance scale (algebra)</option>
+    <option value="binary_search_demo">Binary search</option>
+    <option value="chemistry_hydrogen_bond">Hydrogen bond (chemistry)</option>
+    <option value="econ_price_ceiling">Price ceiling (economics)</option>
+    <option value="english_dramatic_irony">Dramatic irony (literature)</option>
+    <option value="wave_interference">Wave interference</option>
+    <option value="biology_osmosis_particles">Osmosis (particles)</option>
+    <option value="physics_lever_stage">Lever &amp; torque (stage)</option>
+    <option value="geology_volcano_artwork">Volcano cutaway (pure SVG artwork)</option>
+    <option value="geology_volcano_cutaway">Volcano cutaway (illustration)</option>
+    <option value="theater_globe_illustration">Globe Theatre (Modal illustration)</option>
+    <option value="literature_othello_storyboard">Othello irony (storyboard)</option>
+    <option value="physics_wave_living">Living waves (animated plot)</option>
+    <option value="chemistry_catalysis_energy">Catalysis (energy + particles)</option>
+    <option value="quick_osmosis">Quick: Osmosis (reversible)</option>
+    <option value="quick_conduit">Quick: Volcano conduit</option>
+    <option value="quick_aside">Quick: Literary aside</option>
+  </select>
   <span id="status" style="align-self:center;font-size:12px;opacity:.7"></span>
 </div>
+<svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+  <defs>
+    <filter id="hc-cvd-gray" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0 0 0 1 0"/></filter>
+    <filter id="hc-cvd-protan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.152286 1.052583 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.051998 0 0  0 0 0 1 0"/></filter>
+    <filter id="hc-cvd-deutan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.011820 0.042940 0.968881 0 0  0 0 0 1 0"/></filter>
+    <filter id="hc-cvd-tritan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="1.255528 -0.076749 -0.178779 0 0  -0.078411 0.930809 0.147602 0 0  0.004733 0.691367 0.303900 0 0  0 0 0 1 0"/></filter>
+  </defs>
+</svg>
 <div id="surface">
   <div class="dense-col left" hidden></div>
   <div class="dense-col right" hidden></div>
@@ -80,6 +123,14 @@ window.addEventListener("unhandledrejection", function (e) {
   // drawing — one step's marks plus the marks its control drives — only
   // renders with Editorial on.
   var editorialOn = params.has("editorial") ? params.get("editorial") === "1" || params.get("editorial") === "true" : !!DEFAULTS.editorial;
+  // Quick Explain prototype: ?quick=1 with ?composition=picture|sentence
+  // (default picture — the same default the production adapter uses). Both
+  // compositions render from the same fixture so they can be compared side
+  // by side; without ?quick the full lesson experience is untouched.
+  var quickOn = params.has("quick") ? params.get("quick") === "1" || params.get("quick") === "true" : !!DEFAULTS.quick;
+  var quickComposition = params.get("composition") === "sentence" || DEFAULTS.composition === "sentence" ? "sentence" : "picture";
+  var cvdMode = params.get("cvd") || DEFAULTS.cvd || "none";
+  if (["none", "gray", "protan", "deutan", "tritan"].indexOf(cvdMode) < 0) cvdMode = "none";
   if (!params.get("step") && DEFAULTS.step) params.set("step", DEFAULTS.step);
   if (!params.get("all") && DEFAULTS.all) params.set("all", DEFAULTS.all);
   // Lesson width constraint: ?width=320|448 keeps the lesson inside a column
@@ -126,6 +177,9 @@ window.addEventListener("unhandledrejection", function (e) {
   var surface = document.getElementById("surface");
   var page = document.getElementById("page");
   var status = document.getElementById("status");
+  var fixtureSelect = document.getElementById("fixture-select");
+  var liveImagesEnabled = params.get("liveImages") === "1" || params.get("liveImages") === "true";
+  var renderSeq = 0;
 
   function setSurface(name) {
     surfaceName = name;
@@ -216,6 +270,16 @@ window.addEventListener("unhandledrejection", function (e) {
       getSourceIds: function () { return fixture.source_ids || null; },
       isVerifiedCrop: function () { return !!fixture.verified_crop; },
       isEditorial: function () { return editorialOn; },
+      // Quick Explain negotiation, per active request: the replay answers
+      // with the requested composition (a truthy "picture"/"sentence"), so
+      // both prototypes are directly comparable. Absent when quick is off,
+      // leaving the default presentation byte-for-byte unchanged.
+      isQuickExplain: quickOn ? function () { return quickComposition; } : undefined,
+      onDismiss: quickOn ? function () {
+        var host = document.getElementById("lesson-host");
+        if (host) host.innerHTML = "";
+        status.textContent = "quick explain dismissed";
+      } : undefined,
       // The real solver: protected text column + panels are hard obstacles.
       solveLayout: function (viewport, obstacles, scenes) {
         var layout = window.HoneycombCanvasLayout;
@@ -245,9 +309,22 @@ window.addEventListener("unhandledrejection", function (e) {
     });
     var res = canvas.accept({ v: 2, request_id: "replay-1", lesson_id: "l-replay", rev: 1, phase: "complete", final: true, lesson: fixture.input });
     status.textContent = res.accepted
-      ? (fixtureName + " · " + surfaceName + " · " + (fixture.input.beats || []).length + " beats")
+      ? (fixtureName + " · " + surfaceName + " · " + (fixture.input.beats || []).length + " beats" +
+         (quickOn ? " · quick · " + quickComposition : ""))
       : "NOT ACCEPTED: " + JSON.stringify(res.errors || res.reason);
-    window.__replay = { canvas: canvas, accepted: res.accepted };
+    window.__replay = {
+      canvas: canvas,
+      accepted: res.accepted,
+      acceptAsset: function (asset) {
+        return canvas && typeof canvas.acceptAsset === "function"
+          ? canvas.acceptAsset(asset)
+          : { accepted: false };
+      }
+    };
+    var seq = ++renderSeq;
+    if (res.accepted && liveImagesEnabled) {
+      maybeLoadLiveImages(fixture, canvas, seq);
+    }
     // Optional deep-links for static captures: ?step=2 (0-based) or ?all=1.
     setTimeout(function () {
       if (params.get("all") === "1") {
@@ -405,6 +482,146 @@ window.addEventListener("unhandledrejection", function (e) {
     }
     return info;
   }
+  function maybeLoadLiveImages(fixture, canvas, seq) {
+    if (!canvas || typeof canvas.acceptAsset !== "function") return;
+    var beats = (fixture && fixture.input && Array.isArray(fixture.input.beats)) ? fixture.input.beats : [];
+    var missing = [];
+    beats.forEach(function (b) {
+      (b && Array.isArray(b.elements) ? b.elements : []).forEach(function (el) {
+        if (el && el.t === "illustration" && !el.src && el.id && el.prompt) missing.push(el);
+      });
+    });
+    if (!missing.length) return;
+    var tone = surfaceName === "light" ? "light" : "dark";
+    function noteStatus(msg) {
+      if (seq !== renderSeq) return;
+      if (status.textContent.indexOf(msg) < 0) status.textContent += " · " + msg;
+    }
+    fetch("/api/health", { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (health) {
+        if (seq !== renderSeq) return;
+        if (!health || health.lesson_image_gen !== true) {
+          noteStatus("liveImages unavailable");
+          return;
+        }
+        return Promise.all(missing.map(function (el) {
+          return fetch("/api/lesson/illustration", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              prompt: el.prompt,
+              style: el.style || "editorial_ink",
+              tone: tone,
+              aspect: el.aspect || "4:3"
+            })
+          })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+              if (seq !== renderSeq) return;
+              if (!data || !data.ok || !data.data_url) {
+                noteStatus("liveImages unavailable");
+                return;
+              }
+              var env = {
+                v: 2,
+                request_id: "replay-1",
+                lesson_id: "l-replay",
+                element_id: el.id,
+                data_url: data.data_url,
+                width: data.width,
+                height: data.height,
+                elapsed_ms: typeof data.elapsed_ms === "number" ? data.elapsed_ms : 0,
+                cached: !!data.cached
+              };
+              if (typeof el.alt === "string" && el.alt.length > 0 && el.alt.length <= 160) env.alt = el.alt;
+              if (typeof el.style === "string" && el.style) env.style = el.style;
+              var ares = canvas.acceptAsset(env);
+              if (!ares || !ares.accepted) noteStatus("liveImages rejected");
+            })
+            .catch(function () { noteStatus("liveImages unavailable"); });
+        }));
+      })
+      .catch(function () { noteStatus("liveImages unavailable"); });
+  }
+
+  function isElVisible(el) {
+    if (!el || el.hidden) return false;
+    var cs = window.getComputedStyle ? getComputedStyle(el) : null;
+    if (cs && (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0")) return false;
+    var r = el.getBoundingClientRect();
+    return el.getClientRects().length > 0 && r.width > 0 && r.height > 0;
+  }
+  function fnv1aHex(str) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return (h >>> 0).toString(16).padStart(8, "0");
+  }
+  function computeVisualKinds(ls) {
+    if (!ls || !ls.lesson || !Array.isArray(ls.lesson.beats)) return [];
+    var seen = Object.create(null);
+    ls.lesson.beats.forEach(function (b) {
+      (b && Array.isArray(b.elements) ? b.elements : []).forEach(function (el) {
+        if (el && typeof el.t === "string" && el.t) seen[el.t] = true;
+      });
+    });
+    return Object.keys(seen).sort();
+  }
+  var STRUCT_ATTRS = [
+    "d", "cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2",
+    "width", "height", "transform", "points", "viewBox", "class",
+    "href", "xlink:href", "opacity", "fill", "stroke",
+    "stroke-dasharray", "stroke-dashoffset", "stroke-width", "hidden", "style"
+  ];
+  function computeSvgStructureHash(card) {
+    if (!card) return "";
+    var parts = [];
+    var beatEls = card.querySelectorAll(".hc-lesson-beat");
+    Array.prototype.forEach.call(beatEls, function (beatEl) {
+      if (beatEl.hidden || !isElVisible(beatEl)) return;
+      var visEl = beatEl.querySelector(".hc-lesson-visual");
+      if (!visEl) return;
+      parts.push("beat:" + (beatEl.getAttribute("data-beat") || ""));
+      var nodes = visEl.querySelectorAll("*");
+      Array.prototype.forEach.call(nodes, function (n) {
+        var tag = String(n.tagName || "").toLowerCase();
+        if (!tag || tag === "title" || tag === "desc" || tag === "style" || tag === "script") return;
+        var attrs = [];
+        for (var i = 0; i < STRUCT_ATTRS.length; i++) {
+          var name = STRUCT_ATTRS[i];
+          if (n.hasAttribute(name)) {
+            var val = n.getAttribute(name) || "";
+            if ((name === "href" || name === "xlink:href") && val.indexOf("data:image/") === 0) {
+              val = "data:" + val.length + ":" + val.slice(0, 48) + ":" + val.slice(-48);
+            }
+            attrs.push(name + "=" + val);
+          }
+        }
+        for (var j = 0; j < n.attributes.length; j++) {
+          var an = n.attributes[j].name;
+          if (an.indexOf("data-") === 0) attrs.push(an + "=" + n.attributes[j].value);
+        }
+        attrs.sort();
+        parts.push(tag + "[" + attrs.join(";") + "]");
+      });
+    });
+    return fnv1aHex(parts.join("|"));
+  }
+  function hasLoadedIllustration(card) {
+    if (!card) return false;
+    if (card.querySelector('.hc-lesson-visual image.hc-ill-img, .hc-lesson-visual image[href^="data:image/"]')) {
+      return true;
+    }
+    var imgs = card.querySelectorAll(".hc-lesson-visual image");
+    return Array.prototype.some.call(imgs, function (img) {
+      var h = img.getAttribute("href") || img.getAttribute("xlink:href") || "";
+      return h.indexOf("data:image/") === 0;
+    });
+  }
+
   function snapshot() {
     var ls = lessonState();
     var card = hostEl().querySelector(".hc-lesson-card");
@@ -413,6 +630,9 @@ window.addEventListener("unhandledrejection", function (e) {
       editorial: !!editorialOn,
       surface: surfaceName,
       lessonWidth: lessonWidth,
+      quick: false,
+      quickComposition: null,
+      quickBeatId: null,
       viewport: {
         width: window.innerWidth,
         height: window.innerHeight,
@@ -425,15 +645,30 @@ window.addEventListener("unhandledrejection", function (e) {
       },
       accepted: !!(window.__replay && window.__replay.accepted),
       status: status.textContent,
-      errors: (window.__replayErrors || []).slice().concat(probe.errors || [])
+      errors: (window.__replayErrors || []).slice().concat(probe.errors || []),
+      visualKinds: computeVisualKinds(ls),
+      svgStructureHash: "",
+      hasAha: false,
+      hasPredict: false,
+      hasDepthSwitch: false,
+      illustrationLoaded: false,
+      illustrationPlaceholder: false
     };
     if (!card) { snap.card = null; return snap; }
+    snap.svgStructureHash = computeSvgStructureHash(card);
+    snap.hasAha = Array.prototype.some.call(card.querySelectorAll(".hc-aha"), isElVisible);
+    snap.hasPredict = Array.prototype.some.call(card.querySelectorAll(".hc-predict"), isElVisible);
+    snap.hasDepthSwitch = !!card.querySelector("[data-depth-filter]");
+    snap.illustrationLoaded = hasLoadedIllustration(card);
+    snap.illustrationPlaceholder = !!card.querySelector('[data-ill-placeholder="true"]');
     var cr = card.getBoundingClientRect();
     snap.card = rectObj(cr);
     snap.placement = card.getAttribute("data-placement") || null;
     snap.ink = card.dataset.ink || null;
     snap.compact = card.hasAttribute("data-compact");
     snap.editorialAttr = card.getAttribute("data-editorial") === "true";
+    snap.quick = card.getAttribute("data-quick") === "true";
+    snap.quickComposition = card.getAttribute("data-quick-composition") || null;
     snap.tone = card.getAttribute("data-tone") || null;
     snap.params = ls ? JSON.parse(JSON.stringify(ls.params)) : {};
     snap.interactions = ls ? JSON.parse(JSON.stringify(ls.interactions)) : {};
@@ -451,6 +686,14 @@ window.addEventListener("unhandledrejection", function (e) {
     snap.stepIndex = curIdx;
     snap.stepId = beats[curIdx] ? beats[curIdx].id : (ls && ls.inkBeat) || null;
     snap.steps = beats.map(function (b) { return { id: b.id, caption: b.caption || "" }; });
+    snap.stepButtonCount = navBtns.length;
+    if (snap.quick) {
+      snap.quickBeatId = null;
+      beatEls.forEach(function (el, bi) {
+        if (snap.quickBeatId) return;
+        if (!el.hidden && el.getClientRects().length > 0) snap.quickBeatId = beats[bi] ? beats[bi].id : null;
+      });
+    }
     snap.visibleSvg = [];
     snap.beats = [];
     snap.controls = [];
@@ -746,6 +989,9 @@ window.addEventListener("unhandledrejection", function (e) {
 
   function load(name) {
     fixtureName = name;
+    if (fixtureSelect && Array.prototype.some.call(fixtureSelect.options, function (o) { return o.value === name; })) {
+      fixtureSelect.value = name;
+    }
     // A bundled replay embeds the fixture (file:// safe); the repo server
     // path fetches it instead.
     if (window.__LESSON_FIXTURES__ && window.__LESSON_FIXTURES__[name]) {
@@ -758,6 +1004,12 @@ window.addEventListener("unhandledrejection", function (e) {
       .catch(function (e) { status.textContent = "load failed: " + e; });
   }
 
+  if (fixtureSelect) {
+    fixtureSelect.addEventListener("change", function () {
+      load(fixtureSelect.value);
+    });
+  }
+
   document.getElementById("toolbar").addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-surface]");
     if (b) { setSurface(b.getAttribute("data-surface")); load(fixtureName); }
@@ -765,9 +1017,7 @@ window.addEventListener("unhandledrejection", function (e) {
 
   var editorialBtn = document.getElementById("editorial-toggle");
   editorialBtn.setAttribute("aria-pressed", String(editorialOn));
-  editorialBtn.addEventListener("click", function () {
-    editorialOn = !editorialOn;
-    editorialBtn.setAttribute("aria-pressed", String(editorialOn));
+  function rerender() {
     if (window.__LESSON_FIXTURES__ && window.__LESSON_FIXTURES__[fixtureName]) {
       render(window.__LESSON_FIXTURES__[fixtureName]);
     } else {
@@ -776,7 +1026,42 @@ window.addEventListener("unhandledrejection", function (e) {
         .then(render)
         .catch(function (e) { status.textContent = "load failed: " + e; });
     }
+  }
+  editorialBtn.addEventListener("click", function () {
+    editorialOn = !editorialOn;
+    editorialBtn.setAttribute("aria-pressed", String(editorialOn));
+    rerender();
   });
+
+  var quickBtn = document.getElementById("quick-toggle");
+  var compositionSelect = document.getElementById("composition-select");
+  quickBtn.setAttribute("aria-pressed", String(quickOn));
+  compositionSelect.value = quickComposition;
+  quickBtn.addEventListener("click", function () {
+    quickOn = !quickOn;
+    quickBtn.setAttribute("aria-pressed", String(quickOn));
+    rerender();
+  });
+  compositionSelect.addEventListener("change", function () {
+    quickComposition = compositionSelect.value === "sentence" ? "sentence" : "picture";
+    rerender();
+  });
+
+  function applyCvd(mode) {
+    cvdMode = ["none", "gray", "protan", "deutan", "tritan"].indexOf(mode) >= 0 ? mode : "none";
+    surface.setAttribute("data-cvd", cvdMode);
+    if (cvdMode === "gray") surface.style.filter = "url(#hc-cvd-gray)";
+    else if (cvdMode === "protan") surface.style.filter = "url(#hc-cvd-protan)";
+    else if (cvdMode === "deutan") surface.style.filter = "url(#hc-cvd-deutan)";
+    else if (cvdMode === "tritan") surface.style.filter = "url(#hc-cvd-tritan)";
+    else surface.style.filter = "";
+  }
+  var cvdSelect = document.getElementById("cvd-select");
+  if (cvdSelect) {
+    cvdSelect.value = cvdMode;
+    cvdSelect.addEventListener("change", function () { applyCvd(cvdSelect.value); });
+  }
+  applyCvd(cvdMode);
 
   setSurface(surfaceName);
   load(fixtureName);

@@ -753,6 +753,188 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(nexus._pool.empty())
         self.assertEqual(warmer.status, "expired")
 
+    # ---------- Lesson elements & illustration endpoint ----------
+
+    def test_health_advertises_lesson_elements_and_image_gen_status(self):
+        from unittest import mock
+        import image_gen
+        import lesson_contract
+
+        old_v2 = os.environ.get("HONEYCOMB_CANVAS_V2")
+        try:
+            os.environ["HONEYCOMB_CANVAS_V2"] = "1"
+            os.environ.pop("HONEYCOMB_CANVAS_OFFLINE", None)
+            with mock.patch.object(image_gen, "is_configured", return_value=True), \
+                    mock.patch.object(image_gen, "provider_name", return_value="modal"):
+                _, raw = self._req("GET", "/api/health")
+            health = json.loads(raw)
+            self.assertEqual(health["lesson_elements"], list(lesson_contract.ELEMENT_KINDS))
+            self.assertTrue(health["lesson_image_gen"])
+            self.assertEqual(health["lesson_image_provider"], "modal")
+            self.assertIn("/api/lesson/illustration", health["endpoints"])
+
+            # Offline disables lesson_image_gen even when configured.
+            os.environ["HONEYCOMB_CANVAS_OFFLINE"] = "1"
+            with mock.patch.object(image_gen, "is_configured", return_value=True), \
+                    mock.patch.object(image_gen, "provider_name", return_value="modal"):
+                _, raw = self._req("GET", "/api/health")
+            health_off = json.loads(raw)
+            self.assertFalse(health_off["lesson_image_gen"])
+            self.assertEqual(health_off["lesson_image_provider"], "modal")
+
+            # Unconfigured reports False and "none".
+            os.environ.pop("HONEYCOMB_CANVAS_OFFLINE", None)
+            with mock.patch.object(image_gen, "is_configured", return_value=False), \
+                    mock.patch.object(image_gen, "provider_name", return_value="none"):
+                _, raw = self._req("GET", "/api/health")
+            health_none = json.loads(raw)
+            self.assertFalse(health_none["lesson_image_gen"])
+            self.assertEqual(health_none["lesson_image_provider"], "none")
+        finally:
+            if old_v2 is None:
+                os.environ.pop("HONEYCOMB_CANVAS_V2", None)
+            else:
+                os.environ["HONEYCOMB_CANVAS_V2"] = old_v2
+
+    def test_lesson_illustration_endpoint_valid_and_errors(self):
+        from unittest import mock
+        import image_gen
+
+        calls = []
+
+        def fake_gen(prompt, *, style="editorial_ink", tone="light", aspect="4:3"):
+            calls.append((prompt, style, tone, aspect))
+            return {
+                "ok": True,
+                "data_url": "data:image/webp;base64,UklGRg==",
+                "mime": "image/webp",
+                "width": 768,
+                "height": 432,
+                "elapsed_ms": 150.2,
+                "cached": True,
+                "model": "FLUX.1-schnell",
+            }
+
+        # Untrusted origin and unpinned extension are blocked (loopback-guarded).
+        for origin in ("http://evil.example", f"chrome-extension://{EXT_ID}"):
+            r, _ = self._req(
+                "POST", "/api/lesson/illustration",
+                {"prompt": "Cutaway diagram of a volcano"},
+                headers={"Origin": origin},
+            )
+            self.assertEqual(r.status, 403, origin)
+
+        # Offline mode returns 503.
+        os.environ["HONEYCOMB_CANVAS_OFFLINE"] = "1"
+        r, raw = self._req("POST", "/api/lesson/illustration", {"prompt": "Cutaway volcano"})
+        self.assertEqual(r.status, 503)
+        self.assertEqual(json.loads(raw), {"ok": False, "error": "offline mode"})
+        os.environ.pop("HONEYCOMB_CANVAS_OFFLINE", None)
+
+        # Validation failures return 400.
+        for bad_body in (
+            {},
+            {"prompt": 123},
+            {"prompt": "short"},
+            {"prompt": "x" * 421},
+            {"prompt": "Cutaway volcano", "style": "cubism"},
+            {"prompt": "Cutaway volcano", "tone": "sepia"},
+            {"prompt": "Cutaway volcano", "aspect": "21:9"},
+        ):
+            r, raw = self._req("POST", "/api/lesson/illustration", bad_body)
+            self.assertEqual(r.status, 400, bad_body)
+            self.assertFalse(json.loads(raw)["ok"])
+
+        # Unconfigured returns 503.
+        with mock.patch.object(image_gen, "is_configured", return_value=False):
+            r, raw = self._req("POST", "/api/lesson/illustration", {"prompt": "Cutaway volcano"})
+        self.assertEqual(r.status, 503)
+        self.assertEqual(json.loads(raw), {"ok": False, "error": "image generation not configured"})
+
+        # Valid request returns 200 with full metadata and defaults.
+        origin = f"http://127.0.0.1:{self.port}"
+        with mock.patch.object(image_gen, "is_configured", return_value=True), \
+                mock.patch.object(image_gen, "generate_illustration", side_effect=fake_gen):
+            r, raw = self._req(
+                "POST", "/api/lesson/illustration",
+                {"prompt": "  Cutaway diagram of a volcano  "},
+                headers={"Origin": origin},
+            )
+        self.assertEqual(r.status, 200)
+        self.assertEqual(json.loads(raw), {
+            "ok": True,
+            "data_url": "data:image/webp;base64,UklGRg==",
+            "mime": "image/webp",
+            "width": 768,
+            "height": 432,
+            "elapsed_ms": 150.2,
+            "cached": True,
+            "model": "FLUX.1-schnell",
+        })
+        self.assertEqual(calls, [("Cutaway diagram of a volcano", "editorial_ink", "light", "4:3")])
+
+        # Upstream error returns 502.
+        with mock.patch.object(image_gen, "is_configured", return_value=True), \
+                mock.patch.object(image_gen, "generate_illustration",
+                                   return_value={"ok": False, "error": "http 500"}):
+            r, raw = self._req(
+                "POST", "/api/lesson/illustration",
+                {"prompt": "Cutaway volcano", "style": "cutaway", "tone": "dark", "aspect": "16:9"},
+            )
+        self.assertEqual(r.status, 502)
+        self.assertEqual(json.loads(raw), {"ok": False, "error": "http 500"})
+
+    def test_lesson_handlers_sanitize_tone_passthrough(self):
+        captured = []
+        old_v2 = os.environ.get("HONEYCOMB_CANVAS_V2")
+        orig_ls = server._get_lesson_stream
+        orig_override = server._CANVAS_CLIENT_OVERRIDE
+
+        class _FakeLS:
+            @staticmethod
+            def stream_lesson_canvas(ctx, emit, **kw):
+                captured.append(dict(ctx.get("flags") or {}))
+                emit("swarm_done", {"ok": True, "mode": "lesson", "quiet": True})
+                return {"ok": True, "quiet": True}
+
+        try:
+            os.environ["HONEYCOMB_CANVAS_V2"] = "1"
+            server._get_lesson_stream = lambda: _FakeLS
+            server._CANVAS_CLIENT_OVERRIDE = object()
+
+            blocks = [{"id": "o1", "text": "Volcano", "x": 0.2, "y": 0.3, "w": 0.2, "h": 0.05}]
+            # Region with dark tone (mixed case)
+            r, _ = self._req("POST", "/api/explain-region", {
+                "canvas_v": 2, "request_id": "r-tone-1", "crop_b64": "ZmFrZQ==",
+                "crop_rect": {"x": 0.1, "y": 0.2, "w": 0.5, "h": 0.5},
+                "ocr_blocks": blocks, "tone": "DARK",
+            })
+            self.assertEqual(r.status, 200)
+            # Screen with light tone
+            r, _ = self._req("POST", "/api/explain-screen", {
+                "canvas_v": 2, "request_id": "r-tone-2",
+                "ocr_blocks": blocks, "question": "Explain this", "tone": "light",
+            })
+            self.assertEqual(r.status, 200)
+            # Screen with invalid tone -> omitted
+            r, _ = self._req("POST", "/api/explain-screen", {
+                "canvas_v": 2, "request_id": "r-tone-3",
+                "ocr_blocks": blocks, "question": "Explain this", "tone": "sepia",
+            })
+            self.assertEqual(r.status, 200)
+
+            self.assertEqual(captured[0].get("tone"), "dark")
+            self.assertEqual(captured[1].get("tone"), "light")
+            self.assertNotIn("tone", captured[2])
+        finally:
+            server._get_lesson_stream = orig_ls
+            server._CANVAS_CLIENT_OVERRIDE = orig_override
+            server._CANVAS_REQUESTS.clear()
+            if old_v2 is None:
+                os.environ.pop("HONEYCOMB_CANVAS_V2", None)
+            else:
+                os.environ["HONEYCOMB_CANVAS_V2"] = old_v2
+
 
 if __name__ == "__main__":
     unittest.main()

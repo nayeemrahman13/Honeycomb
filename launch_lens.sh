@@ -35,16 +35,25 @@ Options:
                     (implies --canvas; sets HONEYCOMB_CANVAS=1 and
                     HONEYCOMB_CANVAS_OFFLINE=1, which also enables v2
                     offline lesson planning)
+  --quick-explain   Enable opt-in Quick Explain for v2 Circle
+                    (implies --canvas-v2; sets HONEYCOMB_QUICK_EXPLAIN=1 and
+                    HONEYCOMB_CANVAS_V2=1)
+  --quick-brief     Enable the experimental compact Quick Explain brief writer
+                    (implies --quick-explain --canvas-v2; sets
+                    HONEYCOMB_QUICK_WRITER=brief)
   -h, --help        Show this help
 
 Environment variables (equivalent to the flags):
   HONEYCOMB_PORT, HONEYCOMB_SIMPLE_DOCK=1, HONEYCOMB_CANVAS=1,
-  HONEYCOMB_CANVAS_V2=1, HONEYCOMB_CANVAS_OFFLINE=1
+  HONEYCOMB_CANVAS_V2=1, HONEYCOMB_CANVAS_OFFLINE=1, HONEYCOMB_QUICK_EXPLAIN=1,
+  HONEYCOMB_QUICK_WRITER=brief, HONEYCOMB_QUICK_BRIEF=1
 
 Rollout notes:
   - The launcher reuses an existing server on the chosen port ONLY when its
     /api/health matches the requested capabilities (simple_dock, canvas_v1,
-    canvas_v2, offline) and reports an instance_id.  Otherwise it exits with
+    canvas_v2, offline, quick_explain) and reports an instance_id. A server
+    advertising quick_explain is never reused by a launch that did not request
+    --quick-explain.  Otherwise it exits with
     an error; use a fresh, unused port for each interactive run, e.g.:
       HONEYCOMB_PORT=8876 HONEYCOMB_SIMPLE_DOCK=1 HONEYCOMB_CANVAS_V2=1 ./launch_lens.sh
   - Check capabilities at http://127.0.0.1:<port>/api/health
@@ -94,6 +103,17 @@ while [[ $# -gt 0 ]]; do
       export HONEYCOMB_CANVAS_OFFLINE=1
       shift
       ;;
+    --quick-explain)
+      export HONEYCOMB_QUICK_EXPLAIN=1
+      export HONEYCOMB_CANVAS_V2=1
+      shift
+      ;;
+    --quick-brief)
+      export HONEYCOMB_QUICK_WRITER=brief
+      export HONEYCOMB_QUICK_EXPLAIN=1
+      export HONEYCOMB_CANVAS_V2=1
+      shift
+      ;;
     -h|--help)
       usage
       exit 0
@@ -109,6 +129,16 @@ done
 # to the legacy routes (which would use the live model).
 if [[ "${HONEYCOMB_CANVAS_OFFLINE:-}" == "1" ]]; then
   export HONEYCOMB_CANVAS=1
+fi
+
+# Quick Explain is a v2 Circle mode: never enable it without Canvas v2.
+if [[ "${HONEYCOMB_QUICK_BRIEF:-}" == "1" || "${HONEYCOMB_QUICK_WRITER:-}" == "brief" ]]; then
+  export HONEYCOMB_QUICK_WRITER=brief
+  export HONEYCOMB_QUICK_EXPLAIN=1
+  export HONEYCOMB_CANVAS_V2=1
+fi
+if [[ "${HONEYCOMB_QUICK_EXPLAIN:-}" == "1" ]]; then
+  export HONEYCOMB_CANVAS_V2=1
 fi
 
 # The server intentionally outlives the overlay window so the app can be
@@ -137,6 +167,8 @@ verify_health() {
          HC_NEED_CANVAS="${HONEYCOMB_CANVAS:-}" \
          HC_NEED_CANVAS_V2="${HONEYCOMB_CANVAS_V2:-}" \
          HC_NEED_OFFLINE="${HONEYCOMB_CANVAS_OFFLINE:-}" \
+         HC_NEED_QUICK_EXPLAIN="${HONEYCOMB_QUICK_EXPLAIN:-}" \
+         HC_NEED_QUICK_WRITER="${HONEYCOMB_QUICK_WRITER:-}" \
          "$PYTHON_BIN" - <<'PY' 2>/dev/null || true
 import json, os
 try:
@@ -162,11 +194,24 @@ checks = (
     ("HC_NEED_CANVAS", "canvas_v1"),
     ("HC_NEED_CANVAS_V2", "canvas_v2"),
     ("HC_NEED_OFFLINE", "offline"),
+    ("HC_NEED_QUICK_EXPLAIN", "quick_explain"),
 )
 for env_key, field in checks:
     if os.environ.get(env_key) == "1" and data.get(field) is not True:
         print("ERR server does not report required capability: %s" % field)
         raise SystemExit(1)
+# Never let a default launch silently reuse a Quick Explain server.
+if os.environ.get("HC_NEED_QUICK_EXPLAIN") != "1" and data.get("quick_explain") is True:
+    print("ERR server has quick_explain enabled but this launch did not request it")
+    raise SystemExit(1)
+need_writer = os.environ.get("HC_NEED_QUICK_WRITER", "").strip().lower()
+got_writer = data.get("quick_writer")
+if need_writer == "brief" and got_writer != "brief":
+    print("ERR server does not report required quick_writer: brief")
+    raise SystemExit(1)
+if need_writer != "brief" and got_writer == "brief":
+    print("ERR server has quick_writer=brief enabled but this launch did not request it")
+    raise SystemExit(1)
 print("OK " + iid.strip())
 PY
 )"

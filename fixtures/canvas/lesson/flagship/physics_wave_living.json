@@ -1,0 +1,294 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "When two traveling waves share a medium, the combined displacement at every point and instant equals the sum of the two waves.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.56,
+   "h": 0.03
+  },
+  {
+   "id": "o2",
+   "text": "Shifting one wave by half a cycle (0.5 turn) places its crests onto the other wave's troughs, producing destructive interference.",
+   "x": 0.22,
+   "y": 0.35,
+   "w": 0.56,
+   "h": 0.03
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Living waves: interference in motion",
+  "depth": "simulation",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "depth_tier": "intuition",
+    "caption": "Both ripples travel right as time t ticks forward. The bottom graph adds them live at every point — slide wave 2 sideways and watch the sum shrink or grow.",
+    "predict": "Two identical ripples move together in real time. At what fraction of a turn does their combined wave go completely flat?",
+    "aha": {
+     "when": "phase == 0.5 && amp2 == 1",
+     "text": "Total quiet! Every crest of wave 1 lands on a trough of wave 2 at every instant — so their moving sum stays dead flat at zero."
+    },
+    "terms": [
+     {
+      "word": "superposition",
+      "tone": 0
+     },
+     {
+      "word": "phase shift",
+      "tone": 1
+     },
+     {
+      "word": "amplitude",
+      "tone": 2
+     },
+     {
+      "word": "cancellation",
+      "tone": 3
+     }
+    ],
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "plot",
+      "id": "w_in",
+      "animate": true,
+      "x": {
+       "min": 0,
+       "max": 1,
+       "label": "position (cycles)"
+      },
+      "y": {
+       "min": -1.5,
+       "max": 1.5,
+       "label": "height"
+      },
+      "curves": [
+       {
+        "expr": "sin(6.283185*x - t)",
+        "label": "wave 1"
+       },
+       {
+        "expr": "amp2*sin(6.283185*(x + phase) - t)",
+        "label": "wave 2"
+       }
+      ]
+     },
+     {
+      "t": "plot",
+      "id": "w_sum",
+      "animate": true,
+      "x": {
+       "min": 0,
+       "max": 1,
+       "label": "position (cycles)"
+      },
+      "y": {
+       "min": -2.5,
+       "max": 2.5,
+       "label": "combined height"
+      },
+      "curves": [
+       {
+        "expr": "sin(6.283185*x - t) + amp2*sin(6.283185*(x + phase) - t)",
+        "label": "combined wave"
+       }
+      ],
+      "fills": [
+       {
+        "between": [
+         0,
+         null
+        ],
+        "tone": 0,
+        "label": "energy envelope"
+       }
+      ],
+      "points": [
+       {
+        "x": "phase",
+        "y": "0",
+        "label": "slide"
+       }
+      ]
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Crest on trough! Both waves still move above — flat means they add to zero.",
+      "style": "badge",
+      "when": "phase == 0.5 && amp2 == 1"
+     }
+    ],
+    "interaction": {
+     "kind": "drag",
+     "id": "x_phase",
+     "prompt": "Slide wave 2 sideways in phase.",
+     "param": "phase",
+     "min": 0,
+     "max": 0.5,
+     "step": 0.125,
+     "start": 0,
+     "unit": " turn",
+     "readouts": [
+      {
+       "label": "sum amplitude",
+       "expr": "sqrt(1 + amp2*amp2 + 2*amp2*cos(2*pi*phase))"
+      },
+      {
+       "label": "flat?",
+       "expr": "phase == 0.5 && amp2 == 1"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b2",
+    "depth_tier": "mechanism",
+    "caption": "Notice both waves keep marching right in the top plot even when the bottom line goes flat. Cancellation is addition to zero — never disappearance.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "node",
+      "id": "n_w1",
+      "label": "Wave 1 crest (+1)",
+      "shape": "pill",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "n_w2",
+      "label": "Wave 2 trough (−1)",
+      "shape": "pill",
+      "tone": 1
+     },
+     {
+      "t": "node",
+      "id": "n_zero",
+      "label": "Instant sum = 0",
+      "shape": "box",
+      "tone": 2
+     },
+     {
+      "t": "link",
+      "from": "n_w1",
+      "to": "n_zero",
+      "style": "arrow",
+      "label": "adds"
+     },
+     {
+      "t": "link",
+      "from": "n_w2",
+      "to": "n_zero",
+      "style": "arrow",
+      "label": "cancels"
+     },
+     {
+      "t": "text",
+      "id": "t_notgone",
+      "text": "The two waves pass right through each other without colliding or vanishing; noise-canceling headphones use this exact trick with an inverted copy of sound."
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "depth_tier": "formal",
+    "caption": "Now break the symmetry: make wave 2 half as tall and check what survives at a half turn of phase.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "equation",
+      "id": "eq_wave",
+      "expression": "y_sum = sin(2πx − t) + A sin(2π(x + φ) − t)",
+      "highlight": [
+       "A",
+       "φ"
+      ]
+     },
+     {
+      "t": "text",
+      "id": "t_wave_assump",
+      "text": "Same frequency and speed; A is wave 2's amplitude, φ is shift in turns, and 2π ≈ 6.283185 converts cycles to radians (with t advancing phase in radians)."
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Half-height crest only half-fills the trough, leaving a moving wave of amplitude 0.5.",
+      "style": "margin",
+      "when": "amp2 == 0.5 && phase == 0.5"
+     },
+     {
+      "t": "text",
+      "id": "t_wave_take",
+      "text": "Equal waves erase each other; unequal waves leave their difference.",
+      "style": "accent"
+     }
+    ],
+    "interaction": {
+     "kind": "value",
+     "id": "x_amp2",
+     "prompt": "Wave 2's amplitude A",
+     "param": "amp2",
+     "options": [
+      {
+       "value": 1,
+       "label": "A = 1 (equal waves)"
+      },
+      {
+       "value": 0.5,
+       "label": "A = 0.5 (half height)"
+      }
+     ],
+     "readouts": [
+      {
+       "label": "amp at half-turn",
+       "expr": "abs(1 - amp2)"
+      },
+      {
+       "label": "live sum amp",
+       "expr": "sqrt(1 + amp2*amp2 + 2*amp2*cos(2*pi*phase))"
+      }
+     ]
+    }
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "Superposition sums both heights at every x and t; curve expressions use 6.283185 ≈ 2π so each curve stays within the 24-token expression limit.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ]
+   },
+   {
+    "beat": "b3",
+    "text": "The phasor amplitude formula sqrt(1 + A² + 2A cos(2πφ)) and surviving amplitude |1 − A| at φ = 0.5 are standard wave mechanics background.",
+    "basis": "background"
+   }
+  ],
+  "expandable": [
+   "Beats from two frequencies",
+   "Standing waves on a guitar string",
+   "Phasor diagrams for interference"
+  ]
+ }
+}

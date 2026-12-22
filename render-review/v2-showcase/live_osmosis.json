@@ -1,0 +1,283 @@
+{
+  "name": "live_osmosis",
+  "ok": true,
+  "prompt": "Osmosis moves water across a semi-permeable membrane toward the side with higher solute concentration.",
+  "ttfpo_ms": 1101.5,
+  "first_asset_ms": null,
+  "wall_ms": 2551.3,
+  "beat_count": 3,
+  "elements_used": [
+    "link",
+    "node",
+    "particles",
+    "text"
+  ],
+  "assets_emitted": 0,
+  "error": null,
+  "events": [
+    {
+      "ev": "lesson_update",
+      "ms": 1101.5,
+      "rev": 1
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 1743.6,
+      "rev": 2
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 2198.2,
+      "rev": 3
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 2303.7,
+      "rev": 4
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 2441.1,
+      "rev": 5
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 2550.1,
+      "rev": 6
+    },
+    {
+      "ev": "lesson_update",
+      "ms": 2551.2,
+      "rev": 7
+    },
+    {
+      "ev": "swarm_done",
+      "ms": 2551.4,
+      "rev": 7
+    }
+  ],
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Osmosis moves water across a semi-permeable membrane toward the side with higher solute concentration.",
+      "x": 0.1,
+      "y": 0.2,
+      "w": 0.6,
+      "h": 0.05
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "input": {
+    "v": 2,
+    "subject": "Osmosis across a semi-permeable membrane",
+    "depth": "relationship",
+    "anchor": "o1",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "Water crosses the membrane toward the side with more solute — the solute itself stays put.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "particles",
+            "id": "pt1",
+            "compartments": [
+              {
+                "id": "left",
+                "label": "low solute",
+                "tone": 0
+              },
+              {
+                "id": "right",
+                "label": "high solute",
+                "tone": 1
+              }
+            ],
+            "membrane": {
+              "style": "selective",
+              "pores": 4,
+              "label": "semipermeable"
+            },
+            "species": [
+              {
+                "id": "w",
+                "label": "water",
+                "radius": 4.0,
+                "tone": 0,
+                "crosses": true,
+                "counts": [
+                  "14",
+                  "8"
+                ],
+                "speed": "1.2"
+              },
+              {
+                "id": "s",
+                "label": "solute",
+                "radius": 7.0,
+                "tone": 2,
+                "crosses": false,
+                "counts": [
+                  "2",
+                  "10"
+                ],
+                "speed": "0.7"
+              }
+            ],
+            "flux": {
+              "expr": "6",
+              "label": "net flow"
+            }
+          }
+        ],
+        "interaction": {
+          "kind": "drag",
+          "id": "x1",
+          "prompt": "Drag to change how much solute sits on the right side.",
+          "param": "S",
+          "min": 0.0,
+          "max": 20.0,
+          "step": 1.0,
+          "start": 10.0,
+          "readouts": [
+            {
+              "label": "solute on right",
+              "expr": "S"
+            },
+            {
+              "label": "net water flow to right",
+              "expr": "max(S - 2, 0)"
+            }
+          ]
+        }
+      },
+      {
+        "id": "b2",
+        "caption": "Water moves both ways, but more leaves the dilute side than returns — that imbalance is the net flow.",
+        "basis": "background",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "node",
+            "id": "n1",
+            "label": "low solute side",
+            "shape": "circle",
+            "icon": "droplet",
+            "style": "editorial",
+            "tone": 0
+          },
+          {
+            "t": "node",
+            "id": "n2",
+            "label": "high solute side",
+            "shape": "circle",
+            "icon": "droplet",
+            "style": "editorial",
+            "tone": 1
+          },
+          {
+            "t": "link",
+            "from": "n1",
+            "to": "n2",
+            "style": "arrow",
+            "label": "more water out"
+          },
+          {
+            "t": "link",
+            "from": "n2",
+            "to": "n1",
+            "style": "dashed",
+            "label": "less water back"
+          }
+        ],
+        "interaction": {
+          "kind": "select",
+          "id": "x2",
+          "prompt": "What happens to the net flow if both sides have equal solute?",
+          "options": [
+            {
+              "label": "Equal solute on both sides",
+              "value": "equal",
+              "reveal": [
+                "w1"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "b3",
+        "caption": "With equal solute, water still crosses both ways — but the net flow drops to zero.",
+        "basis": "interpretation",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "text",
+            "id": "w1",
+            "text": "Net flow = 0 when solute is balanced on both sides.",
+            "style": "accent",
+            "mark": "underline"
+          }
+        ],
+        "interaction": {
+          "kind": "drag",
+          "id": "x3",
+          "prompt": "Set the right-side solute to match the left side (2).",
+          "param": "S2",
+          "min": 0.0,
+          "max": 20.0,
+          "step": 1.0,
+          "start": 10.0,
+          "readouts": [
+            {
+              "label": "net water flow to right",
+              "expr": "max(S2 - 2, 0)"
+            }
+          ]
+        }
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b1",
+        "text": "Osmosis is the net movement of water across a semi-permeable membrane toward higher solute concentration.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ]
+      },
+      {
+        "beat": "b2",
+        "text": "Water molecules cross in both directions; the side with more solute pulls in more water than it loses.",
+        "basis": "background",
+        "sources": [
+          "o1"
+        ]
+      },
+      {
+        "beat": "b3",
+        "text": "When solute concentrations are equal, water exchange is balanced and net flow is zero.",
+        "basis": "interpretation",
+        "sources": [
+          "o1"
+        ]
+      }
+    ],
+    "expandable": [
+      "osmotic pressure",
+      "tonicity",
+      "diffusion"
+    ]
+  },
+  "asset_meta": []
+}

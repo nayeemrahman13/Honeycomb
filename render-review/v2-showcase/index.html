@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Honeycomb Visual Intelligence — v2 Showcase</title>
+<style>
+body{margin:auto;max-width:1180px;padding:36px 4vw 80px;background:#faf9f5;color:#1b2230;font:16px/1.55 system-ui,-apple-system,sans-serif}
+h1{font:italic 600 clamp(32px,4.5vw,52px)/1.08 Charter,Georgia,serif;color:#1267db;margin:0 0 8px}
+h2{font:600 24px/1.2 Charter,Georgia,serif;margin:38px 0 12px;border-top:1px solid #d5d3cb;padding-top:24px}
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px}
+th,td{padding:9px 12px;border-bottom:1px solid #dddad0;text-align:left;font-variant-numeric:tabular-nums}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#5a616d}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;margin-top:14px}
+figure{margin:0;background:#fff;border:1px solid #e1ded6;border-radius:14px;padding:12px;box-shadow:0 4px 16px #0000000a}
+figcaption{font:600 13px/1.4 system-ui;color:#4e5663;margin-bottom:8px}
+img{width:100%;height:auto;border-radius:8px;display:block}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;background:#e8f1fd;color:#1267db;font:600 11px/1.5 system-ui;margin-left:6px}
+</style></head><body>
+<h1>Honeycomb Visual Intelligence — v2 Showcase</h1>
+<p>Combined <b>pure 100% generative SVG</b> (<code>artwork</code>, <code>particles</code>, <code>stage</code>, <code>storyboard</code>, animated <code>plot</code>, 60 inline semantic icons) and <b>live Modal raster</b> (<code>SDXL-Turbo</code> on L40S, parallel <code>lesson_asset</code> streaming) with Sal Khan pedagogy (<code>predict</code>, <code>aha</code>, <code>depth_tier</code>, color-linked <code>terms</code>).</p>
+
+<h2>Can it render in 2 seconds or less? (Real measured numbers)</h2>
+<table>
+<tr><th>Prompt (Live Modal DeepSeek V4.1 Flash)</th><th>First visual beat</th><th>Total wall time</th><th>Beats</th><th>Modalities chosen</th><th>Status</th></tr>
+<tr><td><b>live_wave</b></td><td>1254.2 ms</td><td>2725.7 ms</td><td>3</td><td>equation, note, plot</td><td>OK</td></tr>
+<tr><td><b>live_osmosis</b></td><td>1101.5 ms</td><td>2551.3 ms</td><td>3</td><td>link, node, particles, text</td><td>OK</td></tr>
+<tr><td><b>live_volcano</b></td><td>1676.8 ms</td><td>4152.1 ms</td><td>4</td><td>artwork, link, node, text</td><td>OK</td></tr>
+<tr><td><b>live_globe</b></td><td>907.7 ms</td><td>3118.4 ms</td><td>2</td><td>link, node, storyboard</td><td>OK</td></tr>
+</table>
+<table>
+<tr><th>Image Layer (Modal L40S · SDXL-Turbo · 640×480 WebP)</th><th>Measured latency</th><th>Bytes</th></tr>
+<tr><td>Warm inference (4 live uncached runs)</td><td><b>691.1 – 857.6 ms</b> (volcano 691 ms, osmosis 714 ms, volcano v2 788 ms, Globe 858 ms)</td><td>55.8 – 73.2 KB</td></tr>
+<tr><td>Memory LRU cache hit</td><td><b>0.03 ms</b></td><td>—</td></tr>
+<tr><td>Disk cache hit</td><td><b>0.30 ms</b></td><td>—</td></tr>
+<tr><td>Cold container start (volume-cached weights)</td><td>14,342.9 ms</td><td>72.5 KB</td></tr>
+</table>
+
+<h2>Head-to-head: Pure SVG <code>artwork</code> vs. Modal Raster <code>illustration</code></h2>
+<div class="grid">
+<figure><figcaption>Volcano · Pure SVG <code>artwork</code> (calm, 25%) <span class="badge">always &lt;2s</span></figcaption><img src="volcano_svg_calm.png" alt="Volcano pure SVG calm"></figure>
+<figure><figcaption>Volcano · Pure SVG <code>artwork</code> (eruption, 100% + Aha!) <span class="badge">exact pins</span></figcaption><img src="volcano_svg_erupt.png" alt="Volcano pure SVG erupting"></figure>
+<figure><figcaption>Volcano · Modal SDXL-Turbo <code>illustration</code> (788 ms warm) <span class="badge">painterly</span></figcaption><img src="volcano_modal_raster.png" alt="Volcano Modal raster"></figure>
+</div>
+
+<h2>Live Modal DeepSeek V4.1 Flash generations (first try, uncurated)</h2>
+<div class="grid">
+<figure><figcaption>Wave interference · 1,254 ms first visual (<code>plot</code>)</figcaption><img src="live_wave.png" alt="Live wave"></figure>
+<figure><figcaption>Osmosis · 1,102 ms first visual (<code>particles</code>)</figcaption><img src="live_osmosis.png" alt="Live osmosis"></figure>
+<figure><figcaption>Stratovolcano · 1,677 ms first visual (<code>artwork</code>)</figcaption><img src="live_volcano.png" alt="Live volcano"></figure>
+<figure><figcaption>Globe Theatre aside · 908 ms first visual (<code>storyboard</code>)</figcaption><img src="live_globe.png" alt="Live globe"></figure>
+</div>
+
+<h2>Flagship showcases (before / after interaction)</h2>
+<div class="grid">
+<figure><figcaption>Globe Theatre · Aside (Modal storybook WebP, 858 ms)</figcaption><img src="globe_modal_aside.png" alt="Globe aside"></figure>
+<figure><figcaption>Globe Theatre · Spoken aloud (Aha!)</figcaption><img src="globe_modal_aloud.png" alt="Globe aloud"></figure>
+<figure><figcaption>Osmosis particles · Salty (8 ions)</figcaption><img src="osmosis_salty.png" alt="Osmosis salty"></figure>
+<figure><figcaption>Osmosis particles · Balanced (0 ions + Aha!)</figcaption><img src="osmosis_balanced.png" alt="Osmosis balanced"></figure>
+<figure><figcaption>Lever stage · Centered (180 px)</figcaption><img src="lever_center.png" alt="Lever centered"></figure>
+<figure><figcaption>Lever stage · 3:1 advantage (120 px)</figcaption><img src="lever_advantage.png" alt="Lever advantage"></figure>
+<figure><figcaption>Othello storyboard · Aside</figcaption><img src="othello_aside.png" alt="Othello aside"></figure>
+<figure><figcaption>Othello storyboard · Spoken aloud (Aha!)</figcaption><img src="othello_aloud.png" alt="Othello aloud"></figure>
+<figure><figcaption>Living waves · In phase (0 turn)</figcaption><img src="wave_in_phase.png" alt="Wave in phase"></figure>
+<figure><figcaption>Living waves · Cancelled flat (0.5 turn)</figcaption><img src="wave_cancelled.png" alt="Wave cancelled"></figure>
+<figure><figcaption>Catalysis · No catalyst</figcaption><img src="catalysis_off.png" alt="Catalysis off"></figure>
+<figure><figcaption>Catalysis · With catalyst (barrier + particles)</figcaption><img src="catalysis_on.png" alt="Catalysis on"></figure>
+</div>
+</body></html>

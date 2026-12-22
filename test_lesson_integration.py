@@ -108,14 +108,20 @@ class FakeSwarm:
         )
 
 
-class LessonIntegrationTest(unittest.TestCase):
+class LessonHTTPTestBase(unittest.TestCase):
+    """Shared loopback HTTP/SSE harness with an injected fake model client."""
+
+    source_blocks = SOURCE_BLOCKS
+    crop_rect = CROP_RECT
+    env_names = (
+        "HONEYCOMB_SIMPLE_DOCK", "HONEYCOMB_CANVAS", "HONEYCOMB_CANVAS_V2",
+        "HONEYCOMB_CANVAS_OFFLINE", "HONEYCOMB_EXTENSION_IDS",
+        "HONEYCOMB_QUICK_EXPLAIN",
+    )
+
     def setUp(self):
-        self._env_names = (
-            "HONEYCOMB_SIMPLE_DOCK", "HONEYCOMB_CANVAS", "HONEYCOMB_CANVAS_V2",
-            "HONEYCOMB_CANVAS_OFFLINE", "HONEYCOMB_EXTENSION_IDS",
-        )
-        self._env = {k: os.environ.get(k) for k in self._env_names}
-        for k in self._env_names:
+        self._env = {k: os.environ.get(k) for k in self.env_names}
+        for k in self.env_names:
             os.environ.pop(k, None)
 
         self.swarm = FakeSwarm()
@@ -125,6 +131,7 @@ class LessonIntegrationTest(unittest.TestCase):
             "fn_swarm": server._get_swarm,
             "fn_key": server._load_key,
             "fn_nexus": server._get_nexus,
+            "fn_lesson_stream": server._get_lesson_stream,
             "client_override": server._CANVAS_CLIENT_OVERRIDE,
             "lesson_mods": server.LESSON_MODS,
         }
@@ -154,6 +161,7 @@ class LessonIntegrationTest(unittest.TestCase):
         server._get_swarm = self._orig["fn_swarm"]
         server._load_key = self._orig["fn_key"]
         server._get_nexus = self._orig["fn_nexus"]
+        server._get_lesson_stream = self._orig["fn_lesson_stream"]
         server._CANVAS_CLIENT_OVERRIDE = self._orig["client_override"]
         server._CANVAS_SESSIONS.clear()
         server._CANVAS_REQUESTS.clear()
@@ -200,15 +208,17 @@ class LessonIntegrationTest(unittest.TestCase):
             "session_id": session_id,
             "crop_b64": "ZmFrZQ==",
             "mime": "image/jpeg",
-            "crop_rect": CROP_RECT,
-            "ocr_text": " ".join(b["text"] for b in SOURCE_BLOCKS),
-            "ocr_blocks": SOURCE_BLOCKS,
+            "crop_rect": self.crop_rect,
+            "ocr_text": " ".join(b["text"] for b in self.source_blocks),
+            "ocr_blocks": self.source_blocks,
             "prompt": "",
             "has_user_ink": False,
         }
         body.update(extra)
         return body
 
+
+class LessonIntegrationTest(LessonHTTPTestBase):
     def _assert_lesson_sequence(self, events, request_id, expect_final_phase="complete"):
         self.assertTrue(events, "no SSE events")
         names = [e[0] for e in events]
@@ -388,7 +398,8 @@ class LessonIntegrationTest(unittest.TestCase):
         with patch.dict(os.environ, HONEYCOMB_NEXUS_MODEL=model), \
                 patch.object(server.inference, "PROVIDER", "nexus"), \
                 patch.object(server, "_get_nexus", return_value=object()):
-            client = server._get_lesson_client({"model": "ignored"})
+            client = server._get_lesson_client(
+                {"kind": "circle", "question": "", "model": "ignored"})
             self.assertEqual(client.build_request([])["model"], model)
             self.assertEqual(json.loads(self._req("GET", "/api/health")[1])["lesson_model"], model)
 
@@ -566,6 +577,349 @@ class LessonIntegrationTest(unittest.TestCase):
         names = [e[0] for e in self._sse(raw)]
         self.assertIn("lesson_update", names)
         self.assertNotIn("scene_update", names)
+
+    def test_http_region_streams_mocked_image_gen_asset_and_tone(self):
+        from unittest import mock
+
+        os.environ["HONEYCOMB_CANVAS_V2"] = "1"
+        ill_records = "\n".join([
+            json.dumps({"subject": "Volcano cutaway", "depth": "relationship", "anchor": "o1"}),
+            json.dumps({
+                "id": "b1",
+                "caption": "Magma rises through the central vent.",
+                "basis": "illustration",
+                "sources": ["o1"],
+                "elements": [{
+                    "t": "illustration",
+                    "id": "il1",
+                    "prompt": "Cross-section cutaway of a composite volcano with glowing magma chamber",
+                    "style": "cutaway",
+                    "aspect": "4:3",
+                    "alt": "Volcano diagram",
+                }],
+            }),
+        ])
+        server._CANVAS_CLIENT_OVERRIDE = FakeLessonClient(text=ill_records)
+        calls = []
+
+        def fake_gen(prompt, *, style="editorial_ink", tone="light", aspect="4:3"):
+            calls.append({"prompt": prompt, "style": style, "tone": tone, "aspect": aspect})
+            return {
+                "ok": True,
+                "data_url": "data:image/webp;base64,UklGRg==",
+                "mime": "image/webp",
+                "width": 640,
+                "height": 480,
+                "elapsed_ms": 123.4,
+                "cached": False,
+                "model": "FLUX.1-schnell",
+            }
+
+        import image_gen
+
+        with mock.patch.object(image_gen, "is_configured", return_value=True), \
+                mock.patch.object(image_gen, "generate_illustration", side_effect=fake_gen):
+            resp, raw = self._req(
+                "POST", "/api/explain-region",
+                self._region_payload(request_id="r-ill-http", tone="dark"),
+            )
+        self.assertEqual(resp.status, 200)
+        events = self._sse(raw)
+        names = [e[0] for e in events]
+        self.assertIn("lesson_asset", names)
+        self.assertEqual(names[-1], "swarm_done")
+        first_update_idx = names.index("lesson_update")
+        asset_idx = names.index("lesson_asset")
+        self.assertLess(first_update_idx, asset_idx)
+        asset = events[asset_idx][1]
+        chk = lesson_contract.validate_lesson_asset(asset)
+        self.assertTrue(chk["ok"], chk["errors"])
+        self.assertEqual(asset["element_id"], "il1")
+        self.assertEqual(asset["style"], "cutaway")
+        self.assertEqual(asset["alt"], "Volcano diagram")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["tone"], "dark")
+        self.assertEqual(events[-1][1]["assets_emitted"], 1)
+        self.assertEqual(events[-1][1]["asset_ms"], [123.4])
+
+
+class LessonAssetStreamingTest(unittest.TestCase):
+    """Parallel illustration asset streaming tests for lesson_stream.py."""
+
+    def _context(self, tone="light"):
+        flags = {"tone": tone} if tone is not None else {}
+        return lesson_planner.build_lesson_context(
+            kind="circle",
+            question="",
+            blocks=SOURCE_BLOCKS,
+            selection={"crop": CROP_RECT, "ocr_blocks": SOURCE_BLOCKS, "verified": True, "prompt": ""},
+            flags=flags,
+        )
+
+    def _two_illustration_ndjson(self, include_src_on_first=False):
+        first_elem = {
+            "t": "illustration",
+            "id": "il1",
+            "prompt": "Cutaway view of a composite volcano magma chamber",
+            "style": "cutaway",
+            "aspect": "4:3",
+            "alt": "Volcano",
+        }
+        if include_src_on_first:
+            first_elem["src"] = "data:image/webp;base64,QUJD"
+        return "\n".join([
+            json.dumps({"subject": "Volcano and leaf", "depth": "relationship", "anchor": "o1"}),
+            json.dumps({
+                "id": "b1",
+                "caption": "Example: magma rises from deep underground.",
+                "basis": "illustration",
+                "sources": ["o1"],
+                "elements": [first_elem],
+            }),
+            json.dumps({
+                "id": "b2",
+                "caption": "Example: a leaf cutaway shows layered tissue.",
+                "basis": "illustration",
+                "sources": ["o1"],
+                "elements": [{
+                    "t": "illustration",
+                    "id": "il2",
+                    "prompt": "Botanical cross-section of a green leaf cell layer",
+                    "style": "watercolor",
+                    "aspect": "16:9",
+                }],
+            }),
+        ])
+
+    def _ok_result(self, tag="AA==", ms=42.5, cached=False):
+        return {
+            "ok": True,
+            "data_url": f"data:image/webp;base64,{tag}",
+            "mime": "image/webp",
+            "width": 640,
+            "height": 480,
+            "elapsed_ms": ms,
+            "cached": cached,
+            "model": "FLUX.1-schnell",
+        }
+
+    def test_parallel_prefix_and_final_dispatch_and_ordering(self):
+        import time
+        import lesson_stream
+
+        first_started = threading.Event()
+        events = []
+        emit_active = {"count": 0, "max_concurrent": 0}
+        emit_probe_lock = threading.Lock()
+        gen_calls = []
+        gen_lock = threading.Lock()
+
+        def emit(ev, data):
+            with emit_probe_lock:
+                emit_active["count"] += 1
+                emit_active["max_concurrent"] = max(emit_active["max_concurrent"], emit_active["count"])
+            try:
+                time.sleep(0.01)
+                events.append((ev, data))
+            finally:
+                with emit_probe_lock:
+                    emit_active["count"] -= 1
+
+        def gen(prompt, *, style="editorial_ink", tone="light", aspect="4:3"):
+            with gen_lock:
+                gen_calls.append((prompt, style, tone, aspect))
+            if "volcano" in prompt.lower():
+                first_started.set()
+                time.sleep(0.08)
+                return self._ok_result("QUFB", ms=80.0, cached=False)
+            time.sleep(0.02)
+            return self._ok_result("QkJC", ms=20.0, cached=True)
+
+        text = self._two_illustration_ndjson()
+        lines = text.splitlines()
+
+        class StagedClient:
+            def stream_json(self, messages, on_delta):
+                on_delta(lines[0] + "\n" + lines[1] + "\n")
+                # Confirm prefix dispatched il1 while stream is still open.
+                assert first_started.wait(1.0), "prefix illustration did not start in parallel"
+                on_delta(lines[2] + "\n")
+                return text
+
+        res = lesson_stream.stream_lesson_canvas(
+            self._context(tone="dark"),
+            emit,
+            client=StagedClient(),
+            request_id="r-par-1",
+            lesson_id="l-par-1",
+            image_generator=gen,
+        )
+        self.assertTrue(res["ok"])
+        self.assertEqual(emit_active["max_concurrent"], 1, "emit calls must be strictly serialized")
+        self.assertEqual(len(gen_calls), 2, "each illustration id must be dispatched once")
+        self.assertTrue(all(tone == "dark" for _, _, tone, _ in gen_calls))
+
+        assets = [d for ev, d in events if ev == "lesson_asset"]
+        self.assertEqual(len(assets), 2)
+        self.assertEqual({a["element_id"] for a in assets}, {"il1", "il2"})
+        for asset in assets:
+            chk = lesson_contract.validate_lesson_asset(asset)
+            self.assertTrue(chk["ok"], chk["errors"])
+        # Each lesson_asset arrives AFTER a lesson_update containing its element_id.
+        for idx, (ev, data) in enumerate(events):
+            if ev == "lesson_asset":
+                eid = data["element_id"]
+                seen_before = any(
+                    prev_ev == "lesson_update"
+                    and any(
+                        e.get("id") == eid
+                        for b in (prev_data["lesson"].get("beats") or [])
+                        for e in (b.get("elements") or [])
+                    )
+                    for prev_ev, prev_data in events[:idx]
+                )
+                self.assertTrue(seen_before, f"lesson_asset for {eid} emitted before its lesson_update")
+        self.assertEqual(events[-1][0], "swarm_done")
+        done = events[-1][1]
+        self.assertEqual(done["assets_emitted"], 2)
+        self.assertEqual(len(done["asset_ms"]), 2)
+        self.assertEqual(res["assets_emitted"], 2)
+
+    def test_existing_src_is_not_dispatched(self):
+        import lesson_stream
+
+        gen_calls = []
+
+        def gen(prompt, **kw):
+            gen_calls.append(prompt)
+            return self._ok_result()
+
+        text = self._two_illustration_ndjson(include_src_on_first=True)
+        events = []
+        res = lesson_stream.stream_lesson_canvas(
+            self._context(),
+            lambda ev, d: events.append((ev, d)),
+            client=FakeLessonClient(text=text),
+            request_id="r-skip-src",
+            lesson_id="l-skip-src",
+            image_generator=gen,
+        )
+        self.assertTrue(res["ok"])
+        self.assertEqual(len(gen_calls), 1)
+        self.assertIn("leaf", gen_calls[0].lower())
+        assets = [d for ev, d in events if ev == "lesson_asset"]
+        self.assertEqual([a["element_id"] for a in assets], ["il2"])
+
+    def test_offline_mode_suppresses_illustration_dispatch(self):
+        from unittest import mock
+        import lesson_stream
+
+        gen_calls = []
+
+        def gen(prompt, **kw):
+            gen_calls.append(prompt)
+            return self._ok_result()
+
+        events = []
+        with mock.patch.dict(os.environ, {"HONEYCOMB_CANVAS_OFFLINE": "1"}):
+            res = lesson_stream.stream_lesson_canvas(
+                self._context(),
+                lambda ev, d: events.append((ev, d)),
+                client=FakeLessonClient(text=self._two_illustration_ndjson()),
+                request_id="r-off-ill",
+                lesson_id="l-off-ill",
+                image_generator=gen,
+            )
+        self.assertTrue(res["ok"])
+        self.assertEqual(gen_calls, [])
+        self.assertNotIn("lesson_asset", [ev for ev, _ in events])
+        self.assertEqual(events[-1][1]["assets_emitted"], 0)
+
+    def test_failure_and_timeout_resilience(self):
+        import time
+        from unittest import mock
+        import lesson_stream
+
+        def fail_gen(prompt, **kw):
+            if "volcano" in prompt.lower():
+                raise RuntimeError("modal down")
+            return {"ok": False, "error": "timeout"}
+
+        events = []
+        res = lesson_stream.stream_lesson_canvas(
+            self._context(),
+            lambda ev, d: events.append((ev, d)),
+            client=FakeLessonClient(text=self._two_illustration_ndjson()),
+            request_id="r-fail-ill",
+            lesson_id="l-fail-ill",
+            image_generator=fail_gen,
+        )
+        self.assertTrue(res["ok"])
+        self.assertNotIn("lesson_asset", [ev for ev, _ in events])
+        self.assertEqual(events[-1][0], "swarm_done")
+        self.assertEqual(events[-1][1]["assets_emitted"], 0)
+
+        release = threading.Event()
+
+        def slow_gen(prompt, **kw):
+            release.wait(2.0)
+            return self._ok_result()
+
+        events_t = []
+        t0 = time.monotonic()
+        with mock.patch.object(lesson_stream, "_ASSET_WAIT_TIMEOUT_S", 0.1):
+            res_t = lesson_stream.stream_lesson_canvas(
+                self._context(),
+                lambda ev, d: events_t.append((ev, d)),
+                client=FakeLessonClient(text=self._two_illustration_ndjson()),
+                request_id="r-timeout-ill",
+                lesson_id="l-timeout-ill",
+                image_generator=slow_gen,
+            )
+        elapsed = time.monotonic() - t0
+        release.set()
+        self.assertTrue(res_t["ok"])
+        self.assertLess(elapsed, 0.8)
+        self.assertEqual(events_t[-1][0], "swarm_done")
+        self.assertEqual(events_t[-1][1]["assets_emitted"], 0)
+
+    def test_client_disconnect_aborts_assets_and_prevents_post_disconnect_emit(self):
+        import time
+        import lesson_stream
+
+        class _Gone(Exception):
+            pass
+
+        events = []
+        gen_started = threading.Event()
+        release = threading.Event()
+
+        def emit(ev, data):
+            events.append((ev, data))
+            if ev == "lesson_update":
+                raise _Gone()
+
+        def slow_gen(prompt, **kw):
+            gen_started.set()
+            release.wait(2.0)
+            return self._ok_result()
+
+        t0 = time.monotonic()
+        res = lesson_stream.stream_lesson_canvas(
+            self._context(),
+            emit,
+            client=FakeLessonClient(text=self._two_illustration_ndjson()),
+            request_id="r-gone-ill",
+            lesson_id="l-gone-ill",
+            image_generator=slow_gen,
+        )
+        elapsed = time.monotonic() - t0
+        release.set()
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["code"], "CLIENT_GONE")
+        self.assertFalse(gen_started.is_set(), "disconnect on lesson_update must skip dispatch")
+        self.assertLess(elapsed, 0.5)
+        self.assertEqual([ev for ev, _ in events], ["lesson_update"])
 
 
 if __name__ == "__main__":

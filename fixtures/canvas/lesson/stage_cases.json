@@ -1,0 +1,234 @@
+{
+  "source_ids": ["o1", "o2"],
+  "verified_crop": true,
+  "cases": [
+    {
+      "name": "valid stage lever with attach, forward to, and expr rotate and length",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Balanced lever",
+        "depth": "simulation",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Slide the right mass to see the beam tip.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "stage",
+                "id": "st1",
+                "width": 400,
+                "height": 220,
+                "objects": [
+                  { "id": "fulcrum", "kind": "triangle", "x": 200, "y": 150, "w": 36, "h": 28, "tone": 0 },
+                  { "id": "beam", "kind": "bar", "attach": "fulcrum.top", "w": 240, "h": 10, "rotate": "tilt", "tone": 1 },
+                  { "id": "w_left", "kind": "weight", "attach": "beam.left", "w": 24, "h": 24, "label": "2 kg", "tone": 2 },
+                  { "id": "force", "kind": "arrow", "attach": "w_left.bottom", "to": "floor.center", "length": "20 + abs(tilt)", "angle": 90, "style": "dashed" },
+                  { "id": "floor", "kind": "rect", "x": 200, "y": 195, "w": 320, "h": 8, "tone": 0 }
+                ]
+              }
+            ],
+            "interaction": {
+              "kind": "drag",
+              "id": "d1",
+              "prompt": "Tilt the beam.",
+              "param": "tilt",
+              "min": -20,
+              "max": 20,
+              "step": 2,
+              "start": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "valid stage with default width and height",
+      "expect_ok": true,
+      "lesson": {
+        "v": 2,
+        "subject": "Minimal stage",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "A single lens bends a ray.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "stage",
+                "id": "st1",
+                "objects": [
+                  { "id": "l1", "kind": "lens", "x": 180, "y": 110, "w": 18, "h": 90, "opacity": 0.85 },
+                  { "id": "r1", "kind": "ray", "x": 40, "y": 110, "to": "l1.center", "label": "incident" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects forward attach reference",
+      "expect_ok": false,
+      "error_codes": ["UNKNOWN_REF"],
+      "lesson": {
+        "v": 2,
+        "subject": "Forward attach",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "attach may only cite an earlier object.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "stage",
+                "id": "st1",
+                "objects": [
+                  { "id": "beam", "kind": "bar", "attach": "fulcrum.top", "w": 200, "h": 10 },
+                  { "id": "fulcrum", "kind": "triangle", "x": 180, "y": 150, "w": 30, "h": 24 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects self attach reference",
+      "expect_ok": false,
+      "error_codes": ["UNKNOWN_REF"],
+      "lesson": {
+        "v": 2,
+        "subject": "Self attach",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "attach may not reference itself.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "stage",
+                "id": "st1",
+                "objects": [
+                  { "id": "a", "kind": "circle", "attach": "a.center", "r": 12 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects unknown to reference",
+      "expect_ok": false,
+      "error_codes": ["UNKNOWN_REF"],
+      "lesson": {
+        "v": 2,
+        "subject": "Unknown to",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "to must reference an object in the same stage.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "stage",
+                "id": "st1",
+                "objects": [
+                  { "id": "a", "kind": "arrow", "x": 40, "y": 60, "to": "ghost.left" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects unknown stage object kind",
+      "expect_ok": false,
+      "error_codes": ["INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad stage kind",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Object kind must be in STAGE_KINDS.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "stage",
+                "id": "st1",
+                "objects": [
+                  { "id": "a", "kind": "polygon", "x": 100, "y": 100 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects negative w and r",
+      "expect_ok": false,
+      "error_codes": ["BAD_RANGE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Negative dimensions",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "w, h, r must be strictly positive up to 500.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "stage",
+                "id": "st1",
+                "objects": [
+                  { "id": "a", "kind": "rect", "x": 100, "y": 100, "w": -10, "h": 20 },
+                  { "id": "b", "kind": "circle", "x": 160, "y": 100, "r": -4 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "rejects bad anchor suffix and out-of-range stage width",
+      "expect_ok": false,
+      "error_codes": ["BAD_RANGE", "INVALID_VALUE"],
+      "lesson": {
+        "v": 2,
+        "subject": "Bad stage dims and anchor",
+        "anchor": "o1",
+        "beats": [
+          {
+            "id": "b1",
+            "caption": "Stage width and anchor names are bounded.",
+            "basis": "illustration",
+            "elements": [
+              {
+                "t": "stage",
+                "id": "st1",
+                "width": 900,
+                "objects": [
+                  { "id": "a", "kind": "rect", "x": 100, "y": 100, "w": 20, "h": 20 },
+                  { "id": "b", "kind": "label", "attach": "a.diagonal", "label": "bad" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

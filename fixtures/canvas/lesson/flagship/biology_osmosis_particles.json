@@ -1,0 +1,267 @@
+{
+ "kind": "lesson",
+ "sources": [
+  {
+   "id": "o1",
+   "text": "Water molecules pass freely through a selectively permeable membrane, while dissolved salt ions are too large to cross.",
+   "x": 0.22,
+   "y": 0.3,
+   "w": 0.56,
+   "h": 0.03
+  },
+  {
+   "id": "o2",
+   "text": "When one side holds more salt, net water moves toward the saltier side until concentrations balance, or osmotic pressure stops the flow.",
+   "x": 0.22,
+   "y": 0.35,
+   "w": 0.56,
+   "h": 0.03
+  }
+ ],
+ "source_ids": [
+  "o1",
+  "o2"
+ ],
+ "verified_crop": true,
+ "input": {
+  "v": 2,
+  "subject": "Osmosis: why water moves toward salt",
+  "depth": "simulation",
+  "anchor": "o1",
+  "beats": [
+   {
+    "id": "b1",
+    "depth_tier": "intuition",
+    "caption": "Tiny blue water molecules slip through the membrane pores; chunky salt ions bounce back. Slide the salt up and down to see when water stops piling onto one side.",
+    "predict": "Add salt to the right side. Which side sends more water bouncing through the membrane pores each second?",
+    "aha": {
+     "when": "solute == 0",
+     "text": "Equal salt means equal hits on both sides — water still zips both ways, so net flow hits zero!"
+    },
+    "terms": [
+     {
+      "word": "osmosis",
+      "tone": 0
+     },
+     {
+      "word": "solute",
+      "tone": 1
+     },
+     {
+      "word": "membrane",
+      "tone": 2
+     },
+     {
+      "word": "equilibrium",
+      "tone": 3
+     }
+    ],
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ],
+    "elements": [
+     {
+      "t": "particles",
+      "id": "p_osm",
+      "compartments": [
+       {
+        "id": "fresh",
+        "label": "Fresh water",
+        "tone": 0
+       },
+       {
+        "id": "salty",
+        "label": "Salty water",
+        "tone": 1
+       }
+      ],
+      "membrane": {
+       "style": "selective",
+       "pores": 4,
+       "label": "selective membrane"
+      },
+      "species": [
+       {
+        "id": "water",
+        "label": "water",
+        "radius": 4,
+        "tone": 0,
+        "crosses": true,
+        "counts": [
+         "18",
+         "max(4, 18 - solute)"
+        ],
+        "speed": "1.1"
+       },
+       {
+        "id": "salt",
+        "label": "salt",
+        "radius": 9,
+        "tone": 1,
+        "crosses": false,
+        "counts": [
+         "0",
+         "solute"
+        ],
+        "speed": "0.5"
+       }
+      ],
+      "flux": {
+       "expr": "solute",
+       "label": "net water flow →"
+      }
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Dynamic equilibrium: water still crosses, just equally both ways.",
+      "style": "badge",
+      "when": "solute == 0"
+     },
+     {
+      "t": "note",
+      "target": "$caption",
+      "text": "Fewer water molecules crowd the right pores, so left-to-right hits win.",
+      "style": "margin",
+      "when": "solute > 0"
+     }
+    ],
+    "interaction": {
+     "kind": "drag",
+     "id": "x_solute",
+     "prompt": "Change the salt ions on the right.",
+     "param": "solute",
+     "min": 0,
+     "max": 16,
+     "step": 2,
+     "start": 8,
+     "unit": " ions",
+     "readouts": [
+      {
+       "label": "salt on right",
+       "expr": "solute"
+      },
+      {
+       "label": "water gap",
+       "expr": "18 - max(4, 18 - solute)"
+      },
+      {
+       "label": "equilibrium?",
+       "expr": "solute == 0"
+      }
+     ]
+    }
+   },
+   {
+    "id": "b2",
+    "depth_tier": "mechanism",
+    "caption": "Salt doesn't pull water like a magnet. Every particle simply jiggles at random — equal volume, equal temperature — and water takes up fewer spots on the salty side.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "node",
+      "id": "n_rand",
+      "label": "Random thermal motion",
+      "shape": "pill",
+      "tone": 0
+     },
+     {
+      "t": "node",
+      "id": "n_crowd",
+      "label": "Fewer water hits from right",
+      "shape": "box",
+      "tone": 1
+     },
+     {
+      "t": "node",
+      "id": "n_net",
+      "label": "Net flow → salty side",
+      "shape": "box",
+      "tone": 2
+     },
+     {
+      "t": "link",
+      "from": "n_rand",
+      "to": "n_crowd",
+      "style": "arrow",
+      "label": "jiggling"
+     },
+     {
+      "t": "link",
+      "from": "n_crowd",
+      "to": "n_net",
+      "style": "arrow",
+      "label": "pore odds"
+     },
+     {
+      "t": "text",
+      "id": "t_mech",
+      "text": "Assuming equal volume and temperature, water collides more often with the left face of each pore than the salt-crowded right face — so more slips left to right."
+     }
+    ]
+   },
+   {
+    "id": "b3",
+    "depth_tier": "formal",
+    "caption": "In a college lab, the pressure needed to halt that net flow obeys the van 't Hoff equation — exact only for ideal dilute solutions.",
+    "basis": "background",
+    "elements": [
+     {
+      "t": "equation",
+      "id": "eq_vh",
+      "expression": "Π = iMRT",
+      "highlight": [
+       "i",
+       "M"
+      ]
+     },
+     {
+      "t": "text",
+      "id": "t_vh",
+      "text": "i counts particles per formula unit (about 2 for NaCl); M is molarity, R the gas constant, and T kelvin temperature."
+     },
+     {
+      "t": "note",
+      "target": "eq_vh",
+      "text": "Ideal dilute model: assumes fixed temperature, equal volume, and weakly interacting solute particles.",
+      "style": "margin"
+     },
+     {
+      "t": "text",
+      "id": "t_osm_take",
+      "text": "Osmosis is winning the collision lottery, not a mysterious pull.",
+      "style": "accent"
+     }
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "beat": "b1",
+    "text": "Water crosses the selective membrane while salt ions cannot, creating net flow toward saltier water; particle counts are an illustrative teaching model.",
+    "basis": "source",
+    "sources": [
+     "o1",
+     "o2"
+    ]
+   },
+   {
+    "beat": "b2",
+    "text": "Explaining net osmotic flow via random thermal collisions at equal volume and temperature is standard physical background.",
+    "basis": "background"
+   },
+   {
+    "beat": "b3",
+    "text": "The van 't Hoff relation Π = iMRT is standard background valid for ideal dilute solutions.",
+    "basis": "background"
+   }
+  ],
+  "expandable": [
+   "Turgor pressure in plant cells",
+   "Reverse osmosis desalination",
+   "Activity vs. ideal molarity"
+  ]
+ }
+}

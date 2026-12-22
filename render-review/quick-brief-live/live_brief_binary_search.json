@@ -1,0 +1,60 @@
+{
+  "kind": "lesson",
+  "provenance": {
+    "origin": "live-modal",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "writer": "brief",
+    "case": "binary_search"
+  },
+  "sources": [
+    {
+      "id": "o1",
+      "text": "Binary search checks the middle item of a sorted list and discards half the remaining items at each step until the target is found or no items remain.",
+      "x": 0.12,
+      "y": 0.24,
+      "w": 0.64,
+      "h": 0.08
+    }
+  ],
+  "source_ids": [
+    "o1"
+  ],
+  "verified_crop": true,
+  "question": "How does binary search narrow the list?",
+  "raw_output": "{\"say\":\"Each step checks the middle item and discards the half that cannot contain the target.\",\"basis\":\"source\",\"show\":[\"order\",\"Check the middle item\",\"Discard the half without the target\",\"Repeat on the remaining half\"]}",
+  "input": {
+    "v": 2,
+    "subject": "Each step checks the middle item and discards the half that cannot contain the",
+    "depth": "simple",
+    "anchor": "selection",
+    "beats": [
+      {
+        "id": "b1",
+        "caption": "Each step checks the middle item and discards the half that cannot contain the target.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ],
+        "elements": [
+          {
+            "t": "note",
+            "id": "prov",
+            "target": "$caption",
+            "text": "Grounded in the selected source text.",
+            "style": "margin"
+          }
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "beat": "b1",
+        "text": "Each step checks the middle item and discards the half that cannot contain the target.",
+        "basis": "source",
+        "sources": [
+          "o1"
+        ]
+      }
+    ]
+  }
+}

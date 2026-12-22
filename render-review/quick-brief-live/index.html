@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Honeycomb Lens · Quick Brief Live Review Packet</title>
+<style>
+:root{--paper:#f8f7f2;--ink:#182420;--muted:#4d5c56;--hair:#cfd6ce;--accent:#16604b;--warn:#9a5216}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+main{width:min(1120px,93%);margin:auto;padding:34px 0 64px}
+h1,h2{font-family:Georgia,serif;letter-spacing:-.025em;margin:10px 0}h1{font-size:clamp(30px,5vw,46px)}h2{font-size:26px;margin-top:34px;border-top:1px solid var(--hair);padding-top:24px}
+.tag{font:600 11px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.05em;color:var(--accent)}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:18px 0}
+.card{background:#ecefe8;border:1px solid var(--hair);border-radius:12px;padding:14px}
+.card b{display:block;font-size:24px;margin:4px 0;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin:16px 0}th,td{text-align:left;vertical-align:top;padding:9px 8px;border-bottom:1px solid var(--hair)}th{font:600 11px/1.3 ui-monospace,monospace;text-transform:uppercase;color:var(--muted)}
+small.fallback{color:#a12727;font-weight:600}small.downgraded{color:var(--warn);font-weight:600}small.ok{color:var(--accent);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:16px 0}
+figure{margin:0;background:#ecefe8;border:1px solid var(--hair);border-radius:12px;padding:10px}
+figure img{display:block;width:100%;height:auto;border-radius:8px;background:#fff}
+figcaption{font-size:12.5px;color:var(--muted);margin-top:8px}
+aside{border-left:3px solid var(--warn);padding-left:14px;color:var(--muted);margin:14px 0;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<div class="tag">Honeycomb Lens · Quick Explain · Compact Brief Writer · 2026-12-21T11:32:50-0800</div>
+<h1>Direct vs Compact Brief Writer</h1>
+<p>Same provider (<code>modal</code> · <code>deepseek-ai/DeepSeek-V4.1-Flash-1214</code>), one request per selection per arm, zero raster jobs. Sections below keep <strong>fresh live Modal generations</strong>, <strong>synthetic native macOS WKWebView captures</strong>, and <strong>hand-authored / compiled replay accessibility checks</strong> visibly separated.</p>
+
+<div class="metrics">
+  <div class="card"><span class="tag">Median TTFPO</span><b>585.9 ms</b><span>vs 801.6 ms direct</span></div>
+  <div class="card"><span class="tag">p95 TTFPO</span><b>659.4 ms</b><span>vs 1485.0 ms direct</span></div>
+  <div class="card"><span class="tag">Total output tokens</span><b>610</b><span>vs 2338 direct (73.9% fewer)</span></div>
+  <div class="card"><span class="tag">Fallbacks / Downgrades</span><b>0 / 4</b><span>vs 4 / 0 direct</span></div>
+  <div class="card"><span class="tag">Image jobs dispatched</span><b>0</b><span>direct: 0 (hard zero)</span></div>
+</div>
+
+<h2>1. Fresh Live Modal Generations (12 Cases × 2 Arms)</h2>
+<aside>All rows below come verbatim from <code>bench_summary.json</code> on live Modal DeepSeek V4.1 Flash. Every downgrade preserved the model's answer sentence without a retry call.</aside>
+<table>
+  <thead><tr><th>Case</th><th>Direct Quick Writer</th><th>Compact Brief Writer</th><th>Brief Answer Shown</th></tr></thead>
+  <tbody><tr><td><strong>osmosis</strong><br><small>core</small></td><td>particles<br><small class='ok'>ok · 974.5 ms · 258 tok · 790 ch</small></td><td>particles, note<br><small class='ok'>ok · 659.4 ms · 37 tok · 144 ch</small></td><td>With more solute on the right, net water moves right, toward the higher solute concentration.</td></tr><tr><td><strong>conduit</strong><br><small>core</small></td><td>text<br><small class='ok'>ok · 659.1 ms · 81 tok · 311 ch</small></td><td>artwork, note<br><small class='ok'>ok · 378.2 ms · 36 tok · 140 ch</small></td><td>A conduit is the central passage connecting a volcano&#x27;s magma chamber to its crater.</td></tr><tr><td><strong>aside</strong><br><small>core</small></td><td>storyboard<br><small class='ok'>ok · 875.8 ms · 174 tok · 645 ch</small></td><td>storyboard<br><small class='ok'>ok · 433.1 ms · 53 tok · 210 ch</small></td><td>The groundlings hear the aside; the other character on stage does not.</td></tr><tr><td><strong>wave_equal</strong><br><small>core</small></td><td>text<br><small class='fallback'>fallback · 727.4 ms · 107 tok · 420 ch</small></td><td>plot, plot, note<br><small class='ok'>ok · 467.0 ms · 43 tok · 155 ch</small></td><td>Half a period behind means opposite phase, so the two equal waves cancel and their sum is zero.</td></tr><tr><td><strong>grouping</strong><br><small>core</small></td><td>text<br><small class='ok'>ok · 691.1 ms · 91 tok · 324 ch</small></td><td>partition<br><small class='ok'>ok · 360.9 ms · 44 tok · 168 ch</small></td><td>Each KV head serves four query heads, since eight query heads split evenly across two KV heads.</td></tr><tr><td><strong>volcano_pressure</strong><br><small>altered</small></td><td>text<br><small class='fallback'>fallback · 2419.4 ms · 600 tok · 1581 ch</small></td><td>note<br><small class='downgraded'>downgraded · 618.8 ms · 51 tok · 220 ch</small></td><td>Rising gas pressure in the magma chamber forces magma up the conduit and out the crater.</td></tr><tr><td><strong>lever</strong><br><small>held-out</small></td><td>text<br><small class='fallback'>fallback · 1485.0 ms · 258 tok · 687 ch</small></td><td>equation<br><small class='ok'>ok · 591.0 ms · 68 tok · 162 ch</small></td><td>It stays balanced: 12 N × 1 m = 12 N·m on the left equals 6 N × 2 m = 12 N·m on the right.</td></tr><tr><td><strong>binary_search</strong><br><small>held-out</small></td><td>text<br><small class='ok'>ok · 529.0 ms · 102 tok · 414 ch</small></td><td>note<br><small class='downgraded'>downgraded · 580.7 ms · 51 tok · 223 ch</small></td><td>Each step checks the middle item and discards the half that cannot contain the target.</td></tr><tr><td><strong>transit</strong><br><small>incomplete-evidence</small></td><td>text<br><small class='fallback'>fallback · 1288.2 ms · 350 tok · 1017 ch</small></td><td>note<br><small class='downgraded'>downgraded · 656.4 ms · 83 tok · 292 ch</small></td><td>The table gives two routes: T2 runs Docklands → Museum → Central, while Circle links Docklands, Central and Riverside.</td></tr><tr><td><strong>appliances</strong><br><small>incomplete-evidence</small></td><td>text<br><small class='ok'>ok · 1047.4 ms · 136 tok · 355 ch</small></td><td>note<br><small class='downgraded'>downgraded · 1098.4 ms · 71 tok · 209 ch</small></td><td>The heater uses about 42 kWh a week, the fridge 25.2, and the dryer 2 — so the heater costs the most.</td></tr><tr><td><strong>ambiguous_memo</strong><br><small>incomplete-evidence</small></td><td>text<br><small class='ok'>ok · 575.9 ms · 97 tok · 375 ch</small></td><td>note<br><small class='ok'>ok · 609.3 ms · 42 tok · 158 ch</small></td><td>The memo names the schedule but not the teams, cargo, or why the backlog tab is empty, so the blocker is unstated.</td></tr><tr><td><strong>definition_allele</strong><br><small>prose-better</small></td><td>text<br><small class='ok'>ok · 493.5 ms · 84 tok · 317 ch</small></td><td>note<br><small class='ok'>ok · 535.7 ms · 31 tok · 125 ch</small></td><td>An allele is one variant form of a single gene at a specific chromosome position.</td></tr></tbody>
+</table>
+<div class="grid">
+  <figure><img src="live_brief_osmosis.png" alt="Live brief osmosis"><figcaption><strong>Live brief · Osmosis</strong> (reversible particle box, neutral labels, assumption note).</figcaption></figure>
+  <figure><img src="live_brief_conduit.png" alt="Live brief conduit"><figcaption><strong>Live brief · Conduit</strong> (pure SVG cutaway + schematic note).</figcaption></figure>
+  <figure><img src="live_brief_aside.png" alt="Live brief aside"><figcaption><strong>Live brief · Aside</strong> (direct listener labels, non-color dashed panel).</figcaption></figure>
+  <figure><img src="live_brief_wave_equal.png" alt="Live brief equal waves"><figcaption><strong>Live brief · Equal waves</strong> (numeric y-ticks, dashed swatch, flat zero sum).</figcaption></figure>
+  <figure><img src="live_brief_grouping.png" alt="Live brief grouping"><figcaption><strong>Live brief · Grouping</strong> (opens at 2 KV heads = 4 query heads each).</figcaption></figure>
+</div>
+
+<h2>2. Synthetic Native macOS WKWebView Captures (1440 × 900)</h2>
+<aside>Produced by <code>tests/canvas/native/quick_probe.py --writer brief</code> (PASS, 5/5 cases). Selection, OCR and model output are deterministic loopback stubs; real ScreenCaptureKit TCC capture, OCR and network inference are excluded.</aside>
+<div class="grid">
+  <figure><img src="native/quick_osmosis_range_s10.png" alt="Native osmosis S=10"><figcaption><strong>Osmosis S=10</strong> · net arrow right, 2/10 squares, 1 request total.</figcaption></figure>
+  <figure><img src="native/quick_volcano_rendered.png" alt="Native volcano conduit"><figcaption><strong>Volcano conduit</strong> · continuous path, 3 landmark pins, schematic note.</figcaption></figure>
+  <figure><img src="native/quick_globe_rendered.png" alt="Native aside"><figcaption><strong>Aside</strong> · eye/solid “hears it” vs lock/dashed “cannot hear”, verbatim quote.</figcaption></figure>
+  <figure><img src="native/quick_wave_rendered.png" alt="Native wave"><figcaption><strong>Equal waves</strong> · dashed wave 2 swatch matches plot curve.</figcaption></figure>
+  <figure><img src="native/quick_grouping_rendered.png" alt="Native grouping"><figcaption><strong>Grouping</strong> · opens at 2 KV heads (4 per group).</figcaption></figure>
+</div>
+
+<h2>3. Replay &amp; Accessibility Matrix (Hand-Authored &amp; Compiled Fixtures)</h2>
+<aside>Rendered via <code>lesson_replay.html</code> at 320 px and 448 px, light/dark/dense surfaces, hidden caption check, and inline SVG CVD filters (grayscale, protanopia, deuteranopia, tritanopia).</aside>
+<div class="grid">
+  <figure><img src="proto_aside_320_nocap.png" alt="Aside caption hidden"><figcaption><strong>Iris caption-hidden test</strong> · Audience vs Other character clearly readable at 320 px without caption.</figcaption></figure>
+  <figure><img src="proto_aside_320_gray.png" alt="Aside grayscale"><figcaption><strong>Aside · grayscale</strong> · eye/lock icons + solid/dashed borders preserve contrast.</figcaption></figure>
+  <figure><img src="proto_bars_320_light.png" alt="Bars 320px"><figcaption><strong>Bars · 320 px</strong> · zero baseline, dedicated label column, value readouts.</figcaption></figure>
+  <figure><img src="proto_waves_eq_320_light.png" alt="Equal waves 320px"><figcaption><strong>Equal waves · 320 px</strong> · numeric y-ticks (-2.2, 0, 2.2) and dashed legend swatch.</figcaption></figure>
+  <figure><img src="proto_waves_un_320_light.png" alt="Unequal waves 320px"><figcaption><strong>Unequal waves · 320 px</strong> · amplitudes 1 and 0.5 leave 0.5.</figcaption></figure>
+  <figure><img src="proto_osmosis_320_gray.png" alt="Osmosis grayscale"><figcaption><strong>Osmosis · grayscale</strong> · circular water vs square solute remain distinguishable.</figcaption></figure>
+  <figure><img src="proto_osmosis_320_dense.png" alt="Osmosis dense"><figcaption><strong>Osmosis · dense background</strong> · legible over crowded text.</figcaption></figure>
+  <figure><img src="proto_conduit_320_light.png" alt="Conduit 320px"><figcaption><strong>Conduit · 320 px</strong> · continuous passage and schematic disclaimer.</figcaption></figure>
+</div>
+
+<h2>4. Iris Review Notes</h2>
+<table>
+  <thead><tr><th>Figure</th><th>Issue seen (caption hidden)</th><th>Likely mistaken inference</th><th>Smallest repair applied</th><th>Retest result</th></tr></thead>
+  <tbody>
+    <tr><td>Aside (<code>native/quick_globe_rendered.png</code>)</td><td>Initial capture omitted eye/lock icons and <code>hears it</code>/<code>cannot hear</code> pills because bare <code>"secret"</code> matched both panels in <code>_UNAWARE_RE</code>.</td><td>Reader treats both panels symmetrically.</td><td>Narrowed <code>_UNAWARE_RE</code> to unawareness phrases (<code>hidden from</code>, <code>cannot hear</code>, etc.) and re-ran native probe.</td><td>Pass: solid/eye <code>hears it</code> vs dashed/lock <code>cannot hear</code> verified in WKWebView.</td></tr>
+    <tr><td>Aside (<code>proto_aside_320_nocap.png</code>)</td><td>Redundant <code>actor: "Listener"</code> truncated to <code>List...</code> beside the status pill at 320 px.</td><td>Distracting clipped header fragment.</td><td>Removed redundant <code>actor</code> from <code>quick_aside.json</code>.</td><td>Pass: header cleanly shows icon + pill with zero clipping.</td></tr>
+    <tr><td>Appliances (live Modal run #1)</td><td>Model returned <code>basis: "interpretation"</code> on mismatched weekly <code>bars</code>; missing <code>beat.sources</code> triggered fallback.</td><td>False weekly ranking when laundry frequency is unspecified.</td><td>Applied <code>mismatched_time_window</code> guard regardless of <code>basis</code> and attached <code>sources</code> on valid compiled beats.</td><td>Pass: live run #2 safely downgraded <code>appliances</code> preserving <code>say</code>; 0/12 brief fallbacks.</td></tr>
+    <tr><td>Binary search (live Modal run #1)</td><td>35-char <code>order</code> step raised <code>invalid_record</code>, losing <code>say</code>.</td><td>Dropped helpful answer to raw excerpt.</td><td>Used <code>code="form_invalid"</code> on <code>order</code> step checks so downgrade keeps <code>say</code>.</td><td>Pass: live run #2 downgraded cleanly preserving <code>say</code>.</td></tr>
+  </tbody>
+</table>
+</main>
+</body>
+</html>

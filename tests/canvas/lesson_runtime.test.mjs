@@ -389,15 +389,15 @@ test("direct ink stays in the nearest contrast-checked margin and avoids the sel
 });
 
 test("ink fit narrows the board before falling back, and reaches distant margins for tiny selections", () => {
-  // A 375px clear margin rejects the 448 board but accepts 360.
+  // A 375px clear margin rejects 520/460/400 boards (need w+8) and accepts 340.
   const anchor = { x: 40, y: 100, w: 120, h: 30 };
   const narrow = { x: 200, y: 40, w: 375, h: 700, tone: "dark" };
   const sizes = rt.INK_WIDTHS.map((w) => ({ width: w, height: 300 }));
   const fit = rt.chooseInkPlacement({ anchor, zones: [narrow] }, sizes, []);
-  assert.equal(fit.width, 360);
+  assert.equal(fit.width, 340);
   assert.equal(fit.pass, 0);
   assert.ok(fit.x + fit.width <= narrow.x + narrow.w);
-  assert.deepEqual(fit.diag.tried.map((t) => t.ok), [false, false, true]);
+  assert.deepEqual(fit.diag.tried.map((t) => t.ok), [false, false, false, true]);
 
   // A tiny selection (max reach = 15 + 280 = 295px) with the only clear
   // margin 500px away: pass 0 rejects on distance, pass 1 allows it.
@@ -405,7 +405,7 @@ test("ink fit narrows the board before falling back, and reaches distant margins
   const far = { x: 40, y: 700, w: 600, h: 400, tone: "light" };
   const farFit = rt.chooseInkPlacement({ anchor: tiny, zones: [far] }, sizes, []);
   assert.equal(farFit.pass, 1);
-  assert.equal(farFit.width, 448);
+  assert.equal(farFit.width, 520);
   assert.equal(farFit.tone, "light");
 
   // No verified tone zone fits at any width: caller falls back to the panel.
