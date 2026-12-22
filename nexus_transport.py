@@ -127,12 +127,14 @@ class NexusTransport:
                         while chunk := self._read_chunk(conn, response, deadline, 65_536):
                             chunks.append(chunk)
                         raw = b''.join(chunks)
-                        keep = not response.will_close
+                        if response.length:
+                            raise http.client.IncompleteRead(raw, response.length)
+                        keep = not response.will_close and response.isclosed()
                         return raw
                     error = RuntimeError(f'Nexus HTTP {response.status}')
                     retry = response.status == 429 or response.status >= 500
                     delay = _retry_delay(response.getheader('Retry-After')) if retry else 0
-                except TimeoutError:
+                except (TimeoutError, http.client.IncompleteRead):
                     raise
                 except (OSError, http.client.HTTPException) as exc:
                     error, retry, delay = exc, True, _retry_delay(None)

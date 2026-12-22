@@ -1,5 +1,6 @@
 from contextlib import contextmanager
-from http.client import HTTPConnection, RemoteDisconnected
+from http.client import HTTPConnection, HTTPResponse, IncompleteRead, RemoteDisconnected
+from io import BytesIO
 import json
 from pathlib import Path
 import shutil
@@ -391,6 +392,22 @@ class TestReviewRegressions(unittest.TestCase):
                 first.close.assert_called_once()
                 another_stale.request.assert_not_called()
                 fresh.request.assert_called_once()
+
+    def test_pool_rejects_truncated_content_length_without_retry(self):
+        conn = Mock(sock=None)
+        socket = Mock()
+        socket.makefile.return_value = BytesIO(b'HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n{}')
+        response = HTTPResponse(socket)
+        response.begin()
+        conn.getresponse.return_value = response
+        factory = Mock(return_value=conn)
+        client = Nexus('test', connection_factory=factory)
+        self.addCleanup(client.close)
+        with self.assertRaises(IncompleteRead):
+            client.chat({})
+        self.assertTrue(client._pool.empty())
+        conn.close.assert_called_once()
+        factory.assert_called_once()
 
     @unittest.skipUnless(shutil.which('node'), 'Node is needed for the shared browser command test')
     def test_browser_commands_and_raw_svg_isolation(self):
