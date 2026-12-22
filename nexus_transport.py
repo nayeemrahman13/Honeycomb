@@ -31,6 +31,8 @@ def _modal_config():
             raise ValueError
     except ValueError:
         raise ValueError('MODAL_LLM_BASE_URL must be an HTTP(S) base URL without credentials, query or fragment') from None
+    if base.scheme == 'http' and base.hostname not in ('127.0.0.1', '::1', 'localhost'):
+        raise ValueError('MODAL_LLM_BASE_URL must use HTTPS for non-loopback hosts')
     model = os.environ.get('MODAL_LLM_MODEL', '').strip()
     if not model:
         raise ValueError('MODAL_LLM_MODEL is not configured')

@@ -766,8 +766,12 @@ class TestServerReview(unittest.TestCase):
         for url, model, expected in [
             ('', 'test-model', 'MODAL_LLM_BASE_URL is not configured'),
             ('ftp://modal.example.test', 'test-model', 'MODAL_LLM_BASE_URL must be an HTTP(S) base URL'),
+            ('http://modal.example.test', 'test-model', 'MODAL_LLM_BASE_URL must use HTTPS for non-loopback hosts'),
             ('https://modal.example.test', '', 'MODAL_LLM_MODEL is not configured'),
             ('https://modal.example.test', 'test-model', None),
+            ('http://127.0.0.1:8000', 'test-model', None),
+            ('http://[::1]:8000', 'test-model', None),
+            ('http://localhost:8000', 'test-model', None),
         ]:
             with self.subTest(url=url, model=model), patch.object(server, '_NEXUS_CLIENT', None), patch.dict(
                 os.environ, {'MODAL_LLM_BASE_URL': url, 'MODAL_LLM_MODEL': model, 'MODAL_LLM_API_KEY': ''},
@@ -781,6 +785,13 @@ class TestServerReview(unittest.TestCase):
                 else:
                     self.assertIn(expected, data['degraded'])
                 connect.assert_not_called()
+
+    def test_remote_http_is_rejected_before_opening_a_connection(self):
+        with patch.dict(os.environ, _MODAL_ENV | {'MODAL_LLM_BASE_URL': 'http://modal.example.test'}):
+            factory = Mock()
+            with self.assertRaisesRegex(ValueError, 'must use HTTPS'):
+                RichNexus(connection_factory=factory).chat({})
+            factory.assert_not_called()
 
 
 if __name__ == '__main__':

@@ -19,7 +19,7 @@ Instead of asking the LLM to write full SVG markup, Honeycomb requests a small J
    ```
 3. Open **http://127.0.0.1:8765** (interactive marginalia reader + voice companion + Live Raw-vs-Honeycomb race) or **http://127.0.0.1:8765/gallery** (all 10 rich isometric topics + 56 benchmark cases).
 
-The base URL may include a path prefix and an optional trailing `/v1`; do not include `/chat/completions`. Use HTTPS for a hosted endpoint. If it expects Bearer authentication, set `MODAL_LLM_API_KEY` in the server environment; otherwise leave it unset. The endpoint must support OpenAI-compatible chat completions, SSE streaming, and `response_format.type="json_schema"` (as provided by vLLM structured outputs). The health endpoint checks configuration without contacting Modal.
+The base URL may include a path prefix and an optional trailing `/v1`; do not include `/chat/completions`. HTTPS is required except for loopback HTTP endpoints at `127.0.0.1`, `[::1]`, or `localhost`. If the endpoint expects Bearer authentication, set `MODAL_LLM_API_KEY` in the server environment; otherwise leave it unset. The endpoint must support OpenAI-compatible chat completions, SSE streaming, and `response_format.type="json_schema"` (as provided by vLLM structured outputs). The health endpoint checks configuration without contacting Modal.
 
 ---
 
