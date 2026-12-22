@@ -1,7 +1,6 @@
 """Honeycomb Marginalia Reader & Chrome Extension live streaming backend.
 
-Pure Python 3.14 stdlib (ThreadingHTTPServer). Every runtime Fireworks call
-strictly uses model="auto" and reasoning_effort="none".
+Pure Python stdlib (ThreadingHTTPServer) with Modal chat completions.
 """
 import argparse
 import codecs
@@ -35,20 +34,8 @@ from rich_nexus import (
 )
 from svg_lint import lint_svg
 
-_API_KEY = None
-_API_KEY_LOCK = threading.Lock()
 _NEXUS_CLIENT = None
 _NEXUS_LOCK = threading.Lock()
-
-
-def _load_key():
-    """Load Fireworks API key once via doe_nexus.load_api_key (never logged)."""
-    global _API_KEY
-    with _API_KEY_LOCK:
-        if _API_KEY is None:
-            from doe_nexus import load_api_key
-            _API_KEY = load_api_key()
-        return _API_KEY
 
 
 def _get_nexus():
@@ -56,7 +43,7 @@ def _get_nexus():
     global _NEXUS_CLIENT
     with _NEXUS_LOCK:
         if _NEXUS_CLIENT is None:
-            _NEXUS_CLIENT = RichNexus(_load_key(), timeout=25, pool_size=16)
+            _NEXUS_CLIENT = RichNexus(timeout=25, pool_size=16)
         return _NEXUS_CLIENT
 
 
@@ -294,15 +281,15 @@ class Handler(BaseHTTPRequestHandler):
                        "text/javascript; charset=utf-8")
         elif path == "/api/health":
             try:
-                _load_key()
-            except (KeyError, OSError, UnicodeError):
-                degraded = "Fireworks key not configured"
+                model = _get_nexus().model
+            except ValueError as exc:
+                model = None
+                degraded = str(exc)
             else:
                 degraded = None
             self._json(200, {
                 "ok": True,
-                "model": "auto",
-                "open_weights": True,
+                "model": model,
                 "has_decision": True,
                 "degraded": degraded,
                 "endpoints": [
@@ -378,9 +365,7 @@ class Handler(BaseHTTPRequestHandler):
         nexus = _get_nexus()
 
         req = {
-            "model": "auto",
             "stream": True,
-            "reasoning_effort": "none",
             "temperature": 0,
             "max_tokens": 560,
             "response_format": RESPONSE_FORMAT,
@@ -432,7 +417,7 @@ class Handler(BaseHTTPRequestHandler):
             while len(padded) < minimum:
                 padded.append({
                     "label": f"Stage {len(padded) + 1}",
-                    "body": "Streaming from Fireworks Nexus…",
+                    "body": "Streaming from Modal…",
                     "icon": "spark",
                     "stat": "…",
                 })
@@ -454,7 +439,7 @@ class Handler(BaseHTTPRequestHandler):
         frame_sent = False
         emitted_items = 0
         usage = {}
-        model_used = "auto"
+        model_used = nexus.model
 
         try:
             with nexus.stream(req) as read_chunk:
@@ -543,7 +528,7 @@ class Handler(BaseHTTPRequestHandler):
                 "svg_us": svg_us,
                 "wall_ms": elapsed_ms(),
                 "model": model_used,
-                "model_requested": "auto",
+                "model_requested": nexus.model,
                 "prompt_tokens": int(usage.get("prompt_tokens", 0)),
                 "completion_tokens": int(usage.get("completion_tokens", 0)),
                 "total_tokens": int(usage.get("total_tokens", 0)),
@@ -602,8 +587,6 @@ class Handler(BaseHTTPRequestHandler):
             )
             resp = client.chat(
                 {
-                    "model": "auto",
-                    "reasoning_effort": "none",
                     "temperature": 0,
                     "max_tokens": 1600,
                     "messages": [
@@ -621,7 +604,7 @@ class Handler(BaseHTTPRequestHandler):
             return {
                 "wall_ms": wall_ms,
                 "svg": raw_svg,
-                "model": resp.get("model", "auto"),
+                "model": resp.get("model") or client.model,
                 "prompt_tokens": int(usage.get("prompt_tokens", 0)),
                 "completion_tokens": int(usage.get("completion_tokens", 0)),
                 "tokens": int(usage.get("total_tokens", 0)),
@@ -645,7 +628,7 @@ class Handler(BaseHTTPRequestHandler):
                 "wall_ms": wall_ms,
                 "svg": svg_inline,
                 "svg_us": svg_us,
-                "model": plan.get("model", "auto"),
+                "model": plan.get("model") or client.model,
                 "prompt_tokens": int(plan.get("prompt_tokens", 0)),
                 "completion_tokens": int(plan.get("completion_tokens", 0)),
                 "tokens": int(plan.get("total_tokens", 0)),
@@ -729,7 +712,7 @@ def main():
         ap.error(str(exc))
     print(
         f"[honeycomb] serving http://{args.host}:{args.port} "
-        "(model='auto', decision=loaded)",
+        "(provider=Modal, decision=loaded)",
         flush=True,
     )
     try:

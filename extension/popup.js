@@ -52,11 +52,11 @@ async function checkHealth() {
   try {
     const res = await chrome.runtime.sendMessage({ type: 'HC_HEALTH' });
     if (res && res.ok) {
-      const model = res.data?.model || 'auto';
+      const { model, degraded } = res.data || {};
       setStatus(
         true,
-        'Connected',
-        `127.0.0.1:8765 · Nexus model="${model}"`
+        degraded ? 'Modal not configured' : 'Connected',
+        degraded || (model ? `127.0.0.1:8765 · Modal model="${model}"` : '127.0.0.1:8765')
       );
       return true;
     }

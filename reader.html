@@ -40,7 +40,7 @@ button,input,textarea,select{font-family:var(--sans);color:inherit}
 button{cursor:pointer;border:none;background:none}
 :focus-visible{outline:2px solid var(--accent-2);outline-offset:2px;border-radius:6px}
 
-/* ---------- Header & Nexus Auto HUD ---------- */
+/* ---------- Header & model HUD ---------- */
 .topbar{
   position:sticky;top:0;z-index:60;
   background:rgba(250,249,246,.88);
@@ -567,7 +567,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     </a>
 
     <div class="hud" id="hud" aria-live="polite">
-      <span class="hud-chip"><span class="hud-dot" id="hudDot"></span><b>model="auto"</b></span>
+      <span class="hud-chip"><span class="hud-dot" id="hudDot"></span><b id="hudModel">Modal</b></span>
       <span class="hud-chip">Open Weights</span>
       <span class="hud-chip">wall <b id="hudWall">—</b></span>
       <span class="hud-chip">svg <b id="hudSvg">—</b></span>
@@ -610,7 +610,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   <section class="view" id="view-paste">
     <div class="panel">
       <h2>Paste Any Article</h2>
-      <p class="hint">Paste technical prose, documentation, or an essay separated by blank lines. Honeycomb measures your viewport negative space and populates interactive isometric marginalia via Fireworks Nexus (<code>model="auto"</code>).</p>
+      <p class="hint">Paste technical prose, documentation, or an essay separated by blank lines. Honeycomb measures your viewport negative space and uses the configured Modal model to generate interactive isometric marginalia.</p>
       <div class="field-row" style="margin-top:0;margin-bottom:10px">
         <input type="text" id="pasteTitle" placeholder="Article title (optional)" value="Custom Technical Excerpt" style="flex:1 1 280px">
       </div>
@@ -625,7 +625,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   <section class="view" id="view-race">
     <div class="panel">
       <h2>Live Race: Raw LLM SVG XML vs. Honeycomb</h2>
-      <p class="hint">Races both approaches concurrently on Fireworks Nexus (<code>model="auto"</code>, <code>reasoning_effort="none"</code>) and validates both outputs with <code>svg_lint.lint_svg()</code>.</p>
+      <p class="hint">Runs both approaches concurrently on the configured Modal model and validates both outputs with <code>svg_lint.lint_svg()</code>.</p>
       <div class="chips" id="racePresets" style="margin-bottom:12px">
         <button type="button" class="chip" data-race-preset="0">Preset: Heat Pump</button>
         <button type="button" class="chip" data-race-preset="1">Preset: Garbage Disposal</button>
@@ -641,13 +641,13 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
 
       <div class="race-grid">
         <div class="race-col">
-          <h3><span>Raw LLM SVG XML</span><span class="badge">model="auto"</span></h3>
+          <h3><span>Raw LLM SVG XML</span><span class="badge">Modal</span></h3>
           <div class="race-stats" id="raceRawStats"></div>
           <div class="race-stage" id="raceRawStage"><span class="margin-empty">Click Run Live Race to compare</span></div>
           <ul class="race-viols" id="raceRawViols" hidden></ul>
         </div>
         <div class="race-col">
-          <h3><span>Honeycomb (Nexus + render.py)</span><span class="badge">model="auto"</span></h3>
+          <h3><span>Honeycomb (Modal + render.py)</span><span class="badge">Modal</span></h3>
           <div class="race-stats" id="raceHcStats"></div>
           <div class="race-stage" id="raceHcStage"><span class="margin-empty">Click Run Live Race to compare</span></div>
           <ul class="race-viols" id="raceHcViols" hidden></ul>
@@ -1477,7 +1477,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       term: term || 'Streaming…',
       kind: 'FLOW',
       theme: 'general',
-      subtitle: 'Streaming live from Fireworks Nexus…',
+      subtitle: 'Streaming live from Modal…',
       items: [],
       svg_inline: ''
     }, streamId);
@@ -1515,7 +1515,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
           placeholder.stage.dataset.theme = payload.theme || 'general';
           if (kindPill) kindPill.textContent = `${payload.kind || 'FLOW'} · ${Math.round(payload.elapsed_ms || 0)}ms`;
           placeholder.detailTitle.textContent = payload.subtitle || term;
-          placeholder.detailBody.textContent = 'Streaming steps from Fireworks Nexus…';
+          placeholder.detailBody.textContent = 'Streaming steps from Modal…';
           layoutMarginCards();
         } else if (evName === 'item') {
           if (payload.svg) {
@@ -1939,7 +1939,9 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   initSpeech();
   renderArticle(ARTICLES[0]);
   fetch('/api/health').then(r => r.json()).then(h => {
-    if (!h.ok) hudDot.classList.add('off');
+    if (!h.ok || h.degraded) hudDot.classList.add('off');
+    if (h.model) $('#hudModel').textContent = h.model;
+    if (h.degraded) $('#hudModel').title = h.degraded;
   }).catch(() => hudDot.classList.add('off'));
 })();
 </script>

@@ -1,9 +1,7 @@
-"""High-speed, high-accuracy Doe diagram planner for Fireworks Nexus (model='auto')."""
+"""High-speed, high-accuracy Doe diagram planner for Modal."""
 from concurrent.futures import Future, ThreadPoolExecutor
 from functools import lru_cache
 import json
-import os
-from pathlib import Path
 import re
 import threading
 import time
@@ -44,25 +42,6 @@ _BOOL_GUARD_RE = re.compile(
     re.I,
 )
 _BOOL_EVAL_RE = re.compile(r'short[- ]circuit|when (?:does|evaluating)|evaluat\w*', re.I)
-
-
-def load_api_key(env_path=None):
-    """Load NEXUS_API_KEY from environment or local .env file."""
-    key = os.environ.get('NEXUS_API_KEY', '').strip()
-    if key:
-        return key
-    path = Path(env_path) if env_path else Path(__file__).with_name('.env')
-    if path.is_file():
-        for line in path.read_text(encoding='utf-8').splitlines():
-            line = line.strip()
-            if not line or line.startswith('#') or '=' not in line:
-                continue
-            k, v = line.split('=', 1)
-            if k.strip() == 'NEXUS_API_KEY':
-                val = v.strip().strip('"').strip("'")
-                if val:
-                    return val
-    raise KeyError('NEXUS_API_KEY not found in environment or .env')
 
 
 def needs_derivation(term, excerpt):
@@ -180,10 +159,10 @@ def _local_boolean(excerpt):
 
 
 class Nexus(NexusTransport):
-    """Thread-safe Fireworks Nexus (model='auto') client with warm HTTPS connection pooling."""
+    """Thread-safe diagram client with warm HTTP connection pooling."""
 
-    def __init__(self, key, timeout=8, pool_size=64, connection_factory=None):
-        super().__init__(key, timeout, pool_size, connection_factory)
+    def __init__(self, timeout=8, pool_size=64, connection_factory=None):
+        super().__init__(timeout, pool_size, connection_factory)
         cached = lru_cache(maxsize=256)(self._lookup)
         self._lookup_lock = threading.Lock()
         self._inflight = {}
@@ -236,9 +215,7 @@ class Nexus(NexusTransport):
             user_payload['layout'] = hint
 
         request = dict(
-            model='auto',
             temperature=0,
-            reasoning_effort='none',
             max_tokens=350,
             response_format=response_format(hint, is_cache=is_cache),
             messages=[
@@ -246,14 +223,13 @@ class Nexus(NexusTransport):
                 dict(role='user', content=json.dumps(user_payload, ensure_ascii=False)),
             ],
         )
-        raw = self._post(json.dumps(request, ensure_ascii=False).encode('utf-8'))
-        data = json.loads(raw)
+        data = self.chat(request)
         choice = data['choices'][0]
         if choice['finish_reason'] != 'stop':
             raise ValueError('Incomplete answer')
         plan = parse_plan(choice['message']['content'], is_cache=is_cache)
         kind, fields = validate(plan, hint)
-        return kind, tuple(fields), data['model']
+        return kind, tuple(fields), data.get('model') or self.model
 
     def lookup_many(self, pairs, max_workers=56, prewarm=True):
         """Run many (term, excerpt) lookups concurrently over warm keep-alive connections."""
@@ -269,7 +245,7 @@ class Nexus(NexusTransport):
 
 if __name__ == '__main__':
     import sys
-    client = Nexus(load_api_key())
+    client = Nexus()
     try:
         start = time.perf_counter()
         kind, fields, model = client.lookup(sys.argv[1], sys.argv[2])

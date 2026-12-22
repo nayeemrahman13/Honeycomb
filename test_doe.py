@@ -1,7 +1,9 @@
 from contextlib import contextmanager
 from http.client import HTTPConnection, HTTPResponse, IncompleteRead, RemoteDisconnected
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -16,16 +18,21 @@ from doe_nexus import Nexus, validate, layout_hint, parse_plan
 from iso_bench import iso_mechanism_rig, iso_states_console, iso_thermal_rig
 from iso_rigs_extra import iso_circuit_rig, iso_stack_rig, iso_wave_rig
 from render import svg_for, svg_for_uncached
-from rich_nexus import ITEM_COUNTS, validate_rich_plan
+from rich_nexus import ITEM_COUNTS, RichNexus, validate_rich_plan
 import server
 from svg_lint import lint_svg
 from studio import _render_rich_card
 
 
+_MODAL_ENV = {'MODAL_LLM_BASE_URL': 'https://modal.example.test',
+              'MODAL_LLM_MODEL': 'test-model', 'MODAL_LLM_API_KEY': 'test-token'}
+
+
 class TestLookup(unittest.TestCase):
     def setUp(self):
         self.connection = Mock()
-        self.client = Nexus('test', connection_factory=lambda timeout: self.connection)
+        with patch.dict(os.environ, _MODAL_ENV):
+            self.client = Nexus(connection_factory=lambda timeout: self.connection)
         self.addCleanup(self.client.close)
 
     def test_two_paths(self):
@@ -425,7 +432,7 @@ class TestReviewRegressions(unittest.TestCase):
                 'Because the condenser releases heat, refrigerant cools and condenses.')
         paragraphs = [dict(id=f'p{i}', text=text, top=i * 400, height=100, in_viewport=True)
                       for i in range(3)]
-        nexus = Mock()
+        nexus = Mock(model='test-model')
         nexus.chat.return_value = {'choices': [{'message': {'content': json.dumps({'decisions': [
             dict(paragraph_id=p['id'], term=p['id'], action='VISUALIZE') for p in paragraphs
         ]})}}]}
@@ -456,7 +463,8 @@ class TestReviewRegressions(unittest.TestCase):
                 response.begin()
                 fresh.getresponse.return_value = response
                 factory = Mock(return_value=fresh)
-                client = Nexus('test', connection_factory=factory)
+                with patch.dict(os.environ, _MODAL_ENV):
+                    client = Nexus(connection_factory=factory)
                 self.addCleanup(client.close)
                 client._release(another_stale)
                 client._release(first)
@@ -477,13 +485,62 @@ class TestReviewRegressions(unittest.TestCase):
         response.begin()
         conn.getresponse.return_value = response
         factory = Mock(return_value=conn)
-        client = Nexus('test', connection_factory=factory)
+        with patch.dict(os.environ, _MODAL_ENV):
+            client = Nexus(connection_factory=factory)
         self.addCleanup(client.close)
         with self.assertRaises(IncompleteRead):
             client.chat({})
         self.assertTrue(client._pool.empty())
         conn.close.assert_called_once()
         factory.assert_called_once()
+
+    def test_modal_chat_and_stream_use_configured_endpoint(self):
+        requests = []
+        plan = dict(kind='FLOW', theme='general', subtitle='Test', items=self.items(3), modes=[], gauges=[])
+        event = b'data: [DONE]\n\n'
+
+        class Upstream(BaseHTTPRequestHandler):
+            def do_POST(self):
+                payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                requests.append((self.path, dict(self.headers), payload))
+                if payload.get('stream'):
+                    body, content_type = event, 'text/event-stream'
+                else:
+                    body = json.dumps({'choices': [{'finish_reason': 'stop',
+                        'message': {'content': json.dumps(plan)}}]}).encode()
+                    content_type = 'application/json'
+                self.send_response(200)
+                self.send_header('Content-Type', content_type)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):
+                pass
+
+        httpd = ThreadingHTTPServer(('127.0.0.1', 0), Upstream)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        base = f'http://127.0.0.1:{httpd.server_port}/proxy'
+        for suffix, key in (('', ''), ('/v1/', 'test-token')):
+            with self.subTest(suffix=suffix), patch.dict(os.environ, _MODAL_ENV | {
+                'MODAL_LLM_BASE_URL': base + suffix, 'MODAL_LLM_API_KEY': key,
+            }):
+                client = RichNexus()
+                self.addCleanup(client.close)
+                self.assertEqual(client.plan_topic('Demo', 'Test')['model'], 'test-model')
+                with client.stream({'stream': True}) as read:
+                    self.assertEqual(read(4096) + read(4096), event)
+                (chat_path, chat_headers, chat), (stream_path, stream_headers, stream) = requests[-2:]
+                self.assertEqual(chat_path, '/proxy/v1/chat/completions')
+                self.assertEqual(stream_path, chat_path)
+                for headers, payload in ((chat_headers, chat), (stream_headers, stream)):
+                    self.assertEqual(headers.get('Authorization'), 'Bearer ' + key if key else None)
+                    self.assertEqual(payload['model'], 'test-model')
+                    self.assertNotIn('reasoning_effort', payload)
+                self.assertEqual(chat['response_format']['type'], 'json_schema')
+                self.assertEqual(stream_headers['Accept'], 'text/event-stream')
 
     @unittest.skipUnless(shutil.which('node'), 'Node is needed for the shared browser command test')
     def test_browser_commands_and_raw_svg_isolation(self):
@@ -696,13 +753,45 @@ class TestServerReview(unittest.TestCase):
         @contextmanager
         def stream(_):
             yield response.read1
-        nexus = Mock(stream=stream)
+        nexus = Mock(stream=stream, model='test-model')
         with patch.object(server, '_get_nexus', return_value=nexus):
             status, _, body = self.request('POST', '/api/stream-explain',
                 {'Origin': self.origin, 'Content-Type': 'application/json'}, '{"term":"Demo"}')
         self.assertEqual(status, 200)
         self.assertIn(b'event: done', body)
         self.assertIn('At 90°'.encode(), body)
+        self.assertIn(b'"model_requested": "test-model"', body)
+
+    def test_health_reports_modal_configuration_without_contacting_upstream(self):
+        for url, model, expected in [
+            ('', 'test-model', 'MODAL_LLM_BASE_URL is not configured'),
+            ('ftp://modal.example.test', 'test-model', 'MODAL_LLM_BASE_URL must be an HTTP(S) base URL'),
+            ('http://modal.example.test', 'test-model', 'MODAL_LLM_BASE_URL must use HTTPS for non-loopback hosts'),
+            ('https://modal.example.test', '', 'MODAL_LLM_MODEL is not configured'),
+            ('https://modal.example.test', 'test-model', None),
+            ('http://127.0.0.1:8000', 'test-model', None),
+            ('http://[::1]:8000', 'test-model', None),
+            ('http://localhost:8000', 'test-model', None),
+        ]:
+            with self.subTest(url=url, model=model), patch.object(server, '_NEXUS_CLIENT', None), patch.dict(
+                os.environ, {'MODAL_LLM_BASE_URL': url, 'MODAL_LLM_MODEL': model, 'MODAL_LLM_API_KEY': ''},
+            ), patch('nexus_transport.http.client.HTTPSConnection') as connect:
+                status, _, body = self.request('GET', '/api/health')
+                self.assertEqual(status, 200)
+                data = json.loads(body)
+                if expected is None:
+                    self.assertIsNone(data['degraded'])
+                    self.assertEqual(data['model'], 'test-model')
+                else:
+                    self.assertIn(expected, data['degraded'])
+                connect.assert_not_called()
+
+    def test_remote_http_is_rejected_before_opening_a_connection(self):
+        with patch.dict(os.environ, _MODAL_ENV | {'MODAL_LLM_BASE_URL': 'http://modal.example.test'}):
+            factory = Mock()
+            with self.assertRaisesRegex(ValueError, 'must use HTTPS'):
+                RichNexus(connection_factory=factory).chat({})
+            factory.assert_not_called()
 
 
 if __name__ == '__main__':

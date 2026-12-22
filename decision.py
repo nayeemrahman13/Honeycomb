@@ -1,11 +1,6 @@
 """Honeycomb 2-Stage Negative-Space & Concept Decision Model.
 
 Pure Python 3.14 stdlib module (plus sibling modules doe_nexus, rich_nexus, render).
-
-Every runtime LLM call in this module strictly uses:
-    model="auto"
-    reasoning_effort="none"
-against api.fireworks.ai /inference/v1/chat/completions.
 """
 
 from __future__ import annotations
@@ -17,17 +12,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
-from doe_nexus import load_api_key
 from rich_nexus import RichNexus
 import render
 
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
-
-FIREWORKS_URL = "https://api.fireworks.ai/inference/v1/chat/completions"
-LLM_MODEL = "auto"
-LLM_REASONING_EFFORT = "none"
 
 MIN_MARGIN_PX = 280
 MIN_ANCHOR_GAP_PX = 260
@@ -529,10 +519,9 @@ def analyze_article(
     paragraphs: list[dict[str, Any]],
     margin_px: int = 360,
     max_slots: int = 4,
-    api_key: str | None = None,
     nexus: RichNexus | None = None,
 ) -> dict[str, Any]:
-    """2-Stage Negative-Space & Concept Decision Model over Fireworks Nexus (model='auto')."""
+    """2-Stage Negative-Space & Concept Decision Model over Modal."""
     t0 = time.perf_counter()
     if len(paragraphs) > 200:
         viewport_top = min((p.get("top", 0) for p in paragraphs if p.get("in_viewport")), default=0)
@@ -557,7 +546,7 @@ def analyze_article(
                 "stage2_gen_s": 0.0,
                 "wall_s": round(time.perf_counter() - t0, 4),
                 "svg_total_us": 0.0,
-                "model": LLM_MODEL,
+                "model": nexus.model if nexus is not None else None,
                 "prompt_tokens": 0,
                 "completion_tokens": 0,
             },
@@ -588,16 +577,14 @@ def analyze_article(
     t_sel = time.perf_counter()
     prompt_tokens = 0
     completion_tokens = 0
-    model_used = LLM_MODEL
     decisions: list[dict[str, Any]] = []
     selection_degraded = False
     owns_nexus = nexus is None
     if owns_nexus:
-        nexus = RichNexus(api_key if api_key is not None else load_api_key())
+        nexus = RichNexus()
+    model_used = nexus.model
     try:
         resp = nexus.chat({
-            "model": LLM_MODEL,
-            "reasoning_effort": LLM_REASONING_EFFORT,
             "messages": messages,
             "temperature": 0.0,
             "max_tokens": 900,
@@ -858,10 +845,9 @@ def voice_resolve(
     transcript: str,
     active_paragraph: dict[str, Any] | str | None,
     existing_diagrams: list[dict[str, Any]] | None = None,
-    api_key: str | None = None,
     get_nexus: Callable[[], RichNexus] | None = None,
 ) -> dict[str, Any]:
-    """Resolve spoken transcript into either instant local UI control (<0.5ms) or live Nexus diagram."""
+    """Resolve spoken transcript into either local UI control or a live Modal diagram."""
     t0 = time.perf_counter()
     text = (transcript or "").strip()
 
@@ -934,9 +920,7 @@ def voice_resolve(
     term = _derive_question_term(text)
     excerpt = f"Reader question: {text}\nParagraph: {para_text}".strip() if para_text else text
 
-    nexus = get_nexus() if get_nexus else RichNexus(
-        api_key if api_key is not None else load_api_key(), pool_size=4
-    )
+    nexus = get_nexus() if get_nexus else RichNexus(pool_size=4)
     try:
         plan = nexus.plan_topic(term, excerpt)
     finally:
@@ -968,7 +952,7 @@ def voice_resolve(
         "svg": svg_str,
         "svg_inline": svg_inline,
         "svg_us": round(svg_us, 1),
-        "model": plan.get("model", LLM_MODEL),
+        "model": plan.get("model") or nexus.model,
         "seconds": round(float(plan.get("seconds", 0.0)), 4),
     }
 

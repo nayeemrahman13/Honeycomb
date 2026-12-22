@@ -1,4 +1,4 @@
-"""High-speed rich semantic diagram planner for Fireworks Nexus (model='auto')."""
+"""High-speed rich semantic diagram planner for Modal."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -6,7 +6,6 @@ import statistics
 import sys
 import time
 
-from doe_nexus import load_api_key
 from nexus_transport import NexusTransport
 
 KINDS = ('MECHANISM', 'STATES', 'CYCLE', 'FLOW', 'COMPARE', 'BRANCH', 'PARTS', 'WAVE', 'CIRCUIT', 'STACK')
@@ -105,13 +104,6 @@ def build_response_format():
                 'items': gauge_schema,
             },
         },
-        'allOf': [
-            {
-                'if': {'properties': {'kind': {'const': kind}}},
-                'then': {'properties': {'items': {'minItems': minimum, 'maxItems': maximum}}},
-            }
-            for kind, (minimum, maximum) in ITEM_COUNTS.items()
-        ],
     }
     return {
         'type': 'json_schema',
@@ -212,20 +204,18 @@ def validate_rich_plan(plan):
 
 
 class RichNexus(NexusTransport):
-    """Thread-safe Fireworks Nexus (model='auto') client with warm HTTPS pool."""
+    """Thread-safe rich diagram client with a warm HTTP pool."""
 
-    def __init__(self, key, timeout=12, pool_size=16, connection_factory=None):
-        super().__init__(key, timeout, pool_size, connection_factory)
+    def __init__(self, timeout=12, pool_size=16, connection_factory=None):
+        super().__init__(timeout, pool_size, connection_factory)
 
 
     def plan_topic(self, term, excerpt, expected_kind=None):
-        """Plan one rich topic via Fireworks Nexus (model='auto', reasoning_effort='none')."""
+        """Plan one rich topic via the configured Modal model."""
         # Never send expected_kind to the LLM!
         user_payload = {'term': term, 'excerpt': excerpt}
         request = {
-            'model': 'auto',
             'temperature': 0,
-            'reasoning_effort': 'none',
             'max_tokens': 520,
             'response_format': RESPONSE_FORMAT,
             'messages': [
@@ -234,9 +224,8 @@ class RichNexus(NexusTransport):
             ],
         }
         t0 = time.perf_counter()
-        raw = self._post(json.dumps(request, ensure_ascii=False).encode('utf-8'))
+        data = self.chat(request)
         elapsed = time.perf_counter() - t0
-        data = json.loads(raw)
         choice = data['choices'][0]
         finish_reason = choice.get('finish_reason')
         if finish_reason != 'stop':
@@ -250,7 +239,7 @@ class RichNexus(NexusTransport):
             'expected_kind': expected_kind,
             'ok': True,
             'finish_reason': finish_reason,
-            'model': data.get('model', ''),
+            'model': data.get('model') or self.model,
             'seconds': round(elapsed, 4),
             'prompt_tokens': int(usage.get('prompt_tokens', 0)),
             'completion_tokens': int(usage.get('completion_tokens', 0)),
@@ -284,8 +273,7 @@ class RichNexus(NexusTransport):
         latencies = [r['seconds'] for r in results if r.get('ok')]
         ok_count = sum(1 for r in results if r.get('ok'))
         return {
-            'model_requested': 'auto',
-            'reasoning_effort': 'none',
+            'model_requested': self.model,
             'wall_seconds': round(wall, 4),
             'p50_seconds': round(statistics.median(latencies), 4) if latencies else None,
             'max_seconds': round(max(latencies), 4) if latencies else None,
@@ -301,7 +289,7 @@ class RichNexus(NexusTransport):
 def main():
     topics_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).with_name('topics_showcase.json')
     topics = json.loads(topics_path.read_text(encoding='utf-8'))
-    client = RichNexus(load_api_key(), pool_size=max(16, len(topics)))
+    client = RichNexus(pool_size=max(16, len(topics)))
     try:
         report = client.run_showcase(topics)
     finally:
