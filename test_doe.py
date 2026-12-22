@@ -507,23 +507,24 @@ class TestReviewRegressions(unittest.TestCase):
           return reader.slice(reader.indexOf(first), reader.indexOf(next));
         }
         const state = { articleVersion: 0, articleRequests: new Set(), analysis: null, cards: new Map() };
-        const pending = [], mounted = [];
-        const fake = new Function('state', 'pending', 'mounted', `
+        const pending = [], mounted = [], removed = [];
+        const fake = new Function('state', 'pending', 'mounted', 'removed', `
           const noop = () => {};
           const setBusy = noop, measureMarginPx = noop, showSkeletons = noop,
-            setupParagraphObserver = noop, layoutMarginCards = noop, updateHud = noop;
+            setupParagraphObserver = noop, layoutMarginCards = noop, updateHud = noop, clearCardTimer = noop;
           const collectParagraphs = () => [{}];
           const marginTrack = {}, selExplainBtn = { classList: { remove: noop } };
           const articleKicker = {}, articleTitle = {}, articleDek = {}, prose = {}, voiceStatus = {};
           const mountCard = d => mounted.push(d.term);
           const fetch = (_, options) => new Promise(resolve => pending.push({ resolve, signal: options.signal }));
           ${extract('  function renderArticle(', '  function setupParagraphObserver(')}
-          ${extract('  async function analyzeCurrentArticle(', '  /* ---------- Margin Card Construction')}
+          ${extract('  function clearArticleCards(', '  /* ---------- Margin Card Construction')}
           return { renderArticle, analyzeCurrentArticle };
-        `)(state, pending, mounted);
+        `)(state, pending, mounted, removed);
         (async () => {
           const first = fake.analyzeCurrentArticle();
           fake.renderArticle({ paragraphs: [] });
+          state.cards.set('inline-old', { el: { remove: () => removed.push('inline-old') } });
           const second = fake.analyzeCurrentArticle();
           assert.equal(pending[0].signal.aborted, true);
           assert.equal(pending[1].signal.aborted, false);
@@ -532,6 +533,7 @@ class TestReviewRegressions(unittest.TestCase):
           pending[0].resolve(reply('first'));
           await Promise.all([first, second]);
           assert.deepEqual(mounted, ['second']);
+          assert.deepEqual(removed, ['inline-old']);
         })().catch(error => { console.error(error); process.exitCode = 1; });
         """
         subprocess.run(['node', '-e', script], check=True, cwd=Path(__file__).resolve().parent)

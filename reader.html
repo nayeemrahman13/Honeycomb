@@ -821,8 +821,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     state.activeParagraphId = 'p-0';
     selExplainBtn.classList.remove('is-open');
     setBusy(false);
-    state.cards.forEach(c => clearCardTimer(c));
-    state.cards.clear();
+    clearArticleCards();
     marginTrack.innerHTML = '';
 
     articleKicker.textContent = art.kicker || 'Article';
@@ -924,6 +923,14 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     }
   }
 
+  function clearArticleCards() {
+    state.cards.forEach(card => {
+      clearCardTimer(card);
+      card.el.remove();
+    });
+    state.cards.clear();
+  }
+
   async function analyzeCurrentArticle() {
     const controller = new AbortController();
     if (state.analysis) state.analysis.abort();
@@ -945,8 +952,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       const data = await resp.json();
       if (controller.signal.aborted) return;
       marginTrack.innerHTML = '';
-      state.cards.forEach(c => clearCardTimer(c));
-      state.cards.clear();
+      clearArticleCards();
 
       const diagrams = Array.isArray(data.diagrams) ? data.diagrams : [];
       diagrams.forEach(d => mountCard(d));
