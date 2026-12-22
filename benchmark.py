@@ -1,4 +1,4 @@
-"""Run with NEXUS_API_KEY set in env or .env. Output includes synthetic test data only."""
+"""Run with the Modal LLM environment configured. Output includes synthetic test data only."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -6,7 +6,7 @@ import statistics
 import sys
 import time
 
-from doe_nexus import Nexus, load_api_key
+from doe_nexus import Nexus
 from render import svg_for, svg_for_uncached
 
 
@@ -53,7 +53,7 @@ if __name__ == '__main__':
     samples += json.loads(Path(__file__).with_name('proof_cases.json').read_text(encoding='utf-8'))
     if len(sys.argv) > 1:
         samples = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
-    client = Nexus(load_api_key())
+    client = Nexus()
     try:
         client.prewarm(min(56, len(samples)))
         t0 = time.perf_counter()

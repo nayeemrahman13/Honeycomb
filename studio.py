@@ -143,7 +143,7 @@ def _load_rich(rich_path):
             'ok': data.get('ok'),
             'total': data.get('total', len(rows)),
             'total_tokens': data.get('total_tokens'),
-            'model_requested': data.get('model_requested', 'auto'),
+            'model_requested': data.get('model_requested', ''),
         }
         return summary, rows
     if isinstance(data, list):
@@ -584,7 +584,7 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
             f'<span class="stat-chip"><strong>{bench_matches}/{bench_count}</strong> Layout Match &middot; '
             f'p50 {p50:.2f}s</span>'
         )
-    stat_pills.append('<span class="stat-chip">Fireworks Nexus <code>model="auto"</code> &middot; Offline Zero-CDN</span>')
+    stat_pills.append('<span class="stat-chip">Saved model outputs &middot; Offline Zero-CDN</span>')
 
     # Showcase content
     if rich_count > 0:
@@ -605,7 +605,7 @@ def build_studio(rich_path=None, bench_path=None, out_path=None):
                 '<section class="studio-section" aria-labelledby="sec-more">'
                 '<div class="section-head">'
                 '<h2 id="sec-more">Everyday &amp; Science Visuals</h2>'
-                f'<p>{len(other_html_list)} additional live-generated interactive explanations from Fireworks Nexus.</p>'
+                f'<p>{len(other_html_list)} additional interactive explanations from saved model outputs.</p>'
                 '</div>'
                 f'<div class="showcase-grid">{"".join(other_html_list)}</div>'
                 '</section>'

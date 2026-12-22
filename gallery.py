@@ -73,7 +73,7 @@ def build_gallery(results_path, out_path):
 </style>
 </head>
 <body>
-<h1>Honeycomb — Fireworks Nexus (<code>model="auto"</code>) SVG Gallery</h1>
+<h1>Honeycomb — Benchmark SVG Gallery</h1>
 <div class="sub">{len(rows)} cases · {diagram_count} rich diagrams · {matches}/{len(rows)} layout matches</div>
 <div class="grid">
 {''.join(cards)}

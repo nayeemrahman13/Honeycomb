@@ -1,4 +1,4 @@
-"""Shared Fireworks HTTP transport for JSON completions and SSE."""
+"""Shared Modal HTTP transport for OpenAI-compatible JSON completions and SSE."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -6,16 +6,36 @@ from email.utils import parsedate_to_datetime
 from functools import lru_cache
 import http.client
 import json
+import os
 import queue
 import random
 import ssl
 import threading
 import time
+from urllib.parse import urlsplit
 
 
 _CAPACITY = threading.BoundedSemaphore(16)
-_HOST = 'api.fireworks.ai'
-_PATH = '/inference/v1/chat/completions'
+
+
+def _modal_config():
+    url = os.environ.get('MODAL_LLM_BASE_URL', '').strip()
+    if not url:
+        raise ValueError('MODAL_LLM_BASE_URL is not configured')
+    try:
+        base = urlsplit(url)
+        port = base.port
+        if (base.scheme not in ('http', 'https') or not base.hostname or port == 0
+                or base.username is not None or base.query or base.fragment
+                or any(c.isspace() for c in url)):
+            raise ValueError
+    except ValueError:
+        raise ValueError('MODAL_LLM_BASE_URL must be an HTTP(S) base URL without credentials, query or fragment') from None
+    model = os.environ.get('MODAL_LLM_MODEL', '').strip()
+    if not model:
+        raise ValueError('MODAL_LLM_MODEL is not configured')
+    key = os.environ.get('MODAL_LLM_API_KEY', '').strip()
+    return base, model, key
 
 
 @lru_cache(maxsize=1)
@@ -36,18 +56,24 @@ def _retry_delay(header):
 
 
 class NexusTransport:
-    def __init__(self, key, timeout, pool_size, connection_factory=None):
+    def __init__(self, timeout, pool_size, connection_factory=None):
+        self._base, self.model, key = _modal_config()
+        prefix = self._base.path.rstrip('/')
+        if not prefix.endswith('/v1'):
+            prefix += '/v1'
+        self._path = prefix + '/chat/completions'
         self._timeout = timeout
         self._pool = queue.LifoQueue(maxsize=pool_size)
         self._factory = connection_factory or self._new_conn
-        self.headers = {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + key,
-        }
+        self.headers = {'Content-Type': 'application/json'}
+        if key:
+            self.headers['Authorization'] = 'Bearer ' + key
 
-    @staticmethod
-    def _new_conn(timeout):
-        return http.client.HTTPSConnection(_HOST, timeout=timeout, context=_tls_context())
+    def _new_conn(self, timeout):
+        host, port = self._base.hostname, self._base.port
+        if self._base.scheme == 'https':
+            return http.client.HTTPSConnection(host, port, timeout=timeout, context=_tls_context())
+        return http.client.HTTPConnection(host, port, timeout=timeout)
 
     def _checkout(self, timeout, fresh=False):
         while not fresh:
@@ -119,7 +145,7 @@ class NexusTransport:
                 conn = self._checkout(remaining, fresh=bool(attempt))
                 keep = False
                 try:
-                    conn.request('POST', _PATH, body, self.headers)
+                    conn.request('POST', self._path, body, self.headers)
                     self._set_deadline(conn, deadline)
                     response = conn.getresponse()
                     if response.status == 200:
@@ -149,8 +175,11 @@ class NexusTransport:
         finally:
             _CAPACITY.release()
 
+    def _request_body(self, payload):
+        return json.dumps({**payload, 'model': self.model}, ensure_ascii=False).encode('utf-8')
+
     def chat(self, payload, timeout=None):
-        return json.loads(self._post(json.dumps(payload, ensure_ascii=False).encode('utf-8'), timeout))
+        return json.loads(self._post(self._request_body(payload), timeout))
 
     @contextmanager
     def stream(self, payload, timeout=25):
@@ -160,14 +189,14 @@ class NexusTransport:
         conn = None
         try:
             headers = {**self.headers, 'Accept': 'text/event-stream'}
-            body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+            body = self._request_body(payload)
             for attempt in range(2):
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise TimeoutError('Nexus stream deadline exceeded')
                 conn = self._checkout(remaining, fresh=bool(attempt))
                 try:
-                    conn.request('POST', _PATH, body, headers)
+                    conn.request('POST', self._path, body, headers)
                     self._set_deadline(conn, deadline)
                     response = conn.getresponse()
                     if response.status == 200:
