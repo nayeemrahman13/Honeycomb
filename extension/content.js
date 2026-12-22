@@ -20,7 +20,7 @@ if (!window.__honeycombMarginaliaInit) {
       drawerToggle: null,
       drawerOpen: false,
       cards: new Map(), // id -> cardRecord
-      paragraphs: [],
+      paragraphs: new Map(),
       paragraphEls: new Map(), // id -> Element
       activeParagraphId: null,
       activeCardId: null,
@@ -680,14 +680,12 @@ if (!window.__honeycombMarginaliaInit) {
         });
         idx += 1;
       }
-      const nearest = out.sort((a, b) => Number(b.in_viewport) - Number(a.in_viewport) ||
-        Math.abs(a.top - window.scrollY) - Math.abs(b.top - window.scrollY)).slice(0, 200);
-      state.paragraphs = nearest;
-      if (out.length > 0 && !state.activeParagraphId) {
-        const firstVis = out.find((p) => p.in_viewport) || out[0];
-        state.activeParagraphId = firstVis.id;
+      state.paragraphs = new Map(out.map(p => [p.id, p]));
+      if (!state.paragraphs.has(state.activeParagraphId)) {
+        state.activeParagraphId = (out.find(p => p.in_viewport) || out[0])?.id ?? null;
       }
-      return nearest;
+      return out.sort((a, b) => Number(b.in_viewport) - Number(a.in_viewport) ||
+        Math.abs(a.top - window.scrollY) - Math.abs(b.top - window.scrollY)).slice(0, 200);
     }
 
     function setupIntersectionObserver() {
@@ -707,7 +705,7 @@ if (!window.__honeycombMarginaliaInit) {
             }
           }
           if (state.visibleParagraphIds.size > 0) {
-            const visible = state.paragraphs.filter((p) => state.visibleParagraphIds.has(p.id));
+            const visible = [...state.visibleParagraphIds].map(id => state.paragraphs.get(id)).filter(Boolean);
             visible.sort((a, b) => a.top - b.top);
             if (visible[0]) state.activeParagraphId = visible[0].id;
           }
@@ -721,11 +719,8 @@ if (!window.__honeycombMarginaliaInit) {
     }
 
     function getActiveParagraph() {
-      if (state.activeParagraphId) {
-        const found = state.paragraphs.find((p) => p.id === state.activeParagraphId);
-        if (found) return found;
-      }
-      return state.paragraphs[0] || { id: 'hc-p-0', text: (document.body?.innerText || '').slice(0, 600), top: 0, height: 120 };
+      return state.paragraphs.get(state.activeParagraphId) || state.paragraphs.values().next().value ||
+        { id: 'hc-p-0', text: (document.body?.innerText || '').slice(0, 600), top: 0, height: 120 };
     }
 
     function getExistingDiagrams() {
@@ -1260,7 +1255,7 @@ if (!window.__honeycombMarginaliaInit) {
         pill.textContent = 'Visualising…';
         pill.disabled = true;
         try {
-          const activePara = state.paragraphs.find((p) => p.id === paragraphId) || getActiveParagraph();
+          const activePara = state.paragraphs.get(paragraphId) || getActiveParagraph();
           const res = await chrome.runtime.sendMessage({
             type: 'HC_EXPLAIN_SELECTION',
             payload: {

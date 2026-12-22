@@ -404,8 +404,13 @@ class TestReviewRegressions(unittest.TestCase):
                     first.getresponse.return_value = Mock(status=429, **{'getheader.return_value': '0'})
                 else:
                     first.getresponse.side_effect = RemoteDisconnected()
-                fresh.getresponse.return_value = Mock(status=200, will_close=False,
-                                                       **{'read1.side_effect': [b'{}', b'']})
+                response_socket = Mock()
+                response_socket.makefile.return_value = BytesIO(
+                    b'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}'
+                )
+                response = HTTPResponse(response_socket)
+                response.begin()
+                fresh.getresponse.return_value = response
                 factory = Mock(return_value=fresh)
                 client = Nexus('test', connection_factory=factory)
                 self.addCleanup(client.close)
@@ -494,6 +499,37 @@ class TestReviewRegressions(unittest.TestCase):
         assert.equal(state.shadow, root);
         assert.equal(state.voiceWrap, voice);
         assert.equal(voice.classList['hc-hidden'], true);
+        """
+        subprocess.run(['node', '-e', script], check=True, cwd=Path(__file__).resolve().parent)
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is needed for the extension paragraph test')
+    def test_extension_tracks_paragraphs_beyond_the_analysis_cap(self):
+        script = r"""
+        const assert = require('node:assert/strict');
+        const s = require('node:fs').readFileSync('extension/content.js', 'utf8');
+        const paragraphs = Array.from({ length: 201 }, (_, i) => ({
+          innerText: 'paragraph ' + i + ' '.repeat(60) + 'text',
+          dataset: {},
+          getBoundingClientRect: () => ({ top: i * 100, bottom: i * 100 + 70, height: 70, width: 200 }),
+        }));
+        const state = { paragraphEls: new Map(), visibleParagraphIds: new Set() };
+        const create = new Function('state', 'paragraphs', `
+          const window = { scrollY: 0, innerHeight: 150, getComputedStyle: () => ({}) };
+          const findArticleContainer = () => ({ querySelectorAll: () => paragraphs });
+          class IntersectionObserver {
+            constructor(callback) { this.callback = callback; }
+            observe() {}
+          }
+          ${s.slice(s.indexOf('    function extractParagraphs('), s.indexOf('    function getExistingDiagrams('))}
+          return { extractParagraphs, setupIntersectionObserver, getActiveParagraph };
+        `)(state, paragraphs);
+        const payload = create.extractParagraphs();
+        assert.equal(payload.length, 200);
+        assert.ok(!payload.some(p => p.id === 'hc-p-200'));
+        create.setupIntersectionObserver();
+        state.intersectionObserver.callback([{ target: paragraphs[200], isIntersecting: true }]);
+        assert.equal(create.getActiveParagraph().id, 'hc-p-200');
+        assert.match(create.getActiveParagraph().text, /^paragraph 200 /);
         """
         subprocess.run(['node', '-e', script], check=True, cwd=Path(__file__).resolve().parent)
 
