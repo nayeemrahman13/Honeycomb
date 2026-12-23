@@ -62,7 +62,7 @@ MAX_OUTPUT_TOKENS = 2400
 # accepted; a cut inside it fails grounded, it is never half-shown.
 QUICK_MAX_OUTPUT_TOKENS = 350
 QUICK_GEOMETRY_MAX_OUTPUT_TOKENS = 600
-QUICK_BRIEF_MAX_OUTPUT_TOKENS = 350
+QUICK_BRIEF_MAX_OUTPUT_TOKENS = 450
 QUICK_REASONING_MAX_TOKENS = 1500  # includes reasoning and the final brief
 QUICK_WRITERS = ("direct", "brief")
 

@@ -10,6 +10,7 @@ import lesson_contract as lc
 import lesson_planner as lp
 import lesson_quick_brief as qb
 import lesson_quick_checks as lq
+import svg_lint
 
 ROOT = Path(__file__).resolve().parent
 NODE_SCRIPT = r"""
@@ -418,4 +419,134 @@ class TypedFormsTest(unittest.TestCase):
         with self.assertRaises(qb.BriefCompileError) as cm:
             qb.compile_brief({"say": "Too many.", "basis": "source", "show": too_many_items}, ctx)
         self.assertEqual(cm.exception.code, "form_invalid")
+
+    def test_compiled_scene_geometry_lint_clean(self):
+        def _shapes_to_svg(art):
+            parts = [
+                f'<svg xmlns="http://www.w3.org/2000/svg" width="{art["width"]}" height="{art["height"]}" '
+                f'viewBox="0 0 {art["width"]} {art["height"]}">'
+                '<defs><clipPath id="cp"><rect x="0" y="0" width="320" height="216"/></clipPath></defs>'
+                '<g clip-path="url(#cp)">'
+            ]
+            for sh in art["shapes"]:
+                k = sh["kind"]
+                if k == "rect":
+                    parts.append(
+                        f'<rect x="{sh["x"]}" y="{sh["y"]}" width="{sh["w"]}" height="{sh["h"]}" '
+                        f'fill="#3b82f6" stroke="#1d4ed8" stroke-width="{sh.get("stroke_width", 1.5)}"/>'
+                    )
+                elif k == "circle":
+                    parts.append(
+                        f'<circle cx="{sh["cx"]}" cy="{sh["cy"]}" r="{sh["r"]}" fill="#3b82f6" stroke="#1d4ed8"/>'
+                    )
+                elif k == "polyline":
+                    pts = " ".join(f"{x},{y}" for x, y in sh["points"])
+                    parts.append(f'<polyline points="{pts}" fill="none" stroke="#64748b" stroke-width="{sh.get("stroke_width", 2)}"/>')
+                elif k == "line":
+                    parts.append(
+                        f'<line x1="{sh["x1"]}" y1="{sh["y1"]}" x2="{sh["x2"]}" y2="{sh["y2"]}" '
+                        f'stroke="#ef4444" stroke-width="{sh.get("stroke_width", 2)}"/>'
+                    )
+                elif k == "path":
+                    parts.append(
+                        f'<path d="{sh["d"]}" fill="none" stroke="#ef4444" stroke-width="{sh.get("stroke_width", 2)}"/>'
+                    )
+                elif k == "text":
+                    parts.append(
+                        f'<text x="{sh["x"]}" y="{sh["y"]}" text-anchor="{sh.get("anchor", "start")}" '
+                        f'font-size="{sh.get("size", 11)}">{sh["text"]}</text>'
+                    )
+            parts.append("</g></svg>")
+            return "".join(parts)
+
+        scenes = {
+            "flying_buttress": [
+                "scene",
+                ["box", "vault", 1.0, 0.8, 1.4, 2.0, "Vault", 0, "solid"],
+                ["box", "wall", 1.0, 2.8, 1.2, 2.4, "Wall", 2, "solid"],
+                ["poly", "flyer", [[2.4, 1.8], [6.4, 3.0]], "Flyer", 1, "solid"],
+                ["box", "pier", 6.4, 2.2, 1.4, 2.8, "Outer pier", 2, "solid"],
+                ["box", "found", 6.0, 5.0, 2.2, 0.8, "Foundation", 2, "solid"],
+                ["arrow", "vault.right", "pier.left", "thrust", 0, "solid"],
+                ["arrow", "pier.bottom", "found.top", "down", 3, "solid"],
+            ],
+            "sink_ptrap": [
+                "scene",
+                ["box", "sink", 1.2, 0.4, 2.2, 1.0, "Sink", 0, "solid"],
+                ["poly", "pipe", [[2.3, 1.4], [2.3, 4.6], [5.4, 4.6], [5.4, 2.6], [8.6, 2.6]], "P-trap", 2, "pipe"],
+                ["box", "water", 1.9, 3.9, 3.9, 1.0, "Water seal", 0, "zone"],
+                ["arrow", "sink.bottom", [2.3, 3.8], "drain", 0, "solid"],
+                ["arrow", [8.4, 2.2], [5.8, 2.2], "sewer gas", 3, "blocked"],
+            ],
+        }
+        ctx = _ctx("Spatial schematic.")
+        for name, show in scenes.items():
+            with self.subTest(scene=name):
+                lesson = qb.compile_brief({"say": "Spatial schematic.", "basis": "source", "show": show}, ctx)
+                svg = _shapes_to_svg(lesson["beats"][0]["elements"][0])
+                self.assertEqual(svg_lint.lint_svg_geometry(svg), [], f"{name}: {svg_lint.lint_svg_geometry(svg)}")
+
+    def test_scene_poly_anchor_snap_filled_arrow_and_callout(self):
+        ctx = _ctx("Connected arch schematic.")
+        show = [
+            "scene",
+            ["box", "wall", 1.0, 1.0, 1.2, 4.0, "Wall", 2, "solid"],
+            ["box", "pier", 7.2, 2.0, 1.4, 3.0, "Pier", 2, "solid"],
+            ["poly", "arch", ["wall.right", [4.8, 1.3], "pier.left"], "Arch", 0, "filled"],
+            ["arrow", "wall.right", "arch", "thrust", 3, "solid"],
+        ]
+        lesson = qb.compile_brief({"say": "Arch bridges wall to pier.", "basis": "source", "show": show}, ctx)
+        art = lesson["beats"][0]["elements"][0]
+        _assert_parity(self, lesson, ["s1"])
+        rects = [s for s in art["shapes"] if s["kind"] == "rect"]
+        wall_r, pier_r = rects[0], rects[1]
+        poly = next(s for s in art["shapes"] if s["kind"] == "polygon")
+        # First vertex snaps flush to wall right edge; last vertex snaps flush to pier left edge.
+        self.assertAlmostEqual(poly["points"][0][0], wall_r["x"] + wall_r["w"], delta=0.1)
+        self.assertAlmostEqual(poly["points"][-1][0], pier_r["x"], delta=0.1)
+        # Arrow from wall.right to arch must point rightward (x2 > x1), never reversed.
+        arrow = next(s for s in art["shapes"] if s["kind"] == "path")
+        toks = arrow["d"].split()
+        self.assertGreater(float(toks[4]), float(toks[1]), f"arrow reversed: {arrow['d']}")
+
+        # Alias "fill" behaves identically to "filled"
+        show_alias = copy.deepcopy(show)
+        show_alias[3][5] = "fill"
+        lesson_alias = qb.compile_brief({"say": "Alias.", "basis": "source", "show": show_alias}, ctx)
+        self.assertTrue(any(s["kind"] == "polygon" for s in lesson_alias["beats"][0]["elements"][0]["shapes"]))
+        _assert_parity(self, lesson_alias, ["s1"])
+
+        # Crowded junction keeps text/stroke collisions clear via callout/leader placement.
+        crowded = [
+            "scene",
+            ["box", "a", 2.0, 2.0, 1.2, 1.6, "Vessel A", 2, "solid"],
+            ["box", "b", 3.4, 2.0, 1.2, 1.6, "Vessel B", 2, "solid"],
+            ["box", "c", 4.8, 2.0, 1.2, 1.6, "Vessel C", 2, "solid"],
+            ["poly", "p", ["a.top", [3.9, 1.2], "c.top"], "Top bridge pipe", 0, "pipe"],
+            ["arrow", "a.right", "b.left", "push", 3, "solid"],
+            ["arrow", "b.right", "c.left", "block", 3, "blocked"],
+        ]
+        c_lesson = qb.compile_brief({"say": "Crowded.", "basis": "source", "show": crowded}, ctx)
+        _assert_parity(self, c_lesson, ["s1"])
+        c_art = c_lesson["beats"][0]["elements"][0]
+        parts = [
+            '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="216" viewBox="0 0 320 216">'
+        ]
+        for sh in c_art["shapes"]:
+            k = sh["kind"]
+            if k == "rect":
+                parts.append(f'<rect x="{sh["x"]}" y="{sh["y"]}" width="{sh["w"]}" height="{sh["h"]}" fill="#3b82f6" stroke="#1d4ed8"/>')
+            elif k == "polyline":
+                pts = " ".join(f"{x},{y}" for x, y in sh["points"])
+                parts.append(f'<polyline points="{pts}" fill="none" stroke="#64748b" stroke-width="{sh.get("stroke_width", 2)}"/>')
+            elif k == "line":
+                parts.append(f'<line x1="{sh["x1"]}" y1="{sh["y1"]}" x2="{sh["x2"]}" y2="{sh["y2"]}" stroke="#ef4444" stroke-width="{sh.get("stroke_width", 1)}"/>')
+            elif k == "path":
+                parts.append(f'<path d="{sh["d"]}" fill="none" stroke="#ef4444" stroke-width="{sh.get("stroke_width", 2)}"/>')
+            elif k == "text":
+                parts.append(f'<text x="{sh["x"]}" y="{sh["y"]}" text-anchor="{sh.get("anchor", "start")}" font-size="{sh.get("size", 11)}">{sh["text"]}</text>')
+        parts.append("</svg>")
+        # Dotted leader lines may touch their own anchor; assert no text-text or text-box-border collisions.
+        viols = [v for v in svg_lint.lint_svg_geometry("".join(parts)) if "text-text" in v or "text-box-border" in v]
+        self.assertEqual(viols, [], viols)
 

@@ -25,7 +25,7 @@ from render import svg_for, svg_for_uncached
 from rich_nexus import ITEM_COUNTS, RichNexus, validate_rich_plan
 import server
 import studio
-from svg_lint import lint_svg
+from svg_lint import lint_svg, lint_svg_geometry
 from studio import _render_rich_card
 
 
@@ -541,6 +541,118 @@ class TestSvgLintSecurityAndA11y(unittest.TestCase):
         self.assertTrue(any('bounds:' in v for v in sci), sci)
         badnum = lint_svg(_minimal_svg('<rect x="1" y="1" width="5" height="5" fill="#000" data-x="NaN"/>'))
         self.assertTrue(any('numeric:' in v for v in badnum), badnum)
+
+
+class TestSvgLintGeometry(unittest.TestCase):
+    def test_lint_svg_marker_resolution_and_dimensions(self):
+        valid = _minimal_svg(
+            '<defs><marker id="arr" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">'
+            '<path d="M0 0 L6 3 L0 6 Z" fill="#000"/></marker></defs>'
+            '<line x1="10" y1="20" x2="80" y2="20" stroke="#000" marker-end="url(#arr)"/>'
+        )
+        self.assertEqual(lint_svg(valid), [])
+        missing = _minimal_svg(
+            '<line x1="10" y1="20" x2="80" y2="20" stroke="#000" marker-end="url(#nope)"/>'
+        )
+        self.assertTrue(any(v.startswith('marker:') and 'nope' in v for v in lint_svg(missing)))
+        zero_dim = _minimal_svg(
+            '<defs><marker id="bad" markerWidth="0" markerHeight="6">'
+            '<path d="M0 0 L6 3 L0 6 Z" fill="#000"/></marker></defs>'
+            '<line x1="10" y1="20" x2="80" y2="20" stroke="#000" marker-end="url(#bad)"/>'
+        )
+        viols = lint_svg(zero_dim)
+        self.assertTrue(any('markerWidth' in v for v in viols), viols)
+
+    def test_geometry_text_overlap_and_stacked_lines(self):
+        colliding = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">'
+            '<text x="40" y="40" font-size="12">Alpha</text>'
+            '<text x="45" y="42" font-size="12">Beta</text>'
+            '</svg>'
+        )
+        self.assertTrue(any('overlap: text-text' in v for v in lint_svg_geometry(colliding)))
+        stacked = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">'
+            '<text x="40" y="30" font-size="12">Alpha</text>'
+            '<text x="40" y="46" font-size="12">Beta</text>'
+            '</svg>'
+        )
+        self.assertEqual(lint_svg_geometry(stacked), [])
+        tspans = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">'
+            '<text x="40" y="30" font-size="12"><tspan x="40" dy="0">Line one</tspan>'
+            '<tspan x="40" dy="20">Line two</tspan></text>'
+            '<line x1="10" y1="36" x2="180" y2="36" stroke="#000"/>'
+            '</svg>'
+        )
+        self.assertEqual(lint_svg_geometry(tspans), [])
+
+    def test_geometry_text_connector_and_line_through_box(self):
+        hit_text = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">'
+            '<text x="120" y="60" text-anchor="middle" font-size="12">Flyer</text>'
+            '<path d="M 20 56 L 220 56" fill="none" stroke="#f00"/>'
+            '</svg>'
+        )
+        self.assertTrue(any('overlap: text-connector' in v for v in lint_svg_geometry(hit_text)))
+
+        through_box = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120" viewBox="0 0 320 120">'
+            '<rect x="10" y="30" width="50" height="50" fill="#eee" stroke="#333"/>'
+            '<rect x="130" y="30" width="60" height="50" fill="#eee" stroke="#333"/>'
+            '<rect x="260" y="30" width="50" height="50" fill="#eee" stroke="#333"/>'
+            '<line x1="60" y1="55" x2="260" y2="55" stroke="#000"/>'
+            '</svg>'
+        )
+        self.assertTrue(any('connector: line-through-box' in v for v in lint_svg_geometry(through_box)))
+
+        clean_endpoints = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120" viewBox="0 0 320 120">'
+            '<defs><clipPath id="c"><rect x="100" y="10" width="120" height="100"/></clipPath></defs>'
+            '<rect x="0" y="0" width="320" height="120" fill="#fff"/>'
+            '<rect x="10" y="10" width="300" height="100" fill="none" stroke="#ccc"/>'
+            '<rect x="20" y="35" width="50" height="50" fill="#eee" stroke="#333"/>'
+            '<rect x="250" y="35" width="50" height="50" fill="#eee" stroke="#333"/>'
+            '<g transform="translate(10 0) scale(1)">'
+            '<line x1="60" y1="60" x2="240" y2="60" stroke="#000"/>'
+            '</g></svg>'
+        )
+        self.assertEqual(lint_svg_geometry(clean_endpoints), [])
+
+    def test_geometry_respects_translate_and_scale_transforms(self):
+        scaled = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150" viewBox="0 0 300 150">'
+            '<g transform="translate(20 10) scale(0.5)">'
+            '<text x="100" y="100" text-anchor="middle" font-size="20">Label</text>'
+            '<line x1="0" y1="92" x2="220" y2="92" stroke="#000"/>'
+            '</g></svg>'
+        )
+        self.assertTrue(any('overlap: text-connector' in v for v in lint_svg_geometry(scaled)))
+        full = _minimal_svg(
+            '<defs><marker id="arr" markerWidth="6" markerHeight="6"><path d="M0 0 L6 3 L0 6 Z" fill="#000"/></marker></defs>'
+            '<text x="50" y="40" text-anchor="middle" font-size="12">Hit</text>'
+            '<line x1="10" y1="36" x2="90" y2="36" stroke="#000" marker-end="url(#arr)"/>'
+        )
+        self.assertEqual(lint_svg(full), [])
+        self.assertTrue(any('overlap: text-connector' in v for v in lint_svg(full, check_geometry=True)))
+
+    def test_geometry_text_box_border(self):
+        straddle = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">'
+            '<rect x="60" y="35" width="80" height="40" fill="#eee" stroke="#333"/>'
+            '<text x="58" y="58" text-anchor="middle" font-size="11">beyond box</text>'
+            '</svg>'
+        )
+        self.assertTrue(any('overlap: text-box-border' in v for v in lint_svg_geometry(straddle)))
+        clean = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">'
+            '<rect x="20" y="35" width="90" height="40" fill="#eee" stroke="#333"/>'
+            '<text x="65" y="58" text-anchor="middle" font-size="11">Inside</text>'
+            '<rect x="130" y="35" width="90" height="40" fill="#eee" stroke="#333"/>'
+            '<text x="175" y="24" text-anchor="middle" font-size="11">Above box</text>'
+            '</svg>'
+        )
+        self.assertEqual(lint_svg_geometry(clean), [])
 
 
 class TestGalleryStudioAndBenchmark(unittest.TestCase):

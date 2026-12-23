@@ -1,6 +1,7 @@
 """Zero-dependency stdlib SVG quality gate inspired by bybit-exchange/svg-diagram.
 
-Provides ``lint_svg(svg_bytes_or_str) -> list[str]`` returning a list of
+Provides ``lint_svg(svg_bytes_or_str, *, check_geometry=False) -> list[str]``
+and ``lint_svg_geometry(svg_bytes_or_str) -> list[str]`` returning a list of
 human-readable violation strings (empty list == PASS).
 """
 
@@ -14,6 +15,10 @@ _SVG_ROOT_TAG = f'{{{_SVG_NS}}}svg'
 _BAD_NUM_RE = re.compile(r'(?<![A-Za-z_])(?:NaN|None|Infinity|-?inf)(?![A-Za-z_])', re.IGNORECASE)
 _NUM_PAT = r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?'
 _TRANSLATE_RE = re.compile(r'translate\(\s*(' + _NUM_PAT + r')(?:\s*[,\s]\s*(' + _NUM_PAT + r'))?\s*\)')
+_TRANSFORM_OP_RE = re.compile(r'(translate|scale)\(\s*([^)]*)\)')
+_PATH_TOKEN_RE = re.compile(r'[MmLlHhVvZz]|' + _NUM_PAT)
+_SKIP_GEOM_TAGS = frozenset({'defs', 'clippath', 'mask', 'marker', 'pattern', 'title', 'desc'})
+_MARKER_URL_RE = re.compile(r'^url\(#([\w.-]+)\)$', re.ASCII)
 _EVENT_ATTR_RE = re.compile(r'^on[a-z]+$', re.IGNORECASE)
 _JS_URI_RE = re.compile(r'j\s*a\s*v\s*a\s*s\s*c\s*r\s*i\s*p\s*t\s*:', re.IGNORECASE)
 _ILLEGAL_XML_CHARS_RE = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]')
@@ -94,9 +99,397 @@ def _is_prose_text(el, text_content):
     return True
 
 
-def lint_svg(svg_bytes_or_str):
-    """Validate an SVG document against 8 structural, accessibility, security, and layout rules.
+def _parse_affine_ts(transform_str):
+    """Parse cumulative (tx, ty, sx, sy) from translate(...) and scale(...) ops."""
+    tx, ty, sx, sy = 0.0, 0.0, 1.0, 1.0
+    if not transform_str:
+        return (tx, ty, sx, sy)
+    for m in _TRANSFORM_OP_RE.finditer(transform_str):
+        op = m.group(1)
+        nums = re.findall(_NUM_PAT, m.group(2))
+        if not nums:
+            continue
+        if op == 'translate':
+            dx = float(nums[0])
+            dy = float(nums[1]) if len(nums) >= 2 else 0.0
+            tx += dx * sx
+            ty += dy * sy
+        elif op == 'scale':
+            fx = float(nums[0])
+            fy = float(nums[1]) if len(nums) >= 2 else fx
+            sx *= fx
+            sy *= fy
+    return (tx, ty, sx, sy)
 
+
+def _compose_ts(parent, local):
+    ptx, pty, psx, psy = parent
+    ltx, lty, lsx, lsy = local
+    return (ptx + ltx * psx, pty + lty * psy, psx * lsx, psy * lsy)
+
+
+def _seg_intersects_rect(x1, y1, x2, y2, rx0, ry0, rx1, ry1):
+    dx = x2 - x1
+    dy = y2 - y1
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, x1 - rx0), (dx, rx1 - x1), (-dy, y1 - ry0), (dy, ry1 - y1)):
+        if abs(p) < 1e-12:
+            if q < 0.0:
+                return False
+        else:
+            t = q / p
+            if p < 0.0:
+                if t > t1:
+                    return False
+                if t > t0:
+                    t0 = t
+            else:
+                if t < t0:
+                    return False
+                if t < t1:
+                    t1 = t
+    return t0 <= t1
+
+
+def _parse_path_segments(d_str, tf):
+    """Extract straight M/L/H/V line segments from an SVG path d attribute."""
+    tx, ty, sx, sy = tf
+    tokens = _PATH_TOKEN_RE.findall(d_str or '')
+    segs = []
+    cmd = None
+    i = 0
+    cx = cy = start_x = start_y = 0.0
+
+    def _emit(ax, ay, bx, by):
+        segs.append((tx + ax * sx, ty + ay * sy, tx + bx * sx, ty + by * sy))
+
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok.isalpha():
+            cmd = tok
+            i += 1
+            if cmd in ('Z', 'z'):
+                if math.hypot(cx - start_x, cy - start_y) > 1e-6:
+                    _emit(cx, cy, start_x, start_y)
+                cx, cy = start_x, start_y
+            continue
+        if cmd is None:
+            break
+        if cmd in ('M', 'm'):
+            if i + 1 >= len(tokens) or tokens[i + 1].isalpha():
+                break
+            x, y = float(tokens[i]), float(tokens[i + 1])
+            i += 2
+            if cmd == 'm':
+                nx, ny = cx + x, cy + y
+                cmd = 'l'
+            else:
+                nx, ny = x, y
+                cmd = 'L'
+            cx, cy = nx, ny
+            start_x, start_y = nx, ny
+        elif cmd in ('L', 'l'):
+            if i + 1 >= len(tokens) or tokens[i + 1].isalpha():
+                break
+            x, y = float(tokens[i]), float(tokens[i + 1])
+            i += 2
+            nx, ny = (cx + x, cy + y) if cmd == 'l' else (x, y)
+            _emit(cx, cy, nx, ny)
+            cx, cy = nx, ny
+        elif cmd in ('H', 'h'):
+            x = float(tokens[i])
+            i += 1
+            nx = cx + x if cmd == 'h' else x
+            _emit(cx, cy, nx, cy)
+            cx = nx
+        elif cmd in ('V', 'v'):
+            y = float(tokens[i])
+            i += 1
+            ny = cy + y if cmd == 'v' else y
+            _emit(cx, cy, cx, ny)
+            cy = ny
+        else:
+            break
+    return segs
+
+
+def _is_non_filled(el, inherited_fill=None):
+    fill = el.attrib.get('fill')
+    if fill is None:
+        fill = inherited_fill
+    if fill is None:
+        return False
+    return fill.strip().lower() in ('none', 'transparent')
+
+
+def _text_bbox(gx, gy, text, fs, ff, anchor):
+    factor = 0.62 if 'mono' in (ff or '').lower() else 0.56
+    width = len(text) * fs * factor
+    a = (anchor or 'start').strip().lower()
+    if a == 'middle':
+        lx, rx = gx - width / 2.0, gx + width / 2.0
+    elif a == 'end':
+        lx, rx = gx - width, gx
+    else:
+        lx, rx = gx, gx + width
+    return (lx, gy - fs * 0.9, rx, gy + fs * 0.3)
+
+
+def _check_markers(root):
+    violations = []
+    marker_ids = set()
+    refs = []
+    for el in root.iter():
+        if not isinstance(el.tag, str):
+            continue
+        local = _local_name(el.tag)
+        if local == 'marker':
+            mid = (el.attrib.get('id') or '').strip()
+            valid = True
+            for dim_attr in ('markerWidth', 'markerHeight'):
+                if dim_attr in el.attrib:
+                    dv = _parse_float(el.attrib.get(dim_attr))
+                    if dv is None or dv <= 0:
+                        violations.append(
+                            f'marker: <marker id="{mid}"> has invalid {dim_attr}={el.attrib.get(dim_attr)!r}'
+                        )
+                        valid = False
+            if mid and valid:
+                marker_ids.add(mid)
+        for mattr in ('marker-end', 'marker-start', 'marker-mid'):
+            mv = el.attrib.get(mattr)
+            if mv:
+                mm = _MARKER_URL_RE.fullmatch(mv.strip())
+                if mm:
+                    refs.append((local, mattr, mm.group(1)))
+    for local, mattr, mid in refs:
+        if mid not in marker_ids:
+            violations.append(f'marker: <{local}> {mattr}="url(#{mid})" references missing <marker>')
+    return violations
+
+
+def lint_svg_geometry(svg_bytes_or_str):
+    """Run high-signal geometric checks inspired by bybit-exchange/svg-diagram.
+
+    Checks marker resolution, text-vs-text / text-vs-connector overlap, and
+    open connectors passing through non-endpoint <rect> boxes. Works on both
+    full Honeycomb SVGs and inline WebKit runtime <svg> fragments.
+    """
+    if isinstance(svg_bytes_or_str, (bytes, bytearray)):
+        try:
+            svg_str = svg_bytes_or_str.decode('utf-8')
+        except UnicodeDecodeError as exc:
+            return [f'xml: invalid UTF-8 bytes ({exc})']
+    elif isinstance(svg_bytes_or_str, str):
+        svg_str = svg_bytes_or_str
+    else:
+        return [f'xml: expected str or bytes, got {type(svg_bytes_or_str).__name__}']
+
+    bad_char = _ILLEGAL_XML_CHARS_RE.search(svg_str)
+    if bad_char:
+        return [f'xml: illegal XML 1.0 character U+{ord(bad_char.group(0)):04X} at offset {bad_char.start()}']
+    try:
+        root = ET.fromstring(svg_str)
+    except ET.ParseError as exc:
+        return [f'xml: parse error: {exc}']
+
+    violations = _check_markers(root)
+
+    vb_w = _parse_float(root.attrib.get('width'))
+    vb_h = _parse_float(root.attrib.get('height'))
+    vb_raw = root.attrib.get('viewBox')
+    if vb_raw:
+        parts = vb_raw.replace(',', ' ').split()
+        if len(parts) == 4:
+            nums = [_parse_float(p) for p in parts]
+            if all(n is not None for n in nums):
+                vb_w, vb_h = nums[2], nums[3]
+
+    texts = []       # (bbox, snippet)
+    connectors = []  # (x1, y1, x2, y2, tag)
+    rects = []       # (x0, y0, x1, y1)
+
+    def _walk_geom(el, tf, inherited_fs, inherited_ff, inherited_fill, inherited_stroke):
+        if not isinstance(el.tag, str):
+            return
+        local = _local_name(el.tag)
+        if local.lower() in _SKIP_GEOM_TAGS:
+            return
+        op = _parse_float(el.attrib.get('opacity'))
+        if op is not None and op <= 0:
+            return
+
+        cur_tf = _compose_ts(tf, _parse_affine_ts(el.attrib.get('transform')))
+        tx, ty, sx, sy = cur_tf
+        cur_fs = inherited_fs
+        if 'font-size' in el.attrib:
+            fs_p = _parse_float(el.attrib.get('font-size'))
+            if fs_p is not None:
+                cur_fs = fs_p
+        cur_ff = el.attrib.get('font-family', inherited_ff)
+        cur_fill = el.attrib.get('fill', inherited_fill)
+        cur_stroke = el.attrib.get('stroke', inherited_stroke)
+
+        if local == 'text':
+            x_num = _parse_float(el.attrib.get('x', '0')) or 0.0
+            y_num = _parse_float(el.attrib.get('y', '0')) or 0.0
+            eff_fs = (cur_fs if cur_fs is not None else 11.0) * abs(sy)
+            anchor = el.attrib.get('text-anchor') or 'start'
+            tspans = [c for c in el if isinstance(c.tag, str) and _local_name(c.tag) == 'tspan']
+            has_pos_tspan = any(
+                ('x' in c.attrib or 'y' in c.attrib or 'dy' in c.attrib) for c in tspans
+            )
+            if has_pos_tspan:
+                cur_tx, cur_ty = x_num, y_num
+                if (el.text or '').strip():
+                    txt = el.text.strip()
+                    texts.append((_text_bbox(tx + cur_tx * sx, ty + cur_ty * sy, txt, eff_fs, cur_ff, anchor), txt[:24]))
+                for child in el:
+                    if not isinstance(child.tag, str) or _local_name(child.tag) != 'tspan':
+                        continue
+                    cx = _parse_float(child.attrib.get('x'))
+                    cy = _parse_float(child.attrib.get('y'))
+                    cdx = _parse_float(child.attrib.get('dx')) or 0.0
+                    cdy = _parse_float(child.attrib.get('dy')) or 0.0
+                    cur_tx = (cx if cx is not None else cur_tx) + cdx
+                    cur_ty = (cy if cy is not None else cur_ty) + cdy
+                    ctxt = ''.join(child.itertext()).strip()
+                    if ctxt:
+                        cfs = cur_fs if cur_fs is not None else 11.0
+                        if 'font-size' in child.attrib:
+                            cfs_p = _parse_float(child.attrib.get('font-size'))
+                            if cfs_p is not None:
+                                cfs = cfs_p
+                        cff = child.attrib.get('font-family', cur_ff)
+                        canchor = child.attrib.get('text-anchor', anchor)
+                        texts.append((_text_bbox(tx + cur_tx * sx, ty + cur_ty * sy, ctxt, cfs * abs(sy), cff, canchor), ctxt[:24]))
+            else:
+                txt = ''.join(el.itertext()).strip()
+                if txt:
+                    texts.append((_text_bbox(tx + x_num * sx, ty + y_num * sy, txt, eff_fs, cur_ff, anchor), txt[:24]))
+            return
+
+        if local == 'rect':
+            rx_ = _parse_float(el.attrib.get('x', '0'))
+            ry_ = _parse_float(el.attrib.get('y', '0'))
+            rw = _parse_float(el.attrib.get('width'))
+            rh = _parse_float(el.attrib.get('height'))
+            fill_l = (cur_fill or '').strip().lower()
+            stroke_l = (cur_stroke or '').strip().lower()
+            fop = _parse_float(el.attrib.get('fill-opacity'))
+            sop = _parse_float(el.attrib.get('stroke-opacity'))
+            fill_inv = (fill_l in ('none', 'transparent')) or (fop is not None and fop <= 0)
+            stroke_inv = (not stroke_l or stroke_l in ('none', 'transparent')) or (sop is not None and sop <= 0)
+            if None not in (rx_, ry_, rw, rh) and rw > 0 and rh > 0 and not (fill_inv and stroke_inv):
+                gx0, gy0 = tx + rx_ * sx, ty + ry_ * sy
+                gx1, gy1 = tx + (rx_ + rw) * sx, ty + (ry_ + rh) * sy
+                bx0, bx1 = min(gx0, gx1), max(gx0, gx1)
+                by0, by1 = min(gy0, gy1), max(gy0, gy1)
+                is_bg = (
+                    vb_w is not None and vb_h is not None
+                    and (bx1 - bx0) >= 0.85 * vb_w
+                    and (by1 - by0) >= 0.85 * vb_h
+                )
+                if not is_bg:
+                    rects.append((bx0, by0, bx1, by1))
+
+        elif local == 'line':
+            stroke_l = (cur_stroke or '').strip().lower()
+            if stroke_l and stroke_l not in ('none', 'transparent'):
+                x1 = _parse_float(el.attrib.get('x1', '0'))
+                y1 = _parse_float(el.attrib.get('y1', '0'))
+                x2 = _parse_float(el.attrib.get('x2', '0'))
+                y2 = _parse_float(el.attrib.get('y2', '0'))
+                if None not in (x1, y1, x2, y2):
+                    connectors.append((tx + x1 * sx, ty + y1 * sy, tx + x2 * sx, ty + y2 * sy, 'line'))
+
+        elif local == 'polyline':
+            stroke_l = (cur_stroke or '').strip().lower()
+            if stroke_l and stroke_l not in ('none', 'transparent') and _is_non_filled(el, cur_fill):
+                nums = re.findall(_NUM_PAT, el.attrib.get('points', ''))
+                if len(nums) >= 4 and len(nums) % 2 == 0:
+                    pts = [(tx + float(nums[i]) * sx, ty + float(nums[i + 1]) * sy) for i in range(0, len(nums), 2)]
+                    for i in range(len(pts) - 1):
+                        connectors.append((pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], 'polyline'))
+
+        elif local == 'path':
+            stroke_l = (cur_stroke or '').strip().lower()
+            if stroke_l and stroke_l not in ('none', 'transparent') and _is_non_filled(el, cur_fill):
+                for seg in _parse_path_segments(el.attrib.get('d', ''), cur_tf):
+                    connectors.append((*seg, 'path'))
+
+        for child in el:
+            _walk_geom(child, cur_tf, cur_fs, cur_ff, cur_fill, cur_stroke)
+
+    _walk_geom(root, (0.0, 0.0, 1.0, 1.0), None, None, None, None)
+
+    # Text-vs-text overlap (tangency epsilon prevents false positives on stacked lines)
+    for i in range(len(texts)):
+        a, atxt = texts[i]
+        for j in range(i + 1, len(texts)):
+            b, btxt = texts[j]
+            ox = min(a[2], b[2]) - max(a[0], b[0])
+            oy = min(a[3], b[3]) - max(a[1], b[1])
+            if ox > 2.0 and oy > 2.0:
+                violations.append(
+                    f'overlap: text-text {atxt!r} overlaps {btxt!r} ({ox:.1f}x{oy:.1f}px)'
+                )
+
+    # Text-vs-connector overlap (ignore arrowhead-sized segments < 12px)
+    for x1, y1, x2, y2, tag in connectors:
+        if math.hypot(x2 - x1, y2 - y1) < 12.0:
+            continue
+        for (bx0, by0, bx1, by1), snippet in texts:
+            ix0, ix1 = bx0 + 0.5, bx1 - 0.5
+            iy0, iy1 = by0 + 1.0, by1 - 1.0
+            if ix1 <= ix0 or iy1 <= iy0:
+                continue
+            if _seg_intersects_rect(x1, y1, x2, y2, ix0, iy0, ix1, iy1):
+                violations.append(
+                    f'overlap: text-connector <{tag}> crosses {snippet!r}'
+                )
+
+    # Text-over-box-border (straddling a non-background rect edge)
+    for (tx0, ty0, tx1, ty1), snippet in texts:
+        for bx0, by0, bx1, by1 in rects:
+            ox = min(tx1, bx1) - max(tx0, bx0)
+            oy = min(ty1, by1) - max(ty0, by0)
+            out_x = max(bx0 - tx0, tx1 - bx1, 0.0)
+            out_y = max(by0 - ty0, ty1 - by1, 0.0)
+            if ox > 4.0 and oy > 4.0 and (out_x > 6.0 or out_y > 6.0):
+                violations.append(
+                    f'overlap: text-box-border {snippet!r} straddles rect '
+                    f'[{bx0:.0f}..{bx1:.0f}, {by0:.0f}..{by1:.0f}]'
+                )
+
+    # Connector-through-non-endpoint-box
+    for x1, y1, x2, y2, tag in connectors:
+        length = math.hypot(x2 - x1, y2 - y1)
+        if length < 18.0:
+            continue
+        ux, uy = (x2 - x1) / length, (y2 - y1) / length
+        tx1, ty1 = x1 + ux * 6.0, y1 + uy * 6.0
+        tx2, ty2 = x2 - ux * 6.0, y2 - uy * 6.0
+        for bx0, by0, bx1, by1 in rects:
+            if (bx1 - bx0) <= 4.0 or (by1 - by0) <= 4.0:
+                continue
+            near_start = (bx0 - 14.0 <= x1 <= bx1 + 14.0) and (by0 - 14.0 <= y1 <= by1 + 14.0)
+            near_end = (bx0 - 14.0 <= x2 <= bx1 + 14.0) and (by0 - 14.0 <= y2 <= by1 + 14.0)
+            if near_start or near_end:
+                continue
+            if _seg_intersects_rect(tx1, ty1, tx2, ty2, bx0 + 2.0, by0 + 2.0, bx1 - 2.0, by1 - 2.0):
+                violations.append(
+                    f'connector: line-through-box <{tag}> ({x1:.0f},{y1:.0f})->({x2:.0f},{y2:.0f}) '
+                    f'crosses rect [{bx0:.0f}..{bx1:.0f}, {by0:.0f}..{by1:.0f}]'
+                )
+
+    return violations
+
+
+def lint_svg(svg_bytes_or_str, *, check_geometry=False):
+    """Validate an SVG document against structural, accessibility, security, marker, and layout rules.
+
+    Pass ``check_geometry=True`` to also include overlap and connector-through-box checks.
     Returns a list of violation strings (empty list means PASS).
     """
     violations = []
@@ -371,5 +764,14 @@ def lint_svg(svg_bytes_or_str):
             violations.append(f'a11y: aria-labelledby token {tok!r} does not resolve to an element id')
         elif not ids_seen[tok]:
             violations.append(f'a11y: aria-labelledby token {tok!r} resolves to an empty element')
+
+    marker_violations = _check_markers(root)
+    violations.extend(marker_violations)
+    if check_geometry:
+        seen = set(violations)
+        for gv in lint_svg_geometry(svg_str):
+            if gv not in seen:
+                violations.append(gv)
+                seen.add(gv)
 
     return violations

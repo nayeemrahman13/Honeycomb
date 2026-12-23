@@ -251,12 +251,12 @@ class QuickExplainIntegrationTest(LessonHTTPTestBase):
 
         self.assertEqual(budget(), ("low", 1500))
         with mock.patch.object(server.inference, "PROVIDER", "nexus"):
-            self.assertEqual(budget(), ("none", 350))
+            self.assertEqual(budget(), ("none", 450))
         with mock.patch.dict(os.environ, HONEYCOMB_ADAPTIVE_THINKING="0"):
-            self.assertEqual(budget(), ("none", 350))
+            self.assertEqual(budget(), ("none", 450))
             self.assertNotIn("adaptive_thinking", json.loads(self._req("GET", "/api/health")[1]))
         ctx["question"] = "What does current mean?"
-        self.assertEqual(budget(), ("none", 350))
+        self.assertEqual(budget(), ("none", 450))
         ctx["question"] = "Prove the identity"
         ctx["followup"] = True
         self.assertEqual(budget(), ("none", lesson_planner.MAX_OUTPUT_TOKENS))
