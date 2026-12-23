@@ -354,7 +354,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(names[-1], "done")
         done = events[-1][1]
         self.assertEqual(done["total_tokens"], 12)
-        self.assertEqual(done["model_requested"], "auto")
+        self.assertEqual(done["model_requested"], server.inference.MODEL)
         self.assertIn("<svg", done["svg"])
 
     def test_stream_explain_upstream_error_emits_error_event(self):
