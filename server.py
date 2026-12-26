@@ -3419,6 +3419,11 @@ def main():
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args()
+    if inference.PROVIDER == "modal" and not _offline_mode():
+        try:
+            inference.api_key()
+        except ValueError as exc:
+            ap.error(str(exc))
 
     try:
         httpd = HoneycombServer(

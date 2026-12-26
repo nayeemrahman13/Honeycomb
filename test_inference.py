@@ -12,6 +12,20 @@ class ProviderTests(unittest.TestCase):
         with patch.dict(os.environ, HONEYCOMB_PROVIDER=provider), patch.object(Path, "read_text", return_value=config):
             return runpy.run_module("inference")
 
+    def test_default_is_modal(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(
+            Path, "read_text", return_value=json.dumps(dict(host="lens.us-west.modal.direct", key="proxy", model="deepseek"))
+        ):
+            route = runpy.run_module("inference")
+        self.assertEqual(route["PROVIDER"], "modal")
+        self.assertEqual(route["api_key"]("other"), "proxy")
+
+    def test_missing_default_config_allows_import_but_blocks_live_calls(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(Path, "read_text", side_effect=FileNotFoundError):
+            route = runpy.run_module("inference")
+        with self.assertRaisesRegex(ValueError, "modal.json"):
+            route["api_key"]("other")
+
     def test_modal_preserves_stream_and_replaces_credentials_and_model(self):
         route = self.load("modal")
         self.assertEqual(route["api_key"]("nexus-key"), "proxy")

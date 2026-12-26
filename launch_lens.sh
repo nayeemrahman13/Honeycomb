@@ -20,12 +20,12 @@ usage() {
 Usage: ./launch_lens.sh [options]
 
 Launches the Honeycomb Lens native macOS overlay and (when no healthy server is
-already listening on the port) the local Fireworks Nexus swarm server.
+already listening on the port) the local swarm server (Modal by default).
 
 Options:
   --port N          Server port (default: $HONEYCOMB_PORT or 8765)
   --nexus-model ID  Use a Fireworks model ID for v2 lessons (default auto)
-  --modal           Use Modal with ~/.config/honeycomb/modal.json
+  --modal           Use Modal (default) with ~/.config/honeycomb/modal.json
   --simple-dock     Enable the simplified Lens dock (HONEYCOMB_SIMPLE_DOCK=1)
   --canvas          Enable the negotiated Intelligent Canvas path (HONEYCOMB_CANVAS=1)
   --canvas-v2       Enable generative diagrams / teaching beats
@@ -136,6 +136,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+export HONEYCOMB_PROVIDER="${HONEYCOMB_PROVIDER:-modal}"
+
 # Offline canvas only makes sense on the Canvas path: never let it fall through
 # to the legacy routes (which would use the live model).
 if [[ "${HONEYCOMB_CANVAS_OFFLINE:-}" == "1" ]]; then
@@ -205,7 +207,7 @@ except Exception:
 if not isinstance(data, dict) or data.get("ok") is not True:
     print("ERR health response is not ok")
     raise SystemExit(1)
-if data.get("provider", "nexus") != os.environ.get("HONEYCOMB_PROVIDER", "nexus"):
+if data.get("provider", "nexus") != os.environ["HONEYCOMB_PROVIDER"]:
     print("ERR server uses a different inference provider")
     raise SystemExit(1)
 if data.get("provider", "nexus") == "nexus" and data.get("lesson_model", "auto") != (os.getenv("HONEYCOMB_NEXUS_MODEL", "").strip() or "auto"):
@@ -289,7 +291,7 @@ fi
 
 HEALTH_URL="http://127.0.0.1:${PORT}/api/health"
 if ! curl -sf --max-time 2 "$HEALTH_URL" >/dev/null 2>&1; then
-  echo "[honeycomb] Starting ${HONEYCOMB_PROVIDER:-nexus} swarm server on 127.0.0.1:${PORT}..."
+  echo "[honeycomb] Starting ${HONEYCOMB_PROVIDER} swarm server on 127.0.0.1:${PORT}..."
   # Python.org installs ship without CA certs; point at certifi so HTTPS works.
   export SSL_CERT_FILE="$("$PYTHON_BIN" -c 'import certifi; print(certifi.where())' 2>/dev/null || echo /etc/ssl/cert.pem)"
   "$PYTHON_BIN" "$ROOT_DIR/server.py" --port "$PORT" &

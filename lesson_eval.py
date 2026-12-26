@@ -573,7 +573,7 @@ def _live_provider_label():
             inference.MODEL if provider == "modal" else "auto")
         return {"provider": provider, "model": model}
     except Exception:  # noqa: BLE001 - label is best-effort, never secret
-        return {"provider": os.getenv("HONEYCOMB_PROVIDER", "nexus"),
+        return {"provider": os.getenv("HONEYCOMB_PROVIDER", "modal"),
                 "model": os.getenv("HONEYCOMB_NEXUS_MODEL", "") or "auto"}
 
 

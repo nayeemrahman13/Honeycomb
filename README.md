@@ -16,11 +16,7 @@ Honeycomb Lens turns **any live app on your desktop** (Preview PDFs, arXiv paper
 
 ## Quickstart (Zero `pip install`, Pure Python 3 Stdlib + Native Swift 6)
 
-1. Export the base URL and served model name of your Modal deployment:
-   ```bash
-   export MODAL_LLM_BASE_URL=https://your-modal-app.modal.run
-   export MODAL_LLM_MODEL=your-served-model-name
-   ```
+1. Modal is the default for Lens and `python3 server.py`. Create `~/.config/honeycomb/modal.json` with your deployment's `host` (a bare `name.region.modal.direct` hostname), `model`, and `key`. Keep this file private. To use Fireworks explicitly, run `./launch_lens.sh --nexus-model auto` or set `HONEYCOMB_PROVIDER=nexus` before starting the server.
 
 2. **Hero Mode — Native macOS Transparent Desktop Overlay** (floats over ANY app with click-through & global hotkeys):
    ```bash
@@ -221,7 +217,7 @@ Circle something you're stuck on and a tutor starts drawing beside it (see [`doc
 |---|---|---|
 | `HONEYCOMB_CANVAS_V2=1` (`--canvas-v2`) | `"canvas_v2": true` | Requests with `canvas_v: 2` and a fresh `request_id` on the same guarded `/api/explain-region` / `/api/explain-screen` routes (legacy aliases `/api/swarm-region` / `/api/swarm-screen`). Takes precedence over v1 in the overlay when both are advertised. |
 | `HONEYCOMB_CANVAS_OFFLINE=1` (`--offline-canvas`) | `"offline": true` | Deterministic local lessons with no model call (also enables v2 and v1). |
-| `HONEYCOMB_PROVIDER=modal` (`--modal`) | `"provider": "modal"` | Routes every model call to the Modal endpoint in `~/.config/honeycomb/modal.json` instead of Fireworks Nexus. |
+| `HONEYCOMB_PROVIDER=modal` (default, `--modal`) | `"provider": "modal"` | Routes every model call to the Modal endpoint in `~/.config/honeycomb/modal.json` instead of Fireworks Nexus. |
 
 ```sh
 HONEYCOMB_PORT=8877 ./launch_lens.sh --simple-dock --canvas-v2          # live (Nexus)
