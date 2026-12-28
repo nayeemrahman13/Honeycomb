@@ -11,6 +11,14 @@ _NUMBER_RE = re.compile(
 )
 _CURRENCY_PREFIX_RE = re.compile(r"^[\$£€¥]\s*")
 _CURRENCY_SUFFIX_RE = re.compile(r"\s*[\$£€¥]$")
+_TIME_LABEL_RE = re.compile(
+    r"^(?:"
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{2,4})?"
+    r"|q[1-4](?:\s+\d{4})?"
+    r"|\d{4}[-/](?:0?[1-9]|1[0-2])"
+    r")$",
+    re.IGNORECASE,
+)
 
 
 def _thaw(value):
@@ -88,6 +96,10 @@ def _normalized_table(table):
     }
 
 
+def _time_label(value):
+    return bool(_TIME_LABEL_RE.match(_clean_cell(value)))
+
+
 def _complete_numeric_indexes(values):
     out = []
     for index, value in enumerate(values):
@@ -117,9 +129,11 @@ def chart_data(table):
     first_cell_nonnumeric = sum(
         1 for row in rows if row[0] and parse_number(row[0]) is None
     )
+    headers_numeric = len(x_header_numeric) == len(x_header_values)
+    headers_time_like = all(_time_label(value) for value in x_header_values)
     column_major = (
         len(x_header_values) >= 2
-        and len(x_header_numeric) == len(x_header_values)
+        and (headers_numeric or headers_time_like)
         and first_cell_nonnumeric >= max(1, math.ceil(len(rows) * 0.6))
     )
 
@@ -138,7 +152,7 @@ def chart_data(table):
                 "values": values,
                 "raw": row[1:],
             })
-        x_values = [number for _, number in sorted(x_header_numeric)]
+        x_values = [number for _, number in sorted(x_header_numeric)] if headers_numeric else None
         return {
             "title": norm["title"],
             "x_label": header[0] or "Category",
