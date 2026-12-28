@@ -134,6 +134,20 @@ class TableChartTest(unittest.TestCase):
             table_chart._time_coordinates(["Dec 99", "Jan 2000"]),
             [1999 * 12 + 12, 2000 * 12 + 1],
         )
+        self.assertEqual(
+            table_chart._time_coordinates(["Mar 2025", "Feb", "Jan 2025"]),
+            [2025 * 12 + 3, 2025 * 12 + 2, 2025 * 12 + 1],
+        )
+        self.assertEqual(
+            table_chart._time_coordinates(["Jan 2025", "Oct", "Nov", "Dec", "Jan 2026"]),
+            [
+                2025 * 12 + 1,
+                2025 * 12 + 10,
+                2025 * 12 + 11,
+                2025 * 12 + 12,
+                2026 * 12 + 1,
+            ],
+        )
         self.assertEqual(table_chart._time_coordinates(["APRİL", "May"]), [4, 5])
 
         partial_years = {
