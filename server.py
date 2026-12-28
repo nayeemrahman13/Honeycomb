@@ -1963,6 +1963,11 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/lesson/illustration",
                 ],
             }
+            try:
+                from crop_classifier.inference import status as crop_classifier_status
+                health["crop_classifier"] = crop_classifier_status()
+            except Exception as exc:
+                health["crop_classifier"] = {"available": False, "error": str(exc)[:120]}
             # Rollout switches are advertised only when enabled so old clients
             # and the default experience stay unchanged.
             if _flag_enabled("HONEYCOMB_SIMPLE_DOCK"):

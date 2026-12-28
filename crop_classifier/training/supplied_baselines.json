@@ -1,0 +1,16 @@
+[
+  {
+    "name": "MobileCLIP-S0 benchmark-session estimate",
+    "top1": 0.833,
+    "latency_ms": 28,
+    "size_bytes": 215000000,
+    "source": "supplied benchmark session, related public-like cases rather than this exact held-out set"
+  },
+  {
+    "name": "CLIP ViT-B/32 benchmark-session estimate",
+    "top1": 0.792,
+    "latency_ms": 55,
+    "size_bytes": 605000000,
+    "source": "supplied benchmark session, related public-like cases rather than this exact held-out set"
+  }
+]

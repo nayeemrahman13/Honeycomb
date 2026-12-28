@@ -157,6 +157,22 @@ The [Python server](server.py) routes the request. For Canvas v2, the
 [renderer](lesson_runtime.js) draws the diagram and handles its controls.
 These checks validate structure, not factual accuracy.
 
+The optional crop-type classifier uses a small local ONNX model to decide
+whether a circled crop is mostly readable text or whether the image pixels are
+also needed. It runs only on the crop the user explicitly circled. To enable it
+in a development install, install its runtime packages in the Python
+environment used by `server.py`:
+
+```sh
+python3 -m pip install --user numpy pillow onnxruntime
+```
+
+The classifier is optional: without those packages or the model artifact,
+Honeycomb keeps the previous OCR-only routing behavior. Set
+`HONEYCOMB_CROP_CLASSIFIER=0` to disable it. Training and evaluation are
+reproduced from public/synthetic data with
+[crop_classifier/training/README.md](crop_classifier/training/README.md).
+
 Run the Python and JavaScript tests from the repository root. The JavaScript
 tests require Node.js.
 
