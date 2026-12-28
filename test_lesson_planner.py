@@ -138,6 +138,45 @@ class ContextTest(unittest.TestCase):
                                          crop_image=crop)
         self.assertIsInstance(lp.build_lesson_messages(screen)[1]["content"], str)
 
+    def test_crop_classifier_routes_pixels_for_layout_classes(self):
+        crop = "data:image/jpeg;base64,AAAA"
+        cls = {"label": "table", "confidence": 0.91, "pixels_probability": 0.93,
+               "pixels_required": True, "probabilities": {"table": 0.91, "text": 0.02}}
+        with mock.patch("crop_classifier.inference.classify_data_url", return_value=cls):
+            ctx = lp.build_lesson_context(
+                kind="circle", blocks=BLOCKS, selection=dict(SELECTION), crop_image=crop)
+            parts = lp.build_lesson_messages(ctx)[1]["content"]
+            self.assertIsInstance(parts, list)
+            payload = json.loads(parts[0]["text"])
+            self.assertEqual(payload["flags"]["crop_type"], "table")
+            self.assertEqual(payload["flags"]["crop_type_confidence"], 0.91)
+
+    def test_crop_classifier_withholds_pixels_for_plain_text(self):
+        crop = "data:image/jpeg;base64,AAAA"
+        cls = {"label": "text", "confidence": 0.88, "pixels_probability": 0.04,
+               "pixels_required": False, "probabilities": {"table": 0.02, "text": 0.88}}
+        with mock.patch("crop_classifier.inference.classify_data_url", return_value=cls):
+            ctx = lp.build_lesson_context(
+                kind="circle", blocks=BLOCKS, selection=dict(SELECTION), crop_image=crop)
+            self.assertIsInstance(lp.build_lesson_messages(ctx)[1]["content"], str)
+            payload = lp.lesson_context_for_model(ctx)
+            self.assertEqual(payload["flags"]["crop_type"], "text")
+            self.assertFalse(payload["flags"]["has_crop_image"])
+
+    def test_crop_classifier_also_routes_quick_explain_crop(self):
+        crop = "data:image/jpeg;base64,AAAA"
+        cls = {"label": "chart", "confidence": 0.9, "pixels_probability": 0.91,
+               "pixels_required": True, "probabilities": {"chart": 0.9, "text": 0.02}}
+        with mock.patch("crop_classifier.inference.classify_data_url", return_value=cls):
+            ctx = lp.build_lesson_context(
+                kind="circle", blocks=BLOCKS, selection=dict(SELECTION), crop_image=crop,
+                flags={"quick_explain": True})
+            parts = lp.build_quick_messages(ctx)[1]["content"]
+            self.assertIsInstance(parts, list)
+            payload = lp.quick_context_for_model(ctx)
+            self.assertEqual(payload["flags"]["crop_type"], "chart")
+            self.assertTrue(payload["flags"]["has_crop_image"])
+
     def test_invalid_kind_rejected(self):
         with self.assertRaises(lp.LessonPlanError):
             lp.build_lesson_context(kind="poke", blocks=BLOCKS)

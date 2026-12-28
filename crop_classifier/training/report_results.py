@@ -1,0 +1,136 @@
+"""Render a markdown comparison report from training artifacts and baselines."""
+
+import argparse
+import json
+from pathlib import Path
+
+from crop_classifier.labels import LABELS
+
+
+def load_json(path):
+    try:
+        return json.loads(Path(path).read_text())
+    except Exception:
+        return None
+
+
+def pct(x):
+    return "%.1f%%" % (100 * float(x or 0))
+
+
+def mb(n):
+    return "%.1f MB" % (float(n or 0) / 1e6)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--artifacts", required=True, help="directory containing variant subdirectories")
+    ap.add_argument("--baselines", required=True)
+    ap.add_argument("--dataset-summary", default=None)
+    ap.add_argument("--usage-json", default=None)
+    ap.add_argument("--supplied-baselines", default=None, help="JSON list of externally supplied benchmark results, labeled as such")
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+
+    variants = []
+    for path in sorted(Path(args.artifacts).glob("*/metrics.json")):
+        m = load_json(path)
+        if m:
+            m["_dir"] = path.parent.name
+            variants.append(m)
+    baselines = load_json(args.baselines) or {}
+    usage = load_json(args.usage_json) if args.usage_json else None
+    dataset = load_json(args.dataset_summary) if args.dataset_summary else None
+
+    def score(v):
+        return v.get("real_eval", {}).get("macro_f1", 0)
+    best = max(variants, key=score) if variants else None
+
+    lines = []
+    lines.append("# Circled-content classifier report")
+    lines.append("")
+    lines.append("Data: public benchmark crops plus generated synthetic crops; no Honeycomb user highlights, chats, screenshots, or history.")
+    if dataset:
+        lines.append("")
+        lines.append("## Dataset counts")
+        lines.append("")
+        lines.append("| split | label | rows |")
+        lines.append("|---|---:|---:|")
+        for key, count in sorted((dataset.get("counts") or {}).items()):
+            split, label = key.split("|", 1)
+            lines.append("| %s | %s | %d |" % (split, label, count))
+
+    lines.append("")
+    lines.append("## Held-out real-case comparison")
+    lines.append("")
+    lines.append("| model | macro-F1 | accuracy | pixels recall | pixels precision | median/CPU latency | size |")
+    lines.append("|---|---:|---:|---:|---:|---:|---:|")
+    current = baselines.get("current") or {}
+    if current and "accuracy" in current:
+        lines.append("| Honeycomb today (OCR proxy; binary only) | — | — | %s | %s | OCR-bound | built in |" % (
+            pct(current.get("recall")), pct(current.get("precision"))))
+    for z in baselines.get("zero_shot") or []:
+        if "error" in z:
+            continue
+        lines.append("| zero-shot `%s` | %s | %s | %s | %s | %.1f ms | %s |" % (
+            z.get("name"), pct(z.get("macro_f1")), pct(z.get("accuracy")),
+            pct((z.get("pixels_required") or {}).get("recall")),
+            pct((z.get("pixels_required") or {}).get("precision")),
+            float(z.get("median_latency_ms_cpu") or 0), mb(z.get("approx_fp32_size_bytes"))))
+    supplied = load_json(args.supplied_baselines) if args.supplied_baselines else []
+    for z in supplied or []:
+        lines.append("| supplied zero-shot `%s` | %s | — | — | — | %.1f ms | %s |" % (
+            z.get("name"), pct(z.get("top1")), float(z.get("latency_ms") or 0), mb(z.get("size_bytes"))))
+    for v in sorted(variants, key=score, reverse=True):
+        e = v.get("real_eval") or {}
+        pix = e.get("pixels_required") or {}
+        lines.append("| trained `%s` | %s | %s | %s | %s | %.1f ms | %s |" % (
+            v.get("_dir"), pct(e.get("macro_f1")), pct(e.get("accuracy")),
+            pct(pix.get("recall")), pct(pix.get("precision")),
+            float(v.get("latency_ms_cpu") or 0), mb(v.get("final_size_bytes"))))
+
+    if best:
+        lines.append("")
+        lines.append("## Best trained artifact")
+        lines.append("")
+        lines.append("`%s` is the selected variant by held-out macro-F1." % best.get("_dir"))
+        lines.append("")
+        lines.append("| label | precision | recall | F1 | support |")
+        lines.append("|---|---:|---:|---:|---:|")
+        per = (best.get("real_eval") or {}).get("per_class") or {}
+        for label in LABELS:
+            row = per.get(label) or {}
+            lines.append("| %s | %s | %s | %s | %d |" % (
+                label, pct(row.get("precision")), pct(row.get("recall")), pct(row.get("f1")), int(row.get("support") or 0)))
+        lines.append("")
+        lines.append("Confusion matrix rows are true labels in `%s` order:" % ", ".join(LABELS))
+        lines.append("")
+        lines.append("```json")
+        lines.append(json.dumps((best.get("real_eval") or {}).get("confusion"), indent=2))
+        lines.append("```")
+
+    if usage:
+        lines.append("")
+        lines.append("## Boat usage")
+        lines.append("")
+        lines.append("| machine | role | default-size hours |")
+        lines.append("|---|---|---:|")
+        total = 0.0
+        for row in usage.get("machines", []):
+            total += float(row.get("default_hours") or 0)
+            lines.append("| `%s` | %s | %.2f |" % (row.get("id"), row.get("role"), float(row.get("default_hours") or 0)))
+        lines.append("| **total** |  | **%.2f** |" % total)
+
+    lines.append("")
+    lines.append("## Notes")
+    lines.append("")
+    lines.append("- The current-app comparison is binary because Honeycomb has no crop-type classifier today; Tesseract is a Linux proxy for Apple Vision OCR-block presence.")
+    lines.append("- CLIP/SigLIP numbers are zero-shot seven-way classification on the same held-out public crops, with no task-specific training.")
+    lines.append("- Training usefulness is judged on the same held-out real cases, artifact size, CPU latency, and operational complexity.")
+
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.out).write_text("\n".join(lines) + "\n")
+
+
+if __name__ == "__main__":
+    main()

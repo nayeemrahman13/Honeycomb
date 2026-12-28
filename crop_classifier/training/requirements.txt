@@ -1,0 +1,13 @@
+numpy
+pillow
+matplotlib
+torch
+torchvision
+onnx
+onnxscript
+onnxruntime
+scikit-learn
+transformers
+sentencepiece
+pytesseract
+pyarrow
