@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 import render
+import table_chart
 from rich_nexus import KINDS, THEMES, RichNexus
 
 _BASE = Path(__file__).with_name("ask_examples.json")
@@ -87,10 +88,12 @@ def _clip_xml_decl(svg: str) -> str:
     return s
 
 
-def _compile_diagram_plan(term: str, plan: dict) -> dict:
+def _compile_diagram_plan(term: str, plan: dict, table: dict | None = None) -> dict:
     kind = str(plan.get("kind") or "FLOW").upper()
     if kind not in KINDS:
         kind = "FLOW"
+    if isinstance(table, dict):
+        kind = table_chart.kind_for_table(kind, table)
     theme = str(plan.get("theme") or "general")
     if theme not in THEMES:
         theme = "general"
@@ -126,6 +129,8 @@ def _compile_diagram_plan(term: str, plan: dict) -> dict:
         "modes": modes,
         "gauges": gauges,
     }
+    if isinstance(table, dict):
+        meta["table"] = table
     raw = render.svg_for(kind, term, items, meta=meta)
     svg = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
     return {
@@ -340,7 +345,7 @@ def _build_curated_object(intent: dict, topic: dict, paragraph_id: str, paragrap
     if otype == "diagram":
         plan = dict(intent.get("plan") or {})
         obj["type"] = "diagram"
-        obj.update(_compile_diagram_plan(term, plan))
+        obj.update(_compile_diagram_plan(term, plan, table=table))
     return obj
 
 
@@ -348,8 +353,8 @@ def _live_object(question: str, paragraph_text: str, paragraph_id: str, api_key:
     excerpt = (paragraph_text + "\n\nReader question: " + question).strip()[:4000 if table is not None else 1400]
     term = question.rstrip("?!. ")[:64] or "Question"
     client = RichNexus(api_key, timeout=8, pool_size=2)
-    plan = client.plan_topic(term, excerpt)
-    compiled = _compile_diagram_plan(plan.get("term") or term, plan)
+    plan = table_chart.plan_topic_with_table(client, term, excerpt, table)
+    compiled = _compile_diagram_plan(plan.get("term") or term, plan, table=table)
     quote = _validate_anchor("", paragraph_text, question)
     result = {
         "type": "diagram",

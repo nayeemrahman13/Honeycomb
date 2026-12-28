@@ -19,6 +19,7 @@ from typing import Any, Callable
 from doe_nexus import load_api_key
 from rich_nexus import RichNexus, default_attempt_guard
 import render
+import table_chart
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -796,9 +797,8 @@ def analyze_article(
         if isinstance(p.get("table"), dict):
             slot["table"] = p["table"]
             table_text = _safe_text(p.get("text", ""))[:4000].strip()
-            if table_text and table_text not in slot["excerpt"]:
-                excerpt = "" if table_text.startswith(slot["excerpt"]) else slot["excerpt"]
-                slot["excerpt"] = (excerpt + "\n\n" + table_text).strip() if excerpt else table_text
+            if table_text:
+                slot["excerpt"] = table_text
         slots.append(slot)
 
     # Enforce non-overlapping vertical spacing for margin cards
@@ -818,7 +818,9 @@ def analyze_article(
         try:
             def _plan(slot: dict[str, Any]):
                 try:
-                    plan = nexus.plan_topic(slot["term"], slot["excerpt"])
+                    plan = table_chart.plan_topic_with_table(
+                        nexus, slot["term"], slot["excerpt"], slot.get("table")
+                    )
                     if not isinstance(plan, dict):
                         raise ValueError("plan_topic returned non-dict")
                     kind = str(plan.get("kind", "FLOW")).upper()
@@ -826,6 +828,10 @@ def analyze_article(
                     items = list(raw_items) if isinstance(raw_items, (list, tuple)) else []
                     raw_meta = plan.get("meta")
                     meta = raw_meta if isinstance(raw_meta, dict) else {}
+                    if isinstance(slot.get("table"), dict):
+                        meta = dict(meta)
+                        meta["table"] = slot["table"]
+                        kind = table_chart.kind_for_table(kind, slot["table"])
                     svg_str, svg_inline, svg_us = _render_svg_pair(kind, slot["term"], items, meta)
                     return slot, plan, kind, items, meta, svg_str, svg_inline, svg_us, None
                 except Exception as exc:
@@ -1076,7 +1082,8 @@ def voice_resolve(
 
     nexus = get_nexus() if get_nexus else RichNexus(pool_size=4)
     try:
-        plan = nexus.plan_topic(term, excerpt)
+        active_table = active_paragraph.get("table") if isinstance(active_paragraph, dict) else None
+        plan = table_chart.plan_topic_with_table(nexus, term, excerpt, active_table)
     finally:
         if get_nexus is None:
             nexus.close()
@@ -1088,6 +1095,10 @@ def voice_resolve(
     items = list(raw_items) if isinstance(raw_items, (list, tuple)) else []
     raw_meta = plan.get("meta")
     meta = raw_meta if isinstance(raw_meta, dict) else {}
+    if isinstance(active_paragraph, dict) and isinstance(active_paragraph.get("table"), dict):
+        meta = dict(meta)
+        meta["table"] = active_paragraph["table"]
+        kind = table_chart.kind_for_table(kind, active_paragraph["table"])
     svg_str, svg_inline, svg_us = _render_svg_pair(kind, term, items, meta)
     raw_modes = plan.get("modes")
     raw_gauges = plan.get("gauges")

@@ -32,6 +32,7 @@ if str(BASE_DIR) not in sys.path:
 import decision
 import nexus_transport
 import render
+import table_chart
 from ask import resolve_ask
 from rich_nexus import (
     ITEM_COUNTS,
@@ -1427,19 +1428,27 @@ def _fallback_analyze_page(paragraphs, margin_px, max_slots):
     def _run_one(entry):
         score, idx, p, text, top = entry
         term = _guess_term(text)
-        plan = client.plan_topic(term, text[:4000 if isinstance(p.get("table"), dict) else 1200])
+        plan = table_chart.plan_topic_with_table(
+            client, term, text[:4000 if isinstance(p.get("table"), dict) else 1200], p.get("table")
+        )
+        kind = str(plan.get("kind", "FLOW")).upper()
+        meta = plan.get("meta") if isinstance(plan.get("meta"), dict) else {}
+        if isinstance(p.get("table"), dict):
+            meta = dict(meta)
+            meta["table"] = p["table"]
+            kind = table_chart.kind_for_table(kind, p["table"])
         svg_inline, svg_us, full_svg = _compile_svg(
-            plan["kind"], term, plan["items"], meta=plan.get("meta")
+            kind, term, plan["items"], meta=meta
         )
         diagram = {
             "paragraph_id": p.get("id", f"p-{idx}"),
             "term": term,
             "anchor_phrase": term,
-            "reason": _diagram_reason(plan, term, plan["kind"]),
+            "reason": _diagram_reason(plan, term, kind),
             "top": top,
             "placement": placement,
             "score": round(score, 3),
-            "kind": plan["kind"],
+            "kind": kind,
             "theme": plan["theme"],
             "subtitle": plan["subtitle"],
             "why_here": plan.get("why_here", ""),
@@ -1447,7 +1456,7 @@ def _fallback_analyze_page(paragraphs, margin_px, max_slots):
             "items": plan["items"],
             "modes": plan.get("modes") or [],
             "gauges": plan.get("gauges") or [],
-            "meta": plan.get("meta") or {},
+            "meta": meta,
             "svg": full_svg,
             "svg_inline": svg_inline,
             "svg_us": svg_us,
@@ -1566,9 +1575,16 @@ def _fallback_voice_resolve(transcript, active_paragraph, existing_diagrams):
     excerpt = (excerpt + f"\n\nReader question: {transcript}").strip()
     term = transcript.rstrip("?!. ")[:64] or "Voice Question"
     client = _get_nexus()
-    plan = client.plan_topic(term, excerpt[:1400])
+    active_table = active_paragraph.get("table") if isinstance(active_paragraph, dict) else None
+    plan = table_chart.plan_topic_with_table(client, term, excerpt[:1400], active_table)
+    kind = str(plan.get("kind", "FLOW")).upper()
+    meta = plan.get("meta") if isinstance(plan.get("meta"), dict) else {}
+    if isinstance(active_table, dict):
+        meta = dict(meta)
+        meta["table"] = active_table
+        kind = table_chart.kind_for_table(kind, active_table)
     svg_inline, svg_us, full_svg = _compile_svg(
-        plan["kind"], term, plan["items"], meta=plan.get("meta")
+        kind, term, plan["items"], meta=meta
     )
     return {
         "action": "spawn_diagram",
@@ -1576,8 +1592,8 @@ def _fallback_voice_resolve(transcript, active_paragraph, existing_diagrams):
         "diagram": {
             "paragraph_id": active_id or "p-0",
             "term": term,
-            "reason": _diagram_reason(plan, term, plan["kind"]),
-            "kind": plan["kind"],
+            "reason": _diagram_reason(plan, term, kind),
+            "kind": kind,
             "theme": plan["theme"],
             "subtitle": plan["subtitle"],
             "why_here": plan.get("why_here", ""),
@@ -1585,7 +1601,7 @@ def _fallback_voice_resolve(transcript, active_paragraph, existing_diagrams):
             "items": plan["items"],
             "modes": plan.get("modes") or [],
             "gauges": plan.get("gauges") or [],
-            "meta": plan.get("meta") or {},
+            "meta": meta,
             "svg": full_svg,
             "svg_inline": svg_inline,
             "svg_us": svg_us,
@@ -2162,7 +2178,11 @@ class Handler(BaseHTTPRequestHandler):
                 {
                     "role": "user",
                     "content": json.dumps(
-                        {"term": term, "excerpt": excerpt[:4000], **({"table": table} if table is not None else {})},
+                        {
+                            "term": term,
+                            "excerpt": table_chart.planning_excerpt(excerpt[:4000], force=table is not None),
+                            **({"table": table} if table is not None else {}),
+                        },
                         ensure_ascii=False,
                     ),
                 },
@@ -2177,6 +2197,8 @@ class Handler(BaseHTTPRequestHandler):
 
         def compile_partial(kind, theme, subtitle, items, why_here="", hero_step=0):
             safe_kind = kind if kind in KINDS else "FLOW"
+            if table is not None:
+                safe_kind = table_chart.kind_for_table(safe_kind, table)
             safe_theme = theme if theme in THEMES else "general"
             padded = []
             for it in items:
@@ -2204,6 +2226,8 @@ class Handler(BaseHTTPRequestHandler):
                 "modes": [],
                 "gauges": [],
             }
+            if table is not None:
+                meta["table"] = table
             try:
                 inline, us, _ = _compile_svg(safe_kind, term, padded[:maximum], meta=meta)
                 return inline, us
@@ -2309,14 +2333,27 @@ class Handler(BaseHTTPRequestHandler):
                     _consume_chunk(read_chunk)
 
             parsed = json.loads(buf)
-            plan = validate_rich_plan(parsed)
+            try:
+                plan = validate_rich_plan(parsed)
+            except ValueError as exc:
+                if table is not None and table_chart.chart_data(table) is None and "Expected" in str(exc):
+                    parsed["kind"] = "FLOW"
+                    plan = validate_rich_plan(parsed)
+                else:
+                    raise
+            kind = str(plan.get("kind", "FLOW")).upper()
+            meta = plan.get("meta") if isinstance(plan.get("meta"), dict) else {}
+            if table is not None:
+                meta = dict(meta)
+                meta["table"] = table
+                kind = table_chart.kind_for_table(kind, table)
             svg_inline, svg_us, _ = _compile_svg(
-                plan["kind"], term, plan["items"], meta=plan.get("meta")
+                kind, term, plan["items"], meta=meta
             )
             done_payload = {
                 "term": term,
-                "reason": _diagram_reason(plan, term, plan["kind"]),
-                "kind": plan["kind"],
+                "reason": _diagram_reason(plan, term, kind),
+                "kind": kind,
                 "theme": plan["theme"],
                 "subtitle": plan["subtitle"],
                 "why_here": plan.get("why_here", ""),
@@ -2324,7 +2361,7 @@ class Handler(BaseHTTPRequestHandler):
                 "items": plan["items"],
                 "modes": plan["modes"],
                 "gauges": plan["gauges"],
-                "meta": plan["meta"],
+                "meta": meta,
                 "svg": svg_inline,
                 "svg_us": svg_us,
                 "wall_ms": elapsed_ms(),

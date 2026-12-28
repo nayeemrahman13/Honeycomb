@@ -20,6 +20,7 @@ from doe_nexus import (
     load_api_key,
 )
 from nexus_transport import NexusTransport
+import table_chart
 
 
 class ProviderAttemptBlockedError(RuntimeError):
@@ -868,10 +869,10 @@ class RichNexus(NexusTransport):
                         pass
         raise last_exc or RuntimeError('Nexus request failed')
 
-    def plan_topic(self, term, excerpt, expected_kind=None):
+    def plan_topic(self, term, excerpt, expected_kind=None, enforce_kind=None):
         """Plan one rich topic via the configured Modal model."""
         # Never send expected_kind to the LLM!
-        user_payload = {'term': term, 'excerpt': excerpt}
+        user_payload = {'term': term, 'excerpt': table_chart.planning_excerpt(excerpt)}
         request = {
             'temperature': 0,
             'max_tokens': 520,
@@ -890,6 +891,8 @@ class RichNexus(NexusTransport):
             raise ValueError(f'Incomplete answer: finish_reason={finish_reason!r}')
         content = _strip_think((choice.get('message') or {}).get('content') or '')
         parsed = json.loads(content)
+        if enforce_kind in KINDS:
+            parsed['kind'] = enforce_kind
         plan = validate_rich_plan(parsed)
         usage = data.get('usage') or {}
         return {
