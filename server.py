@@ -2333,6 +2333,9 @@ class Handler(BaseHTTPRequestHandler):
                     _consume_chunk(read_chunk)
 
             parsed = json.loads(buf)
+            chartable_table = table is not None and table_chart.chart_data(table) is not None
+            if chartable_table:
+                parsed["kind"] = "CURVE"
             try:
                 plan = validate_rich_plan(parsed)
             except ValueError as exc:

@@ -235,6 +235,8 @@ def plan_topic_with_table(nexus, term, excerpt, table):
     without invoking CURVE's generic plot.
     """
     try:
+        if isinstance(table, dict) and chart_data(table) is not None:
+            return nexus.plan_topic(term, excerpt, enforce_kind="CURVE")
         return nexus.plan_topic(term, excerpt)
     except ValueError as exc:
         if isinstance(table, dict) and chart_data(table) is None and "Expected" in str(exc):
