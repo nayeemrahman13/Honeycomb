@@ -182,6 +182,15 @@ class TableStructureTests(unittest.TestCase):
         self.assertEqual(_header_row_count(separate, rows), 0)
         self.assertEqual(_header_row_count([], rows), 0)
 
+    def test_blank_middle_column_keeps_its_position(self):
+        grid = [
+            ["Revenue", "", "150"],
+            ["Cost", "", "92"],
+        ]
+        table = build_table_from_grid(grid, header_count=0)
+        self.assertEqual(table["header"], ["Column 1", "Column 2", "Column 3"])
+        self.assertEqual(table["rows"], [["Revenue", "", "150"], ["Cost", "", "92"]])
+
     def test_headerless_single_data_row_is_not_discarded(self):
         try:
             from PIL import Image

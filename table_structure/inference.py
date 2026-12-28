@@ -308,12 +308,14 @@ def _fill_cells(blocks, crop_rect, rows, columns, width, height):
 
 
 def _drop_empty(grid):
+    """Trim empty edge columns while preserving meaningful interior blanks."""
     if not grid:
         return grid
-    keep_cols = [c for c in range(len(grid[0])) if any(row[c].strip() for row in grid)]
-    if not keep_cols:
+    nonempty = [c for c in range(len(grid[0])) if any(row[c].strip() for row in grid)]
+    if not nonempty:
         return []
-    return [[row[c] for c in keep_cols] for row in grid]
+    left, right = min(nonempty), max(nonempty)
+    return [[row[c] for c in range(left, right + 1)] for row in grid]
 
 
 def build_table_from_grid(grid, header_count=1, title=""):
