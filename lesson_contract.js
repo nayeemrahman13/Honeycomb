@@ -1542,7 +1542,7 @@
       }
       var cleanTableHeader = [];
       for (var th = 0; th < tableHeader.length; th++) {
-        if (typeof tableHeader[th] !== "string" || !tableHeader[th].trim() || tableHeader[th].length > LIMITS.max_sublabel) {
+        if (typeof tableHeader[th] !== "string" || !tableHeader[th].trim() || Array.from(tableHeader[th]).length > LIMITS.max_sublabel) {
           err(errors, "LABEL_TOO_LONG", path + ".header[" + th + "]", "table headers must be non-empty strings up to " + LIMITS.max_sublabel + " characters");
           return null;
         }
@@ -1557,7 +1557,7 @@
         }
         var cleanTableRow = [];
         for (var tc = 0; tc < tableRows[tr].length; tc++) {
-          if (typeof tableRows[tr][tc] !== "string" || tableRows[tr][tc].length > LIMITS.max_sublabel) {
+          if (typeof tableRows[tr][tc] !== "string" || Array.from(tableRows[tr][tc]).length > LIMITS.max_sublabel) {
             err(errors, "LABEL_TOO_LONG", rowPath + "[" + tc + "]", "table cells must be strings up to " + LIMITS.max_sublabel + " characters");
             return null;
           }
@@ -1566,7 +1566,7 @@
         cleanTableRows.push(cleanTableRow);
       }
       if ("title" in elem && elem.title !== null && elem.title !== undefined) {
-        if (typeof elem.title !== "string" || elem.title.length > LIMITS.max_sublabel) {
+        if (typeof elem.title !== "string" || Array.from(elem.title).length > LIMITS.max_sublabel) {
           err(errors, "LABEL_TOO_LONG", path + ".title", "table title must be a string up to " + LIMITS.max_sublabel + " characters");
           return null;
         }

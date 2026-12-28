@@ -703,6 +703,21 @@ class RelationshipFirstTest(unittest.TestCase):
         ])))
         self.assertFalse(lp.beat_is_complete_relationship({"id": "b1"}))
 
+    def test_table_opening_counts_as_complete_relationship(self):
+        beat = {
+            "id": "b1",
+            "caption": "Read the circled rows.",
+            "basis": "source",
+            "sources": ["o1"],
+            "elements": [{
+                "t": "table",
+                "id": "tbl1",
+                "header": ["Metric", "2024"],
+                "rows": [["Revenue", "150"]],
+            }],
+        }
+        self.assertTrue(lp.beat_is_complete_relationship(beat))
+
     def test_partition_first_record_is_emitted_and_checks_pass(self):
         text = ndjson(
             {"id": "b1", "caption": "Source setting: 8 query heads grouped into 2 KV heads.",

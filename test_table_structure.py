@@ -8,6 +8,7 @@ import lesson_contract
 import lesson_planner
 import server
 from table_structure.inference import (
+    _header_row_count,
     _split_text_across_columns,
     build_table_from_grid,
 )
@@ -159,6 +160,102 @@ class TableStructureTests(unittest.TestCase):
         out = lesson_planner.lesson_with_source_table(lesson, ctx)
         kinds = [element["t"] for element in out["beats"][0]["elements"]]
         self.assertEqual(kinds, ["note", "table", "text"])
+
+    def test_headerless_grid_preserves_first_data_row(self):
+        grid = [
+            ["Revenue", "120", "150"],
+            ["Cost", "80", "92"],
+        ]
+        self.assertEqual(
+            build_table_from_grid(grid, header_count=0),
+            {
+                "title": "",
+                "header": ["Column 1", "Column 2", "Column 3"],
+                "rows": [["Revenue", "120", "150"], ["Cost", "80", "92"]],
+            },
+        )
+        rows = [{"box": [0, 20, 100, 40]}]
+        overlapping = [{"box": [0, 20, 100, 50]}]
+        separate = [{"box": [0, 50, 100, 70]}]
+        self.assertEqual(_header_row_count(overlapping, rows), 1)
+        self.assertEqual(_header_row_count(separate, rows), 0)
+        self.assertEqual(_header_row_count([], rows), 0)
+
+    def test_source_table_insertion_avoids_later_beat_id_collision(self):
+        ctx = {
+            "kind": "circle",
+            "selection": {"verified": True, "table": EXPECTED_TABLE},
+        }
+        lesson = {
+            "subject": "Quarterly results",
+            "depth": "simple",
+            "anchor": "",
+            "beats": [
+                {
+                    "id": "b1",
+                    "caption": "Start with the table.",
+                    "basis": "source",
+                    "sources": [],
+                    "elements": [{"t": "text", "id": "w1", "text": "Opening."}],
+                },
+                {
+                    "id": "b2",
+                    "caption": "Compare the rows.",
+                    "basis": "source",
+                    "sources": [],
+                    "elements": [{
+                        "t": "table",
+                        "id": "sourceTable",
+                        "header": EXPECTED_TABLE["header"],
+                        "rows": EXPECTED_TABLE["rows"],
+                    }],
+                },
+            ],
+        }
+        out = lesson_planner.lesson_with_source_table(lesson, ctx)
+        ids = [
+            element.get("id")
+            for beat in out["beats"]
+            for element in beat["elements"]
+        ]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(out["beats"][0]["elements"][0]["id"], "circledTable")
+        checked = lesson_contract.validate_lesson(out, source_ids=[], verified_crop=True)
+        self.assertTrue(checked["ok"], checked.get("errors"))
+
+    def test_followup_prior_exposes_saved_table(self):
+        ctx = {
+            "kind": "followup",
+            "question": "which row grew?",
+            "blocks": [],
+            "selection": None,
+            "prior": {"subject": "Results", "beats": [], "table": EXPECTED_TABLE},
+            "flags": {},
+            "session_id": "s",
+            "followup": True,
+        }
+        payload = lesson_planner.lesson_context_for_model(ctx)
+        self.assertEqual(payload["table"], EXPECTED_TABLE)
+        self.assertTrue(payload["flags"]["has_structured_table"])
+
+    def test_store_lesson_prior_saves_bounded_table(self):
+        key = "test-table-prior"
+        ctx = {
+            "kind": "circle",
+            "blocks": [],
+            "selection": {"verified": True, "table": EXPECTED_TABLE},
+        }
+        lesson = {
+            "subject": "Results",
+            "beats": [{"id": "b1", "caption": "Read the table.", "basis": "source", "sources": []}],
+        }
+        try:
+            server._store_lesson_prior(ctx, lesson, {"params": {}}, key)
+            prior, status = server._CANVAS_SESSIONS.get_prior(key)
+            self.assertEqual(status, "ok")
+            self.assertEqual(prior["table"], EXPECTED_TABLE)
+        finally:
+            server._CANVAS_SESSIONS.revoke(key)
 
     def test_lesson_contract_accepts_rectangular_table(self):
         lesson = {

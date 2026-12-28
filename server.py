@@ -743,6 +743,7 @@ def _store_lesson_prior(ctx, lesson, payload, session_key, token=None, request_i
     """
     if not session_key or not isinstance(lesson, dict):
         return None
+    planner = _get_lesson_modules()["planner"]
     beats = []
     for beat in (lesson.get("beats") or [])[:12]:
         if not isinstance(beat, dict):
@@ -779,6 +780,9 @@ def _store_lesson_prior(ctx, lesson, payload, session_key, token=None, request_i
         "lesson_id": lesson_id or "",
         "session_id": session_key,
     }
+    table = planner.table_for_model(planner.source_table(ctx))
+    if table is not None:
+        prior["table"] = table
     return _CANVAS_SESSIONS.put_prior(session_key, prior, token=token)
 
 

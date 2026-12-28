@@ -185,10 +185,7 @@ def selection_text(ctx):
     return _clip(ctx.get("question"), MAX_BLOCK_TEXT)
 
 
-def source_table(ctx):
-    """Structured table reconstructed from the verified circle, when present."""
-    selection = ctx.get("selection") if isinstance(ctx, dict) else None
-    table = selection.get("table") if isinstance(selection, dict) else None
+def _valid_structured_table(table):
     if not isinstance(table, dict):
         return None
     header = table.get("header")
@@ -205,6 +202,19 @@ def source_table(ctx):
         "header": list(header),
         "rows": [list(row) for row in rows],
     }
+
+
+def source_table(ctx):
+    """Structured table from the verified circle or its saved lesson context."""
+    selection = ctx.get("selection") if isinstance(ctx, dict) else None
+    if isinstance(selection, dict):
+        table = _valid_structured_table(selection.get("table"))
+        if table is not None:
+            return table
+    prior = ctx.get("prior") if isinstance(ctx, dict) else None
+    if isinstance(prior, dict):
+        return _valid_structured_table(prior.get("table"))
+    return None
 
 
 def table_for_model(table, max_cols=8, max_rows=24):
@@ -269,9 +279,21 @@ def lesson_with_source_table(lesson, ctx):
         return lesson
     if any(isinstance(elem, dict) and elem.get("t") == "table" for elem in elements):
         return lesson
-    if any(isinstance(elem, dict) and elem.get("id") == element["id"] for elem in elements):
+    all_ids = set()
+    for beat in beats:
+        if not isinstance(beat, dict):
+            continue
+        for elem in beat.get("elements") or []:
+            if isinstance(elem, dict) and isinstance(elem.get("id"), str):
+                all_ids.add(elem["id"])
+    if element["id"] in all_ids:
+        candidate = "circledTable"
+        suffix = 2
+        while candidate in all_ids:
+            candidate = "circledTable%d" % suffix
+            suffix += 1
         element = dict(element)
-        element["id"] = "circledTable"
+        element["id"] = candidate
     # Keep safety/downgrade notes ahead of the source excerpt they explain.
     insert_at = 0
     while insert_at < len(elements):
@@ -1130,6 +1152,9 @@ def _relationship_complete(beat):
         elif t == "matrix":
             if e.get("rows") and e.get("cols"):
                 return True
+        elif t == "table":
+            if isinstance(e.get("header"), list) and e["header"] and isinstance(e.get("rows"), list) and e["rows"]:
+                return True
         elif t == "sequence":
             if isinstance(e.get("items"), list) and len(e["items"]) >= 2:
                 return True
@@ -1314,6 +1339,12 @@ def _relationship_signature(beat):
             sig.append(("partition", e.get("items"), e.get("itemLabel"), e.get("groupLabel")))
         elif t == "matrix":
             sig.append(("matrix", tuple(e.get("rows") or []), tuple(e.get("cols") or [])))
+        elif t == "table":
+            sig.append((
+                "table",
+                tuple(str(cell) for cell in (e.get("header") or [])),
+                tuple(tuple(str(cell) for cell in row) for row in (e.get("rows") or []) if isinstance(row, list)),
+            ))
         elif t == "path":
             sig.append(("path", str(e.get("d") or "")))
         elif t == "artwork":

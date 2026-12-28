@@ -318,19 +318,39 @@ def _drop_empty(grid):
 
 def build_table_from_grid(grid, header_count=1, title=""):
     grid = _drop_empty(grid)
-    if len(grid) < 2 or not grid or len(grid[0]) < 2:
+    if not grid or len(grid[0]) < 2:
         return None
     width = len(grid[0])
-    header_count = max(1, min(header_count, len(grid) - 1))
-    header = []
-    for col in range(width):
-        pieces = [grid[r][col].strip() for r in range(header_count) if grid[r][col].strip()]
-        header.append(" ".join(pieces).strip())
-    rows = [row[:] for row in grid[header_count:] if any(cell.strip() for cell in row)]
+    if header_count <= 0:
+        header = ["Column %d" % (col + 1) for col in range(width)]
+        data = grid
+    else:
+        if len(grid) < 2:
+            return None
+        header_count = min(header_count, len(grid) - 1)
+        header = []
+        for col in range(width):
+            pieces = [grid[r][col].strip() for r in range(header_count) if grid[r][col].strip()]
+            header.append(" ".join(pieces).strip())
+        data = grid[header_count:]
+    rows = [row[:] for row in data if any(cell.strip() for cell in row)]
     rows = [row + [""] * (width - len(row)) for row in rows]
     if not rows or not any(header):
         return None
     return {"title": str(title or ""), "header": header, "rows": rows}
+
+
+def _header_row_count(header_dets, rows):
+    """One when detector evidence places a header band over the first row."""
+    if not rows:
+        return 0
+    first = rows[0]["box"]
+    center_y = (first[1] + first[3]) / 2.0
+    for det in header_dets:
+        box = det["box"]
+        if box[1] <= center_y <= box[3] and min(first[2], box[2]) > max(first[0], box[0]):
+            return 1
+    return 0
 
 
 def extract_table_from_crop(data_url, ocr_blocks, crop_rect):
@@ -356,15 +376,23 @@ def extract_table_from_crop(data_url, ocr_blocks, crop_rect):
     width, height = img.size
     grid, used_blocks = _fill_cells(ocr_blocks, crop_rect, rows, columns, width, height)
     # Honeycomb's lesson table schema has one header row. Detector header
-    # bands can cover several physical rows on simple ruled tables, so the
-    # first detected row is the portable header representation.
-    header_count = 1
+    # bands can cover several physical rows on simple ruled tables, so overlap
+    # with the first physical row is the portable header test. Without that
+    # evidence the first row is data and generated column names preserve it.
+    header_count = _header_row_count(
+        [d for d in dets if d["label"] == "table column header"],
+        rows,
+    )
     table = build_table_from_grid(grid, header_count=header_count)
     if table is None:
         return None
 
-    total_cells = len(table["header"]) * (len(table["rows"]) + 1)
-    filled = sum(1 for cell in table["header"] if cell.strip())
+    if header_count:
+        total_cells = len(table["header"]) * (len(table["rows"]) + 1)
+        filled = sum(1 for cell in table["header"] if cell.strip())
+    else:
+        total_cells = len(table["header"]) * len(table["rows"])
+        filled = 0
     filled += sum(1 for row in table["rows"] for cell in row if cell.strip())
     if filled < max(3, int(total_cells * 0.25)):
         return None

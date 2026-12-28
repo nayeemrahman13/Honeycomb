@@ -468,3 +468,26 @@ test("data URL with trailing newline is rejected", () => {
   assert.equal(res.ok, false);
   assert.ok(res.errors.map((e) => e.code).includes("INVALID_VALUE"));
 });
+
+test("table cell limits count Unicode code points like the Python twin", () => {
+  const lesson = {
+    subject: "Unicode table",
+    depth: "simple",
+    anchor: "",
+    beats: [{
+      id: "b1",
+      caption: "Read the circled table.",
+      basis: "source",
+      sources: [],
+      elements: [{
+        t: "table",
+        id: "tbl1",
+        title: "Circled table",
+        header: ["Metric", "Value"],
+        rows: [["😀".repeat(32), "1"]],
+      }],
+    }],
+  };
+  const res = contract.validateLesson(lesson, [], true);
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
+});
