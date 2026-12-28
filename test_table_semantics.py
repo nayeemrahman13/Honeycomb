@@ -294,6 +294,24 @@ class StructuredGuardTests(unittest.TestCase):
         mismatched = assess_bar_rows([("North", 10), ("South", 20)], "USD per foot", source)
         self.assertFalse(mismatched["ok"])
 
+        missing_rate = assess_bar_rows([("North", 10), ("South", 20)], "USD", source)
+        self.assertFalse(missing_rate["ok"])
+
+        abbreviated = assess_bar_rows([("North", 10), ("South", 20)], "USD per yd", source)
+        self.assertTrue(abbreviated["ok"])
+
+    def test_guard_per_yard_scale_is_enforced(self):
+        source = """Millions per yard
+
+| Item | Price |
+|---|---:|
+| North | 10 |
+| South | 20 |"""
+        result = assess_bar_rows([("North", 10), ("South", 20)], "USD millions per yard", source)
+        self.assertTrue(result["ok"])
+        mismatched = assess_bar_rows([("North", 10), ("South", 20)], "USD per yard", source)
+        self.assertFalse(mismatched["ok"])
+
     def test_guard_singular_yard_in_unit_parentheses_is_distance(self):
         source = """| Item | Distance (yard) | Distance (yd) |
 |---|---:|---:|

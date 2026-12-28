@@ -115,6 +115,7 @@ _UNIT_TOKENS = {word for words in UNIT_WORDS.values() for word in words if word.
 _UNIT_ALIASES = {
     "yd": "yard", "yards": "yard", "yard": "yard",
     "inches": "inch", "inch": "inch",
+    "ft": "foot", "feet": "foot", "foot": "foot",
 }
 
 
@@ -152,16 +153,18 @@ def _unit_unknown(unit: Mapping[str, Any]) -> bool:
 def _units_conflict(col_unit: Mapping[str, Any], requested_unit: Mapping[str, Any]) -> bool:
     """True only when two explicit unit readings disagree; unknown is permissive."""
     if _incomplete_rate_unit(col_unit) or _incomplete_rate_unit(requested_unit):
-        col_den = col_unit.get("denominator") or ""
-        requested_den = requested_unit.get("denominator") or ""
-        return bool(col_den and requested_den and col_den != requested_den)
+        col_den = _unit_identity(col_unit.get("denominator"))
+        requested_den = _unit_identity(requested_unit.get("denominator"))
+        if col_den != requested_den:
+            return True
+        return (col_unit.get("scale") or 1.0) != (requested_unit.get("scale") or 1.0)
     if _unit_unknown(requested_unit) or _unit_unknown(col_unit):
         return False
     if col_unit.get("family") != requested_unit.get("family"):
         return True
     if (col_unit.get("scale") or 1.0) != (requested_unit.get("scale") or 1.0):
         return True
-    if (col_unit.get("denominator") or "") != (requested_unit.get("denominator") or ""):
+    if _unit_identity(col_unit.get("denominator")) != _unit_identity(requested_unit.get("denominator")):
         return True
     return bool(col_unit.get("unit") and requested_unit.get("unit") and _unit_identity(col_unit.get("unit")) != _unit_identity(requested_unit.get("unit")))
 
@@ -172,7 +175,7 @@ def _same_display_unit(ua: Mapping[str, Any], ub: Mapping[str, Any]) -> bool:
         return False
     if (ua.get("scale") or 1.0) != (ub.get("scale") or 1.0):
         return False
-    if (ua.get("denominator") or "") != (ub.get("denominator") or ""):
+    if _unit_identity(ua.get("denominator")) != _unit_identity(ub.get("denominator")):
         return False
     if (ua.get("basis") or "") != (ub.get("basis") or ""):
         return False
