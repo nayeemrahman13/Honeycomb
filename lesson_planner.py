@@ -1203,7 +1203,10 @@ def _interaction_bound_to_elements(inter, elements):
         if not isinstance(item, dict):
             continue
         for key in ("reveal", "highlight", "hide"):
-            if ids & set(item.get(key) or []):
+            effect_ids = item.get(key) or []
+            if not isinstance(effect_ids, list):
+                continue
+            if ids & set(effect_ids):
                 return True
     if inter.get("kind") in ("drag", "value"):
         param = inter.get("param")
@@ -1401,7 +1404,10 @@ def _interaction_effect_ids(inter):
         if not isinstance(item, dict):
             continue
         for key in ("reveal", "highlight", "hide"):
-            for element_id in item.get(key) or []:
+            effect_ids = item.get(key) or []
+            if not isinstance(effect_ids, list):
+                continue
+            for element_id in effect_ids:
                 if isinstance(element_id, str):
                     ids.add(element_id)
     return ids
