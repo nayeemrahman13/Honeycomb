@@ -41,7 +41,7 @@ class FakeNexus:
             }],
         }
 
-    def plan_topic(self, _term, _excerpt):
+    def plan_topic(self, _term, _excerpt, enforce_kind=None):
         return {
             "kind": "FLOW",
             "theme": "general",

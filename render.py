@@ -1,7 +1,9 @@
 """High-speed pure-Python stdlib SVG renderer v3 with Emil Design-Eng polish & interactive hooks."""
 from functools import lru_cache
+import math
 from math import isfinite, isfinite as _isfinite
 import re
+import table_chart
 from iso_bench import _XML_ESC, iso_mechanism_rig, iso_states_console, iso_thermal_rig, thermal_pin_order
 from iso_bench import _fmt as _iso_fmt, _iso_box, _iso_shadow, _rig_defs, iso as _iso
 from iso_rigs_extra import iso_circuit_rig, iso_stack_rig, iso_wave_rig
@@ -997,10 +999,118 @@ def _curve_readout(fields, stats, shape):
     return '∫ f(x) dx = F(b) − F(a)'
 
 
-def _render_curve(add, fields, start_y, term, theme, icons, stats, esc=_XML_ESC, hero_step=None):
+def _short_label(text, limit=14):
+    text = ' '.join(str(text or '').split())
+    return text if len(text) <= limit else text[:max(1, limit - 1)].rstrip() + '…'
+
+
+def _format_axis_number(value):
+    if abs(value) >= 1000:
+        return f'{value:,.0f}'
+    if abs(value) >= 100:
+        return f'{value:.0f}'
+    if abs(value) >= 10:
+        return f'{value:.1f}'.rstrip('0').rstrip('.')
+    if abs(value) < 1:
+        return f'{value:.6g}'
+    return f'{value:.2f}'.rstrip('0').rstrip('.')
+
+
+def _emit_table_chart(add, data, px0, px1, py0, py1, esc=_XML_ESC, label_fill=None):
+    """Draw every numeric series in a structured table using its actual values."""
+    series = list(data.get('series') or [])
+    values = [value for item in series for value in (item.get('values') or [])]
+    if not series or not values:
+        return False
+    count = max(len(item.get('values') or []) for item in series)
+    if count < 2:
+        return False
+
+    y_min = min(values)
+    y_max = max(values)
+    if y_min == y_max:
+        pad = max(1.0, abs(y_max) * 0.1)
+        y_min -= pad
+        y_max += pad
+    elif y_min > 0 and y_min <= y_max * 0.5:
+        y_min = 0.0
+    elif y_min <= 0.0:
+        pad = (y_max - y_min) * 0.08
+        y_min -= pad
+        y_max += pad
+    if y_min > 0 and y_max > 0:
+        raw_span = max(1e-9, y_max - y_min)
+        step = 10.0 ** math.floor(math.log10(raw_span))
+        y_min = math.floor(y_min / step) * step
+        y_max = math.ceil(y_max / step) * step
+    elif y_min == 0.0 and y_max > 0:
+        step = 10.0 ** math.floor(math.log10(max(1e-9, y_max / 2.0)))
+        y_max = math.ceil(y_max / step) * step
+    y_span = y_max - y_min
+
+    x_raw = list(data.get('x_raw') or [])
+    x_numeric = data.get('x_values')
+    use_numeric_x = (
+        isinstance(x_numeric, list)
+        and len(x_numeric) == count
+        and len(set(float(x) for x in x_numeric)) > 1
+    )
+    if use_numeric_x:
+        x_min = min(float(x) for x in x_numeric)
+        x_max = max(float(x) for x in x_numeric)
+        x_span = x_max - x_min
+
+        def x_pos(index):
+            return px0 + 14.0 + ((float(x_numeric[index]) - x_min) / x_span) * (px1 - px0 - 42.0)
+    else:
+        def x_pos(index):
+            return px0 + 14.0 + (index / max(1, count - 1)) * (px1 - px0 - 42.0)
+
+    def y_pos(value):
+        inner_top = py0 + 16.0
+        inner_bottom = py1 - 4.0
+        return inner_bottom - ((value - y_min) / y_span) * (inner_bottom - inner_top)
+
+    label_fill = label_fill or _INK_2
+    add(f'<text x="{px0 - 7:.1f}" y="{py0 + 4:.1f}" text-anchor="end" font-family="{_FONT_MONO}" font-size="8.5" fill="{_INK_3}" class="hc-num">{_format_axis_number(y_max).translate(esc)}</text>')
+    add(f'<text x="{px0 - 7:.1f}" y="{py1:.1f}" text-anchor="end" font-family="{_FONT_MONO}" font-size="8.5" fill="{_INK_3}" class="hc-num">{_format_axis_number(y_min).translate(esc)}</text>')
+
+    legend_y = py0 + 4.0
+    for si, item in enumerate(series):
+        color = _PART_COLORS[si % len(_PART_COLORS)][0]
+        points = []
+        for index, value in enumerate(item.get('values') or []):
+            points.append((x_pos(index), y_pos(value)))
+        if len(points) < 2:
+            continue
+        d = ' '.join(('M' if index == 0 else 'L') + f'{x:.1f},{y:.1f}' for index, (x, y) in enumerate(points))
+        add(f'<path class="hc-curve-line" pathLength="1" d="{d}" fill="none" stroke="{color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>')
+        for x, y in points:
+            add(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2.2" fill="#FFFFFF" stroke="{color}" stroke-width="1.3"/>')
+        raw = item.get('raw') or []
+        if raw:
+            lx, ly = points[-1]
+            end_label = str(raw[-1])
+            add(f'<text x="{min(px1 - 2.0, lx + 5.0):.1f}" y="{ly - 5.0 - si * 2.0:.1f}" font-family="{_FONT_MONO}" font-size="8.8" font-weight="700" fill="{color}" class="hc-num">{end_label.translate(esc)}</text>')
+        name = _short_label(item.get('name'), 15)
+        ly = legend_y + si * 11.0
+        add(f'<line x1="{px0 + 8:.1f}" y1="{ly - 3:.1f}" x2="{px0 + 22:.1f}" y2="{ly - 3:.1f}" stroke="{color}" stroke-width="2.4" stroke-linecap="round"/>')
+        add(f'<text x="{px0 + 26:.1f}" y="{ly:.1f}" font-family="{_FONT_MONO}" font-size="8.8" font-weight="700" fill="{label_fill}">{name.translate(esc)}</text>')
+
+    if x_raw:
+        first = _short_label(x_raw[0], 10)
+        last = _short_label(x_raw[-1], 10)
+        add(f'<text x="{x_pos(0):.1f}" y="{py1 + 15:.1f}" text-anchor="middle" font-family="{_FONT_MONO}" font-size="8.5" fill="{_INK_3}">{first.translate(esc)}</text>')
+        if len(x_raw) > 1:
+            add(f'<text x="{x_pos(len(x_raw) - 1):.1f}" y="{py1 + 15:.1f}" text-anchor="middle" font-family="{_FONT_MONO}" font-size="8.5" fill="{_INK_3}">{last.translate(esc)}</text>')
+    return True
+
+
+def _render_curve(add, fields, start_y, term, theme, icons, stats, esc=_XML_ESC, hero_step=None, table=None):
     """CURVE layout: lit plot panel (axes + grid + curve + shaded area) then numbered step rows."""
     accent, accent_lt, tint, border, tcol = _THEME_PALETTE.get(theme, _THEME_PALETTE['general'])
     shape = _curve_shape(term, fields)
+    chart = table_chart.chart_data(table) if table is not None else None
     top = start_y
     panel_h = 192.0
     add(f'<rect x="20" y="{top + 1.5:.1f}" width="400" height="{panel_h:.0f}" rx="{_R_CARD}" fill="{_SHADOW_INK}" fill-opacity="0.04"/>')
@@ -1019,7 +1129,9 @@ def _render_curve(add, fields, start_y, term, theme, icons, stats, esc=_XML_ESC,
     add(f'<polygon points="{px0 - 4:.1f},{py0 + 3:.1f} {px0 + 4:.1f},{py0 + 3:.1f} {px0:.1f},{py0 - 6:.1f}" fill="{_INK_2}"/>')
     add(f'<polygon points="{px1 - 2:.1f},{py1 - 4:.1f} {px1 - 2:.1f},{py1 + 4:.1f} {px1 + 5:.1f},{py1:.1f}" fill="{_INK_2}"/>')
 
-    if shape == 'crossing':
+    if chart is not None:
+        _emit_table_chart(add, chart, px0, px1, py0, py1, esc)
+    elif shape == 'crossing':
         x0, x1 = px0 + 16.0, px1 - 18.0
         yt, yb = py0 + 12.0, py1 - 10.0
         xeq = (x0 + x1) / 2.0
@@ -1067,7 +1179,7 @@ def _render_curve(add, fields, start_y, term, theme, icons, stats, esc=_XML_ESC,
         add(f'<text x="{fx(t0):.1f}" y="{py1 + 15:.1f}" text-anchor="middle" font-family="{_FONT_MONO}" font-size="9" fill="{_INK_3}">a</text>')
         add(f'<text x="{fx(t1):.1f}" y="{py1 + 15:.1f}" text-anchor="middle" font-family="{_FONT_MONO}" font-size="9" fill="{_INK_3}">b</text>')
         add(f'<text x="{(fx(t0) + fx(t1)) / 2 - 14:.1f}" y="{(fy(t1) + ybase) / 2 + 18:.1f}" text-anchor="middle" font-family="{_FONT_MONO}" font-size="9.5" font-weight="700" fill="{tcol}">area</text>')
-    ro = _curve_readout(fields, stats, shape)
+    ro = table_chart.endpoint_summary(chart) if chart is not None else _curve_readout(fields, stats, shape)
     rw = max(96.0, len(ro) * 5.9 + 20.0)
     rx = 408.0 - rw
     add(f'<rect x="{rx:.1f}" y="{top + 9:.1f}" width="{rw:.1f}" height="20" rx="5" fill="{tint}" stroke="{border}" stroke-width="1"/>')
@@ -1205,7 +1317,10 @@ def _render(kind, term, fields, meta=None):
         height = _render_states(add, fields, start_y, theme, icons, stats, gauges, esc,
                                 hero_step=hero_step, term=term_str)
     elif kind == 'CURVE':
-        height = _render_curve(add, fields, start_y, term_str, theme, icons, stats, esc, hero_step)
+        height = _render_curve(
+            add, fields, start_y, term_str, theme, icons, stats, esc, hero_step,
+            table=_meta_value(meta, 'table'),
+        )
     else:
         height = _render_flow(add, fields, start_y, icons, stats, esc, hero_step)
 
@@ -1620,10 +1735,11 @@ def _compare_object(kind, pairs, theme, esc=_XML_ESC, surface='light', hero_step
 _CURVE_OBJ_H = 216
 
 
-def _curve_object(kind, pairs, theme, esc=_XML_ESC, surface='dark', hero_step=None, term=''):
+def _curve_object(kind, pairs, theme, esc=_XML_ESC, surface='dark', hero_step=None, term='', table=None):
     """Transparent isometric curve board: standing plot plane on a 4-tone plinth (400 x 216)."""
     accent, accent_lt, tint, border, tcol = _THEME_PALETTE.get(theme, _THEME_PALETTE['general'])
     shape = _curve_shape(term, pairs)
+    chart = table_chart.chart_data(table) if table is not None else None
     ox, oy = 200.0, 152.0
     fmt = _iso_fmt
     out = [f'<g data-rig="curve" data-theme="{str(theme).translate(esc)}">', _rig_defs('hcm-curve')]
@@ -1650,7 +1766,50 @@ def _curve_object(kind, pairs, theme, esc=_XML_ESC, surface='dark', hero_step=No
     add(f'<line x1="{fmt(a0[0])}" y1="{fmt(a0[1])}" x2="{fmt(a1[0])}" y2="{fmt(a1[1])}" stroke="{_INK_2}" stroke-width="1.3"/>')
     add(f'<line x1="{fmt(a0[0])}" y1="{fmt(a0[1])}" x2="{fmt(a2[0])}" y2="{fmt(a2[1])}" stroke="{_INK_2}" stroke-width="1.3"/>')
 
-    if shape == 'crossing':
+    if chart is not None:
+        series = list(chart.get('series') or [])
+        all_values = [value for item in series for value in (item.get('values') or [])]
+        count = max((len(item.get('values') or []) for item in series), default=0)
+        if series and count >= 2 and all_values:
+            y_min = min(all_values)
+            y_max = max(all_values)
+            if y_min == y_max:
+                y_min -= max(1.0, abs(y_max) * 0.1)
+                y_max += max(1.0, abs(y_max) * 0.1)
+            span = y_max - y_min
+            x_values = chart.get('x_values')
+            numeric_x = (
+                isinstance(x_values, list)
+                and len(x_values) == count
+                and len(set(float(x) for x in x_values)) > 1
+            )
+            if numeric_x:
+                x_min = min(float(x) for x in x_values)
+                x_span = max(1e-9, max(float(x) for x in x_values) - x_min)
+
+                def xu(index):
+                    return 0.08 + 0.84 * ((float(x_values[index]) - x_min) / x_span)
+            else:
+                def xu(index):
+                    return 0.08 + 0.84 * (index / max(1, count - 1))
+
+            def yv(value):
+                return 0.06 + 0.88 * ((value - y_min) / span)
+
+            for si, item in enumerate(series):
+                color = _PART_COLORS[si % len(_PART_COLORS)][0]
+                pts = [P(xu(index), yv(value)) for index, value in enumerate(item.get('values') or [])]
+                if len(pts) < 2:
+                    continue
+                d = ' '.join(('M' if index == 0 else 'L') + f'{fmt(p[0])},{fmt(p[1])}' for index, p in enumerate(pts))
+                add(f'<path class="hc-curve-line" pathLength="1" d="{d}" fill="none" stroke="{color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>')
+                for point in pts:
+                    add(f'<circle cx="{fmt(point[0])}" cy="{fmt(point[1])}" r="2.3" fill="#FFFFFF" stroke="{color}" stroke-width="1.3"/>')
+                raw = item.get('raw') or []
+                if raw:
+                    end = pts[-1]
+                    add(f'<text x="{fmt(end[0] + 5)}" y="{fmt(end[1] - 3 - si * 2)}" font-family="{_FONT_MONO}" font-size="8.8" font-weight="700" fill="{color}" class="hc-num">{str(raw[-1]).translate(esc)}</text>')
+    elif shape == 'crossing':
         u0, u1 = 0.04, 0.96
 
         def vd(u):
@@ -1692,7 +1851,7 @@ def _curve_object(kind, pairs, theme, esc=_XML_ESC, surface='dark', hero_step=No
         add(f'<text x="{fmt(mid[0])}" y="{fmt(mid[1])}" text-anchor="middle" font-family="{_FONT_MONO}" font-size="9.5" font-weight="700" {lbl_attrs}>area</text>')
 
     # floating readout pill above the board
-    ro = _curve_readout(pairs, (), shape)
+    ro = table_chart.endpoint_summary(chart) if chart is not None else _curve_readout(pairs, (), shape)
     rw = max(96.0, len(ro) * 5.9 + 20.0)
     rx = 200.0 - rw / 2.0
     add(f'<rect x="{rx:.1f}" y="18" width="{rw:.1f}" height="20" rx="5" fill="{_PILL_DARK}"/>')
@@ -1763,7 +1922,10 @@ def pure_object_svg(kind, term, fields, meta=None):
         frag, h = iso_states_console(0, rig_fields, gauges=gauges, theme=theme, term=term_str, surface='dark', hero_step=hero_step)
         rig_key = 'states'
     elif kind_s == 'CURVE':
-        frag, h = _curve_object(kind_s, pairs, theme, esc, surface='dark', hero_step=hero_step, term=term_str)
+        frag, h = _curve_object(
+            kind_s, pairs, theme, esc, surface='dark', hero_step=hero_step, term=term_str,
+            table=_meta_value(meta, 'table'),
+        )
         rig_key = 'curve'
     else:  # STACK / FLOW / PARTS / anything else
         frag, h = iso_stack_rig(0, rig_fields, theme=theme, surface='dark', hero_step=hero_step, term=term_str)

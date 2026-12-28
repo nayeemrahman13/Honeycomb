@@ -468,7 +468,7 @@ class TestEscapingAndInvalidInput(unittest.TestCase):
             def prewarm(self, n):
                 pass
 
-            def plan_topic(self, term, excerpt):
+            def plan_topic(self, term, excerpt, enforce_kind=None):
                 if term == 'bad':
                     raise RuntimeError('boom')
                 return {
