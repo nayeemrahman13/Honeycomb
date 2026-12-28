@@ -142,6 +142,24 @@ class TableStructureTests(unittest.TestCase):
         self.assertEqual(element["header"], EXPECTED_TABLE["header"])
         self.assertEqual(element["rows"], EXPECTED_TABLE["rows"])
 
+    def test_source_table_insertion_preserves_leading_notes(self):
+        ctx = {
+            "kind": "circle",
+            "selection": {"verified": True, "table": EXPECTED_TABLE},
+        }
+        lesson = {
+            "beats": [{
+                "id": "b1",
+                "elements": [
+                    {"t": "note", "id": "warning", "text": "Units do not compare."},
+                    {"t": "text", "id": "copy", "text": "Fallback copy."},
+                ],
+            }],
+        }
+        out = lesson_planner.lesson_with_source_table(lesson, ctx)
+        kinds = [element["t"] for element in out["beats"][0]["elements"]]
+        self.assertEqual(kinds, ["note", "table", "text"])
+
     def test_lesson_contract_accepts_rectangular_table(self):
         lesson = {
             "subject": "Quarterly results",

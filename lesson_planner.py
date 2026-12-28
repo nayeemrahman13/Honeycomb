@@ -272,9 +272,16 @@ def lesson_with_source_table(lesson, ctx):
     if any(isinstance(elem, dict) and elem.get("id") == element["id"] for elem in elements):
         element = dict(element)
         element["id"] = "circledTable"
+    # Keep safety/downgrade notes ahead of the source excerpt they explain.
+    insert_at = 0
+    while insert_at < len(elements):
+        current = elements[insert_at]
+        if not isinstance(current, dict) or current.get("t") != "note":
+            break
+        insert_at += 1
     out = dict(lesson)
     first = dict(beats[0])
-    first["elements"] = [element] + list(elements)
+    first["elements"] = list(elements[:insert_at]) + [element] + list(elements[insert_at:])
     out["beats"] = [first] + list(beats[1:])
     return out
 
