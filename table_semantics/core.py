@@ -524,10 +524,14 @@ class TinyTableModel:
             out.append(pred)
         return out
 
-    def row_predictions(self, table: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    def row_predictions(self, table: Mapping[str, Any], row_indices: Optional[Iterable[int]] = None) -> List[Dict[str, Any]]:
+        wanted = set(row_indices) if row_indices is not None else None
         out = []
         for r in range(table["n_rows"]):
-            pred = self.predict_multiclass("row_role", row_features(table, r))
+            if wanted is not None and r not in wanted:
+                pred = {"label": "data", "confidence": 0.0, "probabilities": {}, "scoped_out": True}
+            else:
+                pred = self.predict_multiclass("row_role", row_features(table, r))
             pred.update({"index": r, "row_label": table["rows"][r]["label"]})
             out.append(pred)
         return out
@@ -667,14 +671,23 @@ def canonicalize_table(
     needed_pairs entries are (kind, fixed_index, (item_a, item_b)); item order
     is ignored.  Production chart checks use this to avoid scoring every pair
     in a large source table when only a handful of displayed cells are needed.
+    Rows outside those needed pairs are marked `unscored` in the returned row
+    metadata instead of spending inference time on them.
     """
     table = normalize_table(raw_table)
     cols = model.column_predictions(table)
-    rows = model.row_predictions(table)
     pair_threshold = threshold if threshold is not None else model.artifact["tasks"]["pair_fair"].get("threshold", 0.5)
     needed = None
+    needed_rows = None
     if needed_pairs is not None:
         needed = {(kind, fixed, tuple(sorted(items))) for kind, fixed, items in needed_pairs}
+        needed_rows = set()
+        for kind, fixed, items in needed:
+            if kind == "column_rows":
+                needed_rows.update(items)
+            elif kind == "row_columns":
+                needed_rows.add(fixed)
+    rows = model.row_predictions(table, row_indices=needed_rows)
     pairs = []
     warnings = set()
     for c in range(table["n_cols"]):
@@ -747,7 +760,14 @@ def canonicalize_table(
             }
             for c in cols
         ],
-        "rows": [{"index": r["index"], "label": r["row_label"], "role": r["label"], "role_confidence": r["confidence"]} for r in rows],
+        "rows": [
+            {
+                "index": r["index"], "label": r["row_label"],
+                "role": "unscored" if r.get("scoped_out") else r["label"],
+                "role_confidence": r["confidence"],
+            }
+            for r in rows
+        ],
         "pairs": pairs,
         "comparable_series": comparable_series,
         "warnings": sorted(warnings),
