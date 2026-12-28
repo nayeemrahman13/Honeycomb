@@ -51,8 +51,10 @@ def main():
     latency_by_variant = {row.get("variant"): row for row in latency_rows or []}
     for variant in variants:
         row = latency_by_variant.get(variant.get("_dir"))
-        if row and row.get("median_ms") is not None:
+        if (row and row.get("median_ms") is not None and
+                int(row.get("input_size") or 0) == int(variant.get("input_size") or 0)):
             variant["latency_ms_cpu"] = row["median_ms"]
+            variant["_latency_rebenchmarked"] = True
 
     def score(v):
         return v.get("real_eval", {}).get("macro_f1", 0)
@@ -166,7 +168,7 @@ def main():
     lines.append("- QuickDraw pictograms are a proxy for user ink, not real Honeycomb annotations; no user data was used.")
     lines.append("- Rows marked supplied are external benchmark-session measurements on related public-like cases, not this exact held-out set; exact zero-shot rows are the apples-to-apples comparison.")
     if latency_by_variant:
-        lines.append("- Trained-artifact latencies are a same-machine fp32 ONNX re-benchmark after training, because per-job timings otherwise reflect different machine states.")
+        lines.append("- Trained-artifact latencies use the same-machine fp32 ONNX re-benchmark when its variant name and input size match; otherwise they are per-job measurements.")
     lines.append("- Training usefulness is judged on the same held-out real cases, artifact size, CPU latency, and operational complexity.")
 
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)

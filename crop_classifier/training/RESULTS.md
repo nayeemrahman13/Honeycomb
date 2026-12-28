@@ -142,5 +142,5 @@ This is a routing model, not general diagram understanding; the remaining seven-
 - CLIP/SigLIP numbers are zero-shot seven-way classification on the same held-out public crops, with no task-specific training.
 - QuickDraw pictograms are a proxy for user ink, not real Honeycomb annotations; no user data was used.
 - Rows marked supplied are external benchmark-session measurements on related public-like cases, not this exact held-out set; exact zero-shot rows are the apples-to-apples comparison.
-- Trained-artifact latencies are a same-machine fp32 ONNX re-benchmark after training, because per-job timings otherwise reflect different machine states.
+- Trained-artifact latencies use the same-machine fp32 ONNX re-benchmark when its variant name and input size match; otherwise they are per-job measurements.
 - Training usefulness is judged on the same held-out real cases, artifact size, CPU latency, and operational complexity.
