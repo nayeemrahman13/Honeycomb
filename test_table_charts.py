@@ -119,6 +119,32 @@ class TableChartTest(unittest.TestCase):
         data = table_chart.chart_data(row_major_gaps)
         self.assertEqual(data["x_values"], [1, 2, 6])
 
+    def test_time_coordinates_infer_rollovers_partial_years_and_short_years(self):
+        self.assertEqual(table_chart._time_coordinates(["Nov", "Dec", "Jan"]), [11, 12, 13])
+        self.assertEqual(table_chart._time_coordinates(["Q3", "Q4", "Q1"]), [3, 4, 5])
+        self.assertEqual(
+            table_chart._time_coordinates(["Jan 2025", "Feb", "Mar"]),
+            [2025 * 12 + 1, 2025 * 12 + 2, 2025 * 12 + 3],
+        )
+        self.assertEqual(
+            table_chart._time_coordinates(["Jan", "Feb", "Mar 2025"]),
+            [2025 * 12 + 1, 2025 * 12 + 2, 2025 * 12 + 3],
+        )
+        self.assertEqual(
+            table_chart._time_coordinates(["Dec 99", "Jan 2000"]),
+            [1999 * 12 + 12, 2000 * 12 + 1],
+        )
+        self.assertEqual(table_chart._time_coordinates(["APRİL", "May"]), [4, 5])
+
+        partial_years = {
+            "title": "Monthly revenue",
+            "header": ["Metric", "Jan 2025", "Feb", "Mar"],
+            "rows": [["Revenue", "10", "20", "30"]],
+        }
+        data = table_chart.chart_data(partial_years)
+        self.assertEqual(data["orientation"], "column-major")
+        self.assertEqual(data["x_values"], [2025 * 12 + 1, 2025 * 12 + 2, 2025 * 12 + 3])
+
     def test_small_distinct_axis_limits_do_not_both_label_zero(self):
         table = {
             "title": "Small values",
