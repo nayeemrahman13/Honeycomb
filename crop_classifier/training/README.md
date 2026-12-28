@@ -39,7 +39,10 @@ venv/bin/python -m crop_classifier.training.build_dataset \
 
 The output is `manifest.csv`, JPEG crops under `images/`, and a count summary.
 Every manifest row keeps its public source and row/crop id. The `real_eval`
-split is image-disjoint from training rows.
+split is image-disjoint from training rows. Manifest `groups` keep crops from
+the same document page — and both parents of an ink overlay — on the same side
+of the train/validation split, so validation checkpoint selection does not see
+the same source pixels through a composed crop.
 
 ## Train and export
 
@@ -71,6 +74,26 @@ classifier: it approximates the existing OCR-present/user-ink routing rule with
 Tesseract as an OCR-presence proxy on Linux. Zero-shot CLIP/SigLIP results are
 seven-way classification results. These are complementary comparisons, not the
 same metric.
+
+To reproduce the exact MobileCLIP-S0 baseline, install Apple's implementation
+without redistributing it and pass a locally downloaded checkpoint:
+
+```sh
+venv/bin/pip install timm
+venv/bin/pip install --no-deps git+https://github.com/apple/ml-mobileclip.git
+wget https://docs-assets.developer.apple.com/ml-research/datasets/mobileclip/mobileclip_s0.pt
+venv/bin/python -m crop_classifier.training.evaluate_baselines \
+  --data cropdata \
+  --out artifacts/baselines.json \
+  --clip-models openai/clip-vit-base-patch32 \
+  --mobileclip-checkpoint mobileclip_s0.pt
+```
+
+Apple's licensing/redistribution terms should be reviewed before using that
+model in a product; it is evaluated here only as the strongest existing-model
+baseline. Dynamic int8 ONNX quantization collapsed accuracy for the MobileNetV3
+heads in this task, so the fp32 artifact is the default even though it is
+larger.
 
 ## Production inference
 

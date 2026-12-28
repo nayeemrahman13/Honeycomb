@@ -578,6 +578,7 @@ def main():
     if final_path != chosen:
         chosen.write_bytes(final_path.read_bytes())
     write_predictions(chosen, real_eval, args.data, args.input_size, out / "real_eval_predictions.csv")
+    write_predictions(chosen, val_rows, args.data, args.input_size, out / "validation_predictions.csv")
     final_eval = quantized_metrics if (quantized_metrics is not None and final_path == qpath) else eval_metrics
     final_latency = (quantized_metrics or {}).get("latency_ms_cpu", latency) if final_path == qpath else latency
     meta={"labels":LABELS,"input_size":args.input_size,"backbone":args.backbone,"mode":args.mode,
