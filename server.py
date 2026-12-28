@@ -240,6 +240,29 @@ def _crop_data_url(payload, crop_b64):
         mime = "image/jpeg"
     return f"data:{mime};base64,{raw}"
 
+
+def _reconstruct_circled_table(payload, crop_b64, ocr_blocks, crop_rect):
+    """Reconstruct rows/columns when the local crop router says this is a table.
+
+    Both models are local and optional. A non-table crop costs no table-model
+    inference; when either model is unavailable this returns None and the
+    request follows the previous loose-OCR path.
+    """
+    try:
+        data_url = _crop_data_url(payload, crop_b64)
+        if not data_url:
+            return None
+        from crop_classifier.inference import classify_data_url
+        classification = classify_data_url(data_url)
+        result = {"classification": classification, "reconstruction": None}
+        if not classification or classification.get("label") != "table":
+            return result
+        from table_structure.inference import extract_table_from_crop
+        result["reconstruction"] = extract_table_from_crop(data_url, ocr_blocks, crop_rect)
+        return result
+    except Exception:
+        return None
+
 # Endpoints that capture, store or forward screen pixels / OCR text. Browser
 # extensions may only reach them when their id is pinned via
 # HONEYCOMB_EXTENSION_IDS (the bundled extension never calls them).
@@ -720,6 +743,7 @@ def _store_lesson_prior(ctx, lesson, payload, session_key, token=None, request_i
     """
     if not session_key or not isinstance(lesson, dict):
         return None
+    planner = _get_lesson_modules()["planner"]
     beats = []
     for beat in (lesson.get("beats") or [])[:12]:
         if not isinstance(beat, dict):
@@ -756,6 +780,9 @@ def _store_lesson_prior(ctx, lesson, payload, session_key, token=None, request_i
         "lesson_id": lesson_id or "",
         "session_id": session_key,
     }
+    table = planner.table_for_model(planner.source_table(ctx))
+    if table is not None:
+        prior["table"] = table
     return _CANVAS_SESSIONS.put_prior(session_key, prior, token=token)
 
 
@@ -1968,6 +1995,11 @@ class Handler(BaseHTTPRequestHandler):
                 health["crop_classifier"] = crop_classifier_status()
             except Exception as exc:
                 health["crop_classifier"] = {"available": False, "error": str(exc)[:120]}
+            try:
+                from table_structure.inference import status as table_structure_status
+                health["table_structure"] = table_structure_status()
+            except Exception as exc:
+                health["table_structure"] = {"available": False, "error": str(exc)[:120]}
             # Rollout switches are advertised only when enabled so old clients
             # and the default experience stay unchanged.
             if _flag_enabled("HONEYCOMB_SIMPLE_DOCK"):
@@ -3126,6 +3158,19 @@ class Handler(BaseHTTPRequestHandler):
         tone = _sanitize_tone(payload.get("tone"))
         if tone is not None:
             flags["tone"] = tone
+        table_scan = _reconstruct_circled_table(payload, crop_b64, authorized, crop_rect)
+        reconstruction = table_scan.get("reconstruction") if isinstance(table_scan, dict) else None
+        classification = table_scan.get("classification") if isinstance(table_scan, dict) else None
+        if isinstance(classification, dict):
+            selection["_crop_classification"] = classification
+        if isinstance(reconstruction, dict) and _valid_table(reconstruction.get("table")):
+            selection["table"] = _sanitize_table(reconstruction["table"])
+            meta = reconstruction.get("meta") or {}
+            flags["has_structured_table"] = True
+            flags["table_reconstruction_ms"] = float(meta.get("elapsed_ms") or 0.0)
+            flags["table_model_ms"] = float(meta.get("inference_ms") or 0.0)
+            flags["table_reconstruction_rows"] = int(meta.get("rows") or 0)
+            flags["table_reconstruction_columns"] = int(meta.get("columns") or 0)
         # Quick Explain is negotiated only on the v2 Circle route and only when
         # the server switch is on and the request opts in with an explicit bool.
         if _quick_explain_flag_on() and payload.get("quick_explain") is True:

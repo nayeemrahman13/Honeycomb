@@ -131,6 +131,7 @@ ELEMENT_KINDS = [
     "equation",
     "plot",
     "matrix",
+    "table",
     "sequence",
     "path",
     "note",
@@ -821,6 +822,7 @@ _ELEM_KEYS = {
     "equation": _ELEM_COMMON + ["expression", "highlight"],
     "plot": _ELEM_COMMON + ["x", "y", "curves", "vlines", "hlines", "points", "animate", "fills"],
     "matrix": _ELEM_COMMON + ["rows", "cols", "marks"],
+    "table": _ELEM_COMMON + ["title", "header", "rows"],
     "sequence": _ELEM_COMMON + ["items", "emphasis", "dim"],
     "path": _ELEM_COMMON + ["d", "fill", "stroke", "width", "label", "rotate", "style"],
     "note": _ELEM_COMMON + ["target", "text", "style"],
@@ -1503,6 +1505,49 @@ def _validate_element(errors, elem, path, seen_element_ids, all_element_ids, pen
                 clean.append({"r": int(r), "c": int(c), "kind": kind_m})
             if clean:
                 norm["marks"] = clean
+    elif kind == "table":
+        header = elem.get("header")
+        rows = elem.get("rows")
+        if not _is_array(header) or not header:
+            _err(errors, "INVALID_VALUE", path + ".header", "table requires at least one column header")
+            return None
+        if not _is_array(rows) or not rows:
+            _err(errors, "INVALID_VALUE", path + ".rows", "table requires at least one row")
+            return None
+        if len(header) > LIMITS["max_cols"]:
+            _err(errors, "TOO_MANY_COLS", path + ".header", "header exceeds %d columns" % LIMITS["max_cols"])
+        if len(rows) > LIMITS["max_rows"]:
+            _err(errors, "TOO_MANY_ROWS", path + ".rows", "rows exceeds %d rows" % LIMITS["max_rows"])
+        clean_header = []
+        for j, cell in enumerate(header):
+            cpath = "%s.header[%d]" % (path, j)
+            if not _is_string(cell) or not cell.strip() or len(cell) > LIMITS["max_sublabel"]:
+                _err(errors, "LABEL_TOO_LONG", cpath, "table headers must be non-empty strings up to %d characters" % LIMITS["max_sublabel"])
+                return None
+            clean_header.append(cell)
+        clean_rows = []
+        for i, row in enumerate(rows):
+            rpath = "%s.rows[%d]" % (path, i)
+            if not _is_array(row) or len(row) != len(header):
+                _err(errors, "INVALID_VALUE", rpath, "table row must be an array with one cell per column")
+                return None
+            clean_row = []
+            for j, cell in enumerate(row):
+                cpath = "%s[%d]" % (rpath, j)
+                if not _is_string(cell) or len(cell) > LIMITS["max_sublabel"]:
+                    _err(errors, "LABEL_TOO_LONG", cpath, "table cells must be strings up to %d characters" % LIMITS["max_sublabel"])
+                    return None
+                clean_row.append(cell)
+            clean_rows.append(clean_row)
+        if "title" in elem and elem["title"] is not None:
+            title = elem["title"]
+            if not _is_string(title) or len(title) > LIMITS["max_sublabel"]:
+                _err(errors, "LABEL_TOO_LONG", path + ".title", "table title must be a string up to %d characters" % LIMITS["max_sublabel"])
+                return None
+            if title.strip():
+                norm["title"] = title
+        norm["header"] = clean_header
+        norm["rows"] = clean_rows
     elif kind == "sequence":
         items = elem.get("items")
         if not _is_array(items) or not items:

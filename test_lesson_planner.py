@@ -703,6 +703,81 @@ class RelationshipFirstTest(unittest.TestCase):
         ])))
         self.assertFalse(lp.beat_is_complete_relationship({"id": "b1"}))
 
+    def test_table_opening_counts_as_complete_relationship(self):
+        beat = {
+            "id": "b1",
+            "caption": "Read the circled rows.",
+            "basis": "source",
+            "sources": ["o1"],
+            "elements": [{
+                "t": "table",
+                "id": "tbl1",
+                "header": ["Metric", "2024"],
+                "rows": [["Revenue", "150"]],
+            }],
+        }
+        self.assertTrue(lp.beat_is_complete_relationship(beat))
+
+    def test_repeated_table_does_not_bind_unrelated_experiment(self):
+        table = {
+            "t": "table",
+            "id": "tbl1",
+            "header": ["Metric", "2024"],
+            "rows": [["Revenue", "150"]],
+        }
+        opening = {"id": "b1", "elements": [table]}
+        experiment = {
+            "id": "b2",
+            "elements": [dict(table), {"t": "text", "id": "w1", "text": "unrelated"}],
+            "interaction": {
+                "kind": "select", "id": "x1", "prompt": "pick",
+                "options": [{"value": "a", "label": "a", "highlight": ["w1"]}],
+            },
+        }
+        self.assertFalse(lp.experiment_bound_to_opening(opening, experiment))
+
+    def test_control_touching_repeated_table_binds_experiment(self):
+        table = {
+            "t": "table",
+            "id": "tbl1",
+            "header": ["Metric", "2024"],
+            "rows": [["Revenue", "150"]],
+        }
+        repeated = dict(table)
+        repeated["id"] = "tbl2"
+        opening = {"id": "b1", "elements": [table]}
+        experiment = {
+            "id": "b2",
+            "elements": [repeated],
+            "interaction": {
+                "kind": "select", "id": "x1", "prompt": "pick",
+                "options": [{"value": "a", "label": "a", "highlight": ["tbl2"]}],
+            },
+        }
+        self.assertTrue(lp.experiment_bound_to_opening(opening, experiment))
+
+    def test_malformed_effect_entries_do_not_abort_binding_check(self):
+        table = {
+            "t": "table",
+            "id": "tbl1",
+            "header": ["Metric", "2024"],
+            "rows": [["Revenue", "150"]],
+        }
+        repeated = dict(table)
+        repeated["id"] = "tbl2"
+        opening = {"id": "b1", "elements": [table]}
+        base_interaction = {
+            "kind": "select", "id": "x1", "prompt": "pick",
+            "options": [
+                {"value": "a", "label": "a", "highlight": ["tbl2"]},
+                {"value": "b", "label": "b", "highlight": 5},
+            ],
+        }
+        experiment = {"id": "b2", "elements": [repeated], "interaction": base_interaction}
+        self.assertTrue(lp.experiment_bound_to_opening(opening, experiment))
+        base_interaction["options"] = list(reversed(base_interaction["options"]))
+        self.assertTrue(lp.experiment_bound_to_opening(opening, experiment))
+
     def test_partition_first_record_is_emitted_and_checks_pass(self):
         text = ndjson(
             {"id": "b1", "caption": "Source setting: 8 query heads grouped into 2 KV heads.",

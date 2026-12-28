@@ -355,8 +355,9 @@ test("exported vocabulary and limits match the Python twin", () => {
   assert.equal(contract.VERSION, 2);
   assert.equal(contract.LIMITS.max_prompt, 160);
   assert.equal(contract.LIMITS.max_prompt_ill, 420);
-  assert.equal(contract.ELEMENT_KINDS.length, 15);
+  assert.equal(contract.ELEMENT_KINDS.length, 16);
   assert.ok(contract.ELEMENT_KINDS.includes("artwork"));
+  assert.ok(contract.ELEMENT_KINDS.includes("table"));
   assert.deepEqual(contract.ARTWORK_SHAPE_KINDS, ["path", "polygon", "polyline", "rect", "circle", "ellipse", "line", "text"]);
   assert.deepEqual(contract.ARTWORK_BGS, ["none", "paper", "slate", "sky", "ocean", "earth"]);
   assert.deepEqual(contract.ARTWORK_DASHES, ["solid", "dashed", "dotted"]);
@@ -466,4 +467,27 @@ test("data URL with trailing newline is rejected", () => {
   });
   assert.equal(res.ok, false);
   assert.ok(res.errors.map((e) => e.code).includes("INVALID_VALUE"));
+});
+
+test("table cell limits count Unicode code points like the Python twin", () => {
+  const lesson = {
+    subject: "Unicode table",
+    depth: "simple",
+    anchor: "",
+    beats: [{
+      id: "b1",
+      caption: "Read the circled table.",
+      basis: "source",
+      sources: [],
+      elements: [{
+        t: "table",
+        id: "tbl1",
+        title: "Circled table",
+        header: ["Metric", "Value"],
+        rows: [["😀".repeat(32), "1"]],
+      }],
+    }],
+  };
+  const res = contract.validateLesson(lesson, [], true);
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
 });

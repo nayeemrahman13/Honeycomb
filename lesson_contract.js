@@ -116,7 +116,7 @@
   var DEPTHS = ["simple", "relationship", "architecture", "simulation"];
   var REQUEST_KINDS = ["circle", "ask", "followup", "automatic"];
   var ELEMENT_KINDS = [
-    "text", "node", "link", "equation", "plot", "matrix", "sequence", "path",
+    "text", "node", "link", "equation", "plot", "matrix", "table", "sequence", "path",
     "note", "partition", "illustration", "particles", "stage", "storyboard",
     "artwork"
   ];
@@ -713,6 +713,7 @@
     equation: ELEM_COMMON.concat(["expression", "highlight"]),
     plot: ELEM_COMMON.concat(["x", "y", "curves", "vlines", "hlines", "points", "animate", "fills"]),
     matrix: ELEM_COMMON.concat(["rows", "cols", "marks"]),
+    table: ELEM_COMMON.concat(["title", "header", "rows"]),
     sequence: ELEM_COMMON.concat(["items", "emphasis", "dim"]),
     path: ELEM_COMMON.concat(["d", "fill", "stroke", "width", "label", "rotate", "style"]),
     note: ELEM_COMMON.concat(["target", "text", "style"]),
@@ -1522,6 +1523,57 @@
         }
         if (cleanMarks.length) norm.marks = cleanMarks;
       }
+    } else if (kind === "table") {
+      var tableHeader = elem.header;
+      var tableRows = elem.rows;
+      if (!Array.isArray(tableHeader) || !tableHeader.length) {
+        err(errors, "INVALID_VALUE", path + ".header", "table requires at least one column header");
+        return null;
+      }
+      if (!Array.isArray(tableRows) || !tableRows.length) {
+        err(errors, "INVALID_VALUE", path + ".rows", "table requires at least one row");
+        return null;
+      }
+      if (tableHeader.length > LIMITS.max_cols) {
+        err(errors, "TOO_MANY_COLS", path + ".header", "header exceeds " + LIMITS.max_cols + " columns");
+      }
+      if (tableRows.length > LIMITS.max_rows) {
+        err(errors, "TOO_MANY_ROWS", path + ".rows", "rows exceeds " + LIMITS.max_rows + " rows");
+      }
+      var cleanTableHeader = [];
+      for (var th = 0; th < tableHeader.length; th++) {
+        if (typeof tableHeader[th] !== "string" || !tableHeader[th].trim() || Array.from(tableHeader[th]).length > LIMITS.max_sublabel) {
+          err(errors, "LABEL_TOO_LONG", path + ".header[" + th + "]", "table headers must be non-empty strings up to " + LIMITS.max_sublabel + " characters");
+          return null;
+        }
+        cleanTableHeader.push(tableHeader[th]);
+      }
+      var cleanTableRows = [];
+      for (var tr = 0; tr < tableRows.length; tr++) {
+        var rowPath = path + ".rows[" + tr + "]";
+        if (!Array.isArray(tableRows[tr]) || tableRows[tr].length !== tableHeader.length) {
+          err(errors, "INVALID_VALUE", rowPath, "table row must be an array with one cell per column");
+          return null;
+        }
+        var cleanTableRow = [];
+        for (var tc = 0; tc < tableRows[tr].length; tc++) {
+          if (typeof tableRows[tr][tc] !== "string" || Array.from(tableRows[tr][tc]).length > LIMITS.max_sublabel) {
+            err(errors, "LABEL_TOO_LONG", rowPath + "[" + tc + "]", "table cells must be strings up to " + LIMITS.max_sublabel + " characters");
+            return null;
+          }
+          cleanTableRow.push(tableRows[tr][tc]);
+        }
+        cleanTableRows.push(cleanTableRow);
+      }
+      if ("title" in elem && elem.title !== null && elem.title !== undefined) {
+        if (typeof elem.title !== "string" || Array.from(elem.title).length > LIMITS.max_sublabel) {
+          err(errors, "LABEL_TOO_LONG", path + ".title", "table title must be a string up to " + LIMITS.max_sublabel + " characters");
+          return null;
+        }
+        if (elem.title.trim()) norm.title = elem.title;
+      }
+      norm.header = cleanTableHeader;
+      norm.rows = cleanTableRows;
     } else if (kind === "sequence") {
       var items = elem.items;
       if (!Array.isArray(items) || !items.length) {
