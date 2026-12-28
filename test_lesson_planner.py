@@ -736,6 +736,26 @@ class RelationshipFirstTest(unittest.TestCase):
         }
         self.assertFalse(lp.experiment_bound_to_opening(opening, experiment))
 
+    def test_control_touching_repeated_table_binds_experiment(self):
+        table = {
+            "t": "table",
+            "id": "tbl1",
+            "header": ["Metric", "2024"],
+            "rows": [["Revenue", "150"]],
+        }
+        repeated = dict(table)
+        repeated["id"] = "tbl2"
+        opening = {"id": "b1", "elements": [table]}
+        experiment = {
+            "id": "b2",
+            "elements": [repeated],
+            "interaction": {
+                "kind": "select", "id": "x1", "prompt": "pick",
+                "options": [{"value": "a", "label": "a", "highlight": ["tbl2"]}],
+            },
+        }
+        self.assertTrue(lp.experiment_bound_to_opening(opening, experiment))
+
     def test_partition_first_record_is_emitted_and_checks_pass(self):
         text = ndjson(
             {"id": "b1", "caption": "Source setting: 8 query heads grouped into 2 KV heads.",

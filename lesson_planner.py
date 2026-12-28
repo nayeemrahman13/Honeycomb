@@ -1370,6 +1370,43 @@ def _relationship_signature(beat):
     return sig
 
 
+def _table_object_signature(element):
+    if not isinstance(element, dict) or element.get("t") != "table":
+        return None
+    header = element.get("header")
+    rows = element.get("rows")
+    if (not isinstance(header, list) or not header or not isinstance(rows, list) or not rows
+            or not all(isinstance(row, list) for row in rows)):
+        return None
+    return (
+        tuple(str(cell) for cell in header),
+        tuple(tuple(str(cell) for cell in row) for row in rows if isinstance(row, list)),
+    )
+
+
+def _table_objects(beat):
+    out = []
+    for element in (beat.get("elements") or []) if isinstance(beat, dict) else []:
+        sig = _table_object_signature(element)
+        if sig is not None:
+            out.append((sig, element.get("id")))
+    return out
+
+
+def _interaction_effect_ids(inter):
+    ids = set()
+    if not isinstance(inter, dict):
+        return ids
+    for item in (inter.get("options") or inter.get("steps") or []):
+        if not isinstance(item, dict):
+            continue
+        for key in ("reveal", "highlight", "hide"):
+            for element_id in item.get(key) or []:
+                if isinstance(element_id, str):
+                    ids.add(element_id)
+    return ids
+
+
 def experiment_bound_to_opening(opening, beat):
     """A later beat's experiment controls the same objects the opening drew:
     it repeats at least one non-text relationship object and its control
@@ -1383,7 +1420,14 @@ def experiment_bound_to_opening(opening, beat):
     if not _interaction_bound_to_elements(inter, elements):
         return False
     shared = set(_relationship_signature(opening)) & set(_relationship_signature(beat))
-    return any(item[0] != "text" for item in shared)
+    if any(item[0] != "text" for item in shared):
+        return True
+    opening_tables = {sig for sig, _element_id in _table_objects(opening)}
+    touched = _interaction_effect_ids(inter)
+    return any(
+        sig in opening_tables and isinstance(element_id, str) and element_id in touched
+        for sig, element_id in _table_objects(beat)
+    )
 
 
 def _beat_text(beat):
