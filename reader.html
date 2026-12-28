@@ -1242,7 +1242,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   function collectParagraphs() {
     const proseTop = prose.getBoundingClientRect().top;
     const viewportOffset = Math.max(0, -proseTop);
-    return $$('.para', prose).map(el => {
+    const blocks = $$('.para', prose).map(el => {
       const r = el.getBoundingClientRect();
       const content = paragraphPayload(el.dataset.pid) || {
         id: el.dataset.pid,
@@ -1257,6 +1257,37 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
       };
     }).sort((a, b) => Number(b.in_viewport) - Number(a.in_viewport) ||
       Math.abs(a.top - viewportOffset) - Math.abs(b.top - viewportOffset)).slice(0, 200);
+
+    // The server accepts at most four lesson slots and caps JSON bodies at
+    // 1 MiB. Keep structured duplicates only for the most relevant slots;
+    // every table still keeps its Markdown rows and columns in text.
+    const encoder = new TextEncoder();
+    let tableBytesLeft = 128 * 1024;
+    let tableObjectsLeft = 4;
+    const objectBounded = blocks.map(block => {
+      if (!block.table) return block;
+      const cost = encoder.encode(JSON.stringify(block.table)).length;
+      if (tableObjectsLeft <= 0 || cost > tableBytesLeft) {
+        const copy = { ...block };
+        delete copy.table;
+        return copy;
+      }
+      tableObjectsLeft -= 1;
+      tableBytesLeft -= cost;
+      return block;
+    });
+
+    const requestByteBudget = 1_000_000;
+    const bounded = [];
+    let usedBytes = 2;
+    objectBounded.forEach(block => {
+      const cost = encoder.encode(JSON.stringify(block)).length + 1;
+      if (usedBytes + cost <= requestByteBudget) {
+        bounded.push(block);
+        usedBytes += cost;
+      }
+    });
+    return bounded;
   }
 
   function showSkeletons(count) {
