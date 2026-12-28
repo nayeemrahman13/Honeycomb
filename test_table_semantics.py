@@ -276,6 +276,16 @@ class StructuredGuardTests(unittest.TestCase):
         result = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", source)
         self.assertTrue(result["ok"])
 
+    def test_guard_yard_waste_is_not_a_distance_unit(self):
+        source = """Tons
+
+| Item | Yard waste |
+|---|---:|
+| North | 10 |
+| South | 20 |"""
+        result = assess_bar_rows([("North", 10), ("South", 20)], "tons", source)
+        self.assertTrue(result["ok"])
+
     def test_guard_yard_abbreviations_are_equivalent(self):
         source = """| Item | Distance (yards) | Distance (yd) |
 |---|---:|---:|
