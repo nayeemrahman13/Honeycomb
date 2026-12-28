@@ -1339,12 +1339,6 @@ def _relationship_signature(beat):
             sig.append(("partition", e.get("items"), e.get("itemLabel"), e.get("groupLabel")))
         elif t == "matrix":
             sig.append(("matrix", tuple(e.get("rows") or []), tuple(e.get("cols") or [])))
-        elif t == "table":
-            sig.append((
-                "table",
-                tuple(str(cell) for cell in (e.get("header") or [])),
-                tuple(tuple(str(cell) for cell in row) for row in (e.get("rows") or []) if isinstance(row, list)),
-            ))
         elif t == "path":
             sig.append(("path", str(e.get("d") or "")))
         elif t == "artwork":

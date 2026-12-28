@@ -718,6 +718,24 @@ class RelationshipFirstTest(unittest.TestCase):
         }
         self.assertTrue(lp.beat_is_complete_relationship(beat))
 
+    def test_repeated_table_does_not_bind_unrelated_experiment(self):
+        table = {
+            "t": "table",
+            "id": "tbl1",
+            "header": ["Metric", "2024"],
+            "rows": [["Revenue", "150"]],
+        }
+        opening = {"id": "b1", "elements": [table]}
+        experiment = {
+            "id": "b2",
+            "elements": [dict(table), {"t": "text", "id": "w1", "text": "unrelated"}],
+            "interaction": {
+                "kind": "select", "id": "x1", "prompt": "pick",
+                "options": [{"value": "a", "label": "a", "highlight": ["w1"]}],
+            },
+        }
+        self.assertFalse(lp.experiment_bound_to_opening(opening, experiment))
+
     def test_partition_first_record_is_emitted_and_checks_pass(self):
         text = ndjson(
             {"id": "b1", "caption": "Source setting: 8 query heads grouped into 2 KV heads.",
