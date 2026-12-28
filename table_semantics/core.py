@@ -656,11 +656,25 @@ def pair_features(
     return f
 
 
-def canonicalize_table(raw_table: Mapping[str, Any], model: TinyTableModel, threshold: Optional[float] = None) -> Dict[str, Any]:
+def canonicalize_table(
+    raw_table: Mapping[str, Any],
+    model: TinyTableModel,
+    threshold: Optional[float] = None,
+    needed_pairs: Optional[Iterable[Tuple[str, int, Tuple[int, int]]]] = None,
+) -> Dict[str, Any]:
+    """Canonicalize a table, optionally scoring only requested pair keys.
+
+    needed_pairs entries are (kind, fixed_index, (item_a, item_b)); item order
+    is ignored.  Production chart checks use this to avoid scoring every pair
+    in a large source table when only a handful of displayed cells are needed.
+    """
     table = normalize_table(raw_table)
     cols = model.column_predictions(table)
     rows = model.row_predictions(table)
     pair_threshold = threshold if threshold is not None else model.artifact["tasks"]["pair_fair"].get("threshold", 0.5)
+    needed = None
+    if needed_pairs is not None:
+        needed = {(kind, fixed, tuple(sorted(items))) for kind, fixed, items in needed_pairs}
     pairs = []
     warnings = set()
     for c in range(table["n_cols"]):
@@ -669,6 +683,8 @@ def canonicalize_table(raw_table: Mapping[str, Any], model: TinyTableModel, thre
             continue
         for a in range(table["n_rows"]):
             for b in range(a + 1, table["n_rows"]):
+                if needed is not None and ("column_rows", c, (a, b)) not in needed:
+                    continue
                 va = parse_number(table["columns"][c]["values"][a])
                 vb = parse_number(table["columns"][c]["values"][b])
                 if va is None or vb is None:
@@ -687,6 +703,8 @@ def canonicalize_table(raw_table: Mapping[str, Any], model: TinyTableModel, thre
         numeric_cols = [c for c in range(table["n_cols"]) if cols[c]["label"] not in {"text", "date"} and parse_number(table["columns"][c]["values"][r]) is not None]
         for pos, a in enumerate(numeric_cols):
             for b in numeric_cols[pos + 1:]:
+                if needed is not None and ("row_columns", r, tuple(sorted((a, b)))) not in needed:
+                    continue
                 feats = pair_features(table, "row_columns", a, b, r, cols, rows)
                 pred = model.predict_binary("pair_fair", feats)
                 fair = pred["confidence"] >= pair_threshold
