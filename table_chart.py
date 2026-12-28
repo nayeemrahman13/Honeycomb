@@ -32,7 +32,7 @@ _MONTH_COORD_RE = re.compile(
     r"(?:\s+(\d{2,4}))?$",
     re.IGNORECASE,
 )
-_QUARTER_COORD_RE = re.compile(r"q([1-4])(?:\s+(\d{4}))?$", re.IGNORECASE)
+_QUARTER_COORD_RE = re.compile(r"q([1-4])(?:\s+(\d{2,4}))?$", re.IGNORECASE)
 _YEAR_MONTH_COORD_RE = re.compile(r"(\d{4})[-/](0?[1-9]|1[0-2])$")
 
 
@@ -119,44 +119,93 @@ def _month_key(text):
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 
 
-def _time_coordinate(value):
+def _time_token(value):
     text = _clean_cell(value)
     month_match = _MONTH_COORD_RE.fullmatch(text)
     if month_match:
-        month = _MONTH_NUMBERS[_month_key(month_match.group(1))]
+        month = _MONTH_NUMBERS.get(_month_key(month_match.group(1)))
+        if month is None:
+            return None
         year_text = month_match.group(2)
-        if not year_text:
-            return ("month", month, False)
-        year = int(year_text)
-        if year < 100:
-            year += 2000
-        return ("month", year * 12 + month, True)
+        return {
+            "unit": "month",
+            "position": month,
+            "year": int(year_text) if year_text else None,
+        }
     quarter_match = _QUARTER_COORD_RE.fullmatch(text)
     if quarter_match:
-        quarter = int(quarter_match.group(1))
         year_text = quarter_match.group(2)
-        if not year_text:
-            return ("quarter", quarter, False)
-        return ("quarter", int(year_text) * 4 + quarter, True)
+        return {
+            "unit": "quarter",
+            "position": int(quarter_match.group(1)),
+            "year": int(year_text) if year_text else None,
+        }
     year_month_match = _YEAR_MONTH_COORD_RE.fullmatch(text)
     if year_month_match:
-        year = int(year_month_match.group(1))
-        month = int(year_month_match.group(2))
-        return ("month", year * 12 + month, True)
+        return {
+            "unit": "month",
+            "position": int(year_month_match.group(2)),
+            "year": int(year_month_match.group(1)),
+        }
     return None
 
 
+def _first_after(position, previous, cycle):
+    turns = math.ceil((previous + 1 - position) / cycle)
+    return turns * cycle + position
+
+
+def _last_before(position, following, cycle):
+    turns = math.floor((following - 1 - position) / cycle)
+    return turns * cycle + position
+
+
 def _time_coordinates(values):
-    parts = [_time_coordinate(value) for value in values]
+    parts = [_time_token(value) for value in values]
     if any(part is None for part in parts):
         return None
-    if len({part[0] for part in parts}) != 1 or len({part[2] for part in parts}) != 1:
+    units = {part["unit"] for part in parts}
+    if len(units) != 1:
         return None
-    return [part[1] for part in parts]
+    unit = parts[0]["unit"]
+    cycle = 12 if unit == "month" else 4
+
+    def absolute(part):
+        year = part["year"]
+        if year is not None and year < 100:
+            year += 2000 if year <= 49 else 1900
+        return year * cycle + part["position"] if year is not None else None
+
+    explicit_indexes = [index for index, part in enumerate(parts) if part["year"] is not None]
+    if not explicit_indexes:
+        coordinates = [parts[0]["position"]]
+        for part in parts[1:]:
+            coordinates.append(_first_after(part["position"], coordinates[-1], cycle))
+        return coordinates
+
+    first = explicit_indexes[0]
+    coordinates = [None] * len(parts)
+    for index in explicit_indexes:
+        coordinates[index] = absolute(parts[index])
+    for index in range(first - 1, -1, -1):
+        coordinates[index] = _last_before(
+            parts[index]["position"], coordinates[index + 1], cycle
+        )
+    for index in range(first + 1, len(parts)):
+        if coordinates[index] is None:
+            coordinates[index] = _first_after(
+                parts[index]["position"], coordinates[index - 1], cycle
+            )
+    if any(
+        coordinates[index] is None or coordinates[index] <= coordinates[index - 1]
+        for index in range(1, len(coordinates))
+    ):
+        return None
+    return coordinates
 
 
 def _time_label(value):
-    return _time_coordinate(value) is not None
+    return _time_token(value) is not None
 
 
 def _complete_numeric_indexes(values):
@@ -190,7 +239,7 @@ def chart_data(table):
     )
     headers_numeric = len(x_header_numeric) == len(x_header_values)
     x_header_time = _time_coordinates(x_header_values)
-    headers_time_like = x_header_time is not None
+    headers_time_like = all(_time_label(value) for value in x_header_values)
     column_major = (
         len(x_header_values) >= 2
         and (headers_numeric or headers_time_like)
