@@ -38,7 +38,12 @@ def main():
         if m:
             m["_dir"] = path.parent.name
             variants.append(m)
-    baselines = load_json(args.baselines) or {}
+    baselines = {"current": None, "zero_shot": []}
+    for baseline_path in [x.strip() for x in args.baselines.split(",") if x.strip()]:
+        part = load_json(baseline_path) or {}
+        if part.get("current"):
+            baselines["current"] = part["current"]
+        baselines["zero_shot"].extend(part.get("zero_shot") or [])
     usage = load_json(args.usage_json) if args.usage_json else None
     dataset = load_json(args.dataset_summary) if args.dataset_summary else None
 
