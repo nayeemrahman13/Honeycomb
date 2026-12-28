@@ -195,6 +195,18 @@ class ContextTest(unittest.TestCase):
             self.assertEqual(payload["representation"]["kind"], "equation")
             self.assertEqual(payload["parsed"]["equation"], "2x + 3 = 11")
 
+    def test_chart_classifier_overrides_equation_like_axis_text(self):
+        crop = "data:image/jpeg;base64,AAAA"
+        cls = {"label": "chart", "confidence": 0.9, "pixels_probability": 0.91,
+               "pixels_required": True, "probabilities": {"chart": 0.9, "text": 0.02}}
+        with mock.patch("crop_classifier.inference.classify_data_url", return_value=cls):
+            ctx = lp.build_lesson_context(
+                kind="circle", blocks=BLOCKS, selection=dict(SELECTION), crop_image=crop,
+                flags={"quick_explain": True})
+            payload = lp.quick_context_for_model(ctx)
+            self.assertEqual(payload["representation"]["kind"], "choice")
+            self.assertNotIn("parsed", payload)
+
     def test_invalid_kind_rejected(self):
         with self.assertRaises(lp.LessonPlanError):
             lp.build_lesson_context(kind="poke", blocks=BLOCKS)
