@@ -59,3 +59,10 @@ test('normalization pads ragged copied rows instead of dropping cells', () => {
     ['Cost', '80', ''],
   ]);
 });
+
+test('paste parser preserves a blank leading spreadsheet header', () => {
+  const blocks = tables.parseTableBlocks('\t2023\t2024\nRevenue\t120\t150\nCost\t80\t92');
+  assert.equal(blocks.length, 1);
+  assert.deepEqual(blocks[0].table.header, ['', '2023', '2024']);
+  assert.deepEqual(blocks[0].table.rows[0], ['Revenue', '120', '150']);
+});

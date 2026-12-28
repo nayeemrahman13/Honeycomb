@@ -104,8 +104,12 @@
     return table ? { table, end } : null;
   }
 
+  function trimBlankLines(text) {
+    return text.replace(/^(?:[ \t]*\n)+/, '').replace(/(?:\n[ \t]*)+$/, '');
+  }
+
   function parseTableBlocks(raw) {
-    const text = String(raw || '').replace(/\r\n?/g, '\n').trim();
+    const text = trimBlankLines(String(raw || '').replace(/\r\n?/g, '\n'));
     if (!text) return [];
     const out = [];
     const chunks = text.split(/\n\s*\n+/);

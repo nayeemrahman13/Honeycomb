@@ -2623,7 +2623,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
 
   // Paste Any Article
   $('#pasteAnalyzeBtn').addEventListener('click', () => {
-    const raw = $('#pasteInput').value.trim();
+    const raw = $('#pasteInput').value.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '').replace(/(?:\n[ \t]*)+$/, '');
     if (!raw) { toast('Paste at least one paragraph first'); return; }
     const paras = window.HoneycombTables
       ? window.HoneycombTables.parseTableBlocks(raw)
