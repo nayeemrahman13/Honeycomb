@@ -160,6 +160,23 @@ def _last_before(position, following, cycle):
     return turns * cycle + position
 
 
+def _bracketed_coordinate(position, left, right, fraction, cycle):
+    target = left + (right - left) * fraction
+    low = min(left, right)
+    high = max(left, right)
+    base_turns = math.floor((target - position) / cycle)
+    candidates = []
+    for turns in range(base_turns - 2, base_turns + 3):
+        coordinate = turns * cycle + position
+        candidates.append((
+            0 if low <= coordinate <= high else 1,
+            abs(coordinate - left) + abs(coordinate - right),
+            abs(coordinate - target),
+            coordinate,
+        ))
+    return min(candidates)[3]
+
+
 def _time_coordinates(values):
     parts = [_time_token(value) for value in values]
     if any(part is None for part in parts):
@@ -184,6 +201,7 @@ def _time_coordinates(values):
         return coordinates
 
     first = explicit_indexes[0]
+    last = explicit_indexes[-1]
     coordinates = [None] * len(parts)
     for index in explicit_indexes:
         coordinates[index] = absolute(parts[index])
@@ -191,11 +209,17 @@ def _time_coordinates(values):
         coordinates[index] = _last_before(
             parts[index]["position"], coordinates[index + 1], cycle
         )
-    for index in range(first + 1, len(parts)):
-        if coordinates[index] is None:
-            coordinates[index] = _first_after(
-                parts[index]["position"], coordinates[index - 1], cycle
+    for left, right in zip(explicit_indexes, explicit_indexes[1:]):
+        span = right - left
+        for index in range(left + 1, right):
+            fraction = (index - left) / span
+            coordinates[index] = _bracketed_coordinate(
+                parts[index]["position"], coordinates[left], coordinates[right], fraction, cycle
             )
+    for index in range(last + 1, len(parts)):
+        coordinates[index] = _first_after(
+            parts[index]["position"], coordinates[index - 1], cycle
+        )
     return coordinates
 
 
