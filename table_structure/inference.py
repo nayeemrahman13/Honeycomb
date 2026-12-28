@@ -93,7 +93,7 @@ def _overlap_len(a0, a1, b0, b1):
     return max(0.0, min(a1, b1) - max(a0, b0))
 
 
-def _nms(dets, threshold=0.5):
+def _nms(dets, threshold=0.55):
     out = []
     for cls in sorted({d["label"] for d in dets}):
         group = sorted((d for d in dets if d["label"] == cls), key=lambda d: -d["score"])
@@ -306,25 +306,6 @@ def _fill_cells(blocks, crop_rect, rows, columns, width, height):
     return grid, used_blocks
 
 
-def _header_row_count(rows, header_boxes):
-    if not rows:
-        return 0
-    count = 0
-    for row in rows:
-        box = row["box"]
-        matched = False
-        for header in header_boxes:
-            hbox = header["box"]
-            center = (box[1] + box[3]) / 2.0
-            overlap = _overlap_len(box[1], box[3], hbox[1], hbox[3]) / max(1.0, box[3] - box[1])
-            if overlap >= 0.35 or hbox[1] <= center <= hbox[3]:
-                matched = True
-                break
-        if not matched:
-            break
-        count += 1
-    return count
-
 
 def _drop_empty(grid):
     if not grid:
@@ -370,7 +351,6 @@ def extract_table_from_crop(data_url, ocr_blocks, crop_rect):
         return None
     rows = sorted((d for d in dets if d["label"] == "table row"), key=lambda d: d["box"][1])
     columns = sorted((d for d in dets if d["label"] == "table column"), key=lambda d: d["box"][0])
-    header_boxes = [d for d in dets if d["label"] == "table column header"]
     if len(rows) < 2 or len(columns) < 2:
         return None
     width, height = img.size
