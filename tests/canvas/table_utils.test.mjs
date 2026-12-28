@@ -66,3 +66,44 @@ test('paste parser preserves a blank leading spreadsheet header', () => {
   assert.deepEqual(blocks[0].table.header, ['', '2023', '2024']);
   assert.deepEqual(blocks[0].table.rows[0], ['Revenue', '120', '150']);
 });
+
+function fakeCell(text, options = {}) {
+  return {
+    innerText: text,
+    textContent: text,
+    localName: options.tag || 'td',
+    colSpan: options.colSpan || 1,
+    rowSpan: options.rowSpan || 1,
+  };
+}
+
+function fakeTable(rows) {
+  return {
+    rows: rows.map(cells => ({ cells })),
+    caption: null,
+    parentElement: null,
+    closest: () => null,
+  };
+}
+
+test('HTML extraction expands merged cells into their visual columns', () => {
+  const table = tables.extractHtmlTable(fakeTable([
+    [fakeCell('Metric', { tag: 'th', rowSpan: 2 }), fakeCell('2024', { tag: 'th', colSpan: 2 })],
+    [fakeCell('min', { tag: 'th' }), fakeCell('max', { tag: 'th' })],
+    [fakeCell('Revenue'), fakeCell('120'), fakeCell('150')],
+  ]));
+  assert.deepEqual(table.header, ['Metric', '2024 / min', '2024 / max']);
+  assert.deepEqual(table.rows, [['Revenue', '120', '150']]);
+});
+
+test('HTML extraction keeps rowspan labels with their spanned rows', () => {
+  const table = tables.extractHtmlTable(fakeTable([
+    [fakeCell('Quarter', { tag: 'th' }), fakeCell('Revenue', { tag: 'th' })],
+    [fakeCell('Q1', { rowSpan: 2 }), fakeCell('120')],
+    [fakeCell('130')],
+  ]));
+  assert.deepEqual(table.rows, [
+    ['Q1', '120'],
+    ['Q1', '130'],
+  ]);
+});

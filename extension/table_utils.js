@@ -153,10 +153,56 @@
     if (tableEl.closest('nav, aside, footer, [role="navigation"], [role="contentinfo"], [role="complementary"], [role="presentation"], .navbox, .vertical-navbox, .authority-control')) {
       return null;
     }
-    const rows = Array.from(tableEl.rows).map(row =>
-      Array.from(row.cells || []).map(cell => cleanCell(cell.innerText || cell.textContent || ''))
-    ).filter(row => row.some(Boolean));
-    const table = tableFromRows(rows.slice(0, MAX_ROWS + 1), cleanCell(tableEl.caption ? tableEl.caption.innerText : ''));
+    const sourceRows = Array.from(tableEl.rows).slice(0, MAX_ROWS + 1);
+    const headerDominated = sourceRows.map(row => {
+      const cells = Array.from(row.cells || []);
+      const thCount = cells.filter(cell => cell.localName === 'th').length;
+      return cells.length > 0 && (thCount === cells.length || (cells.length > 1 && thCount * 2 >= cells.length));
+    });
+    const grid = [];
+    sourceRows.forEach((row, rowIndex) => {
+      grid[rowIndex] = grid[rowIndex] || [];
+      let col = 0;
+      Array.from(row.cells || []).forEach(cell => {
+        while (grid[rowIndex][col] !== undefined) col += 1;
+        const text = cleanCell(cell.innerText || cell.textContent || '');
+        const colspan = Math.max(1, Math.min(MAX_COLS, cell.colSpan || 1));
+        const rowspan = Math.max(1, Math.min(MAX_ROWS + 1 - rowIndex, cell.rowSpan || 1));
+        for (let dr = 0; dr < rowspan; dr += 1) {
+          const rr = rowIndex + dr;
+          grid[rr] = grid[rr] || [];
+          for (let dc = 0; dc < colspan; dc += 1) {
+            const cc = col + dc;
+            if (cc < MAX_COLS) grid[rr][cc] = (dc === 0 || headerDominated[rowIndex]) ? text : '';
+          }
+        }
+        col += colspan;
+      });
+    });
+    const rows = grid.map(row => {
+      let width = (row || []).length;
+      while (width > 0 && !row[width - 1]) width -= 1;
+      return Array.from({ length: width }, (_, i) => row[i] || '');
+    }).filter(row => row.some(Boolean));
+    const headerRowCount = headerDominated.reduce((count, isHeader, index) => (
+      index === count && isHeader ? count + 1 : count
+    ), 0);
+    const title = cleanCell(tableEl.caption ? tableEl.caption.innerText : '');
+    let table = null;
+    if (headerRowCount > 1) {
+      const width = Math.max(...rows.map(row => row.length), 0);
+      const header = Array.from({ length: width }, (_, col) => {
+        const parts = [];
+        rows.slice(0, headerRowCount).forEach(row => {
+          const value = row[col] || '';
+          if (value && !parts.includes(value)) parts.push(value);
+        });
+        return parts.join(' / ');
+      });
+      table = normalizeTable({ title, header, rows: rows.slice(headerRowCount) });
+    } else {
+      table = tableFromRows(rows, title);
+    }
     if (!table) return null;
     const textLength = table.rows.flat().concat(table.header).join(' ').length;
     if (textLength < 12) return null;
