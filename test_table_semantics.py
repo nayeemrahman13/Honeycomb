@@ -215,6 +215,29 @@ class StructuredGuardTests(unittest.TestCase):
         self.assertTrue(verdict["ok"])
         self.assertEqual(verdict["mode"], "structured_table")
 
+    def test_sparse_cross_column_unrecognized_units_are_not_assumed_equal(self):
+        text = (
+            "| Item | Distance (yards) | Distance (inches) |\n"
+            "|---|---:|---:|\n"
+            "| North | 10 |  |\n"
+            "| South |  | 20 |"
+        )
+        verdict = assess_bar_rows([("North", 10), ("South", 20)], "value", text)
+        self.assertFalse(verdict["ok"])
+        self.assertEqual(verdict["mode"], "structured_table")
+
+    def test_explicit_caption_unit_must_match_chart_unit(self):
+        text = (
+            "EUR millions\n\n"
+            "| Item | Sales |\n"
+            "|---|---:|\n"
+            "| North | 10 |\n"
+            "| South | 20 |"
+        )
+        verdict = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", text)
+        self.assertFalse(verdict["ok"])
+        self.assertEqual(verdict["mode"], "structured_table")
+
 
 if __name__ == "__main__":
     unittest.main()

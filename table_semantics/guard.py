@@ -76,7 +76,13 @@ def extract_text_tables(text: str) -> List[Dict[str, Any]]:
             rows.append(cells)
             j += 1
         if len(rows) >= 2:
-            tables.append({"title": "", "header": header, "rows": rows})
+            title = ""
+            k = i - 1
+            while k >= 0 and not lines[k].strip():
+                k -= 1
+            if k >= 0 and "|" not in lines[k]:
+                title = lines[k].strip()
+            tables.append({"title": title, "header": header, "rows": rows})
         i = max(j, i + 1)
 
     blocks: List[List[str]] = []
@@ -144,6 +150,7 @@ def _cross_column_direct_compatible(col_a: Mapping[str, Any], col_b: Mapping[str
         and (col_a.get("measure") == col_b.get("measure") or _norm(col_a.get("header")) == _norm(col_b.get("header")))
         and col_a.get("metric_key") and col_a.get("metric_key") == col_b.get("metric_key")
         and _same_display_unit(ua, ub)
+        and (not (_unit_unknown(ua) and _unit_unknown(ub)) or _norm(col_a.get("header")) == _norm(col_b.get("header")))
         and same_time
     )
 
@@ -184,10 +191,14 @@ def _match_structured_rows(rows: Sequence[Tuple[str, float]], unit: str, text: s
         # Filter explicitly incompatible units before enumeration. Unknown
         # column units stay eligible because many tables declare their unit in
         # a title or caption rather than in every bare column header.
+        caption_unit = extract_unit(raw.get("title") or "")
         raw_units = []
         for c in range(width):
             values = [(cells[c] if c < len(cells) else "") for cells in (raw.get("rows") or [])]
-            raw_units.append(extract_unit((raw.get("header") or [""] * width)[c], values))
+            col_unit = extract_unit((raw.get("header") or [""] * width)[c], values)
+            if _unit_unknown(col_unit) and not _unit_unknown(caption_unit):
+                col_unit = dict(caption_unit)
+            raw_units.append(col_unit)
         filtered_candidates = []
         all_unit_mismatches = []
         for found in candidates:
