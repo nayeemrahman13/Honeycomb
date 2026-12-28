@@ -85,7 +85,8 @@ wget https://docs-assets.developer.apple.com/ml-research/datasets/mobileclip/mob
 venv/bin/python -m crop_classifier.training.evaluate_baselines \
   --data cropdata \
   --out artifacts/baselines-mobileclip.json \
-  --mobileclip-checkpoint mobileclip_s0.pt
+  --mobileclip-checkpoint mobileclip_s0.pt \
+  --skip-clip
 ```
 
 Apple's licensing/redistribution terms should be reviewed before using that
