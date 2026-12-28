@@ -1011,6 +1011,8 @@ def _format_axis_number(value):
         return f'{value:.0f}'
     if abs(value) >= 10:
         return f'{value:.1f}'.rstrip('0').rstrip('.')
+    if abs(value) < 1:
+        return f'{value:.6g}'
     return f'{value:.2f}'.rstrip('0').rstrip('.')
 
 
