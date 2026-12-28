@@ -173,6 +173,14 @@ Honeycomb keeps the previous OCR-only routing behavior. Set
 reproduced from public/synthetic data with
 [crop_classifier/training/README.md](crop_classifier/training/README.md).
 
+When the classifier identifies a circled table, the bundled
+`tinylens/table-structure-detector-small` ONNX model reconstructs its rows and
+columns locally and the planner receives them as a structured `{title, header,
+rows}` table. It uses the same optional runtime packages, runs only on the
+authorized crop, and falls back to the previous loose-OCR path when unavailable
+or uncertain. Set `HONEYCOMB_TABLE_STRUCTURE=0` to disable it. Model details
+and provenance are in [table_structure/README.md](table_structure/README.md).
+
 Run the Python and JavaScript tests from the repository root. The JavaScript
 tests require Node.js.
 

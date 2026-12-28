@@ -185,6 +185,100 @@ def selection_text(ctx):
     return _clip(ctx.get("question"), MAX_BLOCK_TEXT)
 
 
+def source_table(ctx):
+    """Structured table reconstructed from the verified circle, when present."""
+    selection = ctx.get("selection") if isinstance(ctx, dict) else None
+    table = selection.get("table") if isinstance(selection, dict) else None
+    if not isinstance(table, dict):
+        return None
+    header = table.get("header")
+    rows = table.get("rows")
+    if not isinstance(header, list) or len(header) < 2 or not isinstance(rows, list) or not rows:
+        return None
+    width = len(header)
+    if not all(isinstance(cell, str) for cell in header):
+        return None
+    if not all(isinstance(row, list) and len(row) == width and all(isinstance(cell, str) for cell in row) for row in rows):
+        return None
+    return {
+        "title": table.get("title") if isinstance(table.get("title"), str) else "",
+        "header": list(header),
+        "rows": [list(row) for row in rows],
+    }
+
+
+def table_for_model(table, max_cols=8, max_rows=24):
+    """Bounded structured-table payload: rows and columns, never loose OCR order."""
+    if not isinstance(table, dict):
+        return None
+    width = min(len(table.get("header") or []), max_cols)
+    if width < 2:
+        return None
+    header = [_clip(cell, 120) for cell in (table.get("header") or [])[:width]]
+    rows = [
+        [_clip(cell, 120) for cell in row[:width]]
+        for row in (table.get("rows") or [])[:max_rows]
+        if isinstance(row, list)
+    ]
+    if not rows:
+        return None
+    out = {
+        "title": _clip(table.get("title"), 120),
+        "header": header,
+        "rows": rows,
+    }
+    return out
+
+
+def _table_cell(text, fallback=""):
+    value = " ".join(str(text or "").split())[:32].strip()
+    return value or fallback
+
+
+def source_table_element(ctx):
+    """Compact visible rendering of the reconstructed source table."""
+    table = source_table(ctx)
+    if table is None:
+        return None
+    width = min(5, len(table["header"]))
+    header = [_table_cell(table["header"][i], "Column %d" % (i + 1)) for i in range(width)]
+    rows = []
+    for row in table["rows"][:5]:
+        rows.append([_table_cell(row[i] if i < len(row) else "") for i in range(width)])
+    if not rows:
+        return None
+    return {
+        "t": "table",
+        "id": "sourceTable",
+        "title": _clip(table.get("title") or "Circled table", 32),
+        "header": header,
+        "rows": rows,
+    }
+
+
+def lesson_with_source_table(lesson, ctx):
+    """Prepend the verified source table without changing generated content."""
+    element = source_table_element(ctx)
+    if element is None or not isinstance(lesson, dict):
+        return lesson
+    beats = lesson.get("beats")
+    if not isinstance(beats, list) or not beats or not isinstance(beats[0], dict):
+        return lesson
+    elements = beats[0].get("elements")
+    if not isinstance(elements, list):
+        return lesson
+    if any(isinstance(elem, dict) and elem.get("t") == "table" for elem in elements):
+        return lesson
+    if any(isinstance(elem, dict) and elem.get("id") == element["id"] for elem in elements):
+        element = dict(element)
+        element["id"] = "circledTable"
+    out = dict(lesson)
+    first = dict(beats[0])
+    first["elements"] = [element] + list(elements)
+    out["beats"] = [first] + list(beats[1:])
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Depth + token budget (cost rule: budgets are generation-side, never truncate)
 # ---------------------------------------------------------------------------
@@ -692,6 +786,10 @@ def lesson_context_for_model(ctx):
         },
     }
     payload["flags"].update(crop_type_flags(ctx))
+    structured_table = table_for_model(source_table(ctx))
+    if structured_table is not None:
+        payload["table"] = structured_table
+        payload["flags"]["has_structured_table"] = True
     prior = ctx.get("prior")
     if isinstance(prior, dict):
         payload["prior"] = {
@@ -729,6 +827,7 @@ ELEMENTS (each beat needs 1..6; ids must be unique across the WHOLE lesson; refe
   Plots always use the letter x as the horizontal variable inside curves (write "140 - 2*x", never Q or t unless animate is true). Both axes are required. Set "animate": true to bind t (radians, e.g. "sin(2*pi*x - t)"; keep expressions under 24 tokens). Use "fills": [{"between":[0,1],"tone":1,"label":"gap"}] for shaded regions (optional "from"/"to" exprs), and "draggable": true on hlines/vlines bound to a drag param. Any other letter in a plot must be a parameter declared by a drag or value interaction in this lesson.
   Movable point: declare a drag parameter p, make the moving curve depend on p, and set a point's x to p exactly: {"t":"plot","id":"p2","x":{"min":-2,"max":2,"label":"x"},"y":{"min":-1,"max":5,"label":"y"},"curves":[{"expr":"x*x","label":"curve"},{"expr":"2*p*x-p*p","label":"tangent"}],"points":[{"x":"p","y":"p*p","label":""}]} with {"kind":"drag","id":"x5","prompt":"Drag the marked point along the curve.","param":"p","min":-2,"max":2,"step":0.1,"start":1,"readouts":[{"label":"Slope","expr":"2*p"}]}.
 - {"t":"matrix","id":"m1","rows":["tok1","tok2"],"cols":["tok1","tok2"],"marks":[{"r":0,"c":1,"kind":"off"}]}
+- {"t":"table","id":"tbl1","title":"Results","header":["Metric","2024"],"rows":[["Revenue","150"]]} — a real row/column table; use it for tabular source data, not matrix relationships.
 - {"t":"sequence","id":"s1","items":[{"label":"tok1"},{"label":"tok2","sub":"pronoun"}],"emphasis":[0],"dim":[1]}
   emphasis marks the hot chip(s); dim de-emphasizes a bounded discarded range (at most 12 indexes).
 - {"t":"partition","id":"a","items":8,"itemLabel":"Q","groupLabel":"KV","groups":{"param":"kv","start":2,"choices":[2,8,1]},"prompt":"Change the number of KV heads (the 8 query heads stay put).","readouts":[{"label":"Q per KV","expr":"8 / kv"}]}
@@ -775,6 +874,7 @@ TEACHING RULES:
 - When flags.has_crop_image is true the attached image is exactly what the reader circled (and any ink they drew). Read it; cite no source ids for what only the image shows.
 - Rhythm: Recognize (name what they circled, using their words) -> Illustrate (draw the relationship) -> Explain (why it matters) -> Experiment (one local change they control) -> Understand (the sentence that makes it click).
 - Ground every beat: basis "source" only when the supplied blocks literally support it; "illustration" for your own examples (mark them); "interpretation" for readings of prose; "background" for outside knowledge.
+- When the payload includes table, its header and rows are the authoritative row/column reconstruction of the circled source. Use exact cell values and preserve row/column relationships; do not reassemble them from loose OCR order.
 - Use the learner's own words, numbers and notation. Short conversational captions. No walls of text.
 - Captions must agree with the math on screen: name each quantity the way its element or readout labels it, and never upgrade a raw score to a result (a query·key match score is not yet an attention weight; a weight is the normalized score).
 - Scientific sketches must disclose simplifying assumptions in a note or caption. Never present an illustrative example as a measured value from the page.
@@ -1357,14 +1457,24 @@ def _relationship_first_beats(beats):
 
 def crop_classification(ctx):
     """Local crop-type result for the authorized circle image, when available."""
+    if ctx.get("kind") != "circle" or ctx.get("followup"):
+        return None
+    selection = ctx.get("selection")
+    cached = selection.get("_crop_classification") if isinstance(selection, dict) else None
+    if isinstance(cached, dict) and isinstance(cached.get("label"), str):
+        return cached
     image = ctx.get("crop_image") or ""
     if not (isinstance(image, str) and image.startswith("data:image/")):
         return None
-    if ctx.get("kind") != "circle" or ctx.get("followup"):
-        return None
     try:
         from crop_classifier.inference import classify_data_url
-        return classify_data_url(image)
+        result = classify_data_url(image)
+        if isinstance(selection, dict) and isinstance(result, dict):
+            # The same crop can be consulted by representation routing and the
+            # prompt builder. Cache on the private selection object; it is not
+            # copied into model payloads.
+            selection["_crop_classification"] = result
+        return result
     except Exception:
         return None
 
@@ -1585,7 +1695,16 @@ def local_lesson(ctx):
     # Opening view: the first complete relationship — and its experiment when
     # one is cheap and honest. A reader who never presses Next still gets the
     # drawing and its Try-it control on it.
-    if kind == "partition":
+    table_element = source_table_element(ctx)
+    if table_element is not None:
+        beats.append({
+            "id": "b1",
+            "caption": "The circled rows and columns, reconstructed as a table.",
+            "basis": "source",
+            "sources": ids[:2],
+            "elements": [table_element],
+        })
+    elif kind == "partition":
         beats.append({
             "id": "b1",
             "caption": spec["caption"],
@@ -2016,6 +2135,7 @@ _QUICK_RULES = """RULES:
 - Never emit an "illustration" element or any image-generation prompt in this mode.
 - basis "source" only when the supplied blocks literally support it; "illustration" for your own example (say so in the caption, e.g. "Example: ..." or "Assume ..."); "interpretation" for a reading of prose; "background" for outside knowledge.
 - Cite the source ids you used in "sources". When flags.has_crop_image is true the attached image is exactly what the reader circled (and any ink); cite no source ids for what only the image shows.
+- When the payload includes table, its header and rows are authoritative structure; use exact cell values rather than loose OCR order.
 - At most one interaction, and only when moving it changes the drawing itself — never a control that only changes a number readout. No predict, aha, depth_tier or terms fields.
 - No titles, no "You circled", no filler. Use the learner's own words, numbers and notation.
 - Expressions (expr/at/angle/when) use ONLY numbers, parameters the interaction declares, + - * / %, comparisons, && ||, pi, and min max abs floor ceil round sin cos sqrt. With no interaction, numbers only.
@@ -2068,6 +2188,10 @@ def quick_context_for_model(ctx, spec=None):
         },
     }
     payload["flags"].update(crop_type_flags(ctx))
+    structured_table = table_for_model(source_table(ctx))
+    if structured_table is not None:
+        payload["table"] = structured_table
+        payload["flags"]["has_structured_table"] = True
     parsed = _quick_parsed_spec(spec)
     if parsed:
         payload["parsed"] = parsed
@@ -2346,6 +2470,10 @@ def quick_brief_context_for_model(ctx):
         },
     }
     payload["flags"].update(crop_type_flags(ctx))
+    structured_table = table_for_model(source_table(ctx))
+    if structured_table is not None:
+        payload["table"] = structured_table
+        payload["flags"]["has_structured_table"] = True
     return payload
 
 

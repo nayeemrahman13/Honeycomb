@@ -297,6 +297,7 @@ def stream_lesson_canvas(context, emit=None, *, client=None, request_id=None, le
         nonlocal rev, final_sent, first_update_ms, last_sig, final_lesson, last_emitted_lesson
         if done_sent or final_sent or client_gone.is_set():
             return False
+        lesson = lesson_planner.lesson_with_source_table(lesson, ctx)
         rev += 1
         use_phase = phase or _phase_for(lesson)
         update = {
@@ -541,6 +542,13 @@ def stream_lesson_canvas(context, emit=None, *, client=None, request_id=None, le
         }
         if usage.get("quick_writer"):
             summary["quick_writer"] = usage["quick_writer"]
+        ctx_flags = ctx.get("flags") if isinstance(ctx, dict) else None
+        if isinstance(ctx_flags, dict) and ctx_flags.get("has_structured_table"):
+            summary["structured_table"] = True
+            summary["table_reconstruction_ms"] = round(float(ctx_flags.get("table_reconstruction_ms") or 0.0), 1)
+            summary["table_model_ms"] = round(float(ctx_flags.get("table_model_ms") or 0.0), 1)
+            summary["table_rows"] = int(ctx_flags.get("table_reconstruction_rows") or 0)
+            summary["table_columns"] = int(ctx_flags.get("table_reconstruction_columns") or 0)
         try:
             safe_emit("swarm_done", summary)
         except Exception:

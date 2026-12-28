@@ -106,6 +106,32 @@ test("matrix and node labels render in full, never clipped", () => {
   assert.equal((out.svg.match(/>because</g) || []).length, 2);
 });
 
+test("structured table elements validate and render as a readable row-column table", () => {
+  const lesson = baseLesson();
+  lesson.beats[0].elements = [{
+    t: "table", id: "sourceTable", title: "Circled table",
+    header: ["Metric", "2023", "2024"],
+    rows: [["Revenue", "120", "150"], ["Cost", "80", "92"]],
+  }];
+  const state = rt.createLessonState();
+  assert.equal(rt.applyLessonUpdate(state, envelope(lesson, 1, "complete", true), OPTS).accepted, true);
+  const out = rt.renderBeatSvg(lesson.beats[0], rt.computeView(state.lessons["l1"]), {});
+  assert.ok(out.svg.includes("Circled table"));
+  assert.ok(out.svg.includes("Revenue"));
+  assert.ok(out.svg.includes("2024"));
+  assert.ok(out.svg.includes("<rect"));
+  assert.equal(out.height % 4, 0);
+});
+
+test("table rows must be rectangular", () => {
+  const lesson = baseLesson();
+  lesson.beats[0].elements = [{
+    t: "table", id: "sourceTable", header: ["Metric", "2024"], rows: [["Revenue"]],
+  }];
+  const chk = contract.validateLessonUpdate(envelope(lesson, 1, "complete", true), ["o1"], true);
+  assert.equal(chk.ok, false);
+});
+
 test("a drag opens at its declared start, else mid-range on a step", () => {
   const lesson = baseLesson();
   let state = rt.createLessonState();

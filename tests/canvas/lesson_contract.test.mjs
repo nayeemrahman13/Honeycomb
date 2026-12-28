@@ -355,8 +355,9 @@ test("exported vocabulary and limits match the Python twin", () => {
   assert.equal(contract.VERSION, 2);
   assert.equal(contract.LIMITS.max_prompt, 160);
   assert.equal(contract.LIMITS.max_prompt_ill, 420);
-  assert.equal(contract.ELEMENT_KINDS.length, 15);
+  assert.equal(contract.ELEMENT_KINDS.length, 16);
   assert.ok(contract.ELEMENT_KINDS.includes("artwork"));
+  assert.ok(contract.ELEMENT_KINDS.includes("table"));
   assert.deepEqual(contract.ARTWORK_SHAPE_KINDS, ["path", "polygon", "polyline", "rect", "circle", "ellipse", "line", "text"]);
   assert.deepEqual(contract.ARTWORK_BGS, ["none", "paper", "slate", "sky", "ocean", "earth"]);
   assert.deepEqual(contract.ARTWORK_DASHES, ["solid", "dashed", "dotted"]);

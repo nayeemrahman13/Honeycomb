@@ -1192,6 +1192,7 @@
       case "equation": placeEquation(elem, state); break;
       case "plot": placePlot(elem, state); break;
       case "matrix": placeMatrix(elem, state); break;
+      case "table": placeTable(elem, state); break;
       case "sequence": placeSequence(elem, state); break;
       case "path":
         if (!state.pathScenePlaced) {
@@ -2205,6 +2206,93 @@
     Object.keys(state.view.params || {}).forEach(function (k) { params[k] = true; });
     params.x = true;
     return params;
+  }
+
+  function placeTable(elem, state) {
+    var header = elem.header || [];
+    var rows = elem.rows || [];
+    if (!header.length || !rows.length) return;
+    var colCount = header.length;
+    var x0 = VISUAL_PAD;
+    var avail = Math.max(120, state.width - VISUAL_PAD * 2);
+    var rowH = 24;
+    var padX = 8;
+    var size = 10.5;
+    var weights = [];
+    var weightTotal = 0;
+    for (var c = 0; c < colCount; c++) {
+      var widest = state.measure(header[c], size, true);
+      rows.forEach(function (row) {
+        widest = Math.max(widest, state.measure(row[c] || "", size, false));
+      });
+      var weight = Math.min(120, Math.max(36, widest + padX * 2));
+      weights.push(weight);
+      weightTotal += weight;
+    }
+    var widths = [];
+    var assignedW = 0;
+    for (var cw = 0; cw < colCount; cw++) {
+      var proportional = Math.floor((weights[cw] / weightTotal) * avail);
+      var width = Math.max(36, proportional - (proportional % 4));
+      widths.push(width);
+      assignedW += width;
+    }
+    if (assignedW > avail) {
+      var even = Math.floor(avail / colCount);
+      widths = [];
+      for (var ec = 0; ec < colCount; ec++) widths.push(Math.max(28, even));
+      assignedW = widths.reduce(function (sum, w) { return sum + w; }, 0);
+    }
+    if (assignedW < avail && widths.length) widths[widths.length - 1] += avail - assignedW;
+
+    function fitCell(text, width, bold) {
+      var value = String(text || "");
+      if (state.measure(value, size, bold) <= width - padX * 2) return value;
+      var lo = 0, hi = value.length;
+      while (lo < hi) {
+        var mid = Math.ceil((lo + hi) / 2);
+        var candidate = value.slice(0, mid).trim() + "…";
+        if (state.measure(candidate, size, bold) <= width - padX * 2) lo = mid;
+        else hi = mid - 1;
+      }
+      return lo > 0 ? value.slice(0, lo).trim() + "…" : "…";
+    }
+
+    var titleH = elem.title ? 20 : 0;
+    var tableH = rowH * (rows.length + 1);
+    var y0 = state.y + titleH;
+    var xs = [x0];
+    for (var xi = 0; xi < widths.length; xi++) xs.push(xs[xi] + widths[xi]);
+    var right = xs[xs.length - 1];
+    var bottom = y0 + tableH;
+    var frag = '<g class="' + highlightClass(state, elem) + '">';
+    if (elem.title) {
+      frag += '<text x="' + x0 + '" y="' + (state.y + 12) + '" font-family="' + FONT + '" font-size="11" font-weight="600" fill="' + state.ink + '">' + esc(elem.title) + '</text>';
+    }
+    frag += '<rect x="' + x0 + '" y="' + y0 + '" width="' + (right - x0) + '" height="' + tableH + '" rx="8" fill="' + state.inkSoft + '" fill-opacity="0.045" stroke="' + state.inkSoft + '" stroke-opacity="0.26"/>';
+    frag += '<rect x="' + x0 + '" y="' + y0 + '" width="' + (right - x0) + '" height="' + rowH + '" rx="8" fill="' + state.tones[0] + '" fill-opacity="0.12"/>';
+    frag += '<path d="M ' + x0 + ' ' + (y0 + rowH) + ' H ' + right + '" stroke="' + state.inkSoft + '" stroke-opacity="0.34"/>';
+    rows.forEach(function (_row, ri) {
+      var yy = y0 + rowH * (ri + 1);
+      frag += '<path d="M ' + x0 + ' ' + yy + ' H ' + right + '" stroke="' + state.inkSoft + '" stroke-opacity="0.18"/>';
+    });
+    widths.forEach(function (_w, ci) {
+      if (ci > 0) {
+        frag += '<path d="M ' + xs[ci] + ' ' + y0 + ' V ' + bottom + '" stroke="' + state.inkSoft + '" stroke-opacity="0.18"/>';
+      }
+    });
+    header.forEach(function (cell, ci) {
+      frag += '<text x="' + (xs[ci] + padX) + '" y="' + (y0 + 16) + '" font-family="' + FONT + '" font-size="' + size + '" font-weight="600" fill="' + state.ink + '">' + esc(fitCell(cell, widths[ci], true)) + '</text>';
+    });
+    rows.forEach(function (row, ri) {
+      var baseline = y0 + rowH * (ri + 1) + 16;
+      row.forEach(function (cell, ci) {
+        frag += '<text x="' + (xs[ci] + padX) + '" y="' + baseline + '" font-family="' + FONT + '" font-size="' + size + '" fill="' + state.inkSoft + '">' + esc(fitCell(cell, widths[ci], false)) + '</text>';
+      });
+    });
+    frag += '</g>';
+    state.fragments.push(frag);
+    state.y += titleH + tableH + LINE_GAP;
   }
 
   function placeMatrix(elem, state) {
