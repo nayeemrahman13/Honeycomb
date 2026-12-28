@@ -28,6 +28,7 @@ def main():
     ap.add_argument("--baselines", required=True)
     ap.add_argument("--dataset-summary", default=None)
     ap.add_argument("--usage-json", default=None)
+    ap.add_argument("--latency-json", default=None, help="optional same-machine latency re-benchmark rows by variant")
     ap.add_argument("--supplied-baselines", default=None, help="JSON list of externally supplied benchmark results, labeled as such")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -46,6 +47,12 @@ def main():
         baselines["zero_shot"].extend(part.get("zero_shot") or [])
     usage = load_json(args.usage_json) if args.usage_json else None
     dataset = load_json(args.dataset_summary) if args.dataset_summary else None
+    latency_rows = load_json(args.latency_json) if args.latency_json else []
+    latency_by_variant = {row.get("variant"): row for row in latency_rows or []}
+    for variant in variants:
+        row = latency_by_variant.get(variant.get("_dir"))
+        if row and row.get("median_ms") is not None:
+            variant["latency_ms_cpu"] = row["median_ms"]
 
     def score(v):
         return v.get("real_eval", {}).get("macro_f1", 0)
@@ -158,6 +165,8 @@ def main():
     lines.append("- CLIP/SigLIP numbers are zero-shot seven-way classification on the same held-out public crops, with no task-specific training.")
     lines.append("- QuickDraw pictograms are a proxy for user ink, not real Honeycomb annotations; no user data was used.")
     lines.append("- Rows marked supplied are external benchmark-session measurements on related public-like cases, not this exact held-out set; exact zero-shot rows are the apples-to-apples comparison.")
+    if latency_by_variant:
+        lines.append("- Trained-artifact latencies are a same-machine fp32 ONNX re-benchmark after training, because per-job timings otherwise reflect different machine states.")
     lines.append("- Training usefulness is judged on the same held-out real cases, artifact size, CPU latency, and operational complexity.")
 
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
