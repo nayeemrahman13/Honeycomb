@@ -105,16 +105,75 @@ def read_manifest(root):
     return rows
 
 
+def row_group_keys(row):
+    raw = row.get("groups") or ""
+    try:
+        groups = json.loads(raw) if raw else []
+    except Exception:
+        groups = []
+    if not groups:
+        groups = ["%s:%s" % (row.get("source", ""), row.get("source_id", row["path"]))]
+    return [str(g) for g in groups]
+
+
 def stratified_train_val(rows, val_frac=0.1):
-    train, val = [], []
-    by_label = {}
+    """Deterministic stratified split that keeps every leakage group together.
+
+    Rows can name several groups (notably mixed ink overlays, which contain both
+    a base crop and an ink crop). Union-find keeps all rows connected through
+    those groups on one side of the split before balancing labels.
+    """
+    parent = list(range(len(rows)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    first_in_group = {}
+    for i, row in enumerate(rows):
+        for group in row_group_keys(row):
+            if group in first_in_group:
+                union(i, first_in_group[group])
+            else:
+                first_in_group[group] = i
+
+    components = {}
+    for i in range(len(rows)):
+        components.setdefault(find(i), []).append(i)
+
+    def component_key(indices):
+        paths = "\n".join(sorted(rows[i]["path"] for i in indices))
+        return hashlib.sha1(paths.encode()).hexdigest()
+
+    comps = sorted(components.values(), key=component_key)
+    total_by_label = {}
     for row in rows:
-        by_label.setdefault(row["label"], []).append(row)
-    for label, group in by_label.items():
-        group = sorted(group, key=lambda r: hashlib.sha1(r["path"].encode()).hexdigest())
-        nval = max(12, int(round(len(group) * val_frac)))
-        val.extend(group[:nval])
-        train.extend(group[nval:])
+        total_by_label[row["label"]] = total_by_label.get(row["label"], 0) + 1
+    target = {label: max(12, int(round(count * val_frac))) for label, count in total_by_label.items()}
+    val_counts = {label: 0 for label in total_by_label}
+    train_idx, val_idx = [], []
+    for indices in comps:
+        counts = {}
+        for i in indices:
+            label = rows[i]["label"]
+            counts[label] = counts.get(label, 0) + 1
+        needed = sum(max(0, min(count, target.get(label, 0) - val_counts.get(label, 0)))
+                     for label, count in counts.items())
+        if needed:
+            val_idx.extend(indices)
+            for label, count in counts.items():
+                val_counts[label] = val_counts.get(label, 0) + count
+        else:
+            train_idx.extend(indices)
+    train = [rows[i] for i in train_idx]
+    val = [rows[i] for i in val_idx]
     return train, val
 
 

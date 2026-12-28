@@ -159,7 +159,7 @@ class ImageStore:
         self.rows = []
         self.seen = set()
 
-    def save(self, img, split, label, source, source_id, content_key=None, domain="public"):
+    def save(self, img, split, label, source, source_id, content_key=None, domain="public", groups=None):
         if label not in LABELS:
             raise ValueError("bad label " + label)
         img = limit_image(img.convert("RGB"))
@@ -174,16 +174,18 @@ class ImageStore:
         name = "%s_%s.jpg" % (label, digest)
         path = self.image_dir / name
         img.save(path, "JPEG", quality=93, optimize=True)
+        group_list = groups or ["%s:%s" % (source, source_id)]
         self.rows.append({
             "split": split, "label": label, "path": "images/" + name,
             "source": source, "source_id": str(source_id), "domain": domain,
+            "groups": json.dumps(group_list, separators=(",", ":")),
         })
         return True
 
     def write_manifest(self):
         out = self.root / "manifest.csv"
         with out.open("w", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=["split", "label", "path", "source", "source_id", "domain"])
+            writer = csv.DictWriter(f, fieldnames=["split", "label", "path", "source", "source_id", "domain", "groups"])
             writer.writeheader()
             writer.writerows(self.rows)
         counts = {}
@@ -265,7 +267,7 @@ def collect_doclaynet(store, key, out_split, targets, rng, max_pages):
             if crop is None:
                 continue
             sid = "%s-b%s" % (row_idx, bi)
-            if store.save(crop, out_split, label, key, sid, domain="public"):
+            if store.save(crop, out_split, label, key, sid, domain="public", groups=["%s/page/%s" % (key, row_idx)]):
                 counts[label] += 1
                 per_page[label] += 1
         if counts.get("mixed", 0) < wanted.get("mixed", 0):
@@ -298,7 +300,7 @@ def collect_doclaynet(store, key, out_split, targets, rng, max_pages):
                 crop = crop_box(img, union, rng, margin_frac=0.035)
                 if crop is not None:
                     sid = "%s-m%s-%s" % (row_idx, b1i, b2i)
-                    if store.save(crop, out_split, "mixed", key, sid, domain="public"):
+                    if store.save(crop, out_split, "mixed", key, sid, domain="public", groups=["%s/page/%s" % (key, row_idx)]):
                         counts["mixed"] += 1
         if row_idx % 25 == 0:
             print(key, row_idx, counts, flush=True)
@@ -395,7 +397,13 @@ def build(args):
                 ink = Image.open(store.root / ink_row["path"]).convert("RGB")
                 mixed = overlay_ink(base, ink, rng)
                 sid = "overlay-%s-%s" % (base_row["source_id"], ink_row["source_id"])
-                if store.save(mixed, "train", "mixed", "public-overlay", sid, domain="public-derived"):
+                overlay_groups = []
+                for parent in (base_row, ink_row):
+                    try:
+                        overlay_groups.extend(json.loads(parent.get("groups") or "[]"))
+                    except Exception:
+                        pass
+                if store.save(mixed, "train", "mixed", "public-overlay", sid, domain="public-derived", groups=overlay_groups or None):
                     made += 1
             except Exception:
                 pass
