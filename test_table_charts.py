@@ -145,6 +145,25 @@ class TableChartTest(unittest.TestCase):
         self.assertEqual(data["orientation"], "column-major")
         self.assertEqual(data["x_values"], [2025 * 12 + 1, 2025 * 12 + 2, 2025 * 12 + 3])
 
+        unsorted_dates = {
+            "title": "Monthly revenue",
+            "header": ["Metric", "Mar 2025", "Jan 2025", "Feb 2025"],
+            "rows": [["Revenue", "30", "10", "20"]],
+        }
+        data = table_chart.chart_data(unsorted_dates)
+        self.assertEqual(data["x_raw"], ["Jan 2025", "Feb 2025", "Mar 2025"])
+        self.assertEqual(data["series"][0]["values"], [10.0, 20.0, 30.0])
+
+        repeated_dates = {
+            "title": "Monthly revenue",
+            "header": ["Month", "Revenue"],
+            "rows": [["Feb 2025", "20"], ["Jan 2025", "10"], ["Jan 2025", "11"]],
+        }
+        data = table_chart.chart_data(repeated_dates)
+        self.assertEqual(data["x_raw"], ["Jan 2025", "Jan 2025", "Feb 2025"])
+        self.assertEqual(data["x_values"], [2025 * 12 + 1, 2025 * 12 + 1, 2025 * 12 + 2])
+        self.assertEqual(data["series"][0]["values"], [10.0, 11.0, 20.0])
+
     def test_small_distinct_axis_limits_do_not_both_label_zero(self):
         table = {
             "title": "Small values",
