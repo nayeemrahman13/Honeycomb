@@ -437,7 +437,7 @@ class ServerTest(unittest.TestCase):
 
     # ---------- planner intent fields (why_here / hero_step) ----------
 
-    def _stream_plan(self, plan):
+    def _stream_plan(self, plan, **request_fields):
         text = json.dumps(plan)
         chunks = []
         for i in range(0, len(text), 40):
@@ -446,9 +446,36 @@ class ServerTest(unittest.TestCase):
         chunks.append(b'data: {"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":7,"total_tokens":12}}\n')
         chunks.append(b"data: [DONE]\n")
         server._fireworks_stream = lambda payload, api_key, timeout=90: (_FakeConn(), _FakeResp(chunks))
-        r, raw = self._req("POST", "/api/stream-explain", {"term": "Heat pump", "excerpt": "x"})
+        body = {"term": "Heat pump", "excerpt": "x"}
+        body.update(request_fields)
+        r, raw = self._req("POST", "/api/stream-explain", body)
         self.assertEqual(r.status, 200)
         return self._sse(raw)
+
+    def test_stream_explain_chartable_table_validates_as_curve(self):
+        table = {
+            "title": "Quarterly results",
+            "header": ["Quarter", "Revenue", "Cost"],
+            "rows": [
+                ["Q1", "120", "80"], ["Q2", "135", "86"],
+                ["Q3", "150", "92"], ["Q4", "168", "97"],
+            ],
+        }
+        three_items = [
+            {"label": "A", "body": "one", "icon": "spark", "stat": "1"},
+            {"label": "B", "body": "two", "icon": "spark", "stat": "2"},
+            {"label": "C", "body": "three", "icon": "spark", "stat": "3"},
+        ]
+        plan = {"kind": "COMPARE", "theme": "general", "subtitle": "Table trend", "items": three_items}
+        events = self._stream_plan(plan, table=table)
+        done = events[-1][1]
+        self.assertEqual(done["kind"], "CURVE")
+        self.assertIn("Revenue", done["svg"])
+        self.assertNotIn("f(x)", done["svg"])
+
+        plan = {"kind": "COMPARE", "theme": "general", "subtitle": "Table trend", "items": three_items[:2]}
+        events = self._stream_plan(plan, table=table)
+        self.assertEqual(events[-1][0], "error")
 
     def test_stream_explain_passes_why_here_hero_step(self):
         plan = {
@@ -493,7 +520,7 @@ class ServerTest(unittest.TestCase):
         import rich_nexus as rn
 
         class _FakeNexus:
-            def plan_topic(self, term, excerpt, expected_kind=None):
+            def plan_topic(self, term, excerpt, expected_kind=None, enforce_kind=None):
                 plan = rn.validate_rich_plan({
                     "kind": "CYCLE", "theme": "thermal",
                     "subtitle": "Refrigerant loops between coils",

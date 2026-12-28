@@ -57,7 +57,7 @@ class FlowTableNexus:
             }],
         }
 
-    def plan_topic(self, _term, _excerpt):
+    def plan_topic(self, _term, _excerpt, enforce_kind=None):
         return {
             "kind": "FLOW",
             "theme": "general",
@@ -84,6 +84,52 @@ class TableChartTest(unittest.TestCase):
         self.assertEqual(col["x_raw"], ["2023", "2024"])
         self.assertEqual([s["name"] for s in col["series"]], ["Revenue", "Cost"])
         self.assertEqual(col["series"][0]["values"], [120.0, 150.0])
+
+    def test_decimal_commas_and_month_headers_keep_correct_orientation_and_scale(self):
+        prices = {
+            "title": "Prices",
+            "header": ["Metric", "Jan", "Feb"],
+            "rows": [
+                ["Revenue", "€1,95", "€2,05"],
+                ["Cost", "€1,20", "€1,30"],
+            ],
+        }
+        data = table_chart.chart_data(prices)
+        self.assertIsNotNone(data)
+        self.assertEqual(data["orientation"], "column-major")
+        self.assertEqual(data["x_raw"], ["Jan", "Feb"])
+        self.assertEqual([s["name"] for s in data["series"]], ["Revenue", "Cost"])
+        self.assertEqual(data["series"][0]["values"], [1.95, 2.05])
+        self.assertEqual(table_chart.parse_number("1,234"), 1234.0)
+
+    def test_small_distinct_axis_limits_do_not_both_label_zero(self):
+        table = {
+            "title": "Small values",
+            "header": ["Sample", "Rate"],
+            "rows": [["A", "0.001"], ["B", "0.002"]],
+        }
+        svg = render.svg_for_uncached(
+            "CURVE",
+            "Small values",
+            ITEMS,
+            meta={"table": table, "theme": "general"},
+        ).decode()
+        self.assertIn("0.001", svg)
+        self.assertIn("0.002", svg)
+
+    def test_chartable_table_planning_enforces_curve_before_validation(self):
+        class ChartNexus:
+            def __init__(self):
+                self.enforced = []
+
+            def plan_topic(self, _term, _excerpt, enforce_kind=None):
+                self.enforced.append(enforce_kind)
+                return {"kind": enforce_kind or "COMPARE", "items": ITEMS}
+
+        nexus = ChartNexus()
+        plan = table_chart.plan_topic_with_table(nexus, "Quarterly revenue", "excerpt", ROW_MAJOR_TABLE)
+        self.assertEqual(plan["kind"], "CURVE")
+        self.assertEqual(nexus.enforced, ["CURVE"])
 
     def test_curve_svg_uses_table_labels_and_values_not_generic_calculus(self):
         svg = render.svg_for_uncached(
