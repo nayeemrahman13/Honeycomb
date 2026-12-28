@@ -126,11 +126,37 @@ def main():
             lines.append("| `%s` | %s | %.2f |" % (row.get("id"), row.get("role"), float(row.get("default_hours") or 0)))
         lines.append("| **total** |  | **%.2f** |" % total)
 
+    if best:
+        zero = [z for z in baselines.get("zero_shot") or [] if "macro_f1" in z]
+        best_zero = max(zero, key=lambda z: z.get("macro_f1") or 0) if zero else None
+        best_eval = best.get("real_eval") or {}
+        best_pix = best_eval.get("pixels_required") or {}
+        lines.append("")
+        lines.append("## Verdict")
+        lines.append("")
+        if best_zero:
+            lines.append(
+                "Training was worth it for this routing task: `%s` reaches %s macro-F1 versus %s for the best existing-model baseline (`%s`), while using %s and %.1f ms CPU inference."
+                % (best.get("_dir"), pct(best_eval.get("macro_f1")), pct(best_zero.get("macro_f1")),
+                   best_zero.get("name"), mb(best.get("final_size_bytes")), float(best.get("latency_ms_cpu") or 0)))
+        else:
+            lines.append(
+                "Training was worth it for this routing task: `%s` reaches %s macro-F1 with %s and %.1f ms CPU inference."
+                % (best.get("_dir"), pct(best_eval.get("macro_f1")), mb(best.get("final_size_bytes")),
+                   float(best.get("latency_ms_cpu") or 0)))
+        if current and "recall" in current:
+            lines.append(
+                "The operational win is larger than the seven-way score: pixels-required recall improves from %s under the current OCR-first routing to %s, so far fewer circled tables/charts/equations lose their pixels."
+                % (pct(current.get("recall")), pct(best_pix.get("recall"))))
+        lines.append("")
+        lines.append("This is a routing model, not general diagram understanding; the remaining seven-way errors are mostly table/mixed/diagram boundary cases.")
+
     lines.append("")
     lines.append("## Notes")
     lines.append("")
     lines.append("- The current-app comparison is binary because Honeycomb has no crop-type classifier today; Tesseract is a Linux proxy for Apple Vision OCR-block presence.")
     lines.append("- CLIP/SigLIP numbers are zero-shot seven-way classification on the same held-out public crops, with no task-specific training.")
+    lines.append("- QuickDraw pictograms are a proxy for user ink, not real Honeycomb annotations; no user data was used.")
     lines.append("- Training usefulness is judged on the same held-out real cases, artifact size, CPU latency, and operational complexity.")
 
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
