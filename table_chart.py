@@ -11,14 +11,28 @@ _NUMBER_RE = re.compile(
 )
 _CURRENCY_PREFIX_RE = re.compile(r"^[\$£€¥]\s*")
 _CURRENCY_SUFFIX_RE = re.compile(r"\s*[\$£€¥]$")
-_TIME_LABEL_RE = re.compile(
-    r"^(?:"
-    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{2,4})?"
-    r"|q[1-4](?:\s+\d{4})?"
-    r"|\d{4}[-/](?:0?[1-9]|1[0-2])"
-    r")$",
+_MONTH_NUMBERS = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+_MONTH_COORD_RE = re.compile(
+    r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|"
+    r"aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+    r"(?:\s+(\d{2,4}))?$",
     re.IGNORECASE,
 )
+_QUARTER_COORD_RE = re.compile(r"q([1-4])(?:\s+(\d{4}))?$", re.IGNORECASE)
+_YEAR_MONTH_COORD_RE = re.compile(r"(\d{4})[-/](0?[1-9]|1[0-2])$")
 
 
 def _thaw(value):
@@ -98,8 +112,44 @@ def _normalized_table(table):
     }
 
 
+def _time_coordinate(value):
+    text = _clean_cell(value)
+    month_match = _MONTH_COORD_RE.fullmatch(text)
+    if month_match:
+        month = _MONTH_NUMBERS[month_match.group(1).lower()]
+        year_text = month_match.group(2)
+        if not year_text:
+            return ("month", month, False)
+        year = int(year_text)
+        if year < 100:
+            year += 2000
+        return ("month", year * 12 + month, True)
+    quarter_match = _QUARTER_COORD_RE.fullmatch(text)
+    if quarter_match:
+        quarter = int(quarter_match.group(1))
+        year_text = quarter_match.group(2)
+        if not year_text:
+            return ("quarter", quarter, False)
+        return ("quarter", int(year_text) * 4 + quarter, True)
+    year_month_match = _YEAR_MONTH_COORD_RE.fullmatch(text)
+    if year_month_match:
+        year = int(year_month_match.group(1))
+        month = int(year_month_match.group(2))
+        return ("month", year * 12 + month, True)
+    return None
+
+
+def _time_coordinates(values):
+    parts = [_time_coordinate(value) for value in values]
+    if any(part is None for part in parts):
+        return None
+    if len({part[0] for part in parts}) != 1 or len({part[2] for part in parts}) != 1:
+        return None
+    return [part[1] for part in parts]
+
+
 def _time_label(value):
-    return bool(_TIME_LABEL_RE.match(_clean_cell(value)))
+    return _time_coordinate(value) is not None
 
 
 def _complete_numeric_indexes(values):
@@ -132,7 +182,8 @@ def chart_data(table):
         1 for row in rows if row[0] and parse_number(row[0]) is None
     )
     headers_numeric = len(x_header_numeric) == len(x_header_values)
-    headers_time_like = all(_time_label(value) for value in x_header_values)
+    x_header_time = _time_coordinates(x_header_values)
+    headers_time_like = x_header_time is not None
     column_major = (
         len(x_header_values) >= 2
         and (headers_numeric or headers_time_like)
@@ -154,7 +205,10 @@ def chart_data(table):
                 "values": values,
                 "raw": row[1:],
             })
-        x_values = [number for _, number in sorted(x_header_numeric)] if headers_numeric else None
+        if headers_numeric:
+            x_values = [number for _, number in x_header_numeric]
+        else:
+            x_values = x_header_time
         return {
             "title": norm["title"],
             "x_label": header[0] or "Category",
@@ -184,7 +238,10 @@ def chart_data(table):
 
     x_raw = [row[0] or f"Row {index + 1}" for index, row in enumerate(rows)]
     x_numeric = [parse_number(value) for value in x_raw]
-    x_values = x_numeric if all(value is not None for value in x_numeric) else None
+    if all(value is not None for value in x_numeric):
+        x_values = x_numeric
+    else:
+        x_values = _time_coordinates(x_raw)
     return {
         "title": norm["title"],
         "x_label": header[0] or "Category",
