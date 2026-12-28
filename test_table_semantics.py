@@ -276,6 +276,17 @@ class StructuredGuardTests(unittest.TestCase):
         result = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", source)
         self.assertTrue(result["ok"])
 
+    def test_guard_singular_yard_in_unit_parentheses_is_distance(self):
+        source = """| Item | Distance (yard) | Distance (yd) |
+|---|---:|---:|
+| North | 10 |  |
+| South |  | 20 |"""
+        result = assess_bar_rows([("North", 10), ("South", 20)], "yards", source)
+        self.assertTrue(result["ok"])
+
+        mismatched = assess_bar_rows([("North", 10), ("South", 20)], "feet", source)
+        self.assertFalse(mismatched["ok"])
+
     def test_guard_yard_waste_is_not_a_distance_unit(self):
         source = """Tons
 

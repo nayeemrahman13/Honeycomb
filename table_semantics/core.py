@@ -55,7 +55,7 @@ UNIT_WORDS = {
     "percent": ("%", "percent", "percentage", "pct"),
     "energy": ("kwh", "mwh", "gwh", "twh", "joule", "joules", "btu", "therm"),
     "mass": ("kg", "kilogram", "kilograms", "ton", "tons", "tonne", "tonnes", "lb", "lbs", "pound"),
-    "distance": ("km", "kilometer", "kilometers", "mile", "miles", "meter", "meters", "mm", "millimeter", "millimeters", "m", "ft", "feet", "yards", "yd", "inch", "inches"),
+    "distance": ("km", "kilometer", "kilometers", "mile", "miles", "meter", "meters", "mm", "millimeter", "millimeters", "m", "ft", "feet", "yard", "yards", "yd", "inch", "inches"),
     "duration": ("minutes", "minute", "hours", "hour", "days", "day", "weeks", "week", "months", "month", "years", "year"),
     "temperature": ("°c", "°f", "celsius", "fahrenheit"),
 }
@@ -228,6 +228,8 @@ def extract_unit(header: str, values: Sequence[Any] = ()) -> Dict[str, Any]:
             if fam in {"currency", "percent"}:
                 continue
             for word in words:
+                if word == "yard" and not re.search(r"[\(\[]\s*yard\s*[\)\]]", low):
+                    continue
                 if re.search(r"\b" + re.escape(word) + r"s?\b", low):
                     family, unit = fam, word.upper() if len(word) <= 3 else word
                     break
