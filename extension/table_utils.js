@@ -160,7 +160,13 @@
       const explicitHeader = (row.parentElement && row.parentElement.localName === 'thead')
         || Boolean(row.closest && row.closest('thead'));
       const rowHeader = cells.length > 1 && cells[0].localName === 'th' && thCount === 1;
+      const columnScoped = cells.some(cell => {
+        if (cell.localName !== 'th') return false;
+        const scope = cell.getAttribute ? cell.getAttribute('scope') : cell.scope;
+        return String(scope || '').toLowerCase() === 'col';
+      });
       const headerDominated = explicitHeader
+        || columnScoped
         || (cells.length > 0 && thCount === cells.length)
         || (!rowHeader && cells.length > 1 && thCount * 2 > cells.length);
       return { cells, thCount, explicitHeader, rowHeader, headerDominated };

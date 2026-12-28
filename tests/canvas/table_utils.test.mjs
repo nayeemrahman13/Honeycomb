@@ -74,6 +74,8 @@ function fakeCell(text, options = {}) {
     localName: options.tag || 'td',
     colSpan: options.colSpan || 1,
     rowSpan: options.rowSpan || 1,
+    scope: options.scope || '',
+    getAttribute: name => (name === 'scope' ? (options.scope || null) : null),
   };
 }
 
@@ -155,6 +157,16 @@ test('HTML extraction keeps ambiguous blank rows as data outside thead', () => {
     ['', 'Revenue'],
     ['', 'Cost'],
   ]);
+});
+
+test('HTML extraction respects scope-col subheaders outside thead', () => {
+  const table = tables.extractHtmlTable(fakeTable([
+    [fakeCell('Metric', { tag: 'th' }), fakeCell('2024', { tag: 'th' })],
+    [fakeCell(''), fakeCell('max', { tag: 'th', scope: 'col' })],
+    [fakeCell('Revenue'), fakeCell('150')],
+  ]));
+  assert.deepEqual(table.header, ['Metric', '2024 / max']);
+  assert.deepEqual(table.rows, [['Revenue', '150']]);
 });
 
 test('HTML extraction respects explicit thead labels before row headings', () => {
