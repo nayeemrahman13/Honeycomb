@@ -169,6 +169,18 @@ test('HTML extraction respects scope-col subheaders outside thead', () => {
   assert.deepEqual(table.rows, [['Revenue', '150']]);
 });
 
+test('HTML extraction keeps mixed scoped rows as data rows', () => {
+  const table = tables.extractHtmlTable(fakeTable([
+    [fakeCell('Revenue', { tag: 'th', scope: 'col' }), fakeCell('120')],
+    [fakeCell('Cost', { tag: 'th', scope: 'row' }), fakeCell('80')],
+  ]));
+  assert.deepEqual(table.header, ['Column 1', 'Column 2']);
+  assert.deepEqual(table.rows, [
+    ['Revenue', '120'],
+    ['Cost', '80'],
+  ]);
+});
+
 test('HTML extraction respects explicit thead labels before row headings', () => {
   const table = tables.extractHtmlTable(fakeTable([
     [fakeCell('Metric'), fakeCell('2024')],
