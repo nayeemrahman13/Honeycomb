@@ -107,3 +107,15 @@ test('HTML extraction keeps rowspan labels with their spanned rows', () => {
     ['Q1', '130'],
   ]);
 });
+
+test('HTML extraction keeps row-heading tables as data rows', () => {
+  const table = tables.extractHtmlTable(fakeTable([
+    [fakeCell('Revenue', { tag: 'th' }), fakeCell('120')],
+    [fakeCell('Cost', { tag: 'th' }), fakeCell('80')],
+  ]));
+  assert.deepEqual(table.header, ['Column 1', 'Column 2']);
+  assert.deepEqual(table.rows, [
+    ['Revenue', '120'],
+    ['Cost', '80'],
+  ]);
+});

@@ -157,7 +157,7 @@
     const headerDominated = sourceRows.map(row => {
       const cells = Array.from(row.cells || []);
       const thCount = cells.filter(cell => cell.localName === 'th').length;
-      return cells.length > 0 && (thCount === cells.length || (cells.length > 1 && thCount * 2 >= cells.length));
+      return cells.length > 0 && (thCount === cells.length || (cells.length > 1 && thCount * 2 > cells.length));
     });
     const grid = [];
     sourceRows.forEach((row, rowIndex) => {
@@ -188,6 +188,11 @@
       index === count && isHeader ? count + 1 : count
     ), 0);
     const title = cleanCell(tableEl.caption ? tableEl.caption.innerText : '');
+    const leadingRowHeaderCount = sourceRows.filter(row => {
+      const cells = Array.from(row.cells || []);
+      return cells.length > 1 && cells[0].localName === 'th'
+        && cells.filter(cell => cell.localName === 'th').length === 1;
+    }).length;
     let table = null;
     if (headerRowCount > 1) {
       const width = Math.max(...rows.map(row => row.length), 0);
@@ -200,6 +205,13 @@
         return parts.join(' / ');
       });
       table = normalizeTable({ title, header, rows: rows.slice(headerRowCount) });
+    } else if (headerRowCount === 0 && leadingRowHeaderCount >= Math.max(2, Math.ceil(rows.length / 2))) {
+      const width = Math.max(...rows.map(row => row.length), 0);
+      table = normalizeTable({
+        title,
+        header: Array.from({ length: width }, (_, col) => `Column ${col + 1}`),
+        rows,
+      });
     } else {
       table = tableFromRows(rows, title);
     }
