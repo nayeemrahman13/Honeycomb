@@ -1,0 +1,30 @@
+[
+  {
+    "variant": "finetune-mbs160-grouped",
+    "input_size": 160,
+    "median_ms": 0.6467539997174754,
+    "p90_ms": 0.9074449999388889,
+    "size_bytes": 3737336
+  },
+  {
+    "variant": "finetune-mbs224-grouped",
+    "input_size": 224,
+    "median_ms": 1.0480660002940567,
+    "p90_ms": 1.1519270001372206,
+    "size_bytes": 3737336
+  },
+  {
+    "variant": "mbs224-linear-grouped",
+    "input_size": 224,
+    "median_ms": 1.122106999901007,
+    "p90_ms": 1.256417999684345,
+    "size_bytes": 3737336
+  },
+  {
+    "variant": "tiny-cnn160-grouped",
+    "input_size": 160,
+    "median_ms": 0.24633100019855192,
+    "p90_ms": 0.258891000157746,
+    "size_bytes": 809554
+  }
+]

@@ -691,6 +691,7 @@ def lesson_context_for_model(ctx):
             "has_crop_image": bool(crop_image_for_model(ctx)),
         },
     }
+    payload["flags"].update(crop_type_flags(ctx))
     prior = ctx.get("prior")
     if isinstance(prior, dict):
         payload["prior"] = {
@@ -1354,11 +1355,57 @@ def _relationship_first_beats(beats):
     return out, len(beats) - len(out)
 
 
+def crop_classification(ctx):
+    """Local crop-type result for the authorized circle image, when available."""
+    image = ctx.get("crop_image") or ""
+    if not (isinstance(image, str) and image.startswith("data:image/")):
+        return None
+    if ctx.get("kind") != "circle" or ctx.get("followup"):
+        return None
+    try:
+        from crop_classifier.inference import classify_data_url
+        return classify_data_url(image)
+    except Exception:
+        return None
+
+
+def crop_type_flags(ctx):
+    cls = crop_classification(ctx)
+    if not cls:
+        return {}
+    return {
+        "crop_type": cls.get("label") or "mixed",
+        "crop_type_confidence": round(float(cls.get("confidence") or 0.0), 4),
+        "crop_pixels_probability": round(float(cls.get("pixels_probability") or 0.0), 4),
+    }
+
+
+def crop_pixel_threshold():
+    try:
+        return float(os.environ.get("HONEYCOMB_CROP_PIXEL_THRESHOLD", "0.5"))
+    except ValueError:
+        return 0.5
+
+
+def crop_classifier_requires_pixels(ctx):
+    cls = crop_classification(ctx)
+    if not cls or cls.get("pixels_probability") is None:
+        return False
+    try:
+        return float(cls["pixels_probability"]) >= crop_pixel_threshold()
+    except (TypeError, ValueError):
+        return False
+
+
 def crop_image_for_model(ctx):
     """The authorized crop, only when text alone cannot carry the selection.
 
-    Text is preferred when OCR found words; the crop is attached for ink or
-    when the circle holds no readable text (a figure, a diagram, weak OCR).
+    Text is preferred when OCR found words. Ink and unreadable crops keep the
+    previous always-attach rule; for OCRed crops the local tiny classifier
+    decides whether the layout/pixels are required (tables, charts, equations,
+    diagrams and mixed selections) or whether plain text is enough. When the
+    classifier is unavailable or uncertain, the previous text-first rule is
+    preserved.
     """
     image = ctx.get("crop_image") or ""
     if not (isinstance(image, str) and image.startswith("data:image/")):
@@ -1366,6 +1413,8 @@ def crop_image_for_model(ctx):
     if ctx.get("kind") != "circle" or ctx.get("followup"):
         return ""
     if (ctx.get("flags") or {}).get("has_user_ink") or not effective_blocks(ctx):
+        return image
+    if crop_classifier_requires_pixels(ctx):
         return image
     return ""
 
@@ -1823,6 +1872,12 @@ def _quick_representation_spec(ctx):
     if _ambiguous_selection(ctx):
         return {"kind": "choice",
                 "reason": "ambiguous selection: choose a compact visual record or a direct answer"}
+    if crop_classifier_requires_pixels(ctx):
+        cls = crop_classification(ctx) or {}
+        if spec["kind"] == "equation" and cls.get("label") == "equation":
+            return spec
+        return {"kind": "choice",
+                "reason": "circled pixels are required: choose the compact visual record that matches the crop"}
     if spec["kind"] in ("particles", "stage", "artwork", "illustration", "network", "text"):
         override = _question_override_kind(ctx)
         if override == "network":
@@ -1988,8 +2043,6 @@ def _quick_parsed_spec(spec):
 
 
 def _quick_crop(ctx):
-    if effective_blocks(ctx) and not _flag_true(ctx, "has_user_ink"):
-        return ""
     return crop_image_for_model(ctx)
 
 
@@ -2014,6 +2067,7 @@ def quick_context_for_model(ctx, spec=None):
             "has_crop_image": bool(_quick_crop(ctx)),
         },
     }
+    payload["flags"].update(crop_type_flags(ctx))
     parsed = _quick_parsed_spec(spec)
     if parsed:
         payload["parsed"] = parsed
@@ -2275,11 +2329,11 @@ def quick_brief_context_for_model(ctx):
     """Bounded payload for the compact Quick Explain brief writer.
 
     Ids and text only — never geometry, placement, prior lesson, or session
-    metadata, and no pre-classification routing call.
+    metadata. The crop type is a local routing label, not another cloud call.
     """
     ctx = normalize_lesson_context(ctx)
     blocks = effective_blocks(ctx)
-    return {
+    payload = {
         "request_kind": "circle",
         "question": ctx.get("question") or "",
         "blocks": [
@@ -2291,6 +2345,8 @@ def quick_brief_context_for_model(ctx):
             "has_crop_image": bool(_quick_crop(ctx)),
         },
     }
+    payload["flags"].update(crop_type_flags(ctx))
+    return payload
 
 
 def build_quick_brief_messages(ctx):
