@@ -1,0 +1,629 @@
+{
+  "best_artifact_bytes": 33280,
+  "best_config": {
+    "c": 0.3,
+    "max_iter": 700,
+    "max_pairs_per_table": 60,
+    "min_precision": 0.9,
+    "pair_c": 1.0,
+    "seed": 137,
+    "tables": 12000
+  },
+  "best_real_dev": {
+    "columns": {
+      "measure": {
+        "accuracy": 1.0,
+        "count": 67,
+        "macro_f1": 1.0
+      },
+      "time_granularity": {
+        "accuracy": 1.0,
+        "count": 67,
+        "macro_f1": 1.0
+      },
+      "unit_family": {
+        "accuracy": 1.0,
+        "count": 67,
+        "macro_f1": 1.0
+      }
+    },
+    "pair_fair": {
+      "accuracy": 1.0,
+      "f1": 1.0,
+      "fn": 0,
+      "fp": 0,
+      "missing_truth_pairs": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "specificity_unsupported_suppression": 1.0,
+      "tn": 131,
+      "tp": 368
+    },
+    "rows": {
+      "accuracy": 1.0,
+      "count": 92,
+      "macro_f1": 1.0
+    }
+  },
+  "best_synthetic_validation": {
+    "column_measure_validation": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0
+    },
+    "pair_fair_threshold": 0.3217,
+    "pair_fair_validation_at_threshold": {
+      "f1": 0.9988848830384841,
+      "precision": 0.998399369804237,
+      "recall": 0.9993708687044929
+    },
+    "row_role_validation": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0
+    }
+  },
+  "best_wall_seconds": 576.957,
+  "leaderboard": [
+    {
+      "artifact_bytes": 33213,
+      "config": {
+        "c": 3.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 3.0,
+        "seed": 13,
+        "tables": 2000
+      },
+      "rank": 1,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9991207654512542,
+      "wall_seconds": 32.726
+    },
+    {
+      "artifact_bytes": 33263,
+      "config": {
+        "c": 1.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 3.0,
+        "seed": 13,
+        "tables": 2000
+      },
+      "rank": 2,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9991207654512542,
+      "wall_seconds": 41.376
+    },
+    {
+      "artifact_bytes": 33379,
+      "config": {
+        "c": 0.3,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 3.0,
+        "seed": 13,
+        "tables": 2000
+      },
+      "rank": 3,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9991207654512542,
+      "wall_seconds": 56.446
+    },
+    {
+      "artifact_bytes": 33227,
+      "config": {
+        "c": 1.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 120,
+        "min_precision": 0.9,
+        "pair_c": 0.3,
+        "seed": 30,
+        "tables": 6000
+      },
+      "rank": 4,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988860007426662,
+      "wall_seconds": 162.615
+    },
+    {
+      "artifact_bytes": 33303,
+      "config": {
+        "c": 0.3,
+        "max_iter": 700,
+        "max_pairs_per_table": 120,
+        "min_precision": 0.9,
+        "pair_c": 0.3,
+        "seed": 30,
+        "tables": 6000
+      },
+      "rank": 5,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988860007426662,
+      "wall_seconds": 189.142
+    },
+    {
+      "artifact_bytes": 33189,
+      "config": {
+        "c": 3.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 120,
+        "min_precision": 0.9,
+        "pair_c": 0.3,
+        "seed": 30,
+        "tables": 6000
+      },
+      "rank": 6,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988860007426662,
+      "wall_seconds": 291.36
+    },
+    {
+      "artifact_bytes": 33280,
+      "config": {
+        "c": 0.3,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 1.0,
+        "seed": 137,
+        "tables": 12000
+      },
+      "rank": 7,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988848830384841,
+      "wall_seconds": 576.957
+    },
+    {
+      "artifact_bytes": 33172,
+      "config": {
+        "c": 1.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 1.0,
+        "seed": 137,
+        "tables": 12000
+      },
+      "rank": 8,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988805735488334,
+      "wall_seconds": 745.041
+    },
+    {
+      "artifact_bytes": 33174,
+      "config": {
+        "c": 3.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 120,
+        "min_precision": 0.9,
+        "pair_c": 0.3,
+        "seed": 154,
+        "tables": 12000
+      },
+      "rank": 9,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988733205699473,
+      "wall_seconds": 625.636
+    },
+    {
+      "artifact_bytes": 33295,
+      "config": {
+        "c": 0.3,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 0.3,
+        "seed": 137,
+        "tables": 12000
+      },
+      "rank": 10,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988722072455444,
+      "wall_seconds": 660.539
+    },
+    {
+      "artifact_bytes": 33198,
+      "config": {
+        "c": 1.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 0.3,
+        "seed": 137,
+        "tables": 12000
+      },
+      "rank": 11,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988721788749461,
+      "wall_seconds": 708.586
+    },
+    {
+      "artifact_bytes": 33204,
+      "config": {
+        "c": 1.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 120,
+        "min_precision": 0.9,
+        "pair_c": 0.3,
+        "seed": 154,
+        "tables": 12000
+      },
+      "rank": 12,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988690034946521,
+      "wall_seconds": 752.211
+    },
+    {
+      "artifact_bytes": 33178,
+      "config": {
+        "c": 3.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 0.3,
+        "seed": 137,
+        "tables": 12000
+      },
+      "rank": 13,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988637459486883,
+      "wall_seconds": 644.054
+    },
+    {
+      "artifact_bytes": 33292,
+      "config": {
+        "c": 1.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 1.0,
+        "seed": 13,
+        "tables": 2000
+      },
+      "rank": 14,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988629903354178,
+      "wall_seconds": 42.672
+    },
+    {
+      "artifact_bytes": 33242,
+      "config": {
+        "c": 3.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 1.0,
+        "seed": 13,
+        "tables": 2000
+      },
+      "rank": 15,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988629903354178,
+      "wall_seconds": 52.851
+    },
+    {
+      "artifact_bytes": 33408,
+      "config": {
+        "c": 0.3,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 1.0,
+        "seed": 13,
+        "tables": 2000
+      },
+      "rank": 16,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988629903354178,
+      "wall_seconds": 55.145
+    },
+    {
+      "artifact_bytes": 33181,
+      "config": {
+        "c": 3.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 1.0,
+        "seed": 137,
+        "tables": 12000
+      },
+      "rank": 17,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988515382680861,
+      "wall_seconds": 515.361
+    },
+    {
+      "artifact_bytes": 33191,
+      "config": {
+        "c": 3.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 3.0,
+        "seed": 13,
+        "tables": 12000
+      },
+      "rank": 18,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988414710303155,
+      "wall_seconds": 608.175
+    },
+    {
+      "artifact_bytes": 33197,
+      "config": {
+        "c": 3.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 1.0,
+        "seed": 13,
+        "tables": 12000
+      },
+      "rank": 19,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988414410922325,
+      "wall_seconds": 580.223
+    },
+    {
+      "artifact_bytes": 33193,
+      "config": {
+        "c": 1.0,
+        "max_iter": 700,
+        "max_pairs_per_table": 60,
+        "min_precision": 0.9,
+        "pair_c": 3.0,
+        "seed": 13,
+        "tables": 12000
+      },
+      "rank": 20,
+      "real_dev_pair": {
+        "accuracy": 1.0,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "missing_truth_pairs": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 131,
+        "tp": 368
+      },
+      "synthetic_pair_f1": 0.9988371792552779,
+      "wall_seconds": 531.317
+    }
+  ],
+  "selection": {
+    "group_key": [
+      12000,
+      0.3,
+      1.0,
+      60
+    ],
+    "group_stats": {
+      "mean_dev_f1": 1.0,
+      "mean_syn_f1": 0.9988610261388672,
+      "min_dev_f1": 1.0,
+      "min_dev_precision": 1.0,
+      "min_syn_f1": 0.9988371692392503,
+      "replications": 2
+    },
+    "member_seeds": [
+      137,
+      13
+    ],
+    "method": "two-seed hyperparameter group mean/minimum; synthetic mean F1 rounded to 0.001 before preferring larger training scale"
+  },
+  "successful_configs": 108
+}

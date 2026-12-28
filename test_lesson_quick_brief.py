@@ -422,6 +422,30 @@ class ReaderTaskIntegrityTest(unittest.TestCase):
         self.assertEqual(ok_bars["beats"][0]["sources"], ["s1"])
         self.assertEqual(ok_bars["beats"][0]["basis"], "interpretation")
 
+    def test_table_semantics_rejects_total_rows_in_bars(self):
+        table_text = (
+            "| Item | Total sales (USD millions) |\n"
+            "|---|---:|\n"
+            "| North | 10 |\n"
+            "| South | 20 |\n"
+            "| Total | 30 |"
+        )
+        ctx = _ctx(table_text)
+        bad = {
+            "say": "Regional sales are unequal.",
+            "basis": "source",
+            "show": ["bars", "USD millions", ["North", 10], ["South", 20], ["Total", 30]],
+        }
+        with self.assertRaises(qb.BriefCompileError) as cm:
+            qb.compile_brief(bad, ctx)
+        self.assertEqual(cm.exception.code, "unfair_numeric_comparison")
+        down, meta = qb.compile_brief_or_downgrade(bad, ctx)
+        self.assertTrue(meta["downgraded"])
+        self.assertEqual(meta["reason"], "unfair_numeric_comparison")
+        good = dict(bad, show=["bars", "USD millions", ["North", 10], ["South", 20]])
+        lesson = qb.compile_brief(good, ctx)
+        self.assertEqual(lesson["beats"][0]["elements"][0]["t"], "stage")
+
     def test_shift_flow_bars_and_guards(self):
         ctx = _ctx(
             "Before, direct streaming used 2338 output tokens. Now, compact brief uses 610 output tokens."

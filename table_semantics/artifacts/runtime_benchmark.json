@@ -1,0 +1,10 @@
+{
+  "artifact_bytes": 48818,
+  "max_ms_per_table": 8.342113999788126,
+  "mean_ms_per_table": 2.8347543833054565,
+  "median_ms_per_table": 2.179508499921212,
+  "min_ms_per_table": 1.5302989995689131,
+  "p95_ms_per_table": 8.132279000165,
+  "repeat": 5,
+  "tables": 60
+}

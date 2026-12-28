@@ -1,0 +1,89 @@
+import json
+import unittest
+from pathlib import Path
+
+from table_semantics import TinyTableModel, canonicalize_table, load_default_model
+from table_semantics.core import extract_time_window, extract_unit, normalize_table, parse_number
+
+
+class TableParsingTests(unittest.TestCase):
+    def test_parse_display_numbers(self):
+        self.assertEqual(parse_number("$1,234.5"), 1234.5)
+        self.assertEqual(parse_number("(42)"), -42.0)
+        self.assertEqual(parse_number("2.5m"), 2500000.0)
+        self.assertEqual(parse_number("17%"), 17.0)
+        self.assertIsNone(parse_number("n/a"))
+
+    def test_extracts_units_and_dates_conservatively(self):
+        unit = extract_unit("2024 revenue (USD millions)")
+        self.assertEqual(unit["family"], "currency")
+        self.assertEqual(unit["scale"], 1e6)
+        time = extract_time_window("Q4 2024 revenue")
+        self.assertEqual(time["granularity"], "quarter")
+        base_year = extract_time_window("2024 price index (2015=100)")
+        self.assertEqual(base_year["granularity"], "year")
+        self.assertEqual(base_year["value"], "2024")
+
+    def test_normalizes_column_oriented_tables(self):
+        table = normalize_table({"columns": [{"header": "Region", "values": ["North"]}, {"header": "Sales", "values": [10]}]})
+        self.assertEqual(table["n_rows"], 1)
+        self.assertEqual(table["rows"][0]["label"], "North")
+
+
+class TinyModelRuntimeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.model = load_default_model()
+
+    def pair(self, out, kind, fixed, items):
+        key = "column" if kind == "column_rows" else "row"
+        for pair in out["pairs"]:
+            if pair["kind"] == kind and pair.get(key) == fixed and tuple(pair["items"]) == tuple(items):
+                return pair
+        self.fail(f"missing pair {kind} {fixed} {items}")
+
+    def test_runtime_is_stdlib_json_and_scores_tables(self):
+        artifact_path = Path(__file__).parent / "table_semantics" / "artifacts" / "table_semantics_model.json"
+        artifact = json.loads(artifact_path.read_text())
+        self.assertEqual(artifact["format_version"], 1)
+        self.assertLess(artifact_path.stat().st_size, 100_000)
+        table = {
+            "title": "Sales by region",
+            "columns": [
+                {"header": "Region", "values": ["North", "South", "Total"]},
+                {"header": "2024 sales (USD millions)", "values": [10, 20, 30]},
+                {"header": "2023 sales (USD millions)", "values": [8, 18, 26]},
+            ],
+        }
+        out = canonicalize_table(table, self.model)
+        self.assertEqual(out["columns"][1]["measure"], "currency")
+        self.assertEqual(out["rows"][2]["role"], "total")
+        self.assertTrue(self.pair(out, "column_rows", 1, (0, 1))["fair"])
+        self.assertFalse(self.pair(out, "column_rows", 1, (0, 2))["fair"])
+        self.assertTrue(self.pair(out, "row_columns", 0, (1, 2))["fair"])
+
+    def test_mixed_time_windows_are_suppressed(self):
+        table = {
+            "columns": [
+                {"header": "Appliance", "values": ["Heater", "Fridge"]},
+                {"header": "Weekly energy use (kWh)", "values": [42, 25]},
+                {"header": "Monthly energy use (kWh)", "values": [180, 108]},
+            ]
+        }
+        out = canonicalize_table(table, self.model)
+        self.assertFalse(self.pair(out, "row_columns", 0, (1, 2))["fair"])
+
+    def test_convertible_currency_scales_can_compare(self):
+        table = {
+            "columns": [
+                {"header": "Country", "values": ["A", "B"]},
+                {"header": "2024 GDP (USD billions)", "values": [10, 20]},
+                {"header": "2024 GDP (USD millions)", "values": [10000, 20000]},
+            ]
+        }
+        out = canonicalize_table(table, self.model)
+        self.assertTrue(self.pair(out, "row_columns", 0, (1, 2))["fair"])
+
+
+if __name__ == "__main__":
+    unittest.main()

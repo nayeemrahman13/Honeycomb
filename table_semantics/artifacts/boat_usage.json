@@ -1,0 +1,198 @@
+{
+  "collected_at": "2026-12-28T02:38:08.026231+00:00",
+  "machine_count": 10,
+  "ids": [
+    "bx_6vy3v65b",
+    "bx_db97nf59",
+    "bx_qru6aqa4",
+    "bx_37v7kazd",
+    "bx_qmty9nxs",
+    "bx_d9n6c5yf",
+    "bx_3cant9hd",
+    "bx_q6xgzzbt",
+    "bx_rrzsytwy",
+    "bx_s2qznmm9"
+  ],
+  "usage": {
+    "bx_6vy3v65b": {
+      "billingMultiplier": 0.5,
+      "dollars": 0.00118,
+      "running": false,
+      "sandboxId": "bx_6vy3v65b",
+      "sandboxType": "small",
+      "seconds": 118,
+      "secondsPerDollar": 100000,
+      "since": "2026-12-28T01:35:56.747Z",
+      "until": "2026-12-28T02:38:05.883Z"
+    },
+    "bx_db97nf59": {
+      "billingMultiplier": 2,
+      "dollars": 0.06043,
+      "running": false,
+      "sandboxId": "bx_db97nf59",
+      "sandboxType": "large",
+      "seconds": 6043,
+      "secondsPerDollar": 100000,
+      "since": "2026-12-28T01:37:46.617Z",
+      "until": "2026-12-28T02:38:06.109Z"
+    },
+    "bx_qru6aqa4": {
+      "billingMultiplier": 2,
+      "dollars": 0.05745,
+      "running": false,
+      "sandboxId": "bx_qru6aqa4",
+      "sandboxType": "large",
+      "seconds": 5745,
+      "secondsPerDollar": 100000,
+      "since": "2026-12-28T01:37:46.605Z",
+      "until": "2026-12-28T02:38:06.330Z"
+    },
+    "bx_37v7kazd": {
+      "billingMultiplier": 2,
+      "dollars": 0.05745,
+      "running": false,
+      "sandboxId": "bx_37v7kazd",
+      "sandboxType": "large",
+      "seconds": 5745,
+      "secondsPerDollar": 100000,
+      "since": "2026-12-28T01:37:46.716Z",
+      "until": "2026-12-28T02:38:06.572Z"
+    },
+    "bx_qmty9nxs": {
+      "billingMultiplier": 2,
+      "dollars": 0.06938,
+      "running": false,
+      "sandboxId": "bx_qmty9nxs",
+      "sandboxType": "large",
+      "seconds": 6938,
+      "secondsPerDollar": 100000,
+      "since": "2026-12-28T01:37:46.696Z",
+      "until": "2026-12-28T02:38:06.806Z"
+    },
+    "bx_d9n6c5yf": {
+      "billingMultiplier": 2,
+      "dollars": 0.05745,
+      "running": false,
+      "sandboxId": "bx_d9n6c5yf",
+      "sandboxType": "large",
+      "seconds": 5745,
+      "secondsPerDollar": 100000,
+      "since": "2026-12-28T01:37:46.674Z",
+      "until": "2026-12-28T02:38:07.023Z"
+    },
+    "bx_3cant9hd": {
+      "billingMultiplier": 2,
+      "dollars": 0.05745,
+      "running": false,
+      "sandboxId": "bx_3cant9hd",
+      "sandboxType": "large",
+      "seconds": 5745,
+      "secondsPerDollar": 100000,
+      "since": "2026-12-28T01:37:46.684Z",
+      "until": "2026-12-28T02:38:07.251Z"
+    },
+    "bx_q6xgzzbt": {
+      "billingMultiplier": 2,
+      "dollars": 0.05744,
+      "running": false,
+      "sandboxId": "bx_q6xgzzbt",
+      "sandboxType": "large",
+      "seconds": 5744,
+      "secondsPerDollar": 100000,
+      "since": "2026-12-28T01:37:47.488Z",
+      "until": "2026-12-28T02:38:07.487Z"
+    },
+    "bx_rrzsytwy": {
+      "billingMultiplier": 2,
+      "dollars": 0.05745,
+      "running": false,
+      "sandboxId": "bx_rrzsytwy",
+      "sandboxType": "large",
+      "seconds": 5745,
+      "secondsPerDollar": 100000,
+      "since": "2026-12-28T01:37:46.629Z",
+      "until": "2026-12-28T02:38:07.696Z"
+    },
+    "bx_s2qznmm9": {
+      "billingMultiplier": 2,
+      "dollars": 0.05745,
+      "running": false,
+      "sandboxId": "bx_s2qznmm9",
+      "sandboxType": "large",
+      "seconds": 5745,
+      "secondsPerDollar": 100000,
+      "since": "2026-12-28T01:37:46.646Z",
+      "until": "2026-12-28T02:38:07.923Z"
+    }
+  },
+  "deletions": [
+    {
+      "sandboxId": "bx_db97nf59",
+      "delete_rc": 0,
+      "already_deleted": false,
+      "out": "{\"operation\":{\"attemptCount\":1,\"completedAt\":\"2026-12-28T02:28:42.247Z\",\"expectedBy\":null,\"id\":\"bdop_c93b56bdbdda4a1094ebf2a84fe666c6\",\"kind\":\"sandbox\",\"reason\":\"explicit\",\"requestedAt\":\"2026-12-28T02:28:08.482Z\",\"stage\":\"completed\",\"status\":\"completed\",\"targetId\":\"bx_db97nf59\"}}\n",
+      "err": ""
+    },
+    {
+      "sandboxId": "bx_qru6aqa4",
+      "delete_rc": 0,
+      "already_deleted": false,
+      "out": "{\"operation\":{\"attemptCount\":1,\"completedAt\":\"2026-12-28T02:26:07.767Z\",\"expectedBy\":null,\"id\":\"bdop_890378ed17334d23b98b81b1eb70b5c8\",\"kind\":\"sandbox\",\"reason\":\"explicit\",\"requestedAt\":\"2026-12-28T02:25:39.874Z\",\"stage\":\"completed\",\"status\":\"completed\",\"targetId\":\"bx_qru6aqa4\"}}\n",
+      "err": ""
+    },
+    {
+      "sandboxId": "bx_37v7kazd",
+      "delete_rc": 0,
+      "already_deleted": false,
+      "out": "{\"operation\":{\"attemptCount\":1,\"completedAt\":\"2026-12-28T02:26:00.846Z\",\"expectedBy\":null,\"id\":\"bdop_a75e9a8c328942a2ba2ca386e91a2601\",\"kind\":\"sandbox\",\"reason\":\"explicit\",\"requestedAt\":\"2026-12-28T02:25:39.881Z\",\"stage\":\"completed\",\"status\":\"completed\",\"targetId\":\"bx_37v7kazd\"}}\n",
+      "err": ""
+    },
+    {
+      "sandboxId": "bx_qmty9nxs",
+      "delete_rc": 0,
+      "already_deleted": false,
+      "out": "{\"operation\":{\"attemptCount\":1,\"completedAt\":\"2026-12-28T02:36:11.720Z\",\"expectedBy\":null,\"id\":\"bdop_1ce17114dd84414480874f390a131797\",\"kind\":\"sandbox\",\"reason\":\"explicit\",\"requestedAt\":\"2026-12-28T02:35:36.582Z\",\"stage\":\"completed\",\"status\":\"completed\",\"targetId\":\"bx_qmty9nxs\"}}\n",
+      "err": ""
+    },
+    {
+      "sandboxId": "bx_d9n6c5yf",
+      "delete_rc": 0,
+      "already_deleted": false,
+      "out": "{\"operation\":{\"attemptCount\":1,\"completedAt\":\"2026-12-28T02:26:06.479Z\",\"expectedBy\":null,\"id\":\"bdop_ca2d9431e59b472ca2cbabda2dd85599\",\"kind\":\"sandbox\",\"reason\":\"explicit\",\"requestedAt\":\"2026-12-28T02:25:39.873Z\",\"stage\":\"completed\",\"status\":\"completed\",\"targetId\":\"bx_d9n6c5yf\"}}\n",
+      "err": ""
+    },
+    {
+      "sandboxId": "bx_3cant9hd",
+      "delete_rc": 0,
+      "already_deleted": false,
+      "out": "{\"operation\":{\"attemptCount\":1,\"completedAt\":\"2026-12-28T02:25:56.964Z\",\"expectedBy\":null,\"id\":\"bdop_ad86e0e82fc64bddb052fcb91e8145ee\",\"kind\":\"sandbox\",\"reason\":\"explicit\",\"requestedAt\":\"2026-12-28T02:25:39.883Z\",\"stage\":\"completed\",\"status\":\"completed\",\"targetId\":\"bx_3cant9hd\"}}\n",
+      "err": ""
+    },
+    {
+      "sandboxId": "bx_q6xgzzbt",
+      "delete_rc": 0,
+      "already_deleted": false,
+      "out": "{\"operation\":{\"attemptCount\":1,\"completedAt\":\"2026-12-28T02:26:05.433Z\",\"expectedBy\":null,\"id\":\"bdop_bf82c57e75f444009ba87115778fde26\",\"kind\":\"sandbox\",\"reason\":\"explicit\",\"requestedAt\":\"2026-12-28T02:25:39.880Z\",\"stage\":\"completed\",\"status\":\"completed\",\"targetId\":\"bx_q6xgzzbt\"}}\n",
+      "err": ""
+    },
+    {
+      "sandboxId": "bx_rrzsytwy",
+      "delete_rc": 0,
+      "already_deleted": false,
+      "out": "{\"operation\":{\"attemptCount\":1,\"completedAt\":\"2026-12-28T02:26:07.569Z\",\"expectedBy\":null,\"id\":\"bdop_51333e9eb6f747549a3419f1c4dedb0c\",\"kind\":\"sandbox\",\"reason\":\"explicit\",\"requestedAt\":\"2026-12-28T02:25:39.889Z\",\"stage\":\"completed\",\"status\":\"completed\",\"targetId\":\"bx_rrzsytwy\"}}\n",
+      "err": ""
+    },
+    {
+      "sandboxId": "bx_s2qznmm9",
+      "delete_rc": 0,
+      "already_deleted": false,
+      "out": "{\"operation\":{\"attemptCount\":1,\"completedAt\":\"2026-12-28T02:25:55.629Z\",\"expectedBy\":null,\"id\":\"bdop_7d924579f623468a9d61b63f42121960\",\"kind\":\"sandbox\",\"reason\":\"explicit\",\"requestedAt\":\"2026-12-28T02:25:39.886Z\",\"stage\":\"completed\",\"status\":\"completed\",\"targetId\":\"bx_s2qznmm9\"}}\n",
+      "err": ""
+    }
+  ],
+  "billed_seconds": 53313,
+  "default_vm_hours": 14.809166666666666,
+  "raw_machine_hours": 7.45375,
+  "wallet_dollars_spent": 0.0,
+  "note": "boat usage seconds already include machine-size billing multipliers; plan included time only, no wallet spend"
+}
