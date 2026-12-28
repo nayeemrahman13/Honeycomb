@@ -1,0 +1,734 @@
+{
+  "baselines": {
+    "compiler_rules_counterfactual": {
+      "columns": {
+        "measure": {
+          "accuracy": 0.5641025641025641,
+          "count": 39,
+          "macro_f1": 0.3
+        },
+        "time_granularity": {
+          "accuracy": 0.8461538461538461,
+          "count": 39,
+          "macro_f1": 0.7936507936507937
+        },
+        "unit_family": {
+          "accuracy": 0.8974358974358975,
+          "count": 39,
+          "macro_f1": 0.9274821039526923
+        }
+      },
+      "pair_fair": {
+        "accuracy": 0.8961038961038961,
+        "f1": 0.9266055045871558,
+        "fn": 14,
+        "fp": 18,
+        "missing_truth_pairs": 0,
+        "precision": 0.9181818181818182,
+        "recall": 0.9351851851851852,
+        "specificity_unsupported_suppression": 0.8043478260869565,
+        "tn": 74,
+        "tp": 202
+      },
+      "pair_fair_by_case": {
+        "final_climate_temperature_rain": {
+          "f1": 1.0,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tn": 4,
+          "tp": 12
+        },
+        "final_co2_total_percapita": {
+          "f1": 1.0,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tn": 4,
+          "tp": 12
+        },
+        "final_commonwealth_medals": {
+          "f1": 1.0,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tn": 12,
+          "tp": 36
+        },
+        "final_hospital_beds_rate": {
+          "f1": 1.0,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tn": 4,
+          "tp": 12
+        },
+        "final_inflation_unemployment": {
+          "f1": 0.8571428571428571,
+          "fn": 0,
+          "fp": 4,
+          "precision": 0.75,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 12
+        },
+        "final_museum_visitors_months": {
+          "f1": 0.7499999999999999,
+          "fn": 12,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 0.6,
+          "tn": 0,
+          "tp": 18
+        },
+        "final_quarter_year_sales": {
+          "f1": 1.0,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tn": 10,
+          "tp": 6
+        },
+        "final_referendum_vote_turnout": {
+          "f1": 1.0,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tn": 3,
+          "tp": 6
+        },
+        "final_rent_index_bases": {
+          "f1": 1.0,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tn": 3,
+          "tp": 6
+        },
+        "final_sales_subtotal_rows": {
+          "f1": 0.8620689655172413,
+          "fn": 2,
+          "fp": 14,
+          "precision": 0.78125,
+          "recall": 0.9615384615384616,
+          "tn": 34,
+          "tp": 50
+        },
+        "final_world_bank_gdp_scales": {
+          "f1": 1.0,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 16
+        },
+        "final_world_bank_population": {
+          "f1": 1.0,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 16
+        }
+      },
+      "rows": {
+        "accuracy": 0.9615384615384616,
+        "count": 52,
+        "macro_f1": 0.5965635738831615
+      }
+    },
+    "current_app": {
+      "columns": {
+        "measure": {
+          "accuracy": 0.0,
+          "count": 39,
+          "macro_f1": 0.0
+        },
+        "time_granularity": {
+          "accuracy": 0.8461538461538461,
+          "count": 39,
+          "macro_f1": 0.7936507936507937
+        },
+        "unit_family": {
+          "accuracy": 0.8974358974358975,
+          "count": 39,
+          "macro_f1": 0.9274821039526923
+        }
+      },
+      "pair_fair": {
+        "accuracy": 0.7012987012987013,
+        "f1": 0.8244274809160306,
+        "fn": 0,
+        "fp": 92,
+        "missing_truth_pairs": 0,
+        "precision": 0.7012987012987013,
+        "recall": 1.0,
+        "specificity_unsupported_suppression": 0.0,
+        "tn": 0,
+        "tp": 216
+      },
+      "pair_fair_by_case": {
+        "final_climate_temperature_rain": {
+          "f1": 0.8571428571428571,
+          "fn": 0,
+          "fp": 4,
+          "precision": 0.75,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 12
+        },
+        "final_co2_total_percapita": {
+          "f1": 0.8571428571428571,
+          "fn": 0,
+          "fp": 4,
+          "precision": 0.75,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 12
+        },
+        "final_commonwealth_medals": {
+          "f1": 0.8571428571428571,
+          "fn": 0,
+          "fp": 12,
+          "precision": 0.75,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 36
+        },
+        "final_hospital_beds_rate": {
+          "f1": 0.8571428571428571,
+          "fn": 0,
+          "fp": 4,
+          "precision": 0.75,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 12
+        },
+        "final_inflation_unemployment": {
+          "f1": 0.8571428571428571,
+          "fn": 0,
+          "fp": 4,
+          "precision": 0.75,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 12
+        },
+        "final_museum_visitors_months": {
+          "f1": 1.0,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 30
+        },
+        "final_quarter_year_sales": {
+          "f1": 0.5454545454545454,
+          "fn": 0,
+          "fp": 10,
+          "precision": 0.375,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 6
+        },
+        "final_referendum_vote_turnout": {
+          "f1": 0.8,
+          "fn": 0,
+          "fp": 3,
+          "precision": 0.6666666666666666,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 6
+        },
+        "final_rent_index_bases": {
+          "f1": 0.8,
+          "fn": 0,
+          "fp": 3,
+          "precision": 0.6666666666666666,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 6
+        },
+        "final_sales_subtotal_rows": {
+          "f1": 0.6842105263157895,
+          "fn": 0,
+          "fp": 48,
+          "precision": 0.52,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 52
+        },
+        "final_world_bank_gdp_scales": {
+          "f1": 1.0,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 16
+        },
+        "final_world_bank_population": {
+          "f1": 1.0,
+          "fn": 0,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 16
+        }
+      },
+      "rows": {
+        "accuracy": 0.9230769230769231,
+        "count": 52,
+        "macro_f1": 0.32
+      }
+    },
+    "no_structured_table_substrate": {
+      "columns": {
+        "measure": {
+          "accuracy": 0.3076923076923077,
+          "count": 39,
+          "macro_f1": 0.05228758169934641
+        },
+        "time_granularity": {
+          "accuracy": 0.8461538461538461,
+          "count": 39,
+          "macro_f1": 0.7936507936507937
+        },
+        "unit_family": {
+          "accuracy": 0.8974358974358975,
+          "count": 39,
+          "macro_f1": 0.9274821039526923
+        }
+      },
+      "pair_fair": {
+        "accuracy": 0.2987012987012987,
+        "f1": 0.0,
+        "fn": 216,
+        "fp": 0,
+        "missing_truth_pairs": 308,
+        "precision": 0.0,
+        "recall": 0.0,
+        "specificity_unsupported_suppression": 1.0,
+        "tn": 92,
+        "tp": 0
+      },
+      "pair_fair_by_case": {
+        "final_climate_temperature_rain": {
+          "f1": 0.0,
+          "fn": 12,
+          "fp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "tn": 4,
+          "tp": 0
+        },
+        "final_co2_total_percapita": {
+          "f1": 0.0,
+          "fn": 12,
+          "fp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "tn": 4,
+          "tp": 0
+        },
+        "final_commonwealth_medals": {
+          "f1": 0.0,
+          "fn": 36,
+          "fp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "tn": 12,
+          "tp": 0
+        },
+        "final_hospital_beds_rate": {
+          "f1": 0.0,
+          "fn": 12,
+          "fp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "tn": 4,
+          "tp": 0
+        },
+        "final_inflation_unemployment": {
+          "f1": 0.0,
+          "fn": 12,
+          "fp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "tn": 4,
+          "tp": 0
+        },
+        "final_museum_visitors_months": {
+          "f1": 0.0,
+          "fn": 30,
+          "fp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "tn": 0,
+          "tp": 0
+        },
+        "final_quarter_year_sales": {
+          "f1": 0.0,
+          "fn": 6,
+          "fp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "tn": 10,
+          "tp": 0
+        },
+        "final_referendum_vote_turnout": {
+          "f1": 0.0,
+          "fn": 6,
+          "fp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "tn": 3,
+          "tp": 0
+        },
+        "final_rent_index_bases": {
+          "f1": 0.0,
+          "fn": 6,
+          "fp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "tn": 3,
+          "tp": 0
+        },
+        "final_sales_subtotal_rows": {
+          "f1": 0.0,
+          "fn": 52,
+          "fp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "tn": 48,
+          "tp": 0
+        },
+        "final_world_bank_gdp_scales": {
+          "f1": 0.0,
+          "fn": 16,
+          "fp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "tn": 0,
+          "tp": 0
+        },
+        "final_world_bank_population": {
+          "f1": 0.0,
+          "fn": 16,
+          "fp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "tn": 0,
+          "tp": 0
+        }
+      },
+      "rows": {
+        "accuracy": 0.9230769230769231,
+        "count": 52,
+        "macro_f1": 0.32
+      }
+    }
+  },
+  "best_existing_model": {
+    "columns": {
+      "measure": {
+        "accuracy": 0.9487179487179487,
+        "count": 39,
+        "macro_f1": 0.7333333333333333
+      },
+      "time_granularity": {
+        "accuracy": 0.8461538461538461,
+        "count": 39,
+        "macro_f1": 0.7936507936507937
+      },
+      "unit_family": {
+        "accuracy": 0.9487179487179487,
+        "count": 39,
+        "macro_f1": 0.7333333333333333
+      }
+    },
+    "pair_fair": {
+      "accuracy": 0.9935064935064936,
+      "f1": 0.9953917050691244,
+      "fn": 0,
+      "fp": 2,
+      "missing_truth_pairs": 0,
+      "precision": 0.9908256880733946,
+      "recall": 1.0,
+      "specificity_unsupported_suppression": 0.9782608695652174,
+      "tn": 90,
+      "tp": 216
+    },
+    "pair_fair_by_case": {
+      "final_climate_temperature_rain": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 4,
+        "tp": 12
+      },
+      "final_co2_total_percapita": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 4,
+        "tp": 12
+      },
+      "final_commonwealth_medals": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 12,
+        "tp": 36
+      },
+      "final_hospital_beds_rate": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 4,
+        "tp": 12
+      },
+      "final_inflation_unemployment": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 4,
+        "tp": 12
+      },
+      "final_museum_visitors_months": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 0,
+        "tp": 30
+      },
+      "final_quarter_year_sales": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 10,
+        "tp": 6
+      },
+      "final_referendum_vote_turnout": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 3,
+        "tp": 6
+      },
+      "final_rent_index_bases": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 3,
+        "tp": 6
+      },
+      "final_sales_subtotal_rows": {
+        "f1": 0.9811320754716981,
+        "fn": 0,
+        "fp": 2,
+        "precision": 0.9629629629629629,
+        "recall": 1.0,
+        "tn": 46,
+        "tp": 52
+      },
+      "final_world_bank_gdp_scales": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 0,
+        "tp": 16
+      },
+      "final_world_bank_population": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 0,
+        "tp": 16
+      }
+    },
+    "rows": {
+      "accuracy": 1.0,
+      "count": 52,
+      "macro_f1": 1.0
+    }
+  },
+  "tiny_model": {
+    "columns": {
+      "measure": {
+        "accuracy": 0.9487179487179487,
+        "count": 39,
+        "macro_f1": 0.9717813051146386
+      },
+      "time_granularity": {
+        "accuracy": 0.8461538461538461,
+        "count": 39,
+        "macro_f1": 0.7936507936507937
+      },
+      "unit_family": {
+        "accuracy": 0.8974358974358975,
+        "count": 39,
+        "macro_f1": 0.9274821039526923
+      }
+    },
+    "pair_fair": {
+      "accuracy": 0.9448051948051948,
+      "f1": 0.9621380846325166,
+      "fn": 0,
+      "fp": 17,
+      "missing_truth_pairs": 0,
+      "precision": 0.927038626609442,
+      "recall": 1.0,
+      "specificity_unsupported_suppression": 0.8152173913043478,
+      "tn": 75,
+      "tp": 216
+    },
+    "pair_fair_by_case": {
+      "final_climate_temperature_rain": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 4,
+        "tp": 12
+      },
+      "final_co2_total_percapita": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 4,
+        "tp": 12
+      },
+      "final_commonwealth_medals": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 12,
+        "tp": 36
+      },
+      "final_hospital_beds_rate": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 4,
+        "tp": 12
+      },
+      "final_inflation_unemployment": {
+        "f1": 0.9600000000000001,
+        "fn": 0,
+        "fp": 1,
+        "precision": 0.9230769230769231,
+        "recall": 1.0,
+        "tn": 3,
+        "tp": 12
+      },
+      "final_museum_visitors_months": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 0,
+        "tp": 30
+      },
+      "final_quarter_year_sales": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 10,
+        "tp": 6
+      },
+      "final_referendum_vote_turnout": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 3,
+        "tp": 6
+      },
+      "final_rent_index_bases": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 3,
+        "tp": 6
+      },
+      "final_sales_subtotal_rows": {
+        "f1": 0.8666666666666666,
+        "fn": 0,
+        "fp": 16,
+        "precision": 0.7647058823529411,
+        "recall": 1.0,
+        "tn": 32,
+        "tp": 52
+      },
+      "final_world_bank_gdp_scales": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 0,
+        "tp": 16
+      },
+      "final_world_bank_population": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 0,
+        "tp": 16
+      }
+    },
+    "rows": {
+      "accuracy": 0.9615384615384616,
+      "count": 52,
+      "macro_f1": 0.5965635738831615
+    }
+  }
+}

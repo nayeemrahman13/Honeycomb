@@ -4,7 +4,9 @@ Compiles one-pass compact semantic records returned by
 ``QUICK_BRIEF_SYSTEM_PROMPT`` into validated, single-beat v2 lessons using
 only existing v2 element kinds and trusted local geometry builders
 (:mod:`lesson_wave`, :mod:`lesson_cutaway`).  Deterministic and offline:
-never calls a model, network, filesystem or image generator.
+never calls a hosted model, network or image generator; when the packaged
+table-semantics JSON artifact is present it is used locally to reject
+semantically unfair bar comparisons.
 
 Record schema (one JSON line):
     {"say": "<=140 chars", "basis": "source|background|interpretation",
@@ -27,6 +29,7 @@ import lesson_contract
 import lesson_planner as lp
 import lesson_quick_checks as lq
 import lesson_wave
+from table_semantics.guard import assess_bar_rows, valid_table_shape
 
 FORMS = (
     "plain",
@@ -1568,6 +1571,29 @@ def _check_time_window_mismatch(source_text, unit, basis):
         )
 
 
+def _check_numeric_fairness(rows, unit, source_text, tables=None):
+    """Reject totals and semantically incompatible numbers before drawing bars.
+
+    The tiny model is optional at runtime: if its artifact is absent or the
+    source is too ambiguous to parse, the legacy validators decide.  When the
+    model does recognize an unfair comparison, bars are unsafe even if the
+    coarse regex checks passed.
+    """
+    verdict = assess_bar_rows(rows, unit, source_text, tables=tables)
+    if verdict.get("ok"):
+        return
+    unfair = verdict.get("unfair") or []
+    if unfair:
+        first = unfair[0]
+        detail = "%s vs %s" % (first[0], first[1])
+    else:
+        detail = "requested rows"
+    raise BriefCompileError(
+        "unfair_numeric_comparison",
+        "bars compare numbers that are not semantically comparable (%s)" % detail,
+    )
+
+
 def _bars_objects(rows, unit, *, dashed_first=False, value_labels=None):
     """Zero-baseline horizontal bars with right-aligned labels and left-aligned values."""
     max_val = max(v for _, v in rows)
@@ -1657,7 +1683,23 @@ def _wrap_shift_step(text, max_chars):
     return [l1, l2] if l2 else [l1]
 
 
-def _compile_shift(show, basis, source_text):
+def _semantic_source_text(ctx, fallback):
+    if ctx:
+        block_text = "\n".join((b.get("text") or "") for b in lp.effective_blocks(ctx))
+        if block_text.strip():
+            return block_text
+    return fallback
+
+
+def _semantic_tables(ctx):
+    if not ctx:
+        return []
+    selection = ctx.get("selection") or {}
+    table = selection.get("table") if isinstance(selection, dict) else None
+    return [table] if valid_table_shape(table) else []
+
+
+def _compile_shift(show, basis, source_text, ctx=None):
     """Compile an Iris-grade dual-encoded before/after swimlane flow (+ optional bars)."""
     if len(show) not in (3, 4):
         raise BriefCompileError("form_invalid", "shift takes two tracks and an optional metric")
@@ -1824,6 +1866,12 @@ def _compile_shift(show, basis, source_text):
         if max(b_val, a_val) <= 0:
             raise BriefCompileError("bars_declined", "shift metric needs at least one positive value")
         _check_time_window_mismatch(source_text, m_unit, basis)
+        _check_numeric_fairness(
+            [(title_a, b_val), (title_b, a_val)],
+            m_unit,
+            _semantic_source_text(ctx, source_text),
+            tables=_semantic_tables(ctx),
+        )
         delta_txt = "%g" % a_val
         if b_val > 0:
             pct = ((a_val - b_val) / b_val) * 100.0
@@ -1951,7 +1999,7 @@ def _compile_local_elements(form, show, basis, source_text, cited_texts, ctx=Non
     if form == "contrast":
         return _compile_contrast(show, cited_texts)
     if form == "shift":
-        return _compile_shift(show, basis, source_text)
+        return _compile_shift(show, basis, source_text, ctx=ctx)
     if form == "bars":
         if len(show) < 4:
             raise BriefCompileError("bars_declined", "bars takes a unit and 2-5 rows")
@@ -1967,6 +2015,12 @@ def _compile_local_elements(form, show, basis, source_text, cited_texts, ctx=Non
         if max(v for _, v in rows) <= 0:
             raise BriefCompileError("bars_declined", "bars needs at least one positive value")
         _check_time_window_mismatch(source_text, unit, basis)
+        _check_numeric_fairness(
+            rows,
+            unit,
+            _semantic_source_text(ctx, source_text),
+            tables=_semantic_tables(ctx),
+        )
         objects, width, height = _bars_objects(rows, unit)
         return [{
             "t": "stage",

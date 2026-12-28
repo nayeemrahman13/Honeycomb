@@ -47,6 +47,7 @@ from rich_nexus import (
     validate_rich_plan,
 )
 from svg_lint import lint_svg
+from table_semantics.guard import valid_table_shape
 
 MAX_BODY_BYTES = 16 * 1024 * 1024  # 16 MB cap for JSON request bodies
 MAX_JSON_BODY_BYTES = 1_048_576  # 1 MB cap for non-screen JSON endpoints
@@ -3064,6 +3065,15 @@ class Handler(BaseHTTPRequestHandler):
                 "code": "INVALID_SELECTION",
             })
             return
+        table = payload.get("table")
+        if table is not None and not valid_table_shape(table):
+            self._json(400, {
+                "error": "Invalid table payload",
+                "code": "INVALID_CONTEXT",
+            })
+            return
+        if table is not None:
+            table = _sanitize_table(table)
         raw_blocks = payload.get("ocr_blocks")
         if raw_blocks is None:
             raw_blocks = []
@@ -3091,6 +3101,8 @@ class Handler(BaseHTTPRequestHandler):
             "verified": True,
             "prompt": user_prompt,
         }
+        if table is not None:
+            selection["table"] = table
         has_ink = _is_draw_request(payload)
         flags = {"canvas_v": 2, "has_user_ink": has_ink}
         tone = _sanitize_tone(payload.get("tone"))
@@ -3401,6 +3413,18 @@ class HoneycombServer(ThreadingHTTPServer):
         self.allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
         if port == 80:
             self.allowed_hosts.update(("127.0.0.1", "localhost", "[::1]"))
+
+
+def _sanitize_table(table):
+    width = len(table.get("header") or [])
+    return {
+        "title": _clip_str(table.get("title"), 160),
+        "header": [_clip_str(cell, 500) for cell in (table.get("header") or [])[:24]],
+        "rows": [
+            [_clip_str(cell, 500) for cell in row[:width]]
+            for row in (table.get("rows") or [])[:200]
+        ],
+    }
 
 
 def _valid_paragraph(paragraph):

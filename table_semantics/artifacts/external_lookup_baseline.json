@@ -1,0 +1,19 @@
+{
+  "source": "supplied benchmark-session result, not measured in this repository",
+  "task_scope": "12 number lookups only; not unit, date, total, or pair-fairness labels",
+  "systems": [
+    {
+      "name": "TAPAS-small",
+      "exact": 0.75,
+      "latency_ms": 98,
+      "artifact_mb": 117
+    },
+    {
+      "name": "TAPAS-base",
+      "exact": 0.75,
+      "latency_ms": 519,
+      "artifact_mb": 443
+    }
+  ],
+  "comparability": "loose only: lookup exactness is a different task from table-semantics canonicalization"
+}

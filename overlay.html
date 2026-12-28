@@ -6150,6 +6150,7 @@ button.hc-pin{
       prompt: question,
       has_user_ink: !!msg.has_user_ink,
     };
+    if (msg.table && typeof msg.table === 'object') legacyPayload.table = msg.table;
     if (canvasState.usable) {
       const rid = nextRequestId('canvas');
       const blocks = Array.isArray(msg.ocr_blocks) ? msg.ocr_blocks : [];

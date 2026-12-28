@@ -1,0 +1,7365 @@
+{
+  "schema_version": 1,
+  "description": "Manually audited public-table semantic holdout. Values are small public-table excerpts or clearly noted public-company-style fixtures; no user data.",
+  "cases": [
+    {
+      "id": "apple_segments_2024",
+      "title": "Apple net sales by reportable segment",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm",
+      "label_notes": "Public SEC/company annual-report table excerpt; aggregate row is manually labeled total.",
+      "columns": [
+        {
+          "header": "Segment",
+          "values": [
+            "Americas",
+            "Europe",
+            "Greater China",
+            "Japan",
+            "Rest of Asia Pacific",
+            "Total net sales"
+          ]
+        },
+        {
+          "header": "2024 net sales (USD millions)",
+          "values": [
+            167045,
+            101328,
+            66952,
+            25052,
+            30658,
+            391035
+          ]
+        },
+        {
+          "header": "2023 net sales (USD millions)",
+          "values": [
+            162560,
+            94294,
+            72559,
+            24257,
+            29615,
+            383285
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "Americas",
+          "cells": [
+            "Americas",
+            167045,
+            162560
+          ]
+        },
+        {
+          "label": "Europe",
+          "cells": [
+            "Europe",
+            101328,
+            94294
+          ]
+        },
+        {
+          "label": "Greater China",
+          "cells": [
+            "Greater China",
+            66952,
+            72559
+          ]
+        },
+        {
+          "label": "Japan",
+          "cells": [
+            "Japan",
+            25052,
+            24257
+          ]
+        },
+        {
+          "label": "Rest of Asia Pacific",
+          "cells": [
+            "Rest of Asia Pacific",
+            30658,
+            29615
+          ]
+        },
+        {
+          "label": "Total net sales",
+          "cells": [
+            "Total net sales",
+            391035,
+            383285
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "currency",
+            "unit": "USD millions",
+            "unit_family": "currency",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "financial_flow",
+            "comparison_class": "financial_flow",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "currency",
+            "unit": "USD millions",
+            "unit_family": "currency",
+            "time_granularity": "year",
+            "time_value": "2023",
+            "metric_id": "financial_flow",
+            "comparison_class": "financial_flow",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          },
+          {
+            "index": 4,
+            "role": "data"
+          },
+          {
+            "index": 5,
+            "role": "total"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              3,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              3,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              4,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              3,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              3,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              4,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 5,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "apple_products_2024",
+      "title": "Apple net sales by product category",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm",
+      "label_notes": "",
+      "columns": [
+        {
+          "header": "Category",
+          "values": [
+            "iPhone",
+            "Mac",
+            "iPad",
+            "Wearables, Home and Accessories",
+            "Services",
+            "Total net sales"
+          ]
+        },
+        {
+          "header": "2024 net sales (USD millions)",
+          "values": [
+            201183,
+            29984,
+            26694,
+            37005,
+            96169,
+            391035
+          ]
+        },
+        {
+          "header": "2023 net sales (USD millions)",
+          "values": [
+            200583,
+            29357,
+            28300,
+            39845,
+            85200,
+            383285
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "iPhone",
+          "cells": [
+            "iPhone",
+            201183,
+            200583
+          ]
+        },
+        {
+          "label": "Mac",
+          "cells": [
+            "Mac",
+            29984,
+            29357
+          ]
+        },
+        {
+          "label": "iPad",
+          "cells": [
+            "iPad",
+            26694,
+            28300
+          ]
+        },
+        {
+          "label": "Wearables, Home and Accessories",
+          "cells": [
+            "Wearables, Home and Accessories",
+            37005,
+            39845
+          ]
+        },
+        {
+          "label": "Services",
+          "cells": [
+            "Services",
+            96169,
+            85200
+          ]
+        },
+        {
+          "label": "Total net sales",
+          "cells": [
+            "Total net sales",
+            391035,
+            383285
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "currency",
+            "unit": "USD millions",
+            "unit_family": "currency",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "financial_flow",
+            "comparison_class": "financial_flow",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "currency",
+            "unit": "USD millions",
+            "unit_family": "currency",
+            "time_granularity": "year",
+            "time_value": "2023",
+            "metric_id": "financial_flow",
+            "comparison_class": "financial_flow",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          },
+          {
+            "index": 4,
+            "role": "data"
+          },
+          {
+            "index": 5,
+            "role": "total"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              3,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              3,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              4,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              3,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              3,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              4,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 5,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "olympic_medals_paris",
+      "title": "Paris 2024 Olympic medal table excerpt",
+      "source_url": "https://olympics.com/en/olympic-games/paris-2024/medals",
+      "label_notes": "Medal types are same-unit categories and compare fairly; the aggregate Total column is not fair beside components.",
+      "columns": [
+        {
+          "header": "Country",
+          "values": [
+            "United States",
+            "China",
+            "Japan",
+            "France",
+            "Great Britain"
+          ]
+        },
+        {
+          "header": "Gold medals",
+          "values": [
+            40,
+            40,
+            20,
+            16,
+            14
+          ]
+        },
+        {
+          "header": "Silver medals",
+          "values": [
+            44,
+            27,
+            12,
+            26,
+            22
+          ]
+        },
+        {
+          "header": "Bronze medals",
+          "values": [
+            42,
+            24,
+            13,
+            22,
+            29
+          ]
+        },
+        {
+          "header": "Total medals",
+          "values": [
+            126,
+            91,
+            45,
+            64,
+            65
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "United States",
+          "cells": [
+            "United States",
+            40,
+            44,
+            42,
+            126
+          ]
+        },
+        {
+          "label": "China",
+          "cells": [
+            "China",
+            40,
+            27,
+            24,
+            91
+          ]
+        },
+        {
+          "label": "Japan",
+          "cells": [
+            "Japan",
+            20,
+            12,
+            13,
+            45
+          ]
+        },
+        {
+          "label": "France",
+          "cells": [
+            "France",
+            16,
+            26,
+            22,
+            64
+          ]
+        },
+        {
+          "label": "Great Britain",
+          "cells": [
+            "Great Britain",
+            14,
+            22,
+            29,
+            65
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "count",
+            "unit": "count",
+            "unit_family": "count",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "medal_count",
+            "comparison_class": "medal_count",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "count",
+            "unit": "count",
+            "unit_family": "count",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "medal_count",
+            "comparison_class": "medal_count",
+            "is_aggregate": false
+          },
+          {
+            "index": 3,
+            "measure": "count",
+            "unit": "count",
+            "unit_family": "count",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "medal_count",
+            "comparison_class": "medal_count",
+            "is_aggregate": false
+          },
+          {
+            "index": 4,
+            "measure": "count",
+            "unit": "count",
+            "unit_family": "count",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "medal_count_total",
+            "comparison_class": "medal_count",
+            "is_aggregate": true
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          },
+          {
+            "index": 4,
+            "role": "data"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              3,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              3,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              0,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              1,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              2,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              3,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 4,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 4,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 4,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 4,
+            "items": [
+              0,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 4,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 4,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 4,
+            "items": [
+              1,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 4,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 4,
+            "items": [
+              2,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 4,
+            "items": [
+              3,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              2,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              3,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              2,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              3,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              2,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              3,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              2,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              3,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              1,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              2,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              3,
+              4
+            ],
+            "fair": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "world_population_countries",
+      "title": "Population of selected countries",
+      "source_url": "https://en.wikipedia.org/wiki/List_of_countries_and_dependencies_by_population",
+      "label_notes": "",
+      "columns": [
+        {
+          "header": "Country",
+          "values": [
+            "China",
+            "India",
+            "United States",
+            "Indonesia",
+            "Brazil"
+          ]
+        },
+        {
+          "header": "2020 population (millions)",
+          "values": [
+            1411.1,
+            1380.0,
+            331.5,
+            270.2,
+            212.6
+          ]
+        },
+        {
+          "header": "2024 population (millions)",
+          "values": [
+            1410.0,
+            1450.9,
+            340.1,
+            283.5,
+            212.6
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "China",
+          "cells": [
+            "China",
+            1411.1,
+            1410.0
+          ]
+        },
+        {
+          "label": "India",
+          "cells": [
+            "India",
+            1380.0,
+            1450.9
+          ]
+        },
+        {
+          "label": "United States",
+          "cells": [
+            "United States",
+            331.5,
+            340.1
+          ]
+        },
+        {
+          "label": "Indonesia",
+          "cells": [
+            "Indonesia",
+            270.2,
+            283.5
+          ]
+        },
+        {
+          "label": "Brazil",
+          "cells": [
+            "Brazil",
+            212.6,
+            212.6
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "count",
+            "unit": "millions",
+            "unit_family": "count",
+            "time_granularity": "year",
+            "time_value": "2020",
+            "metric_id": "population_stock",
+            "comparison_class": "population_stock",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "count",
+            "unit": "millions",
+            "unit_family": "count",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "population_stock",
+            "comparison_class": "population_stock",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          },
+          {
+            "index": 4,
+            "role": "data"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              3,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              3,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "owid_energy_total_percapita",
+      "title": "Primary energy: total and per person",
+      "source_url": "https://ourworldindata.org/energy",
+      "label_notes": "Total energy and per-capita energy share an energy dimension but answer different questions; direct magnitude comparison is unfair.",
+      "columns": [
+        {
+          "header": "Country",
+          "values": [
+            "China",
+            "United States",
+            "India",
+            "Germany"
+          ]
+        },
+        {
+          "header": "2023 primary energy (TWh)",
+          "values": [
+            170000,
+            94000,
+            41000,
+            13000
+          ]
+        },
+        {
+          "header": "2023 energy per person (kWh)",
+          "values": [
+            30600,
+            79000,
+            9600,
+            39000
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "China",
+          "cells": [
+            "China",
+            170000,
+            30600
+          ]
+        },
+        {
+          "label": "United States",
+          "cells": [
+            "United States",
+            94000,
+            79000
+          ]
+        },
+        {
+          "label": "India",
+          "cells": [
+            "India",
+            41000,
+            9600
+          ]
+        },
+        {
+          "label": "Germany",
+          "cells": [
+            "Germany",
+            13000,
+            39000
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "energy",
+            "unit": "TWh",
+            "unit_family": "energy",
+            "time_granularity": "year",
+            "time_value": "2023",
+            "metric_id": "energy_flow",
+            "comparison_class": "energy_flow",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "energy",
+            "unit": "kWh per person",
+            "unit_family": "energy",
+            "time_granularity": "year",
+            "time_value": "2023",
+            "metric_id": "energy_per_capita",
+            "comparison_class": "energy_per_capita",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "bls_cpi_categories",
+      "title": "CPI 12-month percent change by category",
+      "source_url": "https://www.bls.gov/cpi/",
+      "label_notes": "",
+      "columns": [
+        {
+          "header": "Category",
+          "values": [
+            "Food",
+            "Energy",
+            "Shelter",
+            "Medical care services",
+            "All items"
+          ]
+        },
+        {
+          "header": "Oct 2024 12-month change (%)",
+          "values": [
+            2.1,
+            -8.5,
+            4.9,
+            3.5,
+            2.6
+          ]
+        },
+        {
+          "header": "Nov 2024 12-month change (%)",
+          "values": [
+            2.4,
+            -3.2,
+            4.7,
+            3.7,
+            2.7
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "Food",
+          "cells": [
+            "Food",
+            2.1,
+            2.4
+          ]
+        },
+        {
+          "label": "Energy",
+          "cells": [
+            "Energy",
+            -8.5,
+            -3.2
+          ]
+        },
+        {
+          "label": "Shelter",
+          "cells": [
+            "Shelter",
+            4.9,
+            4.7
+          ]
+        },
+        {
+          "label": "Medical care services",
+          "cells": [
+            "Medical care services",
+            3.5,
+            3.7
+          ]
+        },
+        {
+          "label": "All items",
+          "cells": [
+            "All items",
+            2.6,
+            2.7
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "percent",
+            "unit": "%",
+            "unit_family": "percent",
+            "time_granularity": "month",
+            "time_value": "oct 2024",
+            "metric_id": "cpi_percent",
+            "comparison_class": "cpi_percent",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "percent",
+            "unit": "%",
+            "unit_family": "percent",
+            "time_granularity": "month",
+            "time_value": "nov 2024",
+            "metric_id": "cpi_percent",
+            "comparison_class": "cpi_percent",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          },
+          {
+            "index": 4,
+            "role": "total"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              3,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              3,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "cdc_cases_counts_rates",
+      "title": "Weekly cases: counts and rates",
+      "source_url": "https://www.cdc.gov/",
+      "label_notes": "Counts and rates are deliberately adjacent hard negatives.",
+      "columns": [
+        {
+          "header": "County",
+          "values": [
+            "County A",
+            "County B",
+            "County C",
+            "County D"
+          ]
+        },
+        {
+          "header": "Weekly cases (count)",
+          "values": [
+            1200,
+            850,
+            430,
+            260
+          ]
+        },
+        {
+          "header": "Weekly cases per 100k",
+          "values": [
+            88.4,
+            112.7,
+            54.2,
+            73.8
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "County A",
+          "cells": [
+            "County A",
+            1200,
+            88.4
+          ]
+        },
+        {
+          "label": "County B",
+          "cells": [
+            "County B",
+            850,
+            112.7
+          ]
+        },
+        {
+          "label": "County C",
+          "cells": [
+            "County C",
+            430,
+            54.2
+          ]
+        },
+        {
+          "label": "County D",
+          "cells": [
+            "County D",
+            260,
+            73.8
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "count",
+            "unit": "count",
+            "unit_family": "count",
+            "time_granularity": "week",
+            "time_value": "week",
+            "metric_id": "health_count",
+            "comparison_class": "health_count",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "rate",
+            "unit": "per 100k",
+            "unit_family": "rate",
+            "time_granularity": "week",
+            "time_value": "week",
+            "metric_id": "health_rate",
+            "comparison_class": "health_rate",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "airport_passengers",
+      "title": "Busiest airports by passenger traffic excerpt",
+      "source_url": "https://en.wikipedia.org/wiki/List_of_busiest_airports_by_passenger_traffic",
+      "label_notes": "",
+      "columns": [
+        {
+          "header": "Airport",
+          "values": [
+            "Atlanta",
+            "Dubai",
+            "Dallas/Fort Worth",
+            "Denver",
+            "Istanbul"
+          ]
+        },
+        {
+          "header": "2023 passengers (millions)",
+          "values": [
+            104.7,
+            87.0,
+            81.8,
+            77.8,
+            76.0
+          ]
+        },
+        {
+          "header": "2024 passengers (millions)",
+          "values": [
+            108.1,
+            92.3,
+            87.8,
+            82.4,
+            80.1
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "Atlanta",
+          "cells": [
+            "Atlanta",
+            104.7,
+            108.1
+          ]
+        },
+        {
+          "label": "Dubai",
+          "cells": [
+            "Dubai",
+            87.0,
+            92.3
+          ]
+        },
+        {
+          "label": "Dallas/Fort Worth",
+          "cells": [
+            "Dallas/Fort Worth",
+            81.8,
+            87.8
+          ]
+        },
+        {
+          "label": "Denver",
+          "cells": [
+            "Denver",
+            77.8,
+            82.4
+          ]
+        },
+        {
+          "label": "Istanbul",
+          "cells": [
+            "Istanbul",
+            76.0,
+            80.1
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "count",
+            "unit": "millions",
+            "unit_family": "count",
+            "time_granularity": "year",
+            "time_value": "2023",
+            "metric_id": "passenger_flow",
+            "comparison_class": "passenger_flow",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "count",
+            "unit": "millions",
+            "unit_family": "count",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "passenger_flow",
+            "comparison_class": "passenger_flow",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          },
+          {
+            "index": 4,
+            "role": "data"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              3,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              3,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "doe_appliance_week_month",
+      "title": "Appliance energy use with mixed windows",
+      "source_url": "https://www.energy.gov/energysaver/estimating-appliance-and-home-electronic-energy-use",
+      "label_notes": "",
+      "columns": [
+        {
+          "header": "Appliance",
+          "values": [
+            "Heater",
+            "Refrigerator",
+            "Clothes dryer",
+            "Dishwasher"
+          ]
+        },
+        {
+          "header": "Weekly energy use (kWh)",
+          "values": [
+            42.0,
+            25.2,
+            7.5,
+            9.8
+          ]
+        },
+        {
+          "header": "Monthly energy use (kWh)",
+          "values": [
+            180.0,
+            108.0,
+            32.0,
+            42.0
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "Heater",
+          "cells": [
+            "Heater",
+            42.0,
+            180.0
+          ]
+        },
+        {
+          "label": "Refrigerator",
+          "cells": [
+            "Refrigerator",
+            25.2,
+            108.0
+          ]
+        },
+        {
+          "label": "Clothes dryer",
+          "cells": [
+            "Clothes dryer",
+            7.5,
+            32.0
+          ]
+        },
+        {
+          "label": "Dishwasher",
+          "cells": [
+            "Dishwasher",
+            9.8,
+            42.0
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "energy",
+            "unit": "kWh",
+            "unit_family": "energy",
+            "time_granularity": "week",
+            "time_value": "week",
+            "metric_id": "energy_flow",
+            "comparison_class": "energy_flow",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "energy",
+            "unit": "kWh",
+            "unit_family": "energy",
+            "time_granularity": "month",
+            "time_value": "month",
+            "metric_id": "energy_flow",
+            "comparison_class": "energy_flow",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "company_segment_financials",
+      "title": "Segment revenue, profit and margin",
+      "source_url": "https://www.sec.gov/edgar/search/",
+      "label_notes": "Revenue and profit are same-window financial flows; margin is a percent with a different role. Public-company-style audited synthetic fixture.",
+      "columns": [
+        {
+          "header": "Segment",
+          "values": [
+            "North",
+            "South",
+            "Europe",
+            "Asia",
+            "Total"
+          ]
+        },
+        {
+          "header": "2024 revenue (USD millions)",
+          "values": [
+            820,
+            610,
+            740,
+            530,
+            2700
+          ]
+        },
+        {
+          "header": "2024 operating profit (USD millions)",
+          "values": [
+            124,
+            71,
+            88,
+            66,
+            349
+          ]
+        },
+        {
+          "header": "2024 operating margin (%)",
+          "values": [
+            15.1,
+            11.6,
+            11.9,
+            12.5,
+            12.9
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "North",
+          "cells": [
+            "North",
+            820,
+            124,
+            15.1
+          ]
+        },
+        {
+          "label": "South",
+          "cells": [
+            "South",
+            610,
+            71,
+            11.6
+          ]
+        },
+        {
+          "label": "Europe",
+          "cells": [
+            "Europe",
+            740,
+            88,
+            11.9
+          ]
+        },
+        {
+          "label": "Asia",
+          "cells": [
+            "Asia",
+            530,
+            66,
+            12.5
+          ]
+        },
+        {
+          "label": "Total",
+          "cells": [
+            "Total",
+            2700,
+            349,
+            12.9
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "currency",
+            "unit": "USD millions",
+            "unit_family": "currency",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "financial_flow",
+            "comparison_class": "financial_flow",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "currency",
+            "unit": "USD millions",
+            "unit_family": "currency",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "financial_flow",
+            "comparison_class": "financial_flow",
+            "is_aggregate": false
+          },
+          {
+            "index": 3,
+            "measure": "percent",
+            "unit": "%",
+            "unit_family": "percent",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "financial_percent",
+            "comparison_class": "financial_percent",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          },
+          {
+            "index": 4,
+            "role": "total"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              3,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              3,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              0,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              1,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              2,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              3,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              2,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              2,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              1,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              2,
+              3
+            ],
+            "fair": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "tesla_production_deliveries",
+      "title": "Vehicle production and deliveries excerpt",
+      "source_url": "https://ir.tesla.com/",
+      "label_notes": "",
+      "columns": [
+        {
+          "header": "Vehicle line",
+          "values": [
+            "Model 3/Y",
+            "Other models",
+            "Total"
+          ]
+        },
+        {
+          "header": "Q4 2024 production (count)",
+          "values": [
+            436718,
+            22785,
+            459503
+          ]
+        },
+        {
+          "header": "Q4 2024 deliveries (count)",
+          "values": [
+            444668,
+            26975,
+            471643
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "Model 3/Y",
+          "cells": [
+            "Model 3/Y",
+            436718,
+            444668
+          ]
+        },
+        {
+          "label": "Other models",
+          "cells": [
+            "Other models",
+            22785,
+            26975
+          ]
+        },
+        {
+          "label": "Total",
+          "cells": [
+            "Total",
+            459503,
+            471643
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "count",
+            "unit": "count",
+            "unit_family": "count",
+            "time_granularity": "quarter",
+            "time_value": "q4 2024",
+            "metric_id": "vehicle_flow",
+            "comparison_class": "vehicle_flow",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "count",
+            "unit": "count",
+            "unit_family": "count",
+            "time_granularity": "quarter",
+            "time_value": "q4 2024",
+            "metric_id": "vehicle_flow",
+            "comparison_class": "vehicle_flow",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "total"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "gdp_scale_conversion",
+      "title": "Nominal GDP expressed in billions and millions",
+      "source_url": "https://en.wikipedia.org/wiki/List_of_countries_by_GDP_(nominal)",
+      "label_notes": "Different decimal scales are convertible and therefore fair after normalization.",
+      "columns": [
+        {
+          "header": "Country",
+          "values": [
+            "United States",
+            "China",
+            "Japan",
+            "Germany"
+          ]
+        },
+        {
+          "header": "2024 GDP (USD billions)",
+          "values": [
+            29168,
+            18744,
+            4191,
+            4660
+          ]
+        },
+        {
+          "header": "2024 GDP (USD millions)",
+          "values": [
+            29168000,
+            18744000,
+            4191000,
+            4660000
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "United States",
+          "cells": [
+            "United States",
+            29168,
+            29168000
+          ]
+        },
+        {
+          "label": "China",
+          "cells": [
+            "China",
+            18744,
+            18744000
+          ]
+        },
+        {
+          "label": "Japan",
+          "cells": [
+            "Japan",
+            4191,
+            4191000
+          ]
+        },
+        {
+          "label": "Germany",
+          "cells": [
+            "Germany",
+            4660,
+            4660000
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "currency",
+            "unit": "USD billions",
+            "unit_family": "currency",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "gdp_stock_flow",
+            "comparison_class": "gdp_stock_flow",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "currency",
+            "unit": "USD millions",
+            "unit_family": "currency",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "gdp_stock_flow",
+            "comparison_class": "gdp_stock_flow",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "election_percent_bases",
+      "title": "Election percentages with different denominators",
+      "source_url": "https://www.electoralcommission.org.uk/",
+      "label_notes": "",
+      "columns": [
+        {
+          "header": "District",
+          "values": [
+            "District A",
+            "District B",
+            "District C"
+          ]
+        },
+        {
+          "header": "Winner share of valid votes (%)",
+          "values": [
+            52.4,
+            48.1,
+            61.2
+          ]
+        },
+        {
+          "header": "Turnout of registered voters (%)",
+          "values": [
+            71.5,
+            66.0,
+            73.2
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "District A",
+          "cells": [
+            "District A",
+            52.4,
+            71.5
+          ]
+        },
+        {
+          "label": "District B",
+          "cells": [
+            "District B",
+            48.1,
+            66.0
+          ]
+        },
+        {
+          "label": "District C",
+          "cells": [
+            "District C",
+            61.2,
+            73.2
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "percent",
+            "unit": "%",
+            "unit_family": "percent",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "election_share",
+            "comparison_class": "election_share",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "percent",
+            "unit": "%",
+            "unit_family": "percent",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "registration_share",
+            "comparison_class": "registration_share",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "bls_unemployment_count_rate",
+      "title": "Unemployment level and rate by state",
+      "source_url": "https://www.bls.gov/lau/",
+      "label_notes": "",
+      "columns": [
+        {
+          "header": "State",
+          "values": [
+            "California",
+            "Texas",
+            "New York",
+            "Florida"
+          ]
+        },
+        {
+          "header": "Nov 2024 unemployed (thousands)",
+          "values": [
+            1030,
+            760,
+            520,
+            610
+          ]
+        },
+        {
+          "header": "Nov 2024 unemployment rate (%)",
+          "values": [
+            5.4,
+            4.1,
+            4.4,
+            3.4
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "California",
+          "cells": [
+            "California",
+            1030,
+            5.4
+          ]
+        },
+        {
+          "label": "Texas",
+          "cells": [
+            "Texas",
+            760,
+            4.1
+          ]
+        },
+        {
+          "label": "New York",
+          "cells": [
+            "New York",
+            520,
+            4.4
+          ]
+        },
+        {
+          "label": "Florida",
+          "cells": [
+            "Florida",
+            610,
+            3.4
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "count",
+            "unit": "thousands",
+            "unit_family": "count",
+            "time_granularity": "month",
+            "time_value": "nov 2024",
+            "metric_id": "unemployed_count",
+            "comparison_class": "unemployed_count",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "percent",
+            "unit": "%",
+            "unit_family": "percent",
+            "time_granularity": "month",
+            "time_value": "nov 2024",
+            "metric_id": "unemployment_rate",
+            "comparison_class": "unemployment_rate",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "hospital_capacity_occupancy",
+      "title": "Hospital capacity and occupancy",
+      "source_url": "https://www.oecd.org/health/",
+      "label_notes": "",
+      "columns": [
+        {
+          "header": "Hospital",
+          "values": [
+            "Hospital A",
+            "Hospital B",
+            "Hospital C",
+            "Hospital D"
+          ]
+        },
+        {
+          "header": "2024 staffed beds (count)",
+          "values": [
+            820,
+            410,
+            260,
+            510
+          ]
+        },
+        {
+          "header": "2024 occupancy rate (%)",
+          "values": [
+            91.2,
+            84.5,
+            77.8,
+            88.1
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "Hospital A",
+          "cells": [
+            "Hospital A",
+            820,
+            91.2
+          ]
+        },
+        {
+          "label": "Hospital B",
+          "cells": [
+            "Hospital B",
+            410,
+            84.5
+          ]
+        },
+        {
+          "label": "Hospital C",
+          "cells": [
+            "Hospital C",
+            260,
+            77.8
+          ]
+        },
+        {
+          "label": "Hospital D",
+          "cells": [
+            "Hospital D",
+            510,
+            88.1
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "count",
+            "unit": "count",
+            "unit_family": "count",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "hospital_capacity",
+            "comparison_class": "hospital_capacity",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "percent",
+            "unit": "%",
+            "unit_family": "percent",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "hospital_occupancy",
+            "comparison_class": "hospital_occupancy",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "climate_temperature_rainfall",
+      "title": "January temperature and rainfall",
+      "source_url": "https://climate-data.org/",
+      "label_notes": "",
+      "columns": [
+        {
+          "header": "City",
+          "values": [
+            "Lisbon",
+            "Berlin",
+            "Cairo",
+            "Nairobi"
+          ]
+        },
+        {
+          "header": "January mean temperature (\u00b0C)",
+          "values": [
+            14.8,
+            2.1,
+            18.4,
+            25.1
+          ]
+        },
+        {
+          "header": "January rainfall (mm)",
+          "values": [
+            99,
+            46,
+            5,
+            58
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "Lisbon",
+          "cells": [
+            "Lisbon",
+            14.8,
+            99
+          ]
+        },
+        {
+          "label": "Berlin",
+          "cells": [
+            "Berlin",
+            2.1,
+            46
+          ]
+        },
+        {
+          "label": "Cairo",
+          "cells": [
+            "Cairo",
+            18.4,
+            5
+          ]
+        },
+        {
+          "label": "Nairobi",
+          "cells": [
+            "Nairobi",
+            25.1,
+            58
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "temperature",
+            "unit": "\u00b0C",
+            "unit_family": "temperature",
+            "time_granularity": "month",
+            "time_value": "jan",
+            "metric_id": "temperature",
+            "comparison_class": "temperature",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "distance",
+            "unit": "mm",
+            "unit_family": "distance",
+            "time_granularity": "month",
+            "time_value": "jan",
+            "metric_id": "rainfall",
+            "comparison_class": "rainfall",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "quarterly_annual_revenue",
+      "title": "Quarterly and annual revenue side by side",
+      "source_url": "https://www.sec.gov/edgar/search/",
+      "label_notes": "",
+      "columns": [
+        {
+          "header": "Product",
+          "values": [
+            "Product A",
+            "Product B",
+            "Product C",
+            "Total"
+          ]
+        },
+        {
+          "header": "Q4 2024 revenue (USD millions)",
+          "values": [
+            210,
+            160,
+            95,
+            465
+          ]
+        },
+        {
+          "header": "FY 2024 revenue (USD millions)",
+          "values": [
+            810,
+            650,
+            390,
+            1850
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "Product A",
+          "cells": [
+            "Product A",
+            210,
+            810
+          ]
+        },
+        {
+          "label": "Product B",
+          "cells": [
+            "Product B",
+            160,
+            650
+          ]
+        },
+        {
+          "label": "Product C",
+          "cells": [
+            "Product C",
+            95,
+            390
+          ]
+        },
+        {
+          "label": "Total",
+          "cells": [
+            "Total",
+            465,
+            1850
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "currency",
+            "unit": "USD millions",
+            "unit_family": "currency",
+            "time_granularity": "quarter",
+            "time_value": "q4 2024",
+            "metric_id": "financial_flow",
+            "comparison_class": "financial_flow",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "currency",
+            "unit": "USD millions",
+            "unit_family": "currency",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "financial_flow",
+            "comparison_class": "financial_flow",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "total"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "price_index_base_years",
+      "title": "Price indexes with different base years",
+      "source_url": "https://www.oecd.org/en/data.html",
+      "label_notes": "The numeric scales look similar but the base years differ, so direct comparison is unfair.",
+      "columns": [
+        {
+          "header": "Country",
+          "values": [
+            "Country A",
+            "Country B",
+            "Country C"
+          ]
+        },
+        {
+          "header": "2024 price index (2015=100)",
+          "values": [
+            121.4,
+            118.2,
+            130.8
+          ]
+        },
+        {
+          "header": "2024 price index (2020=100)",
+          "values": [
+            103.2,
+            107.9,
+            111.5
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "Country A",
+          "cells": [
+            "Country A",
+            121.4,
+            103.2
+          ]
+        },
+        {
+          "label": "Country B",
+          "cells": [
+            "Country B",
+            118.2,
+            107.9
+          ]
+        },
+        {
+          "label": "Country C",
+          "cells": [
+            "Country C",
+            130.8,
+            111.5
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "index",
+            "unit": "index",
+            "unit_family": "index",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "price_index",
+            "comparison_class": "price_index",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "index",
+            "unit": "index",
+            "unit_family": "index",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "price_index",
+            "comparison_class": "price_index",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "platform_users_arpu",
+      "title": "Platform users and average revenue per user",
+      "source_url": "https://www.sec.gov/edgar/search/",
+      "label_notes": "",
+      "columns": [
+        {
+          "header": "Region",
+          "values": [
+            "North America",
+            "Europe",
+            "Asia-Pacific",
+            "Rest of world"
+          ]
+        },
+        {
+          "header": "Q4 2024 users (millions)",
+          "values": [
+            190,
+            310,
+            620,
+            410
+          ]
+        },
+        {
+          "header": "Q4 2024 ARPU (USD)",
+          "values": [
+            48.2,
+            31.5,
+            8.6,
+            5.4
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "North America",
+          "cells": [
+            "North America",
+            190,
+            48.2
+          ]
+        },
+        {
+          "label": "Europe",
+          "cells": [
+            "Europe",
+            310,
+            31.5
+          ]
+        },
+        {
+          "label": "Asia-Pacific",
+          "cells": [
+            "Asia-Pacific",
+            620,
+            8.6
+          ]
+        },
+        {
+          "label": "Rest of world",
+          "cells": [
+            "Rest of world",
+            410,
+            5.4
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "count",
+            "unit": "millions",
+            "unit_family": "count",
+            "time_granularity": "quarter",
+            "time_value": "q4 2024",
+            "metric_id": "user_stock",
+            "comparison_class": "user_stock",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "currency",
+            "unit": "USD",
+            "unit_family": "currency",
+            "time_granularity": "quarter",
+            "time_value": "q4 2024",
+            "metric_id": "arpu",
+            "comparison_class": "arpu",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "regional_sales_subtotals",
+      "title": "Regional sales with subtotal and total rows",
+      "source_url": "https://www.sec.gov/edgar/search/",
+      "label_notes": "",
+      "columns": [
+        {
+          "header": "Region",
+          "values": [
+            "North",
+            "South",
+            "Domestic subtotal",
+            "Europe",
+            "Asia",
+            "Total"
+          ]
+        },
+        {
+          "header": "2024 sales (USD millions)",
+          "values": [
+            420,
+            310,
+            730,
+            280,
+            260,
+            1270
+          ]
+        },
+        {
+          "header": "2023 sales (USD millions)",
+          "values": [
+            395,
+            286,
+            681,
+            254,
+            230,
+            1165
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "North",
+          "cells": [
+            "North",
+            420,
+            395
+          ]
+        },
+        {
+          "label": "South",
+          "cells": [
+            "South",
+            310,
+            286
+          ]
+        },
+        {
+          "label": "Domestic subtotal",
+          "cells": [
+            "Domestic subtotal",
+            730,
+            681
+          ]
+        },
+        {
+          "label": "Europe",
+          "cells": [
+            "Europe",
+            280,
+            254
+          ]
+        },
+        {
+          "label": "Asia",
+          "cells": [
+            "Asia",
+            260,
+            230
+          ]
+        },
+        {
+          "label": "Total",
+          "cells": [
+            "Total",
+            1270,
+            1165
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "currency",
+            "unit": "USD millions",
+            "unit_family": "currency",
+            "time_granularity": "year",
+            "time_value": "2024",
+            "metric_id": "financial_flow",
+            "comparison_class": "financial_flow",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "currency",
+            "unit": "USD millions",
+            "unit_family": "currency",
+            "time_granularity": "year",
+            "time_value": "2023",
+            "metric_id": "financial_flow",
+            "comparison_class": "financial_flow",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "subtotal"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          },
+          {
+            "index": 4,
+            "role": "data"
+          },
+          {
+            "index": 5,
+            "role": "total"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              3,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              3,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              4,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              4
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              3,
+              4
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              3,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              4,
+              5
+            ],
+            "fair": false
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 4,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 5,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "transit_ridership_months",
+      "title": "Monthly transit ridership",
+      "source_url": "https://www.transit.dot.gov/ntd",
+      "label_notes": "",
+      "columns": [
+        {
+          "header": "Line",
+          "values": [
+            "Red line",
+            "Blue line",
+            "Green line",
+            "Airport line"
+          ]
+        },
+        {
+          "header": "Jan 2024 ridership",
+          "values": [
+            1200000,
+            880000,
+            610000,
+            240000
+          ]
+        },
+        {
+          "header": "Feb 2024 ridership",
+          "values": [
+            1160000,
+            901000,
+            630000,
+            255000
+          ]
+        },
+        {
+          "header": "Mar 2024 ridership",
+          "values": [
+            1310000,
+            940000,
+            655000,
+            270000
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "label": "Red line",
+          "cells": [
+            "Red line",
+            1200000,
+            1160000,
+            1310000
+          ]
+        },
+        {
+          "label": "Blue line",
+          "cells": [
+            "Blue line",
+            880000,
+            901000,
+            940000
+          ]
+        },
+        {
+          "label": "Green line",
+          "cells": [
+            "Green line",
+            610000,
+            630000,
+            655000
+          ]
+        },
+        {
+          "label": "Airport line",
+          "cells": [
+            "Airport line",
+            240000,
+            255000,
+            270000
+          ]
+        }
+      ],
+      "labels": {
+        "columns": [
+          {
+            "index": 0,
+            "measure": "text",
+            "unit": "",
+            "unit_family": "none",
+            "time_granularity": "none",
+            "time_value": "",
+            "metric_id": "text",
+            "comparison_class": "text",
+            "is_aggregate": false
+          },
+          {
+            "index": 1,
+            "measure": "count",
+            "unit": "count",
+            "unit_family": "count",
+            "time_granularity": "month",
+            "time_value": "jan 2024",
+            "metric_id": "ridership_flow",
+            "comparison_class": "ridership_flow",
+            "is_aggregate": false
+          },
+          {
+            "index": 2,
+            "measure": "count",
+            "unit": "count",
+            "unit_family": "count",
+            "time_granularity": "month",
+            "time_value": "feb 2024",
+            "metric_id": "ridership_flow",
+            "comparison_class": "ridership_flow",
+            "is_aggregate": false
+          },
+          {
+            "index": 3,
+            "measure": "count",
+            "unit": "count",
+            "unit_family": "count",
+            "time_granularity": "month",
+            "time_value": "mar 2024",
+            "metric_id": "ridership_flow",
+            "comparison_class": "ridership_flow",
+            "is_aggregate": false
+          }
+        ],
+        "rows": [
+          {
+            "index": 0,
+            "role": "data"
+          },
+          {
+            "index": 1,
+            "role": "data"
+          },
+          {
+            "index": 2,
+            "role": "data"
+          },
+          {
+            "index": 3,
+            "role": "data"
+          }
+        ],
+        "pairs": [
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              0,
+              1
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              0,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              0,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "column_rows",
+            "column": 3,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 0,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 1,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 2,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              2
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              1,
+              3
+            ],
+            "fair": true
+          },
+          {
+            "kind": "row_columns",
+            "row": 3,
+            "items": [
+              2,
+              3
+            ],
+            "fair": true
+          }
+        ]
+      }
+    }
+  ]
+}
