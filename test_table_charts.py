@@ -101,6 +101,23 @@ class TableChartTest(unittest.TestCase):
         self.assertEqual([s["name"] for s in data["series"]], ["Revenue", "Cost"])
         self.assertEqual(data["series"][0]["values"], [1.95, 2.05])
         self.assertEqual(table_chart.parse_number("1,234"), 1234.0)
+        self.assertEqual(table_chart.parse_number("12,34,567"), 1234567.0)
+
+        gaps = {
+            "title": "Monthly revenue",
+            "header": ["Metric", "Jan", "Feb", "Jun"],
+            "rows": [["Revenue", "10", "20", "50"]],
+        }
+        data = table_chart.chart_data(gaps)
+        self.assertEqual(data["x_values"], [1, 2, 6])
+
+        row_major_gaps = {
+            "title": "Monthly revenue",
+            "header": ["Month", "Revenue"],
+            "rows": [["Jan", "10"], ["Feb", "20"], ["Jun", "50"]],
+        }
+        data = table_chart.chart_data(row_major_gaps)
+        self.assertEqual(data["x_values"], [1, 2, 6])
 
     def test_small_distinct_axis_limits_do_not_both_label_zero(self):
         table = {
