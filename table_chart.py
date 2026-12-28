@@ -196,12 +196,26 @@ def _time_coordinates(values):
             coordinates[index] = _first_after(
                 parts[index]["position"], coordinates[index - 1], cycle
             )
-    if any(
-        coordinates[index] is None or coordinates[index] <= coordinates[index - 1]
-        for index in range(1, len(coordinates))
-    ):
-        return None
     return coordinates
+
+
+def _sort_chart_xy(x_raw, x_values, series):
+    if not isinstance(x_values, list) or len(x_values) != len(x_raw):
+        return x_raw, x_values, series
+    order = sorted(range(len(x_values)), key=lambda index: (x_values[index], index))
+    if order == list(range(len(x_values))):
+        return x_raw, x_values, series
+    sorted_series = []
+    for item in series:
+        sorted_item = dict(item)
+        sorted_item["values"] = [item["values"][index] for index in order]
+        sorted_item["raw"] = [item["raw"][index] for index in order]
+        sorted_series.append(sorted_item)
+    return (
+        [x_raw[index] for index in order],
+        [x_values[index] for index in order],
+        sorted_series,
+    )
 
 
 def _time_label(value):
@@ -265,10 +279,11 @@ def chart_data(table):
             x_values = [number for _, number in x_header_numeric]
         else:
             x_values = x_header_time
+        x_raw, x_values, series = _sort_chart_xy(x_header_values, x_values, series)
         return {
             "title": norm["title"],
             "x_label": header[0] or "Category",
-            "x_raw": x_header_values,
+            "x_raw": x_raw,
             "x_values": x_values,
             "series": series,
             "orientation": "column-major",
@@ -298,6 +313,7 @@ def chart_data(table):
         x_values = x_numeric
     else:
         x_values = _time_coordinates(x_raw)
+    x_raw, x_values, series = _sort_chart_xy(x_raw, x_values, series)
     return {
         "title": norm["title"],
         "x_label": header[0] or "Category",
