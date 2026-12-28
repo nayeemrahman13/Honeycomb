@@ -171,6 +171,50 @@ class StructuredGuardTests(unittest.TestCase):
         self.assertFalse(verdict["ok"])
         self.assertEqual(verdict["mode"], "structured_table")
 
+    def test_sparse_cross_column_mixed_currencies_are_rejected(self):
+        text = (
+            "| Item | Sales (USD millions) | Sales (EUR millions) |\n"
+            "|---|---:|---:|\n"
+            "| North | 10 |  |\n"
+            "| South |  | 20 |"
+        )
+        verdict = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", text)
+        self.assertFalse(verdict["ok"])
+        self.assertEqual(verdict["mode"], "structured_table")
+
+    def test_repeated_zero_candidates_still_check_explicit_units(self):
+        headers = ["M%d (%%)" % i for i in range(7)]
+        text = "| Item | " + " | ".join(headers) + " |\n"
+        text += "|---|" + "---:|" * 7 + "\n"
+        for label in ("North", "South", "East", "West"):
+            text += "| %s | %s |\n" % (label, " | ".join(["0"] * 7))
+        verdict = assess_bar_rows([(label, 0) for label in ("North", "South", "East", "West")], "USD millions", text)
+        self.assertFalse(verdict["ok"])
+        self.assertEqual(verdict["mode"], "structured_table")
+
+    def test_bare_column_header_does_not_conflict_with_table_wide_unit(self):
+        text = (
+            "USD millions\n\n"
+            "| Item | Sales |\n"
+            "|---|---:|\n"
+            "| North | 10 |\n"
+            "| South | 20 |"
+        )
+        verdict = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", text)
+        self.assertTrue(verdict["ok"])
+        self.assertEqual(verdict["mode"], "structured_table")
+
+    def test_blank_unused_cells_do_not_block_bare_equivalent_columns(self):
+        text = (
+            "| Item | Sales | Sales |\n"
+            "|---|---:|---:|\n"
+            "| North | 10 |  |\n"
+            "| South |  | 20 |"
+        )
+        verdict = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", text)
+        self.assertTrue(verdict["ok"])
+        self.assertEqual(verdict["mode"], "structured_table")
+
 
 if __name__ == "__main__":
     unittest.main()

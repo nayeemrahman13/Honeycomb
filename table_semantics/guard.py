@@ -104,6 +104,35 @@ def _pair_lookup(canonical: Mapping[str, Any], kind: str, fixed: int) -> Dict[fr
     }
 
 
+def _unit_unknown(unit: Mapping[str, Any]) -> bool:
+    return unit.get("family") in {"", "none"}
+
+
+def _units_conflict(col_unit: Mapping[str, Any], requested_unit: Mapping[str, Any]) -> bool:
+    """True only when two explicit unit readings disagree; unknown is permissive."""
+    if _unit_unknown(requested_unit) or _unit_unknown(col_unit):
+        return False
+    if col_unit.get("family") != requested_unit.get("family"):
+        return True
+    if (col_unit.get("scale") or 1.0) != (requested_unit.get("scale") or 1.0):
+        return True
+    if (col_unit.get("denominator") or "") != (requested_unit.get("denominator") or ""):
+        return True
+    return bool(col_unit.get("unit") and requested_unit.get("unit") and col_unit.get("unit") != requested_unit.get("unit"))
+
+
+def _same_display_unit(ua: Mapping[str, Any], ub: Mapping[str, Any]) -> bool:
+    if ua.get("family") != ub.get("family"):
+        return False
+    if (ua.get("scale") or 1.0) != (ub.get("scale") or 1.0):
+        return False
+    if (ua.get("denominator") or "") != (ub.get("denominator") or ""):
+        return False
+    if (ua.get("basis") or "") != (ub.get("basis") or ""):
+        return False
+    return not (ua.get("unit") and ub.get("unit") and ua.get("unit") != ub.get("unit"))
+
+
 def _cross_column_direct_compatible(col_a: Mapping[str, Any], col_b: Mapping[str, Any], row_a: Mapping[str, Any], row_b: Mapping[str, Any]) -> bool:
     ua, ub = col_a.get("unit") or {}, col_b.get("unit") or {}
     ta, tb = col_a.get("time") or {}, col_b.get("time") or {}
@@ -112,18 +141,16 @@ def _cross_column_direct_compatible(col_a: Mapping[str, Any], col_b: Mapping[str
     )
     return bool(
         row_a.get("role") == row_b.get("role") == "data"
-        and col_a.get("measure") == col_b.get("measure")
+        and (col_a.get("measure") == col_b.get("measure") or _norm(col_a.get("header")) == _norm(col_b.get("header")))
         and col_a.get("metric_key") and col_a.get("metric_key") == col_b.get("metric_key")
-        and ua.get("family") == ub.get("family") and ua.get("family") != "none"
-        and (ua.get("scale") or 1.0) == (ub.get("scale") or 1.0)
-        and (ua.get("denominator") or "") == (ub.get("denominator") or "")
-        and (ua.get("basis") or "") == (ub.get("basis") or "")
+        and _same_display_unit(ua, ub)
         and same_time
     )
 
 
 def _match_structured_rows(rows: Sequence[Tuple[str, float]], unit: str, text: str, model: TinyTableModel) -> Optional[Dict[str, Any]]:
     requested_unit = extract_unit(unit or "")
+    explicit_unit_mismatches = []
     for raw in extract_text_tables(text):
         width = len(raw.get("header") or [])
         if width < 2:
@@ -153,6 +180,37 @@ def _match_structured_rows(rows: Sequence[Tuple[str, float]], unit: str, text: s
         # Total/Subtotal bar can still be rejected there.
         if not complete or len(candidates) < 2:
             continue
+
+        # Filter explicitly incompatible units before enumeration. Unknown
+        # column units stay eligible because many tables declare their unit in
+        # a title or caption rather than in every bare column header.
+        raw_units = []
+        for c in range(width):
+            values = [(cells[c] if c < len(cells) else "") for cells in (raw.get("rows") or [])]
+            raw_units.append(extract_unit((raw.get("header") or [""] * width)[c], values))
+        filtered_candidates = []
+        all_unit_mismatches = []
+        for found in candidates:
+            kept = []
+            mismatched = []
+            for cell in found:
+                if _units_conflict(raw_units[cell[3]], requested_unit):
+                    mismatched.append(cell)
+                else:
+                    kept.append(cell)
+            if not kept:
+                all_unit_mismatches.extend(mismatched)
+                break
+            filtered_candidates.append(kept)
+        if len(filtered_candidates) != len(candidates):
+            if all_unit_mismatches:
+                first = all_unit_mismatches[0]
+                explicit_unit_mismatches.append((
+                    "requested unit", (raw.get("header") or [""] * width)[first[3]],
+                    [unit, raw_units[first[3]]], 0.0,
+                ))
+            continue
+        candidates = filtered_candidates
 
         assignment_count = 1
         for found in candidates:
@@ -194,14 +252,7 @@ def _match_structured_rows(rows: Sequence[Tuple[str, float]], unit: str, text: s
             canonical_rows = canonical.get("rows", [])
 
             def matches_requested_unit(col: Mapping[str, Any]) -> bool:
-                if requested_unit.get("family") in {"", "none"}:
-                    return True
-                col_unit = col.get("unit") or {}
-                return bool(
-                    col_unit.get("family") == requested_unit.get("family")
-                    and (col_unit.get("scale") or 1.0) == (requested_unit.get("scale") or 1.0)
-                    and (col_unit.get("denominator") or "") == (requested_unit.get("denominator") or "")
-                )
+                return not _units_conflict(col.get("unit") or {}, requested_unit)
 
             for _, _, _, c in assignment:
                 col = columns[c] if c < len(columns) else {}
@@ -259,6 +310,8 @@ def _match_structured_rows(rows: Sequence[Tuple[str, float]], unit: str, text: s
         if first_low is not None:
             return {"ok": False, "mode": "structured_table", "unfair": first_low, "matches": len(rows)}
         return {"ok": False, "mode": "structured_table", "unfair": first_unfair or [], "matches": len(rows)}
+    if explicit_unit_mismatches:
+        return {"ok": False, "mode": "structured_table", "unfair": explicit_unit_mismatches[:1], "matches": len(rows)}
     return None
 
 
