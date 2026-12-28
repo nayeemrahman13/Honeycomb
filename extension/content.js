@@ -668,25 +668,36 @@ if (!window.__honeycombMarginaliaInit) {
     function extractParagraphs() {
       const article = findArticleContainer();
       state.articleEl = article;
-      const nodes = article.querySelectorAll('p');
+      const nodes = article.querySelectorAll('p, table');
       const out = [];
       state.paragraphEls.clear();
-      for (const p of nodes) {
-        const text = (p.innerText || '').trim();
-        if (text.length < 60) continue;
-        const rect = p.getBoundingClientRect();
+      for (const node of nodes) {
+        if (node.localName === 'p' && node.closest('table')) continue;
+        let table = null;
+        let text = '';
+        if (node.localName === 'table') {
+          table = window.HoneycombTables ? window.HoneycombTables.extractHtmlTable(node) : null;
+          if (!table) continue;
+          text = window.HoneycombTables.tableToMarkdown(table);
+        } else {
+          text = (node.innerText || '').trim();
+          if (text.length < 60) continue;
+        }
+        const rect = node.getBoundingClientRect();
         if (rect.width < 80 || rect.height < 10) continue;
-        const cs = window.getComputedStyle(p);
+        const cs = window.getComputedStyle(node);
         if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
-        const id = getParagraphId(p);
-        state.paragraphEls.set(id, p);
-        out.push({
+        const id = getParagraphId(node);
+        state.paragraphEls.set(id, node);
+        const block = {
           id,
-          text: text.slice(0, 1200),
+          text: text.slice(0, table ? 4000 : 1200),
           top: Math.round(rect.top + window.scrollY),
           height: Math.round(rect.height),
           in_viewport: rect.bottom > 0 && rect.top < window.innerHeight,
-        });
+        };
+        if (table) block.table = table;
+        out.push(block);
       }
       state.paragraphs = new Map(out.map(p => [p.id, p]));
       if (!state.paragraphs.has(state.activeParagraphId)) {
@@ -1307,7 +1318,7 @@ if (!window.__honeycombMarginaliaInit) {
 
       let anchorEl = range.commonAncestorContainer;
       if (anchorEl.nodeType === Node.TEXT_NODE) anchorEl = anchorEl.parentElement;
-      const pEl = anchorEl?.closest ? anchorEl.closest('p') : null;
+      const pEl = anchorEl?.closest ? (anchorEl.closest('table') || anchorEl.closest('p')) : null;
       const paraId = pEl ? getParagraphId(pEl) : state.activeParagraphId;
       if (pEl) state.paragraphEls.set(paraId, pEl);
 

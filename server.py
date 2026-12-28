@@ -1390,8 +1390,9 @@ def _fallback_analyze_page(paragraphs, margin_px, max_slots):
     for idx, p in enumerate(paragraphs):
         if not isinstance(p, dict):
             continue
-        text = " ".join(str(p.get("text") or "").split())
-        if len(text) < 40:
+        raw_text = str(p.get("text") or "")
+        text = raw_text.strip() if isinstance(p.get("table"), dict) else " ".join(raw_text.split())
+        if len(text) < 40 and not isinstance(p.get("table"), dict):
             continue
         low = text.lower()
         hits = sum(1 for c in cues if c in low)
@@ -1426,11 +1427,11 @@ def _fallback_analyze_page(paragraphs, margin_px, max_slots):
     def _run_one(entry):
         score, idx, p, text, top = entry
         term = _guess_term(text)
-        plan = client.plan_topic(term, text[:1200])
+        plan = client.plan_topic(term, text[:4000 if isinstance(p.get("table"), dict) else 1200])
         svg_inline, svg_us, full_svg = _compile_svg(
             plan["kind"], term, plan["items"], meta=plan.get("meta")
         )
-        return {
+        diagram = {
             "paragraph_id": p.get("id", f"p-{idx}"),
             "term": term,
             "anchor_phrase": term,
@@ -1454,6 +1455,9 @@ def _fallback_analyze_page(paragraphs, margin_px, max_slots):
             "prompt_tokens": plan.get("prompt_tokens", 0),
             "completion_tokens": plan.get("completion_tokens", 0),
         }
+        if isinstance(p.get("table"), dict):
+            diagram["table"] = p["table"]
+        return diagram
 
     if chosen:
         with ThreadPoolExecutor(max_workers=min(4, len(chosen))) as ex:
@@ -1898,6 +1902,12 @@ class Handler(BaseHTTPRequestHandler):
                 (BASE_DIR / "extension" / "diagram-controls.js").read_bytes(),
                 "text/javascript; charset=utf-8",
             )
+        elif path == "/table_utils.js":
+            self._send(
+                200,
+                (BASE_DIR / "extension" / "table_utils.js").read_bytes(),
+                "text/javascript; charset=utf-8",
+            )
         elif path == "/api/health":
             if _NEXUS_CLIENT is not None and getattr(_NEXUS_CLIENT, "model", None):
                 health_model = _NEXUS_CLIENT.model
@@ -2097,6 +2107,8 @@ class Handler(BaseHTTPRequestHandler):
         for p in raw_paragraphs[:800]:
             p = dict(p)
             p["text"] = _clip_str(p.get("text"), 4000)
+            if "table" in p:
+                p["table"] = _sanitize_table(p["table"])
             paragraphs.append(p)
         dec = _get_decision()
         if dec is not None and hasattr(dec, "analyze_article"):
@@ -2128,7 +2140,13 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": "Expected text term and excerpt"})
             return
         term = _clip_str(term, 200).strip() or "Concept"
-        excerpt = _clip_str(excerpt, 3000).strip()
+        excerpt = _clip_str(excerpt, 4000).strip()
+        table = payload.get("table")
+        if table is not None and not _valid_table(table):
+            self._json(400, {"error": "Invalid table payload"})
+            return
+        if table is not None:
+            table = _sanitize_table(table)
         use_legacy_stream = _fireworks_stream is not _ORIG_FIREWORKS_STREAM
         nexus = None if use_legacy_stream else _get_nexus()
         model_requested = inference.MODEL if use_legacy_stream else nexus.model
@@ -2144,7 +2162,7 @@ class Handler(BaseHTTPRequestHandler):
                 {
                     "role": "user",
                     "content": json.dumps(
-                        {"term": term, "excerpt": excerpt[:3000]},
+                        {"term": term, "excerpt": excerpt[:4000], **({"table": table} if table is not None else {})},
                         ensure_ascii=False,
                     ),
                 },
@@ -2295,7 +2313,7 @@ class Handler(BaseHTTPRequestHandler):
             svg_inline, svg_us, _ = _compile_svg(
                 plan["kind"], term, plan["items"], meta=plan.get("meta")
             )
-            emit("done", {
+            done_payload = {
                 "term": term,
                 "reason": _diagram_reason(plan, term, plan["kind"]),
                 "kind": plan["kind"],
@@ -2315,7 +2333,10 @@ class Handler(BaseHTTPRequestHandler):
                 "prompt_tokens": int(usage.get("prompt_tokens", 0)),
                 "completion_tokens": int(usage.get("completion_tokens", 0)),
                 "total_tokens": int(usage.get("total_tokens", 0)),
-            })
+            }
+            if table is not None:
+                done_payload["table"] = table
+            emit("done", done_payload)
         except Exception:
             traceback.print_exc()
             try:
@@ -2339,6 +2360,10 @@ class Handler(BaseHTTPRequestHandler):
                 or not all(isinstance(d, dict) for d in existing_diagrams)):
             self._json(400, {"error": "Invalid voice payload"})
             return
+        active_paragraph = dict(active_paragraph)
+        active_paragraph["text"] = _clip_str(active_paragraph.get("text"), 4000)
+        if "table" in active_paragraph:
+            active_paragraph["table"] = _sanitize_table(active_paragraph["table"])
         dec = _get_decision()
         if dec is not None and hasattr(dec, "voice_resolve"):
             result = dec.voice_resolve(
@@ -3403,11 +3428,44 @@ class HoneycombServer(ThreadingHTTPServer):
             self.allowed_hosts.update(("127.0.0.1", "localhost", "[::1]"))
 
 
+def _valid_table(table):
+    if not isinstance(table, dict):
+        return False
+    header = table.get("header")
+    rows = table.get("rows")
+    title = table.get("title", "")
+    if not isinstance(title, str) or not isinstance(header, list) or not isinstance(rows, list):
+        return False
+    if not 2 <= len(header) <= 24 or not 1 <= len(rows) <= 200:
+        return False
+    if not all(isinstance(cell, str) for cell in header):
+        return False
+    return all(
+        isinstance(row, list)
+        and len(row) == len(header)
+        and all(isinstance(cell, str) for cell in row)
+        for row in rows
+    )
+
+
+def _sanitize_table(table):
+    width = len(table.get("header") or [])
+    return {
+        "title": _clip_str(table.get("title"), 160),
+        "header": [_clip_str(cell, 500) for cell in (table.get("header") or [])[:24]],
+        "rows": [
+            [_clip_str(cell, 500) for cell in row[:width]]
+            for row in (table.get("rows") or [])[:200]
+        ],
+    }
+
+
 def _valid_paragraph(paragraph):
     return (
         isinstance(paragraph, dict)
         and isinstance(paragraph.get("text", ""), str)
         and type(paragraph.get("id")) in (str, int, type(None))
+        and ("table" not in paragraph or _valid_table(paragraph.get("table")))
         and all(type(paragraph.get(key, 0)) in (int, float)
                 and -1e9 <= paragraph.get(key, 0) <= 1e9
                 for key in ("top", "height"))

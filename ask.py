@@ -47,6 +47,27 @@ def _clean(text, limit: int) -> str:
     return s[:limit]
 
 
+def _clean_table(table) -> dict | None:
+    if not isinstance(table, dict):
+        return None
+    header = table.get("header")
+    rows = table.get("rows")
+    if not isinstance(header, list) or not isinstance(rows, list) or not 2 <= len(header) <= 24:
+        return None
+    width = len(header)
+    if not rows or len(rows) > 200:
+        return None
+    if not all(isinstance(cell, str) for cell in header):
+        return None
+    if any(not isinstance(row, list) or len(row) != width or not all(isinstance(cell, str) for cell in row) for row in rows):
+        return None
+    return {
+        "title": str(table.get("title") or "")[:160],
+        "header": [cell[:500] for cell in header],
+        "rows": [[cell[:500] for cell in row] for row in rows],
+    }
+
+
 def _tokens(question: str) -> list[str]:
     words = re.findall(r"[a-z0-9°]+", question.lower())
     return [w for w in words if len(w) >= 3 and w not in _STOP]
@@ -298,7 +319,7 @@ def _base_result(request_id, question, paragraph_id, action, source, t0, **extra
     return out
 
 
-def _build_curated_object(intent: dict, topic: dict, paragraph_id: str, paragraph_text: str, question: str) -> dict:
+def _build_curated_object(intent: dict, topic: dict, paragraph_id: str, paragraph_text: str, question: str, table: dict | None = None) -> dict:
     otype = str(intent.get("type") or "diagram").lower()
     quote = _validate_anchor(intent.get("anchor_quote") or "", paragraph_text, question)
     answer = str(intent.get("answer") or "").strip()
@@ -310,6 +331,8 @@ def _build_curated_object(intent: dict, topic: dict, paragraph_id: str, paragrap
         "answer": answer,
         "grounded": bool(quote),
     }
+    if table is not None:
+        obj["source_table"] = table
     if not quote:
         # No passage sentence independently supports this answer: present it as
         # illustrative instead of sourced (finding #22).
@@ -321,14 +344,14 @@ def _build_curated_object(intent: dict, topic: dict, paragraph_id: str, paragrap
     return obj
 
 
-def _live_object(question: str, paragraph_text: str, paragraph_id: str, api_key: str) -> dict | None:
-    excerpt = (paragraph_text + "\n\nReader question: " + question).strip()[:1400]
+def _live_object(question: str, paragraph_text: str, paragraph_id: str, api_key: str, table: dict | None = None) -> dict | None:
+    excerpt = (paragraph_text + "\n\nReader question: " + question).strip()[:4000 if table is not None else 1400]
     term = question.rstrip("?!. ")[:64] or "Question"
     client = RichNexus(api_key, timeout=8, pool_size=2)
     plan = client.plan_topic(term, excerpt)
     compiled = _compile_diagram_plan(plan.get("term") or term, plan)
     quote = _validate_anchor("", paragraph_text, question)
-    return {
+    result = {
         "type": "diagram",
         "term": plan.get("term") or term,
         "anchor": {"paragraph_id": paragraph_id, "quote": quote},
@@ -337,6 +360,9 @@ def _live_object(question: str, paragraph_text: str, paragraph_id: str, api_key:
         **({} if quote else {"grounding_note": _GROUNDING_NOTE}),
         **compiled,
     }
+    if table is not None:
+        result["source_table"] = table
+    return result
 
 
 def resolve_ask(payload: dict, api_key: str | None = None) -> dict:
@@ -348,7 +374,11 @@ def resolve_ask(payload: dict, api_key: str | None = None) -> dict:
     paragraphs = []
     for p in payload.get("paragraphs") or []:
         if isinstance(p, dict) and p.get("id") is not None:
-            paragraphs.append({"id": str(p.get("id")), "text": str(p.get("text") or "")[:2000]})
+            block = {"id": str(p.get("id")), "text": str(p.get("text") or "")[:4000]}
+            table = _clean_table(p.get("table"))
+            if table is not None:
+                block["table"] = table
+            paragraphs.append(block)
     active_id = str(payload.get("active_paragraph_id") or "") or (paragraphs[0]["id"] if paragraphs else "p-0")
     explicit_id = str(payload.get("explicit_paragraph_id") or "") or None
     previous = payload.get("previous") if isinstance(payload.get("previous"), dict) else None
@@ -364,6 +394,8 @@ def resolve_ask(payload: dict, api_key: str | None = None) -> dict:
 
     # 2. Rank the anchor paragraph
     pid, ptext = _rank_paragraphs(question, paragraphs, active_id, explicit_id, previous)
+    source_block = next((p for p in paragraphs if p["id"] == pid), {})
+    source_table = source_block.get("table")
     if not ptext:
         return _base_result(request_id, question, pid, "no_match", "local", t0,
                              message="I don't have a passage to explain yet. Pick an article or paste some text.")
@@ -390,11 +422,13 @@ def resolve_ask(payload: dict, api_key: str | None = None) -> dict:
                 "answer": "It is right here in the passage.",
                 "grounded": True,
             }
+            if source_table is not None:
+                obj["source_table"] = source_table
             return _base_result(request_id, question, pid, "show", "local", t0, object=obj, grounded=True)
     if topic is not None:
         intent = _match_intent(topic, question, previous)
         if intent:
-            obj = _build_curated_object(intent, topic, pid, ptext, question)
+            obj = _build_curated_object(intent, topic, pid, ptext, question, table=source_table)
             return _base_result(request_id, question, pid, "show", "local", t0,
                                 object=obj, grounded=bool(obj.get("grounded")))
 
@@ -408,7 +442,8 @@ def resolve_ask(payload: dict, api_key: str | None = None) -> dict:
                             object=cached, grounded=bool(cached.get("grounded", True)))
     if not local_only and api_key:
         try:
-            obj = _live_object(question, ptext, pid, api_key)
+            obj = (_live_object(question, ptext, pid, api_key, table=source_table)
+                   if source_table is not None else _live_object(question, ptext, pid, api_key))
             if obj:
                 if len(_CACHE) >= _CACHE_MAX:
                     _CACHE.pop(next(iter(_CACHE)))

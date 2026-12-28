@@ -170,6 +170,38 @@ button{cursor:pointer;border:none;background:none}
   transition:border-color 180ms var(--ease-out), color 180ms ease;
 }
 .para p{margin:0}
+.data-table{
+  width:100%;
+  border-collapse:collapse;
+  margin:0;
+  font-family:var(--sans);
+  font-size:13px;
+  line-height:1.5;
+  background:var(--surface);
+  border:1px solid var(--hairline);
+  border-radius:var(--r-sm);
+  overflow:hidden;
+}
+.data-table caption{
+  caption-side:top;
+  padding:0 0 8px;
+  color:var(--muted);
+  font-family:var(--mono);
+  font-size:11px;
+  text-align:left;
+}
+.data-table th,.data-table td{
+  padding:8px 16px;
+  border-bottom:1px solid var(--hairline);
+  text-align:left;
+  vertical-align:top;
+}
+.data-table th{
+  background:var(--paper-raised);
+  color:var(--ink-2);
+  font-weight:600;
+}
+.data-table tbody tr:last-child td{border-bottom:0}
 .para.is-active{border-left-color:var(--accent-2)}
 .para::selection,.para *::selection{background:rgba(37,99,235,.16)}
 .para-tools{
@@ -852,6 +884,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   </div>
 </div>
 
+<script src="/table_utils.js"></script>
 <script src="/diagram-controls.js"></script>
 <script>
 (() => {
@@ -919,6 +952,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     articleIdx: 0,
     customArticle: null,
     activeParagraphId: 'p-0',
+    paragraphData: new Map(),
     cards: new Map(),
     cardSeq: 0,
     figSeq: 0,
@@ -1054,6 +1088,60 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     if (c && c.streamCtrl) { try { c.streamCtrl.abort(); } catch (_e) { /* ignore */ } c.streamCtrl = null; }
   }
 
+  function normalizeArticleBlock(block) {
+    if (block && typeof block === 'object' && block.type === 'table' && window.HoneycombTables) {
+      const table = window.HoneycombTables.normalizeTable(block.table);
+      if (table) {
+        return { table, text: window.HoneycombTables.tableToMarkdown(table) };
+      }
+    }
+    if (block && typeof block === 'object' && typeof block.text === 'string') {
+      return { text: block.text, table: null };
+    }
+    return { text: String(block == null ? '' : block), table: null };
+  }
+
+  function buildTableElement(table) {
+    const el = document.createElement('table');
+    el.className = 'data-table';
+    el.dataset.hcTable = 'true';
+    if (table.title) {
+      const caption = document.createElement('caption');
+      caption.textContent = table.title;
+      el.appendChild(caption);
+    }
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    table.header.forEach(cell => {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = cell;
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+    el.appendChild(thead);
+    const tbody = document.createElement('tbody');
+    table.rows.forEach(row => {
+      const tr = document.createElement('tr');
+      row.forEach(cell => {
+        const td = document.createElement('td');
+        td.textContent = cell;
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    el.appendChild(tbody);
+    return el;
+  }
+
+  function paragraphPayload(pid) {
+    const data = state.paragraphData.get(pid);
+    if (!data) return null;
+    const payload = { id: pid, text: data.text };
+    if (data.table) payload.table = data.table;
+    return payload;
+  }
+
   function renderArticle(art) {
     state.articleVersion++;
     state.articleRequests.forEach(controller => controller.abort());
@@ -1072,16 +1160,23 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     articleDek.textContent = art.dek || '';
     voiceStatus.textContent = '';
     prose.innerHTML = '';
+    state.paragraphData.clear();
 
-    art.paragraphs.forEach((text, i) => {
+    art.paragraphs.forEach((block, i) => {
       const pid = 'p-' + i;
+      const content = normalizeArticleBlock(block);
+      state.paragraphData.set(pid, content);
       const wrap = document.createElement('div');
-      wrap.className = 'para';
+      wrap.className = 'para' + (content.table ? ' para-table' : '');
       wrap.dataset.pid = pid;
 
-      const p = document.createElement('p');
-      p.textContent = text;
-      wrap.appendChild(p);
+      if (content.table) {
+        wrap.appendChild(buildTableElement(content.table));
+      } else {
+        const p = document.createElement('p');
+        p.textContent = content.text;
+        wrap.appendChild(p);
+      }
 
       const tools = document.createElement('div');
       tools.className = 'para-tools';
@@ -1135,6 +1230,8 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   function getActiveParagraphObj() {
     const el = prose.querySelector(`.para[data-pid="${state.activeParagraphId}"]`) || prose.querySelector('.para');
     if (!el) return { id: 'p-0', text: '' };
+    const payload = paragraphPayload(el.dataset.pid);
+    if (payload) return payload;
     return {
       id: el.dataset.pid,
       text: (el.querySelector('p') || el).textContent.trim()
@@ -1145,17 +1242,57 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
   function collectParagraphs() {
     const proseTop = prose.getBoundingClientRect().top;
     const viewportOffset = Math.max(0, -proseTop);
-    return $$('.para', prose).map(el => {
+    const blocks = $$('.para', prose).map(el => {
       const r = el.getBoundingClientRect();
-      return {
+      const content = paragraphPayload(el.dataset.pid) || {
         id: el.dataset.pid,
-        text: (el.querySelector('p') || el).textContent.trim().slice(0, 1200),
+        text: (el.querySelector('p') || el).textContent.trim()
+      };
+      return {
+        ...content,
+        text: content.text.slice(0, content.table ? 4000 : 1200),
         top: Math.round(r.top - proseTop),
         height: Math.round(r.height),
         in_viewport: r.bottom > 0 && r.top < window.innerHeight
       };
     }).sort((a, b) => Number(b.in_viewport) - Number(a.in_viewport) ||
       Math.abs(a.top - viewportOffset) - Math.abs(b.top - viewportOffset)).slice(0, 200);
+
+    // The server caps JSON bodies at 1 MiB. Keep every structured table when
+    // the request fits; when it does not, sacrifice the lowest-priority
+    // structured duplicates before dropping whole blocks. Table Markdown stays
+    // in text either way.
+    const encoder = new TextEncoder();
+    const byteLength = value => encoder.encode(JSON.stringify(value)).length;
+    const entries = blocks.map(block => {
+      const entry = { block, cost: byteLength(block), hasTable: Boolean(block.table) };
+      if (entry.hasTable) {
+        entry.stripped = { ...block };
+        delete entry.stripped.table;
+        entry.strippedCost = byteLength(entry.stripped);
+      }
+      return entry;
+    });
+    const totalBytes = () => 2 + entries.reduce((sum, entry) => sum + entry.cost, 0) + Math.max(0, entries.length - 1);
+    const requestByteBudget = 1_000_000;
+    while (entries.length && totalBytes() > requestByteBudget) {
+      let index = -1;
+      for (let i = entries.length - 1; i >= 0; i -= 1) {
+        if (entries[i].hasTable) {
+          index = i;
+          break;
+        }
+      }
+      if (index >= 0) {
+        const entry = entries[index];
+        entry.block = entry.stripped;
+        entry.cost = entry.strippedCost;
+        entry.hasTable = false;
+      } else {
+        entries.pop();
+      }
+    }
+    return entries.map(entry => entry.block);
   }
 
   function showSkeletons(count) {
@@ -1356,6 +1493,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     record.gauges = gauges;
     record.whyHere = whyHere;
     record.heroStep = heroStep;
+    record.table = d.table && typeof d.table === 'object' ? d.table : null;
     record.activeStep = -1;
 
     // Head: editorial kicker + title + kind
@@ -1554,7 +1692,7 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     // Stage SVG: reveal on mount, quiet in-place swap for streamed updates
     const finish = () => {
       if (record.items.length) setStep(record, 0, { instant: true, toggle: false });
-      if (hasWaveRig(record.theme, svgStr, stage)) updateWave(record, record.phase);
+      if (hasWaveRig(stage)) updateWave(record, record.phase);
       autoStartSim(record);
     };
     if (reveal && svgStr) {
@@ -1844,11 +1982,12 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     let streamReader = null;
 
     try {
+      const sourcePayload = paragraphPayload(pid);
       const resp = await fetch('/api/stream-explain', {
         signal: controller.signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ term, excerpt }),
+        body: JSON.stringify({ term, excerpt, ...(sourcePayload && sourcePayload.table ? { table: sourcePayload.table } : {}) }),
         signal: ctrl.signal
       });
       if (isStale()) return;
@@ -1906,7 +2045,8 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
             why_here: payload.why_here,
             hero_step: payload.hero_step,
             svg_inline: payload.svg,
-            svg_us: payload.svg_us
+            svg_us: payload.svg_us,
+            ...(payload.table ? { table: payload.table } : {})
           };
           // Reuse the placeholder card in place: no blink, pin state and position survive.
           const lastIdx = Array.isArray(payload.items) && payload.items.length ? payload.items.length - 1 : null;
@@ -2477,9 +2617,9 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     const btn = e.target.closest('[data-stream-pid]');
     if (!btn) return;
     const pid = btn.dataset.streamPid;
-    const para = prose.querySelector(`.para[data-pid="${pid}"] p`);
-    if (!para) return;
-    const text = para.textContent.trim();
+    const payload = paragraphPayload(pid);
+    if (!payload || !payload.text.trim()) return;
+    const text = payload.text.trim();
     const term = text.split(/[.!?]/)[0].split(/\s+/).slice(0, 5).join(' ');
     streamExplain(pid, term, text);
   });
@@ -2507,17 +2647,30 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
 
   selExplainBtn.addEventListener('click', () => {
     selExplainBtn.classList.remove('is-open');
-    const para = prose.querySelector(`.para[data-pid="${state.selectedPid}"] p`);
-    streamExplain(state.selectedPid, state.selectedText.slice(0, 64), para ? para.textContent.trim() : state.selectedText);
+    const payload = paragraphPayload(state.selectedPid);
+    let excerpt = payload && !payload.table ? payload.text.trim() : state.selectedText;
+    if (payload && payload.table) {
+      const blocks = window.HoneycombTables ? window.HoneycombTables.parseTableBlocks(state.selectedText) : [];
+      const selectedTable = blocks.length === 1 && blocks[0].type === 'table' ? blocks[0].table : null;
+      excerpt = selectedTable ? window.HoneycombTables.tableToMarkdown(selectedTable) : payload.text.trim();
+    }
+    streamExplain(state.selectedPid, state.selectedText.slice(0, 64), excerpt);
   });
 
   // Paste Any Article
   $('#pasteAnalyzeBtn').addEventListener('click', () => {
-    const raw = $('#pasteInput').value.trim();
+    const raw = $('#pasteInput').value.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '').replace(/(?:\n[ \t]*)+$/, '');
     if (!raw) { toast('Paste at least one paragraph first'); return; }
-    const paras = raw.split(/\n\s*\n+/).map(s => s.trim()).filter(Boolean);
+    const paras = window.HoneycombTables
+      ? window.HoneycombTables.parseTableBlocks(raw)
+      : raw.split(/\n\s*\n+/).map(s => s.trim()).filter(Boolean);
     const title = $('#pasteTitle').value.trim() || 'Pasted Article';
-    state.customArticle = { kicker: 'Custom Paste', title, dek: `${paras.length} paragraphs analyzed in negative space`, paragraphs: paras };
+    const textCount = paras.filter(block => typeof block === 'string').length;
+    const tableCount = paras.length - textCount;
+    const parts = [];
+    if (textCount) parts.push(`${textCount} paragraph${textCount === 1 ? '' : 's'}`);
+    if (tableCount) parts.push(`${tableCount} table${tableCount === 1 ? '' : 's'}`);
+    state.customArticle = { kicker: 'Custom Paste', title, dek: `${parts.join(' and ') || '0 blocks'} analyzed in negative space`, paragraphs: paras };
     $$('.tab').forEach(t => t.setAttribute('aria-selected', 'false'));
     $$('.view').forEach(v => v.classList.toggle('is-active', v.id === 'view-article'));
     renderArticle(state.customArticle);
