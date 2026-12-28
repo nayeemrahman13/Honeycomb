@@ -238,6 +238,52 @@ class StructuredGuardTests(unittest.TestCase):
         self.assertFalse(verdict["ok"])
         self.assertEqual(verdict["mode"], "structured_table")
 
+    def test_guard_ignores_unrelated_prose_caption(self):
+        source = """Margins rose to 20% this year.
+
+| Item | Revenue |
+|---|---:|
+| North | 10 |
+| South | 20 |"""
+        result = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", source)
+        self.assertTrue(result["ok"])
+
+    def test_guard_scale_only_caption_does_not_reject_currency(self):
+        source = """Revenue (in millions)
+
+| Item | Revenue |
+|---|---:|
+| North | 10 |
+| South | 20 |"""
+        result = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", source)
+        self.assertTrue(result["ok"])
+
+    def test_guard_mixed_unit_caption_not_applied_to_all_columns(self):
+        source = """Revenue in USD millions and headcount
+
+| Item | Revenue | Headcount |
+|---|---:|---:|
+| North | 10 | 100 |
+| South | 20 | 200 |"""
+        result = assess_bar_rows([("North", 100), ("South", 200)], "headcount", source)
+        self.assertTrue(result["ok"])
+
+    def test_guard_currency_scale_spellings_are_equivalent(self):
+        source = """| Item | Sales (USD mn) | Sales (USD millions) |
+|---|---:|---:|
+| North | 10 |  |
+| South |  | 20 |"""
+        result = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", source)
+        self.assertTrue(result["ok"])
+
+    def test_guard_yard_abbreviations_are_equivalent(self):
+        source = """| Item | Distance (yards) | Distance (yd) |
+|---|---:|---:|
+| North | 10 |  |
+| South |  | 20 |"""
+        result = assess_bar_rows([("North", 10), ("South", 20)], "yards", source)
+        self.assertTrue(result["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

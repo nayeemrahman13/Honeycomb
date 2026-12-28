@@ -9,7 +9,7 @@ from itertools import product
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from .core import TinyTableModel, canonicalize_table, extract_unit, parse_number
+from .core import SCALE_WORDS, UNIT_WORDS, TinyTableModel, canonicalize_table, extract_unit, parse_number, tokens
 
 _MODEL = None
 _MODEL_PATH = None
@@ -110,6 +110,37 @@ def _pair_lookup(canonical: Mapping[str, Any], kind: str, fixed: int) -> Dict[fr
     }
 
 
+_SCALE_TOKENS = set(SCALE_WORDS)
+_UNIT_TOKENS = {word for words in UNIT_WORDS.values() for word in words if word.isalpha() or len(word) == 3}
+_UNIT_ALIASES = {
+    "yd": "yard", "yards": "yard", "yard": "yard",
+    "inches": "inch", "inch": "inch",
+}
+
+
+def _unit_identity(unit: Any) -> str:
+    text = str(unit or "").lower().strip()
+    if not text:
+        return ""
+    for word in sorted(_SCALE_TOKENS, key=len, reverse=True):
+        text = re.sub(r"\b" + re.escape(word) + r"\b", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return _UNIT_ALIASES.get(text, text)
+
+
+def _simple_caption_unit(text: str) -> Dict[str, Any]:
+    """Parse only terse unit captions, not whatever prose happened to precede a table."""
+    caption = str(text or "").strip()
+    if not caption or len(caption) > 80 or caption.endswith(('.', ';', ':')):
+        return extract_unit("")
+    toks = tokens(caption)
+    unit_like = set(_UNIT_TOKENS) | {"usd", "eur", "gbp", "jpy"}
+    allowed = unit_like | _SCALE_TOKENS | {"in", "per"}
+    if toks and all(tok in allowed for tok in toks) and any(tok in unit_like for tok in toks):
+        return extract_unit(caption)
+    return extract_unit("")
+
+
 def _unit_unknown(unit: Mapping[str, Any]) -> bool:
     return unit.get("family") in {"", "none"}
 
@@ -124,7 +155,7 @@ def _units_conflict(col_unit: Mapping[str, Any], requested_unit: Mapping[str, An
         return True
     if (col_unit.get("denominator") or "") != (requested_unit.get("denominator") or ""):
         return True
-    return bool(col_unit.get("unit") and requested_unit.get("unit") and col_unit.get("unit") != requested_unit.get("unit"))
+    return bool(col_unit.get("unit") and requested_unit.get("unit") and _unit_identity(col_unit.get("unit")) != _unit_identity(requested_unit.get("unit")))
 
 
 def _same_display_unit(ua: Mapping[str, Any], ub: Mapping[str, Any]) -> bool:
@@ -136,7 +167,7 @@ def _same_display_unit(ua: Mapping[str, Any], ub: Mapping[str, Any]) -> bool:
         return False
     if (ua.get("basis") or "") != (ub.get("basis") or ""):
         return False
-    return not (ua.get("unit") and ub.get("unit") and ua.get("unit") != ub.get("unit"))
+    return not (ua.get("unit") and ub.get("unit") and _unit_identity(ua.get("unit")) != _unit_identity(ub.get("unit")))
 
 
 def _cross_column_direct_compatible(col_a: Mapping[str, Any], col_b: Mapping[str, Any], row_a: Mapping[str, Any], row_b: Mapping[str, Any]) -> bool:
@@ -191,7 +222,7 @@ def _match_structured_rows(rows: Sequence[Tuple[str, float]], unit: str, text: s
         # Filter explicitly incompatible units before enumeration. Unknown
         # column units stay eligible because many tables declare their unit in
         # a title or caption rather than in every bare column header.
-        caption_unit = extract_unit(raw.get("title") or "")
+        caption_unit = _simple_caption_unit(raw.get("title") or "")
         raw_units = []
         for c in range(width):
             values = [(cells[c] if c < len(cells) else "") for cells in (raw.get("rows") or [])]
