@@ -1380,6 +1380,23 @@ def crop_type_flags(ctx):
     }
 
 
+def crop_pixel_threshold():
+    try:
+        return float(os.environ.get("HONEYCOMB_CROP_PIXEL_THRESHOLD", "0.5"))
+    except ValueError:
+        return 0.5
+
+
+def crop_classifier_requires_pixels(ctx):
+    cls = crop_classification(ctx)
+    if not cls or cls.get("pixels_probability") is None:
+        return False
+    try:
+        return float(cls["pixels_probability"]) >= crop_pixel_threshold()
+    except (TypeError, ValueError):
+        return False
+
+
 def crop_image_for_model(ctx):
     """The authorized crop, only when text alone cannot carry the selection.
 
@@ -1397,13 +1414,8 @@ def crop_image_for_model(ctx):
         return ""
     if (ctx.get("flags") or {}).get("has_user_ink") or not effective_blocks(ctx):
         return image
-    cls = crop_classification(ctx)
-    if cls and cls.get("pixels_probability") is not None:
-        try:
-            threshold = float(os.environ.get("HONEYCOMB_CROP_PIXEL_THRESHOLD", "0.5"))
-        except ValueError:
-            threshold = 0.5
-        return image if float(cls["pixels_probability"]) >= threshold else ""
+    if crop_classifier_requires_pixels(ctx):
+        return image
     return ""
 
 
@@ -1860,6 +1872,9 @@ def _quick_representation_spec(ctx):
     if _ambiguous_selection(ctx):
         return {"kind": "choice",
                 "reason": "ambiguous selection: choose a compact visual record or a direct answer"}
+    if crop_classifier_requires_pixels(ctx):
+        return {"kind": "choice",
+                "reason": "circled pixels are required: choose the compact visual record that matches the crop"}
     if spec["kind"] in ("particles", "stage", "artwork", "illustration", "network", "text"):
         override = _question_override_kind(ctx)
         if override == "network":

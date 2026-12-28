@@ -176,6 +176,7 @@ class ContextTest(unittest.TestCase):
             payload = lp.quick_context_for_model(ctx)
             self.assertEqual(payload["flags"]["crop_type"], "chart")
             self.assertTrue(payload["flags"]["has_crop_image"])
+            self.assertEqual(payload["representation"]["kind"], "choice")
 
     def test_invalid_kind_rejected(self):
         with self.assertRaises(lp.LessonPlanError):
