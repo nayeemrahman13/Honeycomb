@@ -241,6 +241,33 @@ def _cross_column_direct_compatible(col_a: Mapping[str, Any], col_b: Mapping[str
     )
 
 
+def _fill_duplicate_table_titles(raw_tables: Sequence[Mapping[str, Any]]) -> None:
+    """Use a duplicate copy's caption when another copy omitted it.
+
+    A circled table can arrive both as a structured object and as markdown-like
+    OCR. Those copies share rows but may differ only because extraction dropped
+    the visible caption; the caption-bearing copy must not be bypassed merely
+    because the bare copy is assessed first.
+    """
+    titles_by_shape = {}
+    for raw in raw_tables:
+        key = (
+            tuple(raw.get("header") or []),
+            tuple(tuple(row) for row in (raw.get("rows") or [])),
+        )
+        titles_by_shape.setdefault(key, set()).add(str(raw.get("title") or "").strip())
+    for raw in raw_tables:
+        if str(raw.get("title") or "").strip():
+            continue
+        key = (
+            tuple(raw.get("header") or []),
+            tuple(tuple(row) for row in (raw.get("rows") or [])),
+        )
+        titles = {title for title in titles_by_shape.get(key, set()) if title}
+        if len(titles) == 1:
+            raw["title"] = next(iter(titles))
+
+
 def _match_structured_rows(
     rows: Sequence[Tuple[str, float]],
     unit: str,
@@ -252,6 +279,7 @@ def _match_structured_rows(
     explicit_unit_mismatches = []
     raw_tables = [dict(table) for table in (tables or []) if valid_table_shape(table)]
     raw_tables.extend(extract_text_tables(text))
+    _fill_duplicate_table_titles(raw_tables)
     for raw in raw_tables:
         width = len(raw.get("header") or [])
         if width < 2:

@@ -435,5 +435,25 @@ class StructuredGuardTests(unittest.TestCase):
         self.assertEqual(verdict["mode"], "structured_table")
 
 
+    def test_duplicate_table_object_inherits_visible_ocr_caption(self):
+        table = {
+            "title": "",
+            "header": ["Item", "Sales"],
+            "rows": [["North", "10"], ["South", "20"]],
+        }
+        text = (
+            "EUR millions\n\n"
+            "| Item | Sales |\n"
+            "|---|---:|\n"
+            "| North | 10 |\n"
+            "| South | 20 |"
+        )
+        unguarded = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", "", tables=[table])
+        self.assertTrue(unguarded["ok"])
+        verdict = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", text, tables=[table])
+        self.assertFalse(verdict["ok"])
+        self.assertEqual(verdict["mode"], "structured_table")
+
+
 if __name__ == "__main__":
     unittest.main()
