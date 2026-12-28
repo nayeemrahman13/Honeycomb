@@ -86,6 +86,19 @@ def current_honeycomb_baseline(rows, root, input_size=224):
     }
 
 
+def feature_tensor(out):
+    if torch.is_tensor(out):
+        return out
+    for name in ("pooler_output", "image_embeds", "text_embeds"):
+        value = getattr(out, name, None)
+        if torch.is_tensor(value):
+            return value
+    value = getattr(out, "last_hidden_state", None)
+    if torch.is_tensor(value):
+        return value.mean(dim=1)
+    raise TypeError("unsupported feature output type %s" % type(out).__name__)
+
+
 def eval_clip(rows, root, model_name, input_size=224, batch_size=8):
     from transformers import AutoProcessor, AutoModel
     processor=AutoProcessor.from_pretrained(model_name)
@@ -95,7 +108,7 @@ def eval_clip(rows, root, model_name, input_size=224, batch_size=8):
     with torch.inference_mode():
         text=processor(text=[PROMPTS[l] for l in LABELS],return_tensors="pt",padding=True)
         text_out=model.get_text_features(**text) if hasattr(model,"get_text_features") else model.get_text_features(text["input_ids"],text["attention_mask"])
-        text_emb=F.normalize(text_out,dim=-1)
+        text_emb=F.normalize(feature_tensor(text_out),dim=-1)
     probs=[]; gold=[]; lat=[]
     for start in range(0,len(rows),batch_size):
         batch=rows[start:start+batch_size]
@@ -108,7 +121,7 @@ def eval_clip(rows, root, model_name, input_size=224, batch_size=8):
         t0=time.time()
         with torch.inference_mode():
             img_out=model.get_image_features(**inputs)
-            img_emb=F.normalize(img_out,dim=-1)
+            img_emb=F.normalize(feature_tensor(img_out),dim=-1)
             scale=model.logit_scale.exp() if hasattr(model,"logit_scale") else torch.tensor(100.0)
             logits=(scale*img_emb@text_emb.T).cpu()
             p=F.softmax(logits,dim=1).numpy()
@@ -127,12 +140,53 @@ def eval_clip(rows, root, model_name, input_size=224, batch_size=8):
     return metrics
 
 
+def eval_mobileclip_s0(rows, root, checkpoint, batch_size=8):
+    """Evaluate Apple's MobileCLIP-S0 from a caller-supplied checkpoint.
+
+    The checkpoint and Apple's implementation are not redistributed here; the
+    training README explains how to fetch them for reproduction.
+    """
+    import mobileclip
+    model, _, preprocess = mobileclip.create_model_and_transforms("mobileclip_s0", pretrained=checkpoint)
+    tokenizer = mobileclip.get_tokenizer("mobileclip_s0")
+    model.eval()
+    with torch.inference_mode():
+        text = tokenizer([PROMPTS[l] for l in LABELS])
+        text_emb = F.normalize(model.encode_text(text), dim=-1)
+    probs=[]; gold=[]; lat=[]
+    for start in range(0,len(rows),batch_size):
+        batch=rows[start:start+batch_size]
+        imgs=[]
+        for row in batch:
+            imgs.append(preprocess(Image.open(Path(root)/row["path"]).convert("RGB")))
+            gold.append(LABEL_TO_ID[row["label"]])
+        x=torch.stack(imgs)
+        t0=time.time()
+        with torch.inference_mode():
+            img_emb=F.normalize(model.encode_image(x),dim=-1)
+            p=F.softmax(100.0*img_emb@text_emb.T,dim=1).cpu().numpy()
+        dt=(time.time()-t0)*1000/len(batch)
+        lat.extend([dt]*len(batch))
+        probs.append(p)
+    metrics=metrics_from_probs(np.array(gold),np.concatenate(probs))
+    params=sum(p.numel() for p in model.parameters())
+    metrics.update({
+        "name":"apple/MobileCLIP-S0 zero-shot fp32",
+        "median_latency_ms_cpu":statistics.median(lat),
+        "parameters":params,
+        "approx_fp32_size_bytes":params*4,
+        "model_note":"zero-shot prompts; Apple checkpoint/implementation not redistributed; license terms should be reviewed before redistribution",
+    })
+    return metrics
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--data",required=True)
     ap.add_argument("--out",required=True)
     ap.add_argument("--input-size",type=int,default=224)
     ap.add_argument("--clip-models",default="openai/clip-vit-base-patch32")
+    ap.add_argument("--mobileclip-checkpoint",default=None,help="optional local mobileclip_s0.pt checkpoint")
     ap.add_argument("--skip-current",action="store_true")
     ap.add_argument("--skip-clip",action="store_true")
     args=ap.parse_args()
@@ -152,6 +206,15 @@ def main():
             except Exception as exc:
                 result["zero_shot"].append({"name":name,"error":str(exc)})
                 print("ERROR",name,exc,flush=True)
+    if args.mobileclip_checkpoint:
+        print("evaluating apple/MobileCLIP-S0",flush=True)
+        try:
+            m=eval_mobileclip_s0(rows,args.data,args.mobileclip_checkpoint)
+            result["zero_shot"].append(m)
+            print(json.dumps({"model":"apple/MobileCLIP-S0","macro_f1":m["macro_f1"],"accuracy":m["accuracy"],"latency":m["median_latency_ms_cpu"]},indent=2),flush=True)
+        except Exception as exc:
+            result["zero_shot"].append({"name":"apple/MobileCLIP-S0","error":str(exc)})
+            print("ERROR apple/MobileCLIP-S0",exc,flush=True)
     Path(args.out).parent.mkdir(parents=True,exist_ok=True)
     Path(args.out).write_text(json.dumps(result,indent=2))
 
