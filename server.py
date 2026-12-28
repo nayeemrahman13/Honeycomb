@@ -1841,7 +1841,7 @@ class Handler(BaseHTTPRequestHandler):
             headers = (("Content-Security-Policy",
                         "default-src 'none'; "
                         f"script-src 'self' 'nonce-{nonce}'; "
-                        "style-src 'unsafe-inline'; img-src 'self' blob: data:; "
+                        "style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
                         "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"),)
         self._send(200, body, "text/html; charset=utf-8", headers)
 
