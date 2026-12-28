@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from table_semantics import TinyTableModel, canonicalize_table, load_default_model
-from table_semantics.core import extract_time_window, extract_unit, normalize_table, parse_number
+from table_semantics.core import column_features, extract_time_window, extract_unit, normalize_table, parse_number
 from table_semantics.guard import assess_bar_rows
 
 
@@ -274,6 +274,21 @@ class StructuredGuardTests(unittest.TestCase):
 | North | 10 |  |
 | South |  | 20 |"""
         result = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", source)
+        self.assertTrue(result["ok"])
+
+    def test_employees_in_yard_is_not_distance_feature(self):
+        table = normalize_table({"header": ["Employees in yard"], "rows": [["10"], ["20"]]})
+        features = column_features(table, 0)
+        self.assertEqual(features["head_distance"], 0.0)
+
+    def test_guard_per_yard_caption_does_not_supply_currency_unit(self):
+        source = """Per yard
+
+| Item | Price |
+|---|---:|
+| North | 10 |
+| South | 20 |"""
+        result = assess_bar_rows([("North", 10), ("South", 20)], "USD per yard", source)
         self.assertTrue(result["ok"])
 
     def test_guard_singular_yard_in_unit_parentheses_is_distance(self):

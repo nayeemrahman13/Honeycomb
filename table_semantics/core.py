@@ -203,6 +203,12 @@ def extract_basis(header: str) -> str:
     return ""
 
 
+def unit_token_present(word: str, low: str) -> bool:
+    if word == "yard" and not re.search(r"[\(\[]\s*yard\s*[\)\]]", low):
+        return False
+    return bool(re.search(r"\b" + re.escape(word) + r"s?\b", low))
+
+
 def extract_unit(header: str, values: Sequence[Any] = ()) -> Dict[str, Any]:
     """Extract a conservative displayed unit and its semantic family."""
     text = str(header or "")
@@ -228,9 +234,7 @@ def extract_unit(header: str, values: Sequence[Any] = ()) -> Dict[str, Any]:
             if fam in {"currency", "percent"}:
                 continue
             for word in words:
-                if word == "yard" and not re.search(r"[\(\[]\s*yard\s*[\)\]]", low):
-                    continue
-                if re.search(r"\b" + re.escape(word) + r"s?\b", low):
+                if unit_token_present(word, low):
                     family, unit = fam, word.upper() if len(word) <= 3 else word
                     break
             if family != "none":
@@ -415,9 +419,9 @@ def column_features(table: Mapping[str, Any], col_idx: int, stats: Optional[Mapp
         "time_multi_year": float(time["granularity"] == "multi_year"),
         "head_currency": float(any(w in low for w in UNIT_WORDS["currency"])),
         "head_percent": float(any(w in low for w in UNIT_WORDS["percent"])),
-        "head_energy": float(any(re.search(r"\b" + re.escape(w) + r"s?\b", low) for w in UNIT_WORDS["energy"])),
-        "head_mass": float(any(re.search(r"\b" + re.escape(w) + r"s?\b", low) for w in UNIT_WORDS["mass"])),
-        "head_distance": float(any(re.search(r"\b" + re.escape(w) + r"s?\b", low) for w in UNIT_WORDS["distance"])),
+        "head_energy": float(any(unit_token_present(w, low) for w in UNIT_WORDS["energy"])),
+        "head_mass": float(any(unit_token_present(w, low) for w in UNIT_WORDS["mass"])),
+        "head_distance": float(any(unit_token_present(w, low) for w in UNIT_WORDS["distance"])),
         "head_duration": float(any(re.search(r"\b" + re.escape(w) + r"s?\b", low) for w in UNIT_WORDS["duration"])),
         "head_rate": float(bool(re.search(r"\b(rate|ratio|per\s+\w+|/\s*\w+)\b", low))),
         "head_count": float(bool(re.search(r"\b(count|number|people|users|customers|cases|population|employees|units|sales|unemployed|passengers|ridership|medals|beds|production|deliveries)\b", low))),

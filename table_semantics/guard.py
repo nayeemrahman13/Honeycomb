@@ -137,7 +137,9 @@ def _simple_caption_unit(text: str) -> Dict[str, Any]:
     unit_like = set(_UNIT_TOKENS) | {"usd", "eur", "gbp", "jpy"}
     allowed = unit_like | _SCALE_TOKENS | {"in", "per"}
     if toks and all(tok in allowed for tok in toks) and any(tok in unit_like for tok in toks):
-        return extract_unit(caption)
+        parsed = extract_unit(caption)
+        if not (parsed.get("family") == "rate" and parsed.get("unit") == "rate"):
+            return parsed
     return extract_unit("")
 
 
