@@ -154,11 +154,24 @@
       return null;
     }
     const sourceRows = Array.from(tableEl.rows).slice(0, MAX_ROWS + 1);
-    const headerDominated = sourceRows.map(row => {
+    const rowInfo = sourceRows.map(row => {
       const cells = Array.from(row.cells || []);
       const thCount = cells.filter(cell => cell.localName === 'th').length;
-      return cells.length > 0 && (thCount === cells.length || (cells.length > 1 && thCount * 2 > cells.length));
+      const firstText = cells.length ? cleanCell(cells[0].innerText || cells[0].textContent || '') : '';
+      const tail = cells.slice(1);
+      const explicitHeader = (row.parentElement && row.parentElement.localName === 'thead')
+        || Boolean(row.closest && row.closest('thead'));
+      const rowHeader = cells.length > 1 && cells[0].localName === 'th' && thCount === 1;
+      const mixedColumnHeader = cells.length > 1 && cells[0].localName === 'td' && !firstText
+        && tail.some(cell => cell.localName === 'th')
+        && tail.every(cell => cell.localName === 'th' || !cleanCell(cell.innerText || cell.textContent || ''));
+      const headerDominated = explicitHeader
+        || (cells.length > 0 && thCount === cells.length)
+        || (!rowHeader && cells.length > 1 && thCount * 2 > cells.length)
+        || mixedColumnHeader;
+      return { cells, thCount, explicitHeader, rowHeader, headerDominated };
     });
+    const headerDominated = rowInfo.map(info => info.headerDominated);
     const grid = [];
     sourceRows.forEach((row, rowIndex) => {
       grid[rowIndex] = grid[rowIndex] || [];
@@ -193,11 +206,7 @@
       index === count && entry.isHeader ? count + 1 : count
     ), 0);
     const title = cleanCell(tableEl.caption ? tableEl.caption.innerText : '');
-    const leadingRowHeaderCount = sourceRows.filter(row => {
-      const cells = Array.from(row.cells || []);
-      return cells.length > 1 && cells[0].localName === 'th'
-        && cells.filter(cell => cell.localName === 'th').length === 1;
-    }).length;
+    const leadingRowHeaderCount = rowInfo.filter(info => info.rowHeader && !info.explicitHeader).length;
     let table = null;
     if (headerRowCount > 1) {
       const width = Math.max(...rows.map(row => row.length), 0);
