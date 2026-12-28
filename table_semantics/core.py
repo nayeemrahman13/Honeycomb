@@ -240,7 +240,9 @@ def extract_unit(header: str, values: Sequence[Any] = ()) -> Dict[str, Any]:
             if family != "none":
                 break
     if family == "none":
-        if re.search(r"\b(?:rate|per\s+\w+|/\s*\w+)\b", low):
+        if re.search(r"\b(?:growth|increase|decrease)\s+rate\b", low):
+            family, unit = "percent", "%"
+        elif re.search(r"\b(?:rate|per\s+\w+|/\s*\w+)\b", low):
             family, unit = "rate", "rate"
         elif re.search(r"\b(?:count|number|people|users|customers|cases|units sold)\b", low):
             family, unit = "count", "count"

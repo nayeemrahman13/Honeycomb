@@ -154,6 +154,8 @@ def _merge_caption_unit(col_unit: Mapping[str, Any], caption_unit: Mapping[str, 
         return dict(caption_unit)
     if not _incomplete_rate_unit(col_unit):
         return dict(col_unit)
+    if not (col_unit.get("denominator") or caption_unit.get("denominator")):
+        return dict(col_unit)
     merged = dict(caption_unit)
     if col_unit.get("denominator"):
         merged["denominator"] = col_unit.get("denominator")

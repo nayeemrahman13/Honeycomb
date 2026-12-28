@@ -338,6 +338,18 @@ class StructuredGuardTests(unittest.TestCase):
         result = assess_bar_rows([("North", 10), ("South", 20)], "USD per million tokens", source)
         self.assertTrue(result["ok"])
 
+    def test_guard_currency_caption_does_not_relabel_growth_rate(self):
+        source = """USD millions
+
+| Item | Revenue | Growth rate |
+|---|---:|---:|
+| North | 10 | 5 |
+| South | 20 | 8 |"""
+        result = assess_bar_rows([("North", 5), ("South", 8)], "percent", source)
+        self.assertTrue(result["ok"])
+        mismatched = assess_bar_rows([("North", 5), ("South", 8)], "USD millions", source)
+        self.assertFalse(mismatched["ok"])
+
     def test_guard_per_million_tokens_is_not_million_dollars(self):
         source = """| Item | Price (USD per million tokens) |
 |---|---:|
