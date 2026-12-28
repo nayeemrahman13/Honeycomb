@@ -410,21 +410,25 @@ def score_paragraphs(
             in_vp = 0 <= top < _safe_num(viewport_h, 900.0)
 
         score, signals = _score_one(text[:1200], in_vp)
-        results.append(
-            {
-                "id": pid,
-                "text": text,
-                "top": top,
-                "height": height,
-                "in_viewport": in_vp,
-                "score": round(score, 4),
-                "signals": signals,
-                "placement": placement,
-                "slot_allocated": False,
-                "anchor_top": None,
-                "rank": None,
-            }
-        )
+        if isinstance(p.get("table"), dict):
+            score = min(1.0, score + 0.35)
+            signals.append("structured_table")
+        scored_row = {
+            "id": pid,
+            "text": text,
+            "top": top,
+            "height": height,
+            "in_viewport": in_vp,
+            "score": round(score, 4),
+            "signals": signals,
+            "placement": placement,
+            "slot_allocated": False,
+            "anchor_top": None,
+            "rank": None,
+        }
+        if isinstance(p.get("table"), dict):
+            scored_row["table"] = p["table"]
+        results.append(scored_row)
 
     # --- greedy slot allocation by descending score ---
     candidates = [r for r in results if r["score"] >= MIN_CANDIDATE_SCORE]
@@ -667,7 +671,7 @@ def analyze_article(
     candidates = [
         {
             "paragraph_id": str(p.get("id", idx)),
-            "text": _safe_text(p.get("text", ""))[:1200],
+            "text": _safe_text(p.get("text", ""))[:4000 if isinstance(p.get("table"), dict) else 1200],
             "score": round(_safe_num(p.get("score", 0.0)), 4),
             "signals": list(p.get("signals", [])),
         }
@@ -778,7 +782,7 @@ def analyze_article(
         p = by_id[d["_pid_key"]]
         anchor_phrase = _safe_text(d.get("anchor_phrase", ""))
         anchor_top = _anchor_top_for(p, anchor_phrase)
-        slots.append({
+        slot = {
             "paragraph_id": d["paragraph_id"],
             "term": _safe_text(d.get("term", "")).strip() or "Concept",
             "anchor_phrase": anchor_phrase,
@@ -788,7 +792,14 @@ def analyze_article(
             "anchor_top": anchor_top,
             "score": _safe_num(p.get("score", 0.0)),
             "signals": list(p.get("signals", [])),
-        })
+        }
+        if isinstance(p.get("table"), dict):
+            slot["table"] = p["table"]
+            table_text = _safe_text(p.get("text", ""))[:4000].strip()
+            if table_text and table_text not in slot["excerpt"]:
+                excerpt = "" if table_text.startswith(slot["excerpt"]) else slot["excerpt"]
+                slot["excerpt"] = (excerpt + "\n\n" + table_text).strip() if excerpt else table_text
+        slots.append(slot)
 
     # Enforce non-overlapping vertical spacing for margin cards
     slots.sort(key=lambda s: s["anchor_top"])
@@ -854,7 +865,7 @@ def analyze_article(
                 model_used = str(plan["model"])
             raw_modes = plan.get("modes")
             raw_gauges = plan.get("gauges")
-            diagrams.append({
+            diagram = {
                 "paragraph_id": slot["paragraph_id"],
                 "term": slot["term"],
                 "anchor_phrase": slot["anchor_phrase"],
@@ -876,7 +887,10 @@ def analyze_article(
                 "svg_us": round(svg_us, 1),
                 "model": plan.get("model", model_used),
                 "seconds": round(_safe_num(plan.get("seconds", 0.0)), 4),
-            })
+            }
+            if isinstance(slot.get("table"), dict):
+                diagram["table"] = slot["table"]
+            diagrams.append(diagram)
 
     elif owns_nexus:
         nexus.close()
@@ -1050,7 +1064,8 @@ def voice_resolve(
     paragraph_id: Any = 0
     anchor_top: float = 0.0
     if isinstance(active_paragraph, dict):
-        para_text = _safe_text(active_paragraph.get("text", ""))[:600]
+        para_limit = 4000 if isinstance(active_paragraph.get("table"), dict) else 600
+        para_text = _safe_text(active_paragraph.get("text", ""))[:para_limit]
         paragraph_id = active_paragraph.get("id", active_paragraph.get("paragraph_id", 0))
         anchor_top = _safe_num(active_paragraph.get("top", 0), 0.0)
     elif isinstance(active_paragraph, str):
@@ -1100,6 +1115,8 @@ def voice_resolve(
         "model": plan.get("model") or nexus.model,
         "seconds": round(_safe_num(plan.get("seconds", 0.0)), 4),
     }
+    if isinstance(active_paragraph, dict) and isinstance(active_paragraph.get("table"), dict):
+        diagram["table"] = active_paragraph["table"]
 
     latency_s = time.perf_counter() - t0
     return {

@@ -82,7 +82,7 @@ async function ensureContentScript(tabId) {
   }
   await chrome.scripting.executeScript({
     target: { tabId },
-    files: ['diagram-controls.js', 'content.js'],
+    files: ['table_utils.js', 'diagram-controls.js', 'content.js'],
   });
   return true;
 }

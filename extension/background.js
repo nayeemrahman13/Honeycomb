@@ -137,16 +137,18 @@ async function handleExplainSelection(payload) {
       };
     }
     try {
+      const sourceBlock = {
+        id: activeParagraph?.id || 'sel-0',
+        text: text || String(activeParagraph?.text || ''),
+        top: Number(activeParagraph?.top || 0),
+        height: Number(activeParagraph?.height || 120),
+        in_viewport: true,
+      };
+      if (activeParagraph?.table && typeof activeParagraph.table === 'object') {
+        sourceBlock.table = activeParagraph.table;
+      }
       const analyzeBody = {
-        paragraphs: [
-          {
-            id: activeParagraph?.id || 'sel-0',
-            text: text || String(activeParagraph?.text || ''),
-            top: Number(activeParagraph?.top || 0),
-            height: Number(activeParagraph?.height || 120),
-            in_viewport: true,
-          },
-        ],
+        paragraphs: [sourceBlock],
         margin_px: Number(payload?.margin_px || 360),
         max_slots: 1,
       };

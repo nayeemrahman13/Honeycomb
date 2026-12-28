@@ -92,11 +92,18 @@
   }
 
   function paragraphs() {
-    return $$('#prose .para').map(el => ({
-      id: el.dataset.pid,
-      text: ((el.querySelector('p') || el).textContent || '').trim(),
-      el,
-    }));
+    return $$('#prose .para').map(el => {
+      const tableEl = el.querySelector('table.data-table');
+      const table = tableEl && window.HoneycombTables ? window.HoneycombTables.extractHtmlTable(tableEl) : null;
+      return {
+        id: el.dataset.pid,
+        text: table
+          ? window.HoneycombTables.tableToMarkdown(table)
+          : (((el.querySelector('p') || el).textContent || '').trim()),
+        table,
+        el,
+      };
+    });
   }
   function activeParagraphId() {
     if (state.explicitPid && $(`.para[data-pid="${cssEsc(state.explicitPid)}"]`)) return state.explicitPid;
@@ -560,7 +567,7 @@
       article_title: ($('#articleTitle') || {}).textContent || '',
       active_paragraph_id: pid,
       explicit_paragraph_id: state.explicitPid || undefined,
-      paragraphs: paras.map(p => ({ id: p.id, text: p.text })),
+      paragraphs: paras.map(p => ({ id: p.id, text: p.text, ...(p.table ? { table: p.table } : {}) })),
       selection: state.selection || '',
       previous: prev,
       local_only: LOCAL_ONLY,
