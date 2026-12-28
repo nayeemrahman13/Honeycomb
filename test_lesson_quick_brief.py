@@ -446,6 +446,36 @@ class ReaderTaskIntegrityTest(unittest.TestCase):
         lesson = qb.compile_brief(good, ctx)
         self.assertEqual(lesson["beats"][0]["elements"][0]["t"], "stage")
 
+    def test_selection_table_object_guards_bars_without_markdown_ocr(self):
+        table = {
+            "title": "",
+            "header": ["Item", "Sales (USD millions)", "Sales (EUR millions)"],
+            "rows": [["North", "10", ""], ["South", "", "20"]],
+        }
+        blocks = [
+            {"id": "o1", "text": "Item  Sales (USD millions)  Sales (EUR millions)", "x": 0.14, "y": 0.27, "w": 0.56, "h": 0.025},
+            {"id": "o2", "text": "North  10", "x": 0.14, "y": 0.31, "w": 0.2, "h": 0.025},
+            {"id": "o3", "text": "South  20", "x": 0.14, "y": 0.35, "w": 0.2, "h": 0.025},
+        ]
+        rec = {
+            "say": "USD and EUR sales are different display units.",
+            "basis": "source",
+            "show": ["bars", "USD millions", ["North", 10], ["South", 20]],
+        }
+        control = _ctx("", blocks=blocks)
+        control_lesson = qb.compile_brief(copy.deepcopy(rec), control)
+        self.assertEqual(control_lesson["beats"][0]["elements"][0]["t"], "stage")
+
+        ctx = _ctx("", blocks=blocks)
+        ctx["selection"]["table"] = table
+        with self.assertRaises(qb.BriefCompileError) as cm:
+            qb.compile_brief(copy.deepcopy(rec), ctx)
+        self.assertEqual(cm.exception.code, "unfair_numeric_comparison")
+        down, meta = qb.compile_brief_or_downgrade(copy.deepcopy(rec), ctx)
+        self.assertTrue(meta["downgraded"])
+        self.assertEqual(meta["reason"], "unfair_numeric_comparison")
+        self.assertEqual(down["beats"][0]["elements"][0]["t"], "note")
+
     def test_shift_flow_bars_and_guards(self):
         ctx = _ctx(
             "Before, direct streaming used 2338 output tokens. Now, compact brief uses 610 output tokens."
@@ -706,6 +736,60 @@ class BriefPlannerAndServerTest(unittest.TestCase):
         self.assertEqual(resp.status, 200)
         self.assertIn("blackboard", fu_client.messages[0]["content"])
         self.assertEqual(fu_client.calls, 1)
+
+    def test_circle_table_object_reaches_compact_guard(self):
+        os.environ["HONEYCOMB_CANVAS_V2"] = "1"
+        os.environ["HONEYCOMB_QUICK_EXPLAIN"] = "1"
+        os.environ["HONEYCOMB_QUICK_WRITER"] = "brief"
+        record = {
+            "say": "USD and EUR sales are different display units.",
+            "basis": "source",
+            "show": ["bars", "USD millions", ["North", 10], ["South", 20]],
+        }
+        client = FakeBriefClient(json.dumps(record))
+        server._CANVAS_CLIENT_OVERRIDE = client
+        blocks = [
+            {"id": "o1", "text": "Item  Sales (USD millions)  Sales (EUR millions)", "x": 0.14, "y": 0.27, "w": 0.56, "h": 0.025},
+            {"id": "o2", "text": "North  10", "x": 0.14, "y": 0.31, "w": 0.2, "h": 0.025},
+            {"id": "o3", "text": "South  20", "x": 0.14, "y": 0.35, "w": 0.2, "h": 0.025},
+        ]
+        table = {
+            "title": "",
+            "header": ["Item", "Sales (USD millions)", "Sales (EUR millions)"],
+            "rows": [["North", "10", ""], ["South", "", "20"]],
+        }
+
+        def payload(rid, include_table):
+            body = {
+                "canvas_v": 2, "request_id": rid, "session_id": "s-table-guard",
+                "crop_b64": "ZmFrZQ==", "crop_rect": CROP_RECT,
+                "ocr_blocks": blocks, "prompt": "",
+                "quick_explain": True, "quick_writer": "brief",
+            }
+            if include_table:
+                body["table"] = table
+            return body
+
+        resp, raw = self._req("POST", "/api/explain-region", payload("r-no-table", False))
+        self.assertEqual(resp.status, 200)
+        events = self._sse(raw)
+        updates = [d for ev, d in events if ev == "lesson_update" and d.get("final")]
+        control_elements = updates[-1]["lesson"]["beats"][0]["elements"]
+        self.assertEqual(control_elements[0]["t"], "stage")
+
+        resp, raw = self._req("POST", "/api/explain-region", payload("r-with-table", True))
+        self.assertEqual(resp.status, 200)
+        events = self._sse(raw)
+        updates = [d for ev, d in events if ev == "lesson_update" and d.get("final")]
+        guarded_elements = updates[-1]["lesson"]["beats"][0]["elements"]
+        self.assertEqual(guarded_elements[0]["t"], "note")
+
+        bad_table = dict(table, rows=[["North", "10"]])
+        bad_payload = payload("r-bad-table", False)
+        bad_payload["table"] = bad_table
+        resp, raw = self._req("POST", "/api/explain-region", bad_payload)
+        self.assertEqual(resp.status, 400)
+        self.assertIn(b"Invalid table payload", raw)
 
     def test_crop_privacy_and_offline_local_brief(self):
         # Text present without ink: crop image is NOT sent to the model.

@@ -401,6 +401,39 @@ class StructuredGuardTests(unittest.TestCase):
         result = assess_bar_rows([("North", 10), ("South", 20)], "yards", source)
         self.assertTrue(result["ok"])
 
+    def test_structured_table_object_rejects_mixed_units_without_markdown(self):
+        table = {
+            "title": "",
+            "header": ["Item", "Sales (USD millions)", "Sales (EUR millions)"],
+            "rows": [["North", "10", ""], ["South", "", "20"]],
+        }
+        visual_text = "Item  Sales (USD millions)  Sales (EUR millions)\nNorth  10\nSouth  20"
+        unguarded = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", visual_text)
+        self.assertTrue(unguarded["ok"])
+        verdict = assess_bar_rows(
+            [("North", 10), ("South", 20)],
+            "USD millions",
+            visual_text,
+            tables=[table],
+        )
+        self.assertFalse(verdict["ok"])
+        self.assertEqual(verdict["mode"], "structured_table")
+
+    def test_structured_table_object_accepts_same_unit_series(self):
+        table = {
+            "title": "",
+            "header": ["Item", "Sales (USD millions)"],
+            "rows": [["North", "10"], ["South", "20"]],
+        }
+        verdict = assess_bar_rows(
+            [("North", 10), ("South", 20)],
+            "USD millions",
+            "North 10\nSouth 20",
+            tables=[table],
+        )
+        self.assertTrue(verdict["ok"])
+        self.assertEqual(verdict["mode"], "structured_table")
+
 
 if __name__ == "__main__":
     unittest.main()

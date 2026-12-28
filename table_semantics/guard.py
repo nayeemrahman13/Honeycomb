@@ -35,6 +35,27 @@ def _model():
     return _MODEL
 
 
+def valid_table_shape(table: Any) -> bool:
+    """Return whether ``table`` uses the shared rectangular table object schema."""
+    if not isinstance(table, dict):
+        return False
+    header = table.get("header")
+    rows = table.get("rows")
+    title = table.get("title", "")
+    if not isinstance(title, str) or not isinstance(header, list) or not isinstance(rows, list):
+        return False
+    if not 2 <= len(header) <= 24 or not 1 <= len(rows) <= 200:
+        return False
+    if not all(isinstance(cell, str) for cell in header):
+        return False
+    return all(
+        isinstance(row, list)
+        and len(row) == len(header)
+        and all(isinstance(cell, str) for cell in row)
+        for row in rows
+    )
+
+
 def _split_pipe_line(line: str) -> List[str]:
     text = line.strip()
     if text.startswith("|"):
@@ -220,10 +241,18 @@ def _cross_column_direct_compatible(col_a: Mapping[str, Any], col_b: Mapping[str
     )
 
 
-def _match_structured_rows(rows: Sequence[Tuple[str, float]], unit: str, text: str, model: TinyTableModel) -> Optional[Dict[str, Any]]:
+def _match_structured_rows(
+    rows: Sequence[Tuple[str, float]],
+    unit: str,
+    text: str,
+    model: TinyTableModel,
+    tables: Optional[Sequence[Mapping[str, Any]]] = None,
+) -> Optional[Dict[str, Any]]:
     requested_unit = extract_unit(unit or "")
     explicit_unit_mismatches = []
-    for raw in extract_text_tables(text):
+    raw_tables = [dict(table) for table in (tables or []) if valid_table_shape(table)]
+    raw_tables.extend(extract_text_tables(text))
+    for raw in raw_tables:
         width = len(raw.get("header") or [])
         if width < 2:
             continue
@@ -393,7 +422,12 @@ def _match_structured_rows(rows: Sequence[Tuple[str, float]], unit: str, text: s
     return None
 
 
-def assess_bar_rows(rows: Sequence[Tuple[str, float]], unit: str, source_text: str = "") -> Dict[str, Any]:
+def assess_bar_rows(
+    rows: Sequence[Tuple[str, float]],
+    unit: str,
+    source_text: str = "",
+    tables: Optional[Sequence[Mapping[str, Any]]] = None,
+) -> Dict[str, Any]:
     """Return whether all requested bar rows are mutually fair comparisons.
 
     Failure closed would make the model a runtime dependency Honeycomb cannot
@@ -404,7 +438,7 @@ def assess_bar_rows(rows: Sequence[Tuple[str, float]], unit: str, source_text: s
     model = _model()
     if model is None:
         return {"ok": True, "mode": "unavailable"}
-    structured = _match_structured_rows(rows, unit, source_text, model)
+    structured = _match_structured_rows(rows, unit, source_text, model, tables=tables)
     if structured is not None:
         return structured
 

@@ -29,7 +29,7 @@ import lesson_contract
 import lesson_planner as lp
 import lesson_quick_checks as lq
 import lesson_wave
-from table_semantics.guard import assess_bar_rows
+from table_semantics.guard import assess_bar_rows, valid_table_shape
 
 FORMS = (
     "plain",
@@ -1571,7 +1571,7 @@ def _check_time_window_mismatch(source_text, unit, basis):
         )
 
 
-def _check_numeric_fairness(rows, unit, source_text):
+def _check_numeric_fairness(rows, unit, source_text, tables=None):
     """Reject totals and semantically incompatible numbers before drawing bars.
 
     The tiny model is optional at runtime: if its artifact is absent or the
@@ -1579,7 +1579,7 @@ def _check_numeric_fairness(rows, unit, source_text):
     model does recognize an unfair comparison, bars are unsafe even if the
     coarse regex checks passed.
     """
-    verdict = assess_bar_rows(rows, unit, source_text)
+    verdict = assess_bar_rows(rows, unit, source_text, tables=tables)
     if verdict.get("ok"):
         return
     unfair = verdict.get("unfair") or []
@@ -1689,6 +1689,14 @@ def _semantic_source_text(ctx, fallback):
         if block_text.strip():
             return block_text
     return fallback
+
+
+def _semantic_tables(ctx):
+    if not ctx:
+        return []
+    selection = ctx.get("selection") or {}
+    table = selection.get("table") if isinstance(selection, dict) else None
+    return [table] if valid_table_shape(table) else []
 
 
 def _compile_shift(show, basis, source_text, ctx=None):
@@ -1858,7 +1866,12 @@ def _compile_shift(show, basis, source_text, ctx=None):
         if max(b_val, a_val) <= 0:
             raise BriefCompileError("bars_declined", "shift metric needs at least one positive value")
         _check_time_window_mismatch(source_text, m_unit, basis)
-        _check_numeric_fairness([(title_a, b_val), (title_b, a_val)], m_unit, _semantic_source_text(ctx, source_text))
+        _check_numeric_fairness(
+            [(title_a, b_val), (title_b, a_val)],
+            m_unit,
+            _semantic_source_text(ctx, source_text),
+            tables=_semantic_tables(ctx),
+        )
         delta_txt = "%g" % a_val
         if b_val > 0:
             pct = ((a_val - b_val) / b_val) * 100.0
@@ -2002,7 +2015,12 @@ def _compile_local_elements(form, show, basis, source_text, cited_texts, ctx=Non
         if max(v for _, v in rows) <= 0:
             raise BriefCompileError("bars_declined", "bars needs at least one positive value")
         _check_time_window_mismatch(source_text, unit, basis)
-        _check_numeric_fairness(rows, unit, _semantic_source_text(ctx, source_text))
+        _check_numeric_fairness(
+            rows,
+            unit,
+            _semantic_source_text(ctx, source_text),
+            tables=_semantic_tables(ctx),
+        )
         objects, width, height = _bars_objects(rows, unit)
         return [{
             "t": "stage",

@@ -32,6 +32,15 @@ row labels. The output is the semantic JSON returned by
 `table_semantics.canonicalize_table`, including per-column units/time windows,
 row roles, pair decisions, comparable series, and warnings.
 
+## Quick Explain circle bridge
+
+The Canvas v2 circle endpoint accepts an optional rectangular table object in
+the shared `{title, header, rows}` shape. `server.py` validates and sanitizes it
+(2-24 columns, 1-200 rows, string cells), carries it in the lesson selection,
+and the compact guard consumes it directly in addition to any markdown or
+tab-delimited table recovered from text. This path does not require OCR text to
+preserve pipe or tab delimiters.
+
 ## Data boundary
 
 No user highlights, chats, OCR output, or browsing history are used. Training
