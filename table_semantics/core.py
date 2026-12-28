@@ -175,10 +175,10 @@ def extract_denominator(header: str) -> str:
         return "100k"
     if re.search(r"per\s+(?:capita|person|people)", low) or "per person" in low:
         return "person"
-    m = re.search(r"\bper\s+([a-z][a-z0-9_-]{1,24})", low)
+    m = re.search(r"\bper\s+((?:thousand|million|billion|trillion)\s+[a-z][a-z0-9_-]{0,24}|[a-z][a-z0-9_-]{0,24})", low)
     if m:
         return m.group(1)
-    m = re.search(r"/\s*([a-z][a-z0-9_-]{1,24})", low)
+    m = re.search(r"/\s*([a-z][a-z0-9_-]{0,24})", low)
     if m:
         return m.group(1)
     return ""
@@ -249,7 +249,13 @@ def extract_unit(header: str, values: Sequence[Any] = ()) -> Dict[str, Any]:
         elif re.search(r"\b(medals?|population|passengers|ridership|unemployed|employees|users|beds|production|deliveries|cases|people|customers)\b", low):
             family, unit = "count", "count"
     for word, mult in SCALE_WORDS.items():
-        if re.search(r"\b" + re.escape(word) + r"\b", low):
+        scale_match = None
+        for match in re.finditer(r"\b" + re.escape(word) + r"\b", low):
+            prefix = low[:match.start()].rstrip()
+            if not re.search(r"(?:\bper|/)\s*$", prefix):
+                scale_match = match
+                break
+        if scale_match:
             scale = mult
             if unit and unit not in {"count", "rate", "index", "%"}:
                 unit = f"{unit} {word}"

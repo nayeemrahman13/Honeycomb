@@ -300,6 +300,16 @@ class StructuredGuardTests(unittest.TestCase):
         abbreviated = assess_bar_rows([("North", 10), ("South", 20)], "USD per yd", source)
         self.assertTrue(abbreviated["ok"])
 
+    def test_guard_per_million_tokens_is_not_million_dollars(self):
+        source = """| Item | Price (USD per million tokens) |
+|---|---:|
+| North | 10 |
+| South | 20 |"""
+        result = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", source)
+        self.assertFalse(result["ok"])
+        correct = assess_bar_rows([("North", 10), ("South", 20)], "USD per million tokens", source)
+        self.assertTrue(correct["ok"])
+
     def test_guard_per_yard_scale_is_enforced(self):
         source = """Millions per yard
 

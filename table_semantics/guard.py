@@ -116,6 +116,7 @@ _UNIT_ALIASES = {
     "yd": "yard", "yards": "yard", "yard": "yard",
     "inches": "inch", "inch": "inch",
     "ft": "foot", "feet": "foot", "foot": "foot",
+    "s": "second", "sec": "second", "secs": "second", "second": "second", "seconds": "second",
 }
 
 
@@ -153,9 +154,11 @@ def _unit_unknown(unit: Mapping[str, Any]) -> bool:
 def _units_conflict(col_unit: Mapping[str, Any], requested_unit: Mapping[str, Any]) -> bool:
     """True only when two explicit unit readings disagree; unknown is permissive."""
     if _incomplete_rate_unit(col_unit) or _incomplete_rate_unit(requested_unit):
-        col_den = _unit_identity(col_unit.get("denominator"))
-        requested_den = _unit_identity(requested_unit.get("denominator"))
-        if col_den != requested_den:
+        incomplete = col_unit if _incomplete_rate_unit(col_unit) else requested_unit
+        other = requested_unit if incomplete is col_unit else col_unit
+        incomplete_den = _unit_identity(incomplete.get("denominator"))
+        other_den = _unit_identity(other.get("denominator"))
+        if incomplete_den and incomplete_den != other_den:
             return True
         return (col_unit.get("scale") or 1.0) != (requested_unit.get("scale") or 1.0)
     if _unit_unknown(requested_unit) or _unit_unknown(col_unit):
