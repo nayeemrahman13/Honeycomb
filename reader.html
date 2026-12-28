@@ -1258,36 +1258,41 @@ input[type="text"]:focus{border-color:#93C5FD;background:var(--surface);outline:
     }).sort((a, b) => Number(b.in_viewport) - Number(a.in_viewport) ||
       Math.abs(a.top - viewportOffset) - Math.abs(b.top - viewportOffset)).slice(0, 200);
 
-    // The server accepts at most four lesson slots and caps JSON bodies at
-    // 1 MiB. Keep structured duplicates only for the most relevant slots;
-    // every table still keeps its Markdown rows and columns in text.
+    // The server caps JSON bodies at 1 MiB. Keep every structured table when
+    // the request fits; when it does not, sacrifice the lowest-priority
+    // structured duplicates before dropping whole blocks. Table Markdown stays
+    // in text either way.
     const encoder = new TextEncoder();
-    let tableBytesLeft = 128 * 1024;
-    let tableObjectsLeft = 4;
-    const objectBounded = blocks.map(block => {
-      if (!block.table) return block;
-      const cost = encoder.encode(JSON.stringify(block.table)).length;
-      if (tableObjectsLeft <= 0 || cost > tableBytesLeft) {
-        const copy = { ...block };
-        delete copy.table;
-        return copy;
+    const byteLength = value => encoder.encode(JSON.stringify(value)).length;
+    const entries = blocks.map(block => {
+      const entry = { block, cost: byteLength(block), hasTable: Boolean(block.table) };
+      if (entry.hasTable) {
+        entry.stripped = { ...block };
+        delete entry.stripped.table;
+        entry.strippedCost = byteLength(entry.stripped);
       }
-      tableObjectsLeft -= 1;
-      tableBytesLeft -= cost;
-      return block;
+      return entry;
     });
-
+    const totalBytes = () => 2 + entries.reduce((sum, entry) => sum + entry.cost, 0) + Math.max(0, entries.length - 1);
     const requestByteBudget = 1_000_000;
-    const bounded = [];
-    let usedBytes = 2;
-    objectBounded.forEach(block => {
-      const cost = encoder.encode(JSON.stringify(block)).length + 1;
-      if (usedBytes + cost <= requestByteBudget) {
-        bounded.push(block);
-        usedBytes += cost;
+    while (entries.length && totalBytes() > requestByteBudget) {
+      let index = -1;
+      for (let i = entries.length - 1; i >= 0; i -= 1) {
+        if (entries[i].hasTable) {
+          index = i;
+          break;
+        }
       }
-    });
-    return bounded;
+      if (index >= 0) {
+        const entry = entries[index];
+        entry.block = entry.stripped;
+        entry.cost = entry.strippedCost;
+        entry.hasTable = false;
+      } else {
+        entries.pop();
+      }
+    }
+    return entries.map(entry => entry.block);
   }
 
   function showSkeletons(count) {
