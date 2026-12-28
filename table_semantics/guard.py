@@ -147,6 +147,23 @@ def _incomplete_rate_unit(unit: Mapping[str, Any]) -> bool:
     return unit.get("family") == "rate" and unit.get("unit") == "rate"
 
 
+def _merge_caption_unit(col_unit: Mapping[str, Any], caption_unit: Mapping[str, Any]) -> Dict[str, Any]:
+    if _unit_unknown(caption_unit):
+        return dict(col_unit)
+    if _unit_unknown(col_unit):
+        return dict(caption_unit)
+    if not _incomplete_rate_unit(col_unit):
+        return dict(col_unit)
+    merged = dict(caption_unit)
+    if col_unit.get("denominator"):
+        merged["denominator"] = col_unit.get("denominator")
+    if col_unit.get("basis"):
+        merged["basis"] = col_unit.get("basis")
+    if (col_unit.get("scale") or 1.0) != 1.0:
+        merged["scale"] = col_unit.get("scale")
+    return merged
+
+
 def _unit_unknown(unit: Mapping[str, Any]) -> bool:
     return unit.get("family") in {"", "none"}
 
@@ -242,8 +259,7 @@ def _match_structured_rows(rows: Sequence[Tuple[str, float]], unit: str, text: s
         for c in range(width):
             values = [(cells[c] if c < len(cells) else "") for cells in (raw.get("rows") or [])]
             col_unit = extract_unit((raw.get("header") or [""] * width)[c], values)
-            if _unit_unknown(col_unit) and not _unit_unknown(caption_unit):
-                col_unit = dict(caption_unit)
+            col_unit = _merge_caption_unit(col_unit, caption_unit)
             raw_units.append(col_unit)
         filtered_candidates = []
         all_unit_mismatches = []
@@ -301,6 +317,9 @@ def _match_structured_rows(rows: Sequence[Tuple[str, float]], unit: str, text: s
             canonical = canonicalize_table(raw, model, needed_pairs=needed_pairs)
         except Exception:
             continue
+        for c, raw_unit in enumerate(raw_units):
+            if c < len(canonical.get("columns", [])):
+                canonical["columns"][c]["unit"] = dict(raw_unit)
 
         def assess_assignment(assignment: Sequence[Tuple[str, float, int, int]]) -> Tuple[List[Any], List[Any]]:
             unfair = []

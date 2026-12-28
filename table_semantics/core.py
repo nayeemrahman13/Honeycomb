@@ -178,7 +178,7 @@ def extract_denominator(header: str) -> str:
     m = re.search(r"\bper\s+((?:thousand|million|billion|trillion)\s+[a-z][a-z0-9_-]{0,24}|[a-z][a-z0-9_-]{0,24})", low)
     if m:
         return m.group(1)
-    m = re.search(r"/\s*([a-z][a-z0-9_-]{0,24})", low)
+    m = re.search(r"/\s*((?:thousand|million|billion|trillion)\s+[a-z][a-z0-9_-]{0,24}|[a-z][a-z0-9_-]{0,24})", str(header or ""))
     if m:
         return m.group(1)
     return ""
@@ -189,7 +189,7 @@ def extract_basis(header: str) -> str:
     m = re.search(r"\b((?:19|20)\d{2})\s*=\s*100\b", low)
     if m:
         return "base_year_" + m.group(1)
-    den = extract_denominator(low)
+    den = extract_denominator(header)
     if den:
         return "per_" + den
     for pattern in (

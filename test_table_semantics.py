@@ -300,6 +300,44 @@ class StructuredGuardTests(unittest.TestCase):
         abbreviated = assess_bar_rows([("North", 10), ("South", 20)], "USD per yd", source)
         self.assertTrue(abbreviated["ok"])
 
+    def test_guard_combines_currency_caption_with_rate_header(self):
+        source = """USD per yard
+
+| Item | Rate |
+|---|---:|
+| North | 10 |
+| South | 20 |"""
+        result = assess_bar_rows([("North", 10), ("South", 20)], "USD per yard", source)
+        self.assertTrue(result["ok"])
+        mismatched = assess_bar_rows([("North", 10), ("South", 20)], "USD per foot", source)
+        self.assertFalse(mismatched["ok"])
+
+    def test_guard_combines_scaled_caption_with_rate_header(self):
+        source = """USD millions
+
+| Item | Price per yard |
+|---|---:|
+| North | 10 |
+| South | 20 |"""
+        result = assess_bar_rows([("North", 10), ("South", 20)], "USD millions per yard", source)
+        self.assertTrue(result["ok"])
+
+    def test_guard_ab_test_heading_is_not_rate_denominator(self):
+        source = """| Item | A/B test spend (USD) |
+|---|---:|
+| North | 10 |
+| South | 20 |"""
+        result = assess_bar_rows([("North", 10), ("South", 20)], "USD", source)
+        self.assertTrue(result["ok"])
+
+    def test_guard_slash_and_per_scaled_denominators_are_equivalent(self):
+        source = """| Item | Price (USD / million tokens) |
+|---|---:|
+| North | 10 |
+| South | 20 |"""
+        result = assess_bar_rows([("North", 10), ("South", 20)], "USD per million tokens", source)
+        self.assertTrue(result["ok"])
+
     def test_guard_per_million_tokens_is_not_million_dollars(self):
         source = """| Item | Price (USD per million tokens) |
 |---|---:|
