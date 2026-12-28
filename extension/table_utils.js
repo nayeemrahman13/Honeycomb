@@ -179,13 +179,18 @@
         col += colspan;
       });
     });
-    const rows = grid.map(row => {
+    const rowsWithFlags = [];
+    grid.forEach((row, rowIndex) => {
       let width = (row || []).length;
       while (width > 0 && !row[width - 1]) width -= 1;
-      return Array.from({ length: width }, (_, i) => row[i] || '');
-    }).filter(row => row.some(Boolean));
-    const headerRowCount = headerDominated.reduce((count, isHeader, index) => (
-      index === count && isHeader ? count + 1 : count
+      const values = Array.from({ length: width }, (_, i) => row[i] || '');
+      if (values.some(Boolean)) {
+        rowsWithFlags.push({ row: values, isHeader: headerDominated[rowIndex] || false });
+      }
+    });
+    const rows = rowsWithFlags.map(entry => entry.row);
+    const headerRowCount = rowsWithFlags.reduce((count, entry, index) => (
+      index === count && entry.isHeader ? count + 1 : count
     ), 0);
     const title = cleanCell(tableEl.caption ? tableEl.caption.innerText : '');
     const leadingRowHeaderCount = sourceRows.filter(row => {

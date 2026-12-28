@@ -119,3 +119,14 @@ test('HTML extraction keeps row-heading tables as data rows', () => {
     ['Cost', '80'],
   ]);
 });
+
+test('HTML extraction ignores blank rows inside multi-row headers', () => {
+  const table = tables.extractHtmlTable(fakeTable([
+    [fakeCell('Metric', { tag: 'th' }), fakeCell('2024', { tag: 'th' })],
+    [fakeCell('', { tag: 'th' }), fakeCell('', { tag: 'th' })],
+    [fakeCell('', { tag: 'th' }), fakeCell('max', { tag: 'th' })],
+    [fakeCell('Revenue'), fakeCell('150')],
+  ]));
+  assert.deepEqual(table.header, ['Metric', '2024 / max']);
+  assert.deepEqual(table.rows, [['Revenue', '150']]);
+});
