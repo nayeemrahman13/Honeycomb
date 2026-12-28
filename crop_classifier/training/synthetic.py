@@ -163,11 +163,11 @@ def make_table(rng):
     return augment(img, rng)
 
 
-def matplotlib_image(figsize, draw_fn):
+def matplotlib_image(figsize, draw_fn, rng):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(figsize=figsize, dpi=random.randint(90, 150))
+    fig, ax = plt.subplots(figsize=figsize, dpi=rng.randint(90, 150))
     draw_fn(ax)
     buf = io.BytesIO()
     fig.tight_layout(pad=0.6)
@@ -181,7 +181,9 @@ def make_chart(rng):
     kind = rng.choice(["line", "bar", "scatter", "pie", "area"])
     dark = rng.random() < 0.08
     xs = np.arange(rng.randint(5, 12))
-    series = np.cumsum(np.random.default_rng(rng.randrange(1 << 30)).normal(0.4, 1.0, len(xs))) + rng.uniform(2, 8)
+    series_rng = np.random.default_rng(rng.randrange(1 << 30))
+    noise_rng = np.random.default_rng(rng.randrange(1 << 30))
+    series = np.cumsum(series_rng.normal(0.4, 1.0, len(xs))) + rng.uniform(2, 8)
     def draw(ax):
         ax.set_facecolor("#20232a" if dark else "white")
         color = rng.choice(["#2563eb", "#dc2626", "#059669", "#7c3aed", "#ea580c"])
@@ -192,7 +194,7 @@ def make_chart(rng):
         elif kind == "bar":
             ax.bar(xs, np.abs(series), color=color)
         elif kind == "scatter":
-            ax.scatter(xs + rng.random(), series + np.random.normal(0, 0.5, len(xs)), s=rng.randint(15, 55), color=color)
+            ax.scatter(xs + rng.random(), series + noise_rng.normal(0, 0.5, len(xs)), s=rng.randint(15, 55), color=color)
         elif kind == "pie":
             vals = np.abs(series[:rng.randint(4, 7)])
             ax.pie(vals, labels=MONTHS[:len(vals)], autopct="%1.0f%%")
@@ -206,7 +208,7 @@ def make_chart(rng):
             ax.tick_params(labelsize=rng.randint(7, 11))
             if rng.random() < 0.45:
                 ax.set_title(rng.choice(TOPICS).title() + " over time")
-    img = matplotlib_image((rng.uniform(3.2, 6.4), rng.uniform(2.2, 4.5)), draw)
+    img = matplotlib_image((rng.uniform(3.2, 6.4), rng.uniform(2.2, 4.5)), draw, rng)
     return augment(img, rng)
 
 
@@ -231,7 +233,7 @@ def make_equation(rng):
             use = expr if i == 0 else rng.choice(forms)
             ax.text(0.5, y, use, ha="center", va="center", fontsize=size, color=color)
             y -= 0.32
-    img = matplotlib_image((rng.uniform(2.6, 6.5), rng.uniform(0.8, 2.3)), draw)
+    img = matplotlib_image((rng.uniform(2.6, 6.5), rng.uniform(0.8, 2.3)), draw, rng)
     return augment(pad_crop(img, rng), rng)
 
 
