@@ -130,10 +130,22 @@ def main():
         lines.append("| machine | role | default-size hours |")
         lines.append("|---|---|---:|")
         total = 0.0
+        productive_total = 0.0
+        has_idle = False
         for row in usage.get("machines", []):
-            total += float(row.get("default_hours") or 0)
-            lines.append("| `%s` | %s | %.2f |" % (row.get("id"), row.get("role"), float(row.get("default_hours") or 0)))
-        lines.append("| **total** |  | **%.2f** |" % total)
+            hours = float(row.get("default_hours") or 0)
+            total += hours
+            if row.get("productive", True):
+                productive_total += hours
+            else:
+                has_idle = True
+            lines.append("| `%s` | %s | %.2f |" % (row.get("id"), row.get("role"), hours))
+        if has_idle:
+            lines.append("| **productive subtotal** |  | **%.2f** |" % productive_total)
+        lines.append("| **metered total** |  | **%.2f** |" % total)
+        if has_idle:
+            lines.append("")
+            lines.append("Rows marked as idle leftovers are included in the metered total but were not useful training or evaluation time.")
 
     if best:
         zero = [z for z in baselines.get("zero_shot") or [] if "macro_f1" in z]

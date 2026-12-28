@@ -127,7 +127,11 @@ Confusion matrix rows are true labels in `table, chart, equation, diagram, ink, 
 | `bx_jh4utpwg` | fine-tune mobilenetv3-small 224 | 1.56 |
 | `bx_h4snbr3k` | fine-tune mobilenetv3-small 160 | 1.36 |
 | `bx_kyawnqeu` | tiny CNN 160 | 1.36 |
-| **total** |  | **7.16** |
+| `bx_v8qwb8pq` | duplicate fine-tune mobilenetv3-small 224 fork; no productive training state (idle leftover) | 4.36 |
+| **productive subtotal** |  | **7.16** |
+| **metered total** |  | **11.52** |
+
+Rows marked as idle leftovers are included in the metered total but were not useful training or evaluation time.
 
 ## Verdict
 
