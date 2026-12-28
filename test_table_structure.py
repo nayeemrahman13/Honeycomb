@@ -11,6 +11,7 @@ from table_structure.inference import (
     _header_row_count,
     _split_text_across_columns,
     build_table_from_grid,
+    extract_table_from_crop,
 )
 
 
@@ -180,6 +181,31 @@ class TableStructureTests(unittest.TestCase):
         self.assertEqual(_header_row_count(overlapping, rows), 1)
         self.assertEqual(_header_row_count(separate, rows), 0)
         self.assertEqual(_header_row_count([], rows), 0)
+
+    def test_headerless_single_data_row_is_not_discarded(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow is optional for table-structure tests")
+        img = Image.new("RGB", (100, 40), "white")
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        data_url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+        detections = [
+            {"label": "table row", "score": 0.9, "box": [0, 0, 100, 40]},
+            {"label": "table column", "score": 0.9, "box": [0, 0, 50, 40]},
+            {"label": "table column", "score": 0.9, "box": [50, 0, 100, 40]},
+        ]
+        blocks = [
+            {"id": "a", "text": "Revenue", "x": 0.05, "y": 0.25, "w": 0.35, "h": 0.5},
+            {"id": "b", "text": "120", "x": 0.55, "y": 0.25, "w": 0.25, "h": 0.5},
+        ]
+        with patch("table_structure.inference.detect_structure", return_value=(detections, 1.0)):
+            result = extract_table_from_crop(data_url, blocks, {"x": 0, "y": 0, "w": 1, "h": 1})
+        self.assertIsNotNone(result)
+        self.assertEqual(result["table"]["header"], ["Column 1", "Column 2"])
+        self.assertEqual(result["table"]["rows"], [["Revenue", "120"]])
+        self.assertEqual(result["meta"]["header_rows"], 0)
 
     def test_source_table_insertion_avoids_later_beat_id_collision(self):
         ctx = {

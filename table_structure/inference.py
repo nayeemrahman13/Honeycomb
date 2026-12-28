@@ -371,10 +371,6 @@ def extract_table_from_crop(data_url, ocr_blocks, crop_rect):
         return None
     rows = sorted((d for d in dets if d["label"] == "table row"), key=lambda d: d["box"][1])
     columns = sorted((d for d in dets if d["label"] == "table column"), key=lambda d: d["box"][0])
-    if len(rows) < 2 or len(columns) < 2:
-        return None
-    width, height = img.size
-    grid, used_blocks = _fill_cells(ocr_blocks, crop_rect, rows, columns, width, height)
     # Honeycomb's lesson table schema has one header row. Detector header
     # bands can cover several physical rows on simple ruled tables, so overlap
     # with the first physical row is the portable header test. Without that
@@ -383,6 +379,11 @@ def extract_table_from_crop(data_url, ocr_blocks, crop_rect):
         [d for d in dets if d["label"] == "table column header"],
         rows,
     )
+    minimum_rows = 2 if header_count else 1
+    if len(rows) < minimum_rows or len(columns) < 2:
+        return None
+    width, height = img.size
+    grid, used_blocks = _fill_cells(ocr_blocks, crop_rect, rows, columns, width, height)
     table = build_table_from_grid(grid, header_count=header_count)
     if table is None:
         return None
@@ -394,7 +395,7 @@ def extract_table_from_crop(data_url, ocr_blocks, crop_rect):
         total_cells = len(table["header"]) * len(table["rows"])
         filled = 0
     filled += sum(1 for row in table["rows"] for cell in row if cell.strip())
-    if filled < max(3, int(total_cells * 0.25)):
+    if filled < min(total_cells, max(3, int(total_cells * 0.25))):
         return None
 
     elapsed_ms = (time.perf_counter() - started) * 1000.0
