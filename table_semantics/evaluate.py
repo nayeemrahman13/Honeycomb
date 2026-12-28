@@ -126,12 +126,13 @@ def compiler_rule_prediction(case: Mapping[str, Any]) -> Dict[str, Any]:
     return {"columns": cols, "rows": rows, "pairs": pairs, "comparable_series": [], "warnings": []}
 
 
-def score_predictions(cases: Sequence[Mapping[str, Any]], predictions: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+def score_predictions(cases: Sequence[Mapping[str, Any]], predictions: Sequence[Mapping[str, Any]], include_examples: bool = False) -> Dict[str, Any]:
     col_true: Dict[str, List[Any]] = defaultdict(list)
     col_pred: Dict[str, List[Any]] = defaultdict(list)
     row_true, row_pred = [], []
     tp = fp = fn = tn = 0
     pair_rows = []
+    case_counts: Dict[str, Dict[str, int]] = defaultdict(lambda: {"tp": 0, "fp": 0, "fn": 0, "tn": 0})
     missing_pairs = 0
     for case, pred in zip(cases, predictions):
         truth_cols = {x["index"]: x for x in case["labels"]["columns"]}
@@ -159,31 +160,43 @@ def score_predictions(cases: Sequence[Mapping[str, Any]], predictions: Sequence[
             else:
                 got = pred_pairs[key]
             want = bool(truth["fair"])
+            counts = case_counts[case["id"]]
             if got and want:
                 tp += 1
+                counts["tp"] += 1
             elif got and not want:
                 fp += 1
+                counts["fp"] += 1
             elif want and not got:
                 fn += 1
+                counts["fn"] += 1
             else:
                 tn += 1
-            if len(pair_rows) < 2000:
+                counts["tn"] += 1
+            if include_examples and len(pair_rows) < 2000:
                 pair_rows.append({"case": case["id"], "kind": truth["kind"], "key": key, "truth": want, "pred": got})
     pair = prf1(tp, fp, fn)
     pair["specificity_unsupported_suppression"] = tn / (tn + fp) if tn + fp else 0.0
     pair["accuracy"] = (tp + tn) / max(1, tp + tn + fp + fn)
     pair["tn"] = tn
     pair["missing_truth_pairs"] = missing_pairs
+    pair_by_case = {}
+    for case_id, counts in sorted(case_counts.items()):
+        case_pair = prf1(counts["tp"], counts["fp"], counts["fn"])
+        case_pair["tn"] = counts["tn"]
+        pair_by_case[case_id] = case_pair
     out = {
         "pair_fair": pair,
+        "pair_fair_by_case": pair_by_case,
         "columns": {},
         "rows": {
             "accuracy": accuracy(row_true, row_pred),
             "macro_f1": macro_f1(row_true, row_pred),
             "count": len(row_true),
         },
-        "examples": pair_rows,
     }
+    if include_examples:
+        out["examples"] = pair_rows
     for field in ("measure", "unit_family", "time_granularity"):
         out["columns"][field] = {
             "accuracy": accuracy(col_true[field], col_pred[field]),
@@ -193,22 +206,22 @@ def score_predictions(cases: Sequence[Mapping[str, Any]], predictions: Sequence[
     return out
 
 
-def evaluate_model(model_path: str | Path, holdout_path: str | Path = HOLDOUT) -> Dict[str, Any]:
+def evaluate_model(model_path: str | Path, holdout_path: str | Path = HOLDOUT, include_examples: bool = False) -> Dict[str, Any]:
     cases = json.loads(Path(holdout_path).read_text())["cases"]
     model = TinyTableModel.load(model_path)
     predictions = [canonicalize_table(case, model) for case in cases]
-    return score_predictions(cases, predictions)
+    return score_predictions(cases, predictions, include_examples=include_examples)
 
 
-def evaluate_baselines(holdout_path: str | Path = HOLDOUT) -> Dict[str, Any]:
+def evaluate_baselines(holdout_path: str | Path = HOLDOUT, include_examples: bool = False) -> Dict[str, Any]:
     cases = json.loads(Path(holdout_path).read_text())["cases"]
     current = [shipped_guard_prediction(case) for case in cases]
     no_substrate = [empty_prediction(case, "No structured-table canonicalization existed before this change") for case in cases]
     compiler = [compiler_rule_prediction(case) for case in cases]
     return {
-        "current_app": score_predictions(cases, current),
-        "no_structured_table_substrate": score_predictions(cases, no_substrate),
-        "compiler_rules_counterfactual": score_predictions(cases, compiler),
+        "current_app": score_predictions(cases, current, include_examples=include_examples),
+        "no_structured_table_substrate": score_predictions(cases, no_substrate, include_examples=include_examples),
+        "compiler_rules_counterfactual": score_predictions(cases, compiler, include_examples=include_examples),
     }
 
 
@@ -218,15 +231,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--holdout", default=str(HOLDOUT))
     ap.add_argument("--external-predictions", default=None, help="optional JSON list of canonical predictions from an existing model")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--include-examples", action="store_true", help="include per-pair example rows in the JSON output")
     args = ap.parse_args(argv)
     cases = json.loads(Path(args.holdout).read_text())["cases"]
     result = {
-        "tiny_model": evaluate_model(args.model, args.holdout),
-        "baselines": evaluate_baselines(args.holdout),
+        "tiny_model": evaluate_model(args.model, args.holdout, include_examples=args.include_examples),
+        "baselines": evaluate_baselines(args.holdout, include_examples=args.include_examples),
     }
     if args.external_predictions:
         external = json.loads(Path(args.external_predictions).read_text())
-        result["best_existing_model"] = score_predictions(cases, external)
+        result["best_existing_model"] = score_predictions(cases, external, include_examples=args.include_examples)
     text = json.dumps(result, indent=2, sort_keys=True)
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)

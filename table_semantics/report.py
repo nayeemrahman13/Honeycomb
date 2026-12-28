@@ -25,25 +25,11 @@ def metrics_row(name: str, d: Mapping[str, Any]) -> str:
 
 
 def per_case_rows(evaluation: Mapping[str, Any]) -> list[str]:
-    stats = {}
-    for ex in evaluation["tiny_model"].get("examples", []):
-        row = stats.setdefault(ex["case"], {"tp": 0, "fp": 0, "fn": 0, "tn": 0})
-        if ex["truth"] and ex["pred"]:
-            row["tp"] += 1
-        elif ex["pred"]:
-            row["fp"] += 1
-        elif ex["truth"]:
-            row["fn"] += 1
-        else:
-            row["tn"] += 1
     lines = []
-    for case, row in sorted(stats.items()):
-        tp, fp, fn = row["tp"], row["fp"], row["fn"]
-        precision = tp / (tp + fp) if tp + fp else 0.0
-        recall = tp / (tp + fn) if tp + fn else 0.0
-        f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    for case, row in sorted(evaluation["tiny_model"].get("pair_fair_by_case", {}).items()):
+        fp, fn = row["fp"], row["fn"]
         errors = fp + fn
-        lines.append(f"| `{case}` | {pct(f1)} | {fp} | {fn} | {errors} |")
+        lines.append(f"| `{case}` | {pct(row['f1'])} | {fp} | {fn} | {errors} |")
     return lines
 
 
