@@ -291,6 +291,9 @@ class StructuredGuardTests(unittest.TestCase):
         result = assess_bar_rows([("North", 10), ("South", 20)], "USD per yard", source)
         self.assertTrue(result["ok"])
 
+        mismatched = assess_bar_rows([("North", 10), ("South", 20)], "USD per foot", source)
+        self.assertFalse(mismatched["ok"])
+
     def test_guard_singular_yard_in_unit_parentheses_is_distance(self):
         source = """| Item | Distance (yard) | Distance (yd) |
 |---|---:|---:|

@@ -137,10 +137,12 @@ def _simple_caption_unit(text: str) -> Dict[str, Any]:
     unit_like = set(_UNIT_TOKENS) | {"usd", "eur", "gbp", "jpy"}
     allowed = unit_like | _SCALE_TOKENS | {"in", "per"}
     if toks and all(tok in allowed for tok in toks) and any(tok in unit_like for tok in toks):
-        parsed = extract_unit(caption)
-        if not (parsed.get("family") == "rate" and parsed.get("unit") == "rate"):
-            return parsed
+        return extract_unit(caption)
     return extract_unit("")
+
+
+def _incomplete_rate_unit(unit: Mapping[str, Any]) -> bool:
+    return unit.get("family") == "rate" and unit.get("unit") == "rate"
 
 
 def _unit_unknown(unit: Mapping[str, Any]) -> bool:
@@ -149,6 +151,10 @@ def _unit_unknown(unit: Mapping[str, Any]) -> bool:
 
 def _units_conflict(col_unit: Mapping[str, Any], requested_unit: Mapping[str, Any]) -> bool:
     """True only when two explicit unit readings disagree; unknown is permissive."""
+    if _incomplete_rate_unit(col_unit) or _incomplete_rate_unit(requested_unit):
+        col_den = col_unit.get("denominator") or ""
+        requested_den = requested_unit.get("denominator") or ""
+        return bool(col_den and requested_den and col_den != requested_den)
     if _unit_unknown(requested_unit) or _unit_unknown(col_unit):
         return False
     if col_unit.get("family") != requested_unit.get("family"):
@@ -161,7 +167,8 @@ def _units_conflict(col_unit: Mapping[str, Any], requested_unit: Mapping[str, An
 
 
 def _same_display_unit(ua: Mapping[str, Any], ub: Mapping[str, Any]) -> bool:
-    if ua.get("family") != ub.get("family"):
+    incomplete_rate = _incomplete_rate_unit(ua) or _incomplete_rate_unit(ub)
+    if not incomplete_rate and ua.get("family") != ub.get("family"):
         return False
     if (ua.get("scale") or 1.0) != (ub.get("scale") or 1.0):
         return False
