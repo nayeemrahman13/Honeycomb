@@ -84,7 +84,7 @@ def main():
             float(z.get("median_latency_ms_cpu") or 0), mb(z.get("approx_fp32_size_bytes"))))
     supplied = load_json(args.supplied_baselines) if args.supplied_baselines else []
     for z in supplied or []:
-        lines.append("| supplied zero-shot `%s` | %s | — | — | — | %.1f ms | %s |" % (
+        lines.append("| supplied zero-shot `%s` | — | %s top-1 | — | — | %.1f ms | %s |" % (
             z.get("name"), pct(z.get("top1")), float(z.get("latency_ms") or 0), mb(z.get("size_bytes"))))
     for v in sorted(variants, key=score, reverse=True):
         e = v.get("real_eval") or {}
@@ -136,7 +136,7 @@ def main():
         lines.append("")
         if best_zero:
             lines.append(
-                "Training was worth it for this routing task: `%s` reaches %s macro-F1 versus %s for the best existing-model baseline (`%s`), while using %s and %.1f ms CPU inference."
+                "Training was worth it for this routing task: `%s` reaches %s macro-F1 versus %s for the best exact existing-model baseline (`%s`), while using %s and %.1f ms CPU inference."
                 % (best.get("_dir"), pct(best_eval.get("macro_f1")), pct(best_zero.get("macro_f1")),
                    best_zero.get("name"), mb(best.get("final_size_bytes")), float(best.get("latency_ms_cpu") or 0)))
         else:
@@ -157,6 +157,7 @@ def main():
     lines.append("- The current-app comparison is binary because Honeycomb has no crop-type classifier today; Tesseract is a Linux proxy for Apple Vision OCR-block presence.")
     lines.append("- CLIP/SigLIP numbers are zero-shot seven-way classification on the same held-out public crops, with no task-specific training.")
     lines.append("- QuickDraw pictograms are a proxy for user ink, not real Honeycomb annotations; no user data was used.")
+    lines.append("- Rows marked supplied are external benchmark-session measurements on related public-like cases, not this exact held-out set; exact zero-shot rows are the apples-to-apples comparison.")
     lines.append("- Training usefulness is judged on the same held-out real cases, artifact size, CPU latency, and operational complexity.")
 
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)

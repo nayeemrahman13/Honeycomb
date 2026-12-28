@@ -102,6 +102,8 @@ venv/bin/python -m crop_classifier.training.report_results \
   --artifacts artifacts \
   --baselines artifacts/baselines.json,artifacts/baselines-mobileclip.json \
   --usage-json boat_usage.json \
+  --dataset-summary cropdata/dataset_summary.json \
+  --supplied-baselines crop_classifier/training/supplied_baselines.json \
   --out crop_classifier/training/RESULTS.md
 ```
 
