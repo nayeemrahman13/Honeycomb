@@ -106,7 +106,7 @@ class StructuredGuardTests(unittest.TestCase):
             "| North | 10 | 20 |\n"
             "| South | 20 | 25 |"
         )
-        verdict = assess_bar_rows([("North", 10), ("South", 25)], "value", text)
+        verdict = assess_bar_rows([("North", 10), ("South", 25)], "USD millions", text)
         self.assertFalse(verdict["ok"])
         self.assertEqual(verdict["mode"], "structured_table")
 
@@ -121,6 +121,55 @@ class StructuredGuardTests(unittest.TestCase):
         verdict = assess_bar_rows([("North", 10), ("South", 20), ("Total", 999)], "USD millions", text)
         self.assertFalse(verdict["ok"])
         self.assertEqual(verdict["mode"], "single_series")
+
+    def test_equal_values_choose_a_fair_column_assignment(self):
+        text = (
+            "| Item | Margin (%) | Sales (USD millions) |\n"
+            "|---|---:|---:|\n"
+            "| North | 10 | 10 |\n"
+            "| South | 25 | 20 |"
+        )
+        verdict = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", text)
+        self.assertTrue(verdict["ok"])
+        self.assertEqual(verdict["mode"], "structured_table")
+
+    def test_blank_unused_cells_do_not_block_equivalent_columns(self):
+        text = (
+            "| Item | Sales (USD millions) | Sales (USD millions) |\n"
+            "|---|---:|---:|\n"
+            "| North | 10 |  |\n"
+            "| South |  | 20 |"
+        )
+        verdict = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", text)
+        self.assertTrue(verdict["ok"])
+        self.assertEqual(verdict["mode"], "structured_table")
+
+    def test_repeated_source_labels_do_not_count_as_covering_other_bars(self):
+        text = (
+            "| Item | Sales (USD millions) |\n"
+            "|---|---:|\n"
+            "| North | 10 |\n"
+            "| North | 10 |\n"
+            "\n"
+            "| Item | Sales (USD millions) |\n"
+            "|---|---:|\n"
+            "| North | 10 |\n"
+            "| South | 20 |"
+        )
+        verdict = assess_bar_rows([("North", 10), ("South", 20)], "USD millions", text)
+        self.assertTrue(verdict["ok"])
+        self.assertEqual(verdict["mode"], "structured_table")
+
+    def test_structured_match_must_use_the_chart_unit(self):
+        text = (
+            "| Item | Margin (%) | Sales (USD millions) |\n"
+            "|---|---:|---:|\n"
+            "| North | 10 | 10 |\n"
+            "| South | 25 | 20 |"
+        )
+        verdict = assess_bar_rows([("North", 10), ("South", 25)], "USD millions", text)
+        self.assertFalse(verdict["ok"])
+        self.assertEqual(verdict["mode"], "structured_table")
 
 
 if __name__ == "__main__":

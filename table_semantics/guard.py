@@ -5,10 +5,11 @@ from __future__ import annotations
 import math
 import os
 import re
+from itertools import product
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from .core import TinyTableModel, canonicalize_table, parse_number
+from .core import TinyTableModel, canonicalize_table, extract_unit, parse_number
 
 _MODEL = None
 _MODEL_PATH = None
@@ -103,96 +104,161 @@ def _pair_lookup(canonical: Mapping[str, Any], kind: str, fixed: int) -> Dict[fr
     }
 
 
-def _match_structured_rows(rows: Sequence[Tuple[str, float]], text: str, model: TinyTableModel) -> Optional[Dict[str, Any]]:
-    wanted = {_norm(label): (label, value) for label, value in rows}
+def _cross_column_direct_compatible(col_a: Mapping[str, Any], col_b: Mapping[str, Any], row_a: Mapping[str, Any], row_b: Mapping[str, Any]) -> bool:
+    ua, ub = col_a.get("unit") or {}, col_b.get("unit") or {}
+    ta, tb = col_a.get("time") or {}, col_b.get("time") or {}
+    same_time = ta.get("granularity") == tb.get("granularity") and (
+        not (ta.get("value") or tb.get("value")) or ta.get("value") == tb.get("value")
+    )
+    return bool(
+        row_a.get("role") == row_b.get("role") == "data"
+        and col_a.get("measure") == col_b.get("measure")
+        and col_a.get("metric_key") and col_a.get("metric_key") == col_b.get("metric_key")
+        and ua.get("family") == ub.get("family") and ua.get("family") != "none"
+        and (ua.get("scale") or 1.0) == (ub.get("scale") or 1.0)
+        and (ua.get("denominator") or "") == (ub.get("denominator") or "")
+        and (ua.get("basis") or "") == (ub.get("basis") or "")
+        and same_time
+    )
+
+
+def _match_structured_rows(rows: Sequence[Tuple[str, float]], unit: str, text: str, model: TinyTableModel) -> Optional[Dict[str, Any]]:
+    requested_unit = extract_unit(unit or "")
     for raw in extract_text_tables(text):
         width = len(raw.get("header") or [])
         if width < 2:
             continue
-        matches: List[Tuple[str, float, int, int]] = []
-        for r, cells in enumerate(raw.get("rows") or []):
-            label_key = _norm(cells[0] if cells else "")
-            if label_key not in wanted:
-                continue
-            label, value = wanted[label_key]
-            for c in range(1, width):
-                parsed = parse_number(cells[c] if c < len(cells) else "")
-                if parsed is not None and math.isclose(parsed, float(value), rel_tol=1e-7, abs_tol=1e-7):
-                    matches.append((label, value, r, c))
-                    break
+
+        # Collect candidates independently for each requested bar.  Counting
+        # raw cell hits is not enough: repeated source labels can produce two
+        # hits for one bar while another bar is absent.
+        candidates: List[List[Tuple[str, float, int, int]]] = []
+        complete = True
+        for label, value in rows:
+            label_key = _norm(label)
+            found: List[Tuple[str, float, int, int]] = []
+            for r, cells in enumerate(raw.get("rows") or []):
+                if _norm(cells[0] if cells else "") != label_key:
+                    continue
+                for c in range(1, width):
+                    parsed = parse_number(cells[c] if c < len(cells) else "")
+                    if parsed is not None and math.isclose(parsed, float(value), rel_tol=1e-7, abs_tol=1e-7):
+                        found.append((label, value, r, c))
+            if not found:
+                complete = False
+                break
+            candidates.append(found)
         # A partial structured match is not evidence that the whole chart is
         # safe.  Fall through to the label-only check so an unmatched explicit
         # Total/Subtotal bar can still be rejected there.
-        if len(matches) < 2 or len(matches) < len(wanted):
+        if not complete or len(candidates) < 2:
+            continue
+
+        assignment_count = 1
+        for found in candidates:
+            assignment_count *= len(found)
+        if assignment_count > 2048:
+            continue
+        assignments = []
+        for combo in product(*candidates):
+            cells = {(r, c) for _, _, r, c in combo}
+            if len(cells) == len(combo):
+                assignments.append(combo)
+        if not assignments:
             continue
 
         needed_pairs = set()
-        for i, a in enumerate(matches):
-            for b in matches[i + 1:]:
-                if a[3] == b[3]:
-                    needed_pairs.add(("column_rows", a[3], tuple(sorted((a[2], b[2])))))
-                else:
-                    cols = tuple(sorted((a[3], b[3])))
-                    needed_pairs.add(("row_columns", a[2], cols))
-                    needed_pairs.add(("row_columns", b[2], cols))
+        for i, found_a in enumerate(candidates):
+            for j, found_b in enumerate(candidates[i + 1:], i + 1):
+                for a in found_a:
+                    for b in found_b:
+                        if (a[2], a[3]) == (b[2], b[3]):
+                            continue
+                        if a[3] == b[3]:
+                            needed_pairs.add(("column_rows", a[3], tuple(sorted((a[2], b[2])))))
+                        else:
+                            cols = tuple(sorted((a[3], b[3])))
+                            needed_pairs.add(("row_columns", a[2], cols))
+                            needed_pairs.add(("row_columns", b[2], cols))
+        if len(needed_pairs) > 256:
+            continue
         try:
             canonical = canonicalize_table(raw, model, needed_pairs=needed_pairs)
         except Exception:
             continue
 
-        unfair = []
-        low_confidence = []
-        # Cells in one numeric column are the ordinary bar-comparison case.
-        # Cells in different columns need a stricter direct-bar check: same
-        # measure/metric/time context and display scale, plus the model's
-        # cross-column pair decision. Convertible-but-unscaled units are not
-        # enough because the chart draws the displayed numbers as supplied.
-        for i, a in enumerate(matches):
-            for b in matches[i + 1:]:
-                if a[3] == b[3]:
-                    lookup = _pair_lookup(canonical, "column_rows", a[3])
-                    pair = lookup.get(frozenset((a[2], b[2])))
-                    if pair is None:
-                        continue
-                    if not pair.get("fair"):
-                        unfair.append((a[0], b[0], pair.get("labels"), pair.get("confidence")))
-                    elif pair.get("confidence", 1.0) < 0.65:
-                        low_confidence.append((a[0], b[0], pair.get("confidence")))
-                    continue
+        def assess_assignment(assignment: Sequence[Tuple[str, float, int, int]]) -> Tuple[List[Any], List[Any]]:
+            unfair = []
+            low_confidence = []
+            columns = canonical.get("columns", [])
+            canonical_rows = canonical.get("rows", [])
 
-                col_a = canonical.get("columns", [])[a[3]] if a[3] < len(canonical.get("columns", [])) else {}
-                col_b = canonical.get("columns", [])[b[3]] if b[3] < len(canonical.get("columns", [])) else {}
-                row_a = canonical.get("rows", [])[a[2]] if a[2] < len(canonical.get("rows", [])) else {}
-                row_b = canonical.get("rows", [])[b[2]] if b[2] < len(canonical.get("rows", [])) else {}
-                ua, ub = col_a.get("unit") or {}, col_b.get("unit") or {}
-                ta, tb = col_a.get("time") or {}, col_b.get("time") or {}
-                same_time = ta.get("granularity") == tb.get("granularity") and (
-                    not (ta.get("value") or tb.get("value")) or ta.get("value") == tb.get("value")
+            def matches_requested_unit(col: Mapping[str, Any]) -> bool:
+                if requested_unit.get("family") in {"", "none"}:
+                    return True
+                col_unit = col.get("unit") or {}
+                return bool(
+                    col_unit.get("family") == requested_unit.get("family")
+                    and (col_unit.get("scale") or 1.0) == (requested_unit.get("scale") or 1.0)
+                    and (col_unit.get("denominator") or "") == (requested_unit.get("denominator") or "")
                 )
-                direct_compatible = (
-                    row_a.get("role") == row_b.get("role") == "data"
-                    and col_a.get("measure") == col_b.get("measure")
-                    and col_a.get("metric_key") and col_a.get("metric_key") == col_b.get("metric_key")
-                    and ua.get("family") == ub.get("family") and ua.get("family") != "none"
-                    and (ua.get("scale") or 1.0) == (ub.get("scale") or 1.0)
-                    and (ua.get("denominator") or "") == (ub.get("denominator") or "")
-                    and (ua.get("basis") or "") == (ub.get("basis") or "")
-                    and same_time
-                )
-                pair_scores = []
-                for row_idx in (a[2], b[2]):
-                    lookup = _pair_lookup(canonical, "row_columns", row_idx)
-                    pair_scores.append(lookup.get(frozenset((a[3], b[3]))))
-                if not direct_compatible or any(pair is None or not pair.get("fair") for pair in pair_scores):
-                    confidence = min((pair or {}).get("confidence", 0.0) for pair in pair_scores)
-                    unfair.append((a[0], b[0], [col_a.get("header"), col_b.get("header")], confidence))
-                else:
-                    confidence = min(pair.get("confidence", 1.0) for pair in pair_scores)
-                    if confidence < 0.65:
-                        low_confidence.append((a[0], b[0], confidence))
-        if unfair:
-            return {"ok": False, "mode": "structured_table", "unfair": unfair, "matches": len(matches)}
-        return {"ok": not low_confidence, "mode": "structured_table", "unfair": low_confidence, "matches": len(matches)}
+
+            for _, _, _, c in assignment:
+                col = columns[c] if c < len(columns) else {}
+                if not matches_requested_unit(col):
+                    unfair.append(("requested unit", col.get("header"), [unit, col.get("unit")], 0.0))
+            if unfair:
+                return unfair, low_confidence
+
+            for i, a in enumerate(assignment):
+                for b in assignment[i + 1:]:
+                    if a[3] == b[3]:
+                        lookup = _pair_lookup(canonical, "column_rows", a[3])
+                        pair = lookup.get(frozenset((a[2], b[2])))
+                        if pair is None:
+                            continue
+                        if not pair.get("fair"):
+                            unfair.append((a[0], b[0], pair.get("labels"), pair.get("confidence")))
+                        elif pair.get("confidence", 1.0) < 0.65:
+                            low_confidence.append((a[0], b[0], pair.get("confidence")))
+                        continue
+
+                    col_a = columns[a[3]] if a[3] < len(columns) else {}
+                    col_b = columns[b[3]] if b[3] < len(columns) else {}
+                    row_a = canonical_rows[a[2]] if a[2] < len(canonical_rows) else {}
+                    row_b = canonical_rows[b[2]] if b[2] < len(canonical_rows) else {}
+                    pair_scores = []
+                    for row_idx in (a[2], b[2]):
+                        lookup = _pair_lookup(canonical, "row_columns", row_idx)
+                        pair = lookup.get(frozenset((a[3], b[3])))
+                        if pair is not None:
+                            pair_scores.append(pair)
+                    compatible = _cross_column_direct_compatible(col_a, col_b, row_a, row_b)
+                    if not compatible or any(not pair.get("fair") for pair in pair_scores):
+                        confidence = min((pair.get("confidence", 0.0) for pair in pair_scores), default=0.0)
+                        unfair.append((a[0], b[0], [col_a.get("header"), col_b.get("header")], confidence))
+                    elif pair_scores:
+                        confidence = min(pair.get("confidence", 1.0) for pair in pair_scores)
+                        if confidence < 0.65:
+                            low_confidence.append((a[0], b[0], confidence))
+            return unfair, low_confidence
+
+        first_unfair = None
+        first_low = None
+        for assignment in assignments:
+            unfair, low_confidence = assess_assignment(assignment)
+            if unfair:
+                if first_unfair is None:
+                    first_unfair = unfair
+                continue
+            if low_confidence:
+                if first_low is None:
+                    first_low = low_confidence
+                continue
+            return {"ok": True, "mode": "structured_table", "unfair": [], "matches": len(rows)}
+        if first_low is not None:
+            return {"ok": False, "mode": "structured_table", "unfair": first_low, "matches": len(rows)}
+        return {"ok": False, "mode": "structured_table", "unfair": first_unfair or [], "matches": len(rows)}
     return None
 
 
@@ -207,7 +273,7 @@ def assess_bar_rows(rows: Sequence[Tuple[str, float]], unit: str, source_text: s
     model = _model()
     if model is None:
         return {"ok": True, "mode": "unavailable"}
-    structured = _match_structured_rows(rows, source_text, model)
+    structured = _match_structured_rows(rows, unit, source_text, model)
     if structured is not None:
         return structured
 
