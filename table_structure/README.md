@@ -27,5 +27,6 @@ the previous loose-OCR lesson path unchanged.
 
 Known bridge limitation: Apple Vision commonly exposes line-level boxes rather
 than glyph boxes. When one OCR line spans several columns, token centers are
-approximated from character positions so words stay whole, but very unevenly
-spaced fonts can still assign a token to the neighboring cell.
+approximated from character positions so words stay whole. Large empty cells,
+wide inter-column gaps and unevenly spaced fonts can still assign a token to
+the neighboring cell; cell-level OCR fragments avoid that approximation.
