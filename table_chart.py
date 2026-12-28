@@ -2,6 +2,7 @@
 
 import math
 import re
+import unicodedata
 
 MAX_CHART_POINTS = 24
 MAX_CHART_SERIES = 4
@@ -112,11 +113,17 @@ def _normalized_table(table):
     }
 
 
+def _month_key(text):
+    folded = text.casefold()
+    decomposed = unicodedata.normalize("NFKD", folded)
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
 def _time_coordinate(value):
     text = _clean_cell(value)
     month_match = _MONTH_COORD_RE.fullmatch(text)
     if month_match:
-        month = _MONTH_NUMBERS[month_match.group(1).lower()]
+        month = _MONTH_NUMBERS[_month_key(month_match.group(1))]
         year_text = month_match.group(2)
         if not year_text:
             return ("month", month, False)
