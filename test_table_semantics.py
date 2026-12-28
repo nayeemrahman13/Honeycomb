@@ -4,6 +4,7 @@ from pathlib import Path
 
 from table_semantics import TinyTableModel, canonicalize_table, load_default_model
 from table_semantics.core import extract_time_window, extract_unit, normalize_table, parse_number
+from table_semantics.guard import assess_bar_rows
 
 
 class TableParsingTests(unittest.TestCase):
@@ -83,6 +84,43 @@ class TinyModelRuntimeTests(unittest.TestCase):
         }
         out = canonicalize_table(table, self.model)
         self.assertTrue(self.pair(out, "row_columns", 0, (1, 2))["fair"])
+
+    def test_needed_pairs_limits_runtime_pair_scoring(self):
+        rows = ["row%d" % i for i in range(100)]
+        table = {
+            "columns": [
+                {"header": "Item", "values": rows},
+                {"header": "Sales", "values": list(range(100))},
+            ]
+        }
+        out = canonicalize_table(table, self.model, needed_pairs={("column_rows", 1, (0, 1))})
+        self.assertEqual(len(out["pairs"]), 1)
+        self.assertEqual(out["pairs"][0]["items"], [0, 1])
+
+
+class StructuredGuardTests(unittest.TestCase):
+    def test_mixed_source_columns_are_rejected(self):
+        text = (
+            "| Item | Sales (USD millions) | Margin (%) |\n"
+            "|---|---:|---:|\n"
+            "| North | 10 | 20 |\n"
+            "| South | 20 | 25 |"
+        )
+        verdict = assess_bar_rows([("North", 10), ("South", 25)], "value", text)
+        self.assertFalse(verdict["ok"])
+        self.assertEqual(verdict["mode"], "structured_table")
+
+    def test_partial_structured_match_falls_back_and_catches_total(self):
+        text = (
+            "| Item | Total sales (USD millions) |\n"
+            "|---|---:|\n"
+            "| North | 10 |\n"
+            "| South | 20 |\n"
+            "| Total | 30 |"
+        )
+        verdict = assess_bar_rows([("North", 10), ("South", 20), ("Total", 999)], "USD millions", text)
+        self.assertFalse(verdict["ok"])
+        self.assertEqual(verdict["mode"], "single_series")
 
 
 if __name__ == "__main__":
