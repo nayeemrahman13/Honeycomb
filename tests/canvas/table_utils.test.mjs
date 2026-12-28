@@ -139,9 +139,22 @@ test('HTML extraction keeps mixed blank-td second header rows out of data', () =
     [fakeCell('Metric', { tag: 'th' }), fakeCell('2024', { tag: 'th' })],
     [fakeCell(''), fakeCell('max', { tag: 'th' })],
     [fakeCell('Revenue'), fakeCell('150')],
-  ]));
+  ], 2));
   assert.deepEqual(table.header, ['Metric', '2024 / max']);
   assert.deepEqual(table.rows, [['Revenue', '150']]);
+});
+
+test('HTML extraction keeps ambiguous blank rows as data outside thead', () => {
+  const table = tables.extractHtmlTable(fakeTable([
+    [fakeCell('Metric', { tag: 'th' }), fakeCell('2024', { tag: 'th' })],
+    [fakeCell(''), fakeCell('Revenue', { tag: 'th' })],
+    [fakeCell(''), fakeCell('Cost', { tag: 'th' })],
+  ]));
+  assert.deepEqual(table.header, ['Metric', '2024']);
+  assert.deepEqual(table.rows, [
+    ['', 'Revenue'],
+    ['', 'Cost'],
+  ]);
 });
 
 test('HTML extraction respects explicit thead labels before row headings', () => {

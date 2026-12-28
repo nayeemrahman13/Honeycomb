@@ -157,18 +157,12 @@
     const rowInfo = sourceRows.map(row => {
       const cells = Array.from(row.cells || []);
       const thCount = cells.filter(cell => cell.localName === 'th').length;
-      const firstText = cells.length ? cleanCell(cells[0].innerText || cells[0].textContent || '') : '';
-      const tail = cells.slice(1);
       const explicitHeader = (row.parentElement && row.parentElement.localName === 'thead')
         || Boolean(row.closest && row.closest('thead'));
       const rowHeader = cells.length > 1 && cells[0].localName === 'th' && thCount === 1;
-      const mixedColumnHeader = cells.length > 1 && cells[0].localName === 'td' && !firstText
-        && tail.some(cell => cell.localName === 'th')
-        && tail.every(cell => cell.localName === 'th' || !cleanCell(cell.innerText || cell.textContent || ''));
       const headerDominated = explicitHeader
         || (cells.length > 0 && thCount === cells.length)
-        || (!rowHeader && cells.length > 1 && thCount * 2 > cells.length)
-        || mixedColumnHeader;
+        || (!rowHeader && cells.length > 1 && thCount * 2 > cells.length);
       return { cells, thCount, explicitHeader, rowHeader, headerDominated };
     });
     const headerDominated = rowInfo.map(info => info.headerDominated);
