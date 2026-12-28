@@ -1198,6 +1198,11 @@ class TestServerReview(unittest.TestCase):
         self.assertIn(b'Analyze Article', body)
         self.assertIn("script-src", reply['Content-Security-Policy'])
 
+    def test_reader_csp_allows_own_stylesheet(self):
+        status, reply, _ = self.request('GET', '/')
+        self.assertEqual(status, 200)
+        self.assertIn("style-src 'self' 'unsafe-inline'", reply['Content-Security-Policy'])
+
     def test_body_size_bad_fields_and_connection_close(self):
         headers = {'Origin': self.origin, 'Content-Type': 'application/json'}
         path = '/api/analyze-page'
