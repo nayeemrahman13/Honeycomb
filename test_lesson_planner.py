@@ -167,9 +167,14 @@ class ContextTest(unittest.TestCase):
         crop = "data:image/jpeg;base64,AAAA"
         cls = {"label": "chart", "confidence": 0.9, "pixels_probability": 0.91,
                "pixels_required": True, "probabilities": {"chart": 0.9, "text": 0.02}}
+        chart_blocks = [
+            {"id": "c1", "text": "revenue", "x": 0.2, "y": 0.3, "w": 0.2, "h": 0.02},
+            {"id": "c2", "text": "2024", "x": 0.2, "y": 0.35, "w": 0.2, "h": 0.02},
+        ]
+        selection = dict(SELECTION, ocr_blocks=chart_blocks)
         with mock.patch("crop_classifier.inference.classify_data_url", return_value=cls):
             ctx = lp.build_lesson_context(
-                kind="circle", blocks=BLOCKS, selection=dict(SELECTION), crop_image=crop,
+                kind="circle", blocks=chart_blocks, selection=selection, crop_image=crop,
                 flags={"quick_explain": True})
             parts = lp.build_quick_messages(ctx)[1]["content"]
             self.assertIsInstance(parts, list)
@@ -177,6 +182,18 @@ class ContextTest(unittest.TestCase):
             self.assertEqual(payload["flags"]["crop_type"], "chart")
             self.assertTrue(payload["flags"]["has_crop_image"])
             self.assertEqual(payload["representation"]["kind"], "choice")
+
+    def test_crop_classifier_preserves_parsed_quick_equation(self):
+        crop = "data:image/jpeg;base64,AAAA"
+        cls = {"label": "equation", "confidence": 0.9, "pixels_probability": 0.91,
+               "pixels_required": True, "probabilities": {"equation": 0.9, "text": 0.02}}
+        with mock.patch("crop_classifier.inference.classify_data_url", return_value=cls):
+            ctx = lp.build_lesson_context(
+                kind="circle", blocks=BLOCKS, selection=dict(SELECTION), crop_image=crop,
+                flags={"quick_explain": True})
+            payload = lp.quick_context_for_model(ctx)
+            self.assertEqual(payload["representation"]["kind"], "equation")
+            self.assertEqual(payload["parsed"]["equation"], "2x + 3 = 11")
 
     def test_invalid_kind_rejected(self):
         with self.assertRaises(lp.LessonPlanError):

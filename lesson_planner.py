@@ -1873,6 +1873,8 @@ def _quick_representation_spec(ctx):
         return {"kind": "choice",
                 "reason": "ambiguous selection: choose a compact visual record or a direct answer"}
     if crop_classifier_requires_pixels(ctx):
+        if spec["kind"] == "equation":
+            return spec
         return {"kind": "choice",
                 "reason": "circled pixels are required: choose the compact visual record that matches the crop"}
     if spec["kind"] in ("particles", "stage", "artwork", "illustration", "network", "text"):
