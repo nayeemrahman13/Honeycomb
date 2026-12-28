@@ -79,13 +79,12 @@ To reproduce the exact MobileCLIP-S0 baseline, install Apple's implementation
 without redistributing it and pass a locally downloaded checkpoint:
 
 ```sh
-venv/bin/pip install timm
+venv/bin/pip install timm open-clip-torch
 venv/bin/pip install --no-deps git+https://github.com/apple/ml-mobileclip.git
 wget https://docs-assets.developer.apple.com/ml-research/datasets/mobileclip/mobileclip_s0.pt
 venv/bin/python -m crop_classifier.training.evaluate_baselines \
   --data cropdata \
-  --out artifacts/baselines.json \
-  --clip-models openai/clip-vit-base-patch32 \
+  --out artifacts/baselines-mobileclip.json \
   --mobileclip-checkpoint mobileclip_s0.pt
 ```
 
@@ -94,6 +93,16 @@ model in a product; it is evaluated here only as the strongest existing-model
 baseline. Dynamic int8 ONNX quantization collapsed accuracy for the MobileNetV3
 heads in this task, so the fp32 artifact is the default even though it is
 larger.
+
+## Render the comparison report
+
+```sh
+venv/bin/python -m crop_classifier.training.report_results \
+  --artifacts artifacts \
+  --baselines artifacts/baselines.json,artifacts/baselines-mobileclip.json \
+  --usage-json boat_usage.json \
+  --out crop_classifier/training/RESULTS.md
+```
 
 ## Production inference
 
