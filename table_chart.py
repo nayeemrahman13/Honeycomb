@@ -42,7 +42,16 @@ def parse_number(value):
         return None
     text = _CURRENCY_PREFIX_RE.sub("", text)
     text = _CURRENCY_SUFFIX_RE.sub("", text)
-    text = text.replace(",", "").strip()
+    if "," in text:
+        unsigned = text[1:] if text[:1] in "+-" else text
+        suffix = "%" if unsigned.endswith("%") else ""
+        core = unsigned[:-1] if suffix else unsigned
+        if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", core):
+            text = text.replace(",", "")
+        elif re.fullmatch(r"\d+,\d+", core):
+            text = text.replace(",", ".", 1)
+        else:
+            return None
     if not _NUMBER_RE.match(text):
         return None
     try:
