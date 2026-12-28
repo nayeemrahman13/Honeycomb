@@ -54,7 +54,9 @@ def parse_number(value):
         unsigned = text[1:] if text[:1] in "+-" else text
         suffix = "%" if unsigned.endswith("%") else ""
         core = unsigned[:-1] if suffix else unsigned
-        if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", core):
+        if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", core) or re.fullmatch(
+            r"\d{1,2}(?:,\d{2})*,\d{3}(?:\.\d+)?", core
+        ):
             text = text.replace(",", "")
         elif re.fullmatch(r"\d+,\d+", core):
             text = text.replace(",", ".", 1)
